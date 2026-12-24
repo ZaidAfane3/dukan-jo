@@ -123,7 +123,7 @@ export function DocumentRejected() {
   const kindName = w.kinds[doc.kind] ?? w.kinds.other;
   const resend = RESEND[doc.kind];
   return (
-    <div data-dukkan-popup className="dash fixed inset-0 z-[100] flex items-center justify-center bg-black/50 p-4 backdrop-blur-[2px]" onClick={done}>
+    <div data-bastah-popup className="dash fixed inset-0 z-[100] flex items-center justify-center bg-black/50 p-4 backdrop-blur-[2px]" onClick={done}>
       <div
         ref={box}
         role="alertdialog"

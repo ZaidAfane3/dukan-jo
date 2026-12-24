@@ -16,6 +16,7 @@ import { storePaysFrom } from "@/server/storeOrders";
 import { plainParams } from "@/server/crypto";
 import { sameFields } from "@/server/sameSetting";
 import { publishedPayState } from "@/server/wallet";
+import { isObj } from "@/components/isObj";
 
 export const dynamic = "force-dynamic";
 
@@ -67,7 +68,6 @@ export const PUT = staffRoute("settings", async (req: NextRequest, me) => {
   }
   /* { part } instead of { value }: only these fields of an object setting change, merged into what is saved now (read
      and written under a row lock), so two cards of one setting saved close together never undo each other */
-  const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
   const part = isObj(body?.part) ? body.part : null;
   if (body?.part !== undefined && (!part || !isObj(SETTING_DEFAULTS[key]))) return answer({ result: "invalid" }, 400);
   /* Bastah Ship's short line is refused when it is too long, never saved cut short (merchants read it whole): counted as

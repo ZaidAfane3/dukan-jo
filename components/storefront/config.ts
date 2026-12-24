@@ -2,6 +2,7 @@
    Plain JSON only: the designer edits this object, the storefront renders it. */
 
 import type { StoreLanguage } from "../storeEnglish";
+import { isObj } from "../isObj";
 
 export type Bi = { en: string; ar: string };
 /** The store's other pages that have blocks of their own (see StorefrontConfig.pageBlocks) */
@@ -1193,7 +1194,7 @@ export function hideDeadPageLinks<T>(v: T, shown: (id: number) => boolean): T {
   };
   /* the header's own links keep their places (each is walked on its own: one to a page that is gone loses its
      destination), as the side menu counts the ones he left out of it by place */
-  const isCfg = !!v && typeof v === "object" && !Array.isArray(v) && "nav" in v && "sections" in v;
+  const isCfg = isObj(v) && "nav" in v && "sections" in v;
   let next: unknown;
   if (isCfg) {
     const cfg = v as unknown as StorefrontConfig;

@@ -1,5 +1,6 @@
-import { hasExactly, isObject, same } from "./item";
+import { hasExactly, same } from "./item";
 import { isKind, isList, KINDS, ONE, type Fields, type One, type OneKind } from "./kinds";
+import { isObj } from "../isObj";
 
 /* "Do this change on this value", for the kinds a store has one of (a list's items: ops.ts): the same for the server
    (server/store/change.ts), the tour and the guest's store (backend.ts) and what a page shows before its answer
@@ -23,7 +24,7 @@ function wrongValue(kind: OneKind, set: Record<string, unknown>): boolean {
 /** A change as it was sent, or null when it is not one: an unknown kind, a part too many, a field a page may not set, a
     value that is not one for its field, a field without what he saw in it */
 export function readChange(v: unknown): Change | null {
-  if (!isObject(v) || !hasExactly(v, ["op", "kind", "id", "was", "set"]) || v.op !== "set" || !isKind(v.kind) || isList(v.kind) || v.id !== ONE || !isObject(v.was) || !isObject(v.set)) return null;
+  if (!isObj(v) || !hasExactly(v, ["op", "kind", "id", "was", "set"]) || v.op !== "set" || !isKind(v.kind) || isList(v.kind) || v.id !== ONE || !isObj(v.was) || !isObj(v.set)) return null;
   const fields: readonly string[] = KINDS[v.kind].fields;
   const named = Object.keys(v.set);
   const seen = Object.keys(v.was);

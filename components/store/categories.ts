@@ -2,9 +2,10 @@ import { NEW_CATEGORY_MAX, productCategories, type Product } from "../records";
 import { inBin } from "../safeOrder";
 import { cleanLine } from "../safe";
 import { CATEGORY_LIST_MAX, categoryItemOf, categoryOfName, categoryRenames, cleanCategoryList, keptInList, madeCategory, renamedCategories, type CategoryItem, type CategoryRenames } from "../storefront/categories";
-import { hasExactly, isObject, same, TEMP_ID } from "./item";
+import { hasExactly, same, TEMP_ID } from "./item";
 import type { Kind, ListKind, ListRule, Row } from "./kinds";
 import type { Held, Op, OpRule } from "./ops";
+import { isObj } from "../isObj";
 
 /* HIS CATEGORIES, the same for the server, the tour and the guest's store. Everything that names a category does it by its
    words (a product, a discount, a link of his design...), so a new name or a delete goes to all of them in the same
@@ -60,7 +61,7 @@ export function withProductCategories(list: readonly CategoryItem[], products: r
 export function savedCategories(text: string | null | undefined): CategoryItem[] {
   try {
     const list: unknown = JSON.parse(text ?? "[]");
-    return cleanCategoryList(Array.isArray(list) ? list.filter((r) => !(isObject(r) && isRemoved(r))) : []);
+    return cleanCategoryList(Array.isArray(list) ? list.filter((r) => !(isObj(r) && isRemoved(r))) : []);
   } catch {
     return [];
   }
@@ -168,9 +169,9 @@ export function applyRows(list: readonly CategoryItem[], rows: readonly Category
   return out.map((c) => (c.main && !tops.has(c.main) ? { id: c.id, ar: c.ar, en: c.en, ...(c.made ? { made: c.made } : {}) } : c));
 }
 
-const isNames = (v: unknown): v is CategoryNames => isObject(v) && hasExactly(v, ["ar", "en", "main"]) && typeof v.ar === "string" && typeof v.en === "string" && (v.main === null || (typeof v.main === "string" && !!v.main));
+const isNames = (v: unknown): v is CategoryNames => isObj(v) && hasExactly(v, ["ar", "en", "main"]) && typeof v.ar === "string" && typeof v.en === "string" && (v.main === null || (typeof v.main === "string" && !!v.main));
 const isRow = (r: unknown): r is CategoryRow => {
-  if (!isObject(r) || typeof r.id !== "string" || !r.id) return false;
+  if (!isObj(r) || typeof r.id !== "string" || !r.id) return false;
   if (hasExactly(r, ["id"])) return true;
   if (hasExactly(r, ["id", "set"])) return TEMP_ID.test(r.id) && isNames(r.set);
   return isNames(r.was) && (hasExactly(r, ["id", "was", "set"]) ? isNames(r.set) : hasExactly(r, ["id", "was", "gone"]) && r.gone === true);
@@ -185,7 +186,7 @@ export const categoryOps = (holders: readonly CategoryHolder[]): Readonly<Record
   add: {
     read(v) {
       const c = v.value;
-      return hasExactly(v, ["op", "kind", "id", "value"]) && TEMP_ID.test(String(v.id)) && isObject(c) && hasExactly(c, ["ar", "en"]) && !!(c.ar || c.en) && [c.ar, c.en].every((n) => typeof n === "string" && n === cleanLine(n, NEW_CATEGORY_MAX)) ? (v as Op) : null;
+      return hasExactly(v, ["op", "kind", "id", "value"]) && TEMP_ID.test(String(v.id)) && isObj(c) && hasExactly(c, ["ar", "en"]) && !!(c.ar || c.en) && [c.ar, c.en].every((n) => typeof n === "string" && n === cleanLine(n, NEW_CATEGORY_MAX)) ? (v as Op) : null;
     },
     async run(held, op: { id: string; value: { ar: string; en: string } }) {
       const rows = await held.rows(CATEGORIES);

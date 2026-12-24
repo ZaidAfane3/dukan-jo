@@ -9,6 +9,7 @@ import { designMine, type DesignOp } from "./store/design";
 import { send, type Outcome } from "./store/memory";
 import { notKept } from "./store/words";
 import type { RichBi } from "./richDoc";
+import { headChip } from "./dash/looks";
 
 /* What the Info pages' list (InfoPages.tsx) and their full-page editor (InfoPageEditor.tsx) share */
 
@@ -113,7 +114,7 @@ export const s18 = { width: 18, height: 18, viewBox: "0 0 24 24", fill: "none", 
 export function Head({ eyebrow, title, lead, right }: { eyebrow: string; title: [string, string]; lead?: string; right?: React.ReactNode }) {
   return (
     <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}>
-      <span className="inline-flex items-center gap-2 rounded-full bg-dk-tint px-3.5 py-[7px] text-[12.5px] font-semibold leading-none text-dk-brand-ink">
+      <span className={headChip}>
         {PAGES_ICON}
         {eyebrow}
       </span>

@@ -1,6 +1,7 @@
 import { demoActive, signedInAs } from "../demoSandbox";
 import { keysIn } from "../pageStorage";
-import { isObject, same } from "./item";
+import { same } from "./item";
+import { isObj } from "../isObj";
 
 /* UNSENT WORK: what he made and Bastah's server could not take (no connection, too big, the page closing), kept in this
    browser. The designer writes it at once, and offers it when he comes back, as work not saved yet. It is never sent by
@@ -24,8 +25,8 @@ const place = (): string | null => {
 function all(key = place()): Record<string, Unsent> {
   try {
     const saved: unknown = key ? JSON.parse(window.localStorage.getItem(key) ?? "null") : null;
-    if (!isObject(saved)) return {};
-    return Object.fromEntries(Object.entries(saved).filter((e): e is [string, Unsent] => isObject(e[1]) && typeof e[1].v === "string" && Object.hasOwn(e[1], "value")));
+    if (!isObj(saved)) return {};
+    return Object.fromEntries(Object.entries(saved).filter((e): e is [string, Unsent] => isObj(e[1]) && typeof e[1].v === "string" && Object.hasOwn(e[1], "value")));
   } catch {
     /* broken, or storage blocked */
     return {};

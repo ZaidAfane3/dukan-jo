@@ -6,7 +6,7 @@ import { isList, type Align, type Block, type Line, type ListBlock, type RichDoc
 
    - RichBody draws it for the store with React elements only: no HTML string is ever put in the page, so nothing a
      merchant typed or pasted can run there.
-   - fillEditor / readEditor move it in and out of the full-page editor's box (a contentEditable, components/InfoPages.tsx):
+   - fillEditor / readEditor move it in and out of the full-page editor's box (a contentEditable, components/InfoPageEditor.tsx):
      the box is filled by building elements, and what the browser's editing made of it is read back through the same
      allow-list (cleanRich), so pasted HTML keeps only paragraphs, headings, bold, italic, underline, safe links, lists
      and alignment. */

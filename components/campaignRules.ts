@@ -1,6 +1,7 @@
 import { cleanLine, cleanLines } from "./safe";
 import { SITE_HOST } from "./siteAddress";
 import { textLang } from "./storeEnglish";
+import { isObj } from "./isObj";
 
 /* The rules of a marketing campaign (Marketing > Campaigns), shared by the page (components/Campaigns.tsx) and the server
    (server/campaigns.ts), so what the form accepts is exactly what the server keeps.
@@ -39,7 +40,7 @@ export const EVERYONE: CampaignAudience = { who: "all", days: 0, minOrders: 1 };
 
 /** An audience as it is kept: anything unknown becomes its default */
 export function cleanAudience(v: unknown, channel: CampaignChannel = "email"): CampaignAudience {
-  const o = v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : {};
+  const o = isObj(v) ? v : {};
   const who: CampaignWho = o.who === "subscribers" || o.who === "buyers" ? o.who : "all";
   const days = (AUDIENCE_DAYS as readonly number[]).includes(Number(o.days)) ? Number(o.days) : 0;
   const minOrders = (AUDIENCE_MIN_ORDERS as readonly number[]).includes(Number(o.minOrders)) ? Number(o.minOrders) : 1;

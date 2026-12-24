@@ -5,6 +5,7 @@ import type { Lang } from "./content";
 import { TruckArt } from "./TruckArt";
 import "./orderTracking.css";
 import { pageLocal } from "./pageStorage";
+import { calm } from "./playOnce";
 
 /* The live cards of the landing page (components/Sections.tsx): the receipt printer of «فواتير بهويتك», the order
    tracking card of the delivery row and the phone that buys from a store in the buying row. Each plays when it comes into
@@ -12,10 +13,9 @@ import { pageLocal } from "./pageStorage";
    the demo store's own, in the page's language; styled by components/home.css (the tracking card by
    components/orderTracking.css). */
 
-const reduced = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 /* the receipt only prints (slides out) where the browser can animate it and the visitor hasn't turned motion off;
    otherwise it is simply shown printed */
-const still = () => reduced() || !("IntersectionObserver" in window) || typeof Element.prototype.animate !== "function";
+const still = () => calm() || !("IntersectionObserver" in window) || typeof Element.prototype.animate !== "function";
 const wait = (ms: number) => new Promise<void>((r) => window.setTimeout(r, ms));
 
 /* ---------- the receipt printer ---------- */
@@ -293,7 +293,7 @@ function btSet(road: HTMLElement, step: number) {
 }
 /** plays what happened between two steps; from is -1 when this visitor has never seen the order */
 function btGo(road: HTMLElement, from: number, to: number) {
-  if (reduced() || to <= from) return btSet(road, to);
+  if (calm() || to <= from) return btSet(road, to);
   btSet(road, from);
   let at = 0;
   const later = (ms: number, fn: () => void) => btTimers.get(road)!.push(window.setTimeout(fn, ms));
@@ -359,7 +359,7 @@ export function OrderTracking({ lang, title, courier, order, arrives, steps }: {
   useEffect(() => {
     const r = road.current;
     const el = card.current;
-    if (!r || !el || reduced()) return;
+    if (!r || !el || calm()) return;
     let seen = false;
     let timer = 0;
     let at = readSeen(order);
@@ -540,7 +540,7 @@ export function BuyingPhone({ lang, alt }: { lang: Lang; alt: string }) {
   useEffect(() => {
     const p = pad.current;
     const ph = phone.current;
-    if (!p || !ph || reduced() || !window.matchMedia("(hover: hover)").matches) return;
+    if (!p || !ph || calm() || !window.matchMedia("(hover: hover)").matches) return;
     const move = (e: MouseEvent) => {
       const r = p.getBoundingClientRect();
       const x = (e.clientX - r.left) / r.width - 0.5;
@@ -563,7 +563,7 @@ export function BuyingPhone({ lang, alt }: { lang: Lang; alt: string }) {
   useEffect(() => {
     const ph = phone.current, sc = scr.current, cm = cam.current, tp = tap.current, sd = sides.current;
     if (!ph || !sc || !cm || !tp || !sd) return;
-    if (reduced()) {
+    if (calm()) {
       setStill(true);
       return;
     }

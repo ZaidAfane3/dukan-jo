@@ -14,7 +14,6 @@ export function same(a: unknown, b: unknown): boolean {
   return [...new Set([...Object.keys(x), ...Object.keys(y)])].every((k) => same(x[k], y[k]));
 }
 
-export const isObject = (v: unknown): v is Row => !!v && typeof v === "object" && !Array.isArray(v);
 
 /** Every one of these parts, and no other but the `maybe` ones */
 export const hasExactly = (v: Row, parts: readonly string[], maybe: readonly string[] = []): boolean =>

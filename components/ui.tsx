@@ -6,7 +6,6 @@ import { motion, useReducedMotion } from "framer-motion";
  * A card that answers the mouse: while the pointer is over it, it rises a little and grows a little,
  * then settles back. There is no swinging or rotating. Children can still sit at different depths
  * with `transform: translateZ(...)`, which gives the stack its layers.
- * `max` is kept so existing uses still compile; it no longer tilts anything.
  */
 export function Tilt({
   children,
@@ -15,7 +14,6 @@ export function Tilt({
 }: {
   children: React.ReactNode;
   className?: string;
-  max?: number;
   /** Lower values make the 3D depth stronger. */
   perspective?: number;
 }) {

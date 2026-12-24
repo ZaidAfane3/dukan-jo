@@ -24,6 +24,7 @@ import { storeIsLive } from "./storefront/storage";
 import { usePublicSettings } from "./platformPublic";
 import { StoreQrCard } from "./StoreQrCard";
 import { CustomDomainCard } from "./CustomDomainCard";
+import { headChip } from "./dash/looks";
 
 /* the undo note at the bottom (UndoToast.tsx) */
 const undoLink: Record<Lang, (s: string) => string> = { en: (s) => `Store link changed to ${s}`, ar: (s) => `تغيّر رابط المتجر إلى ${s}` };
@@ -264,7 +265,7 @@ export function StoreLink() {
       <main data-lang-fade className="mx-auto max-w-[1280px] px-5 pb-[60px] pt-[26px] md:px-7">
         {/* the eyebrow chip with the page's icon, the title with its last words in the purple
             script, and the line under it */}
-        <span className="inline-flex items-center gap-2 rounded-full bg-dk-tint px-3.5 py-[7px] text-[12.5px] font-semibold leading-none text-dk-brand-ink">
+        <span className={headChip}>
           {linkIcon}
           {c.title}
         </span>

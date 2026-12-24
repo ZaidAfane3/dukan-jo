@@ -3,6 +3,7 @@ import { defaultInvoice, INVOICE_KEY } from "@/components/ordersContent";
 import { readSetting } from "./settings";
 import { parsed } from "./rowValues";
 import { savedValue } from "./store/values";
+import { isObj } from "@/components/isObj";
 
 /* The watermark and the stamp of a merchant's invoices (components/Invoices.tsx) can be switched off for every store in
    Diwan (platform setting invoice_marks). While it is off the merchant's page hides both boxes and no invoice draws them,
@@ -14,7 +15,6 @@ import { savedValue } from "./store/values";
 export const MARK_FIELDS = ["watermarkOn", "watermarkImage", "watermarkOpacity", "stampOn", "stampImage", "stampOpacity", "stampPos"] as const;
 
 type Obj = Record<string, unknown>;
-const isObj = (v: unknown): v is Obj => !!v && typeof v === "object" && !Array.isArray(v);
 
 /** A save of the invoice settings while Diwan has the watermark and stamp off: those fields are put back as the server
     has them. Run inside the save's transaction. Gives the value to keep (the same text when nothing changed, or the

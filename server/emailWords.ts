@@ -1,4 +1,4 @@
-import { arCount, countNum, spanText } from "@/components/arCount";
+import { arCount, countNum, spanText, arProducts } from "@/components/arCount";
 import { SITE_HOST } from "@/components/siteAddress";
 import { roundFils, jodText } from "@/components/moneyText";
 import { cutText } from "@/components/safe";
@@ -759,8 +759,6 @@ export function stockAlertEmail(lang: EmailLang, p: { out: readonly { id: number
 
 /* ---------------- a store's customer (server/storeCarts.ts) ---------------- */
 
-/* "منتج واحد", "منتجان", "3 منتجات", "11 منتجًا", "100 منتج" (as the subject of a sentence) */
-const arPieces = (n: number) => arCount(n, { one: "منتج واحد", two: "منتجان", few: "منتجات", many: "منتجًا" });
 
 /** A store's automatic reminder of the cart its customer left (server/storeCarts.ts, sent by the reminders sweep; the
     merchant's preview on Marketing > Automatic reminders is drawn from this same function), in the language he shopped
@@ -829,7 +827,7 @@ export function cartReminderEmail(
       heading: "سلتك بانتظارك",
       ...written({
         message,
-        waiting: receipt ? `ما زالت منتجاتك في سلتك في ${arStore(store)} بانتظارك.` : `ما زال في سلتك في ${arStore(store)} ${arPieces(p.count)}${names}.`,
+        waiting: receipt ? `ما زالت منتجاتك في سلتك في ${arStore(store)} بانتظارك.` : `ما زال في سلتك في ${arStore(store)} ${arProducts(p.count)}${names}.`,
         ...(code ? { code: { label: "كود الخصم", text: `استخدم كود الخصم ${code} عند إكمال طلبك.`, value: code } } : {}),
         note: "اضغط الزر لتعود إلى سلتك وتكمل طلبك. قد تتغير الأسعار أو الكميات المتوفرة قبل أن تطلب.",
       }),

@@ -1,4 +1,5 @@
 import { shipCityOf, type BastahShip } from "@/components/diwan/platformSettings";
+import { isObj } from "@/components/isObj";
 
 /* Two staff with one card open: a save sends `was`, the value its card loaded, and is refused (409 "changed") when the
    saved one is another by then, so nobody undoes a save he never saw (Diwan's settings, ready answers, unsubscribe page). */
@@ -16,7 +17,6 @@ export const sameValue = (a: unknown, b: unknown): boolean => textOf(a) === text
     opened before forms sent it) is never refused. */
 export const changedMeanwhile = (was: unknown, now: unknown): boolean => was !== undefined && !sameValue(was, now);
 
-const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
 
 /** Whether `a` and `b` agree on the fields named (null: on all of it). `ship`: Bastah Ship's saved value, when it is that
     setting: a speed's city renamed since is still that city, and one taken off the list is in neither. */

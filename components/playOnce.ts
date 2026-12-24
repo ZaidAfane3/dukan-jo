@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
 
 /** The visitor asked for less motion */
-export const calm = () => typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+export const calm = () => typeof window !== "undefined" && !!window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
 
 /** An entrance the page plays with two classes on `root`: "is-waiting" (nothing shown yet), then "is-playing" for `ms`.
     `play` starts it, again too; with less motion asked for it does nothing. When to play is the page's own. */

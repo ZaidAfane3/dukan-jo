@@ -1163,7 +1163,7 @@ function FromBastah() {
     </>
   );
 }
-/* one of Bastah's pages opened (FromDukkanPage): the way back, then the article */
+/* one of Bastah's pages opened (FromBastah.tsx): the way back, then the article */
 function FromBastahPage() {
   return (
     <>

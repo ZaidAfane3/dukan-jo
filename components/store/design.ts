@@ -16,9 +16,10 @@ import { designFrom } from "../storefront/designFrom";
 import { THEME_ID } from "../themeListing";
 import { stripPaidLooks } from "../themeLooks";
 import type { CustomTheme, OwnedTheme, ThemeLook } from "../themes";
-import { hasExactly, isObject, same } from "./item";
+import { hasExactly, same } from "./item";
 import type { KindRule, Kinds, One, Row } from "./kinds";
 import type { Did, Held, Not, Op, OpRule } from "./ops";
+import { isObj } from "../isObj";
 
 /* THE STORE'S DESIGN, ITS DRAFT, ITS PAGES AND ITS THEMES: how each is saved, and everything that can be done to them. A
    design is never set field by field: each op below is one thing he did, done whole or not at all, the same on the
@@ -61,12 +62,12 @@ type IdentityField = (typeof IDENTITY_FIELDS)[number];
 const text = (v: unknown): v is string => typeof v === "string";
 const isThemeId = (v: unknown): v is string => text(v) && THEME_ID.test(v);
 const isLanguage = (v: unknown): v is StoreLanguage => STORE_LANGUAGES.includes(v as StoreLanguage);
-const isIdentity = (v: unknown): v is Identity => isObject(v) && IDENTITY_FIELDS.every((f) => text(v[f]));
+const isIdentity = (v: unknown): v is Identity => isObj(v) && IDENTITY_FIELDS.every((f) => text(v[f]));
 const plainIdentity = (v: Identity): Identity => ({ name: v.name, description: v.description, descriptionEn: v.descriptionEn, color: v.color, phone: v.phone });
 
 function cleanBody(v: unknown): DraftBody | null {
-  if (!isObject(v) || !isObject(v.config)) return null;
-  const base = isObject(v.identity) ? v.identity.base : null;
+  if (!isObj(v) || !isObj(v.config)) return null;
+  const base = isObj(v.identity) ? v.identity.base : null;
   const pages = keptPageChanges({ pageChanges: v.pages }, []);
   return {
     config: designFrom(v.config),
@@ -88,8 +89,8 @@ const NAME_MAX = 40;
 const MAX_SAVED = 10;
 
 function cleanThemes(v: unknown): ThemesValue {
-  const s = isObject(v) ? v : {};
-  const custom = (Array.isArray(s.custom) ? s.custom : []).filter((c): c is Row => isObject(c) && text(c.id) && isObject(c.look)).map(
+  const s = isObj(v) ? v : {};
+  const custom = (Array.isArray(s.custom) ? s.custom : []).filter((c): c is Row => isObj(c) && text(c.id) && isObj(c.look)).map(
     (c) =>
       ({
         id: c.id,
@@ -100,7 +101,7 @@ function cleanThemes(v: unknown): ThemesValue {
         ...(text(c.copyOf) ? { copyOf: c.copyOf.slice(0, NAME_MAX) } : {}),
       }) as CustomTheme,
   );
-  const names = Object.fromEntries(Object.entries(isObject(s.names) ? s.names : {}).flatMap(([k, x]) => (text(x) && x.trim() ? [[k, x.trim().slice(0, NAME_MAX)]] : [])));
+  const names = Object.fromEntries(Object.entries(isObj(s.names) ? s.names : {}).flatMap(([k, x]) => (text(x) && x.trim() ? [[k, x.trim().slice(0, NAME_MAX)]] : [])));
   return { owned: Array.isArray(s.owned) ? (s.owned as OwnedTheme[]) : [], custom, active: text(s.active) ? s.active : "", names };
 }
 
@@ -110,8 +111,8 @@ function cleanThemes(v: unknown): ThemesValue {
 export const designRule: KindRule<DesignValue> = {
   key: "seen-storefront",
   read: (v) => {
-    const c = isObject(v) && Object.hasOwn(v, "config") ? v.config : v;
-    return { config: isObject(c) ? designFrom(c) : null };
+    const c = isObj(v) && Object.hasOwn(v, "config") ? v.config : v;
+    return { config: isObj(c) ? designFrom(c) : null };
   },
   write: (v) => JSON.stringify(v.config),
   fields: [],
@@ -119,7 +120,7 @@ export const designRule: KindRule<DesignValue> = {
 export const draftRule: KindRule<DraftValue> = {
   key: "seen-design-draft",
   read: (v) => {
-    const d = isObject(v) ? v : {};
+    const d = isObj(v) ? v : {};
     return { kept: cleanBody(d.kept), work: cleanBody(d.work), language: isLanguage(d.language) ? d.language : null };
   },
   write: (v) => JSON.stringify(v),
@@ -127,7 +128,7 @@ export const draftRule: KindRule<DraftValue> = {
 };
 export const pagesRule: KindRule<PagesValue> = {
   key: "seen-pages",
-  read: (v) => (Array.isArray(v) ? { list: cleanPages(v), saved: true } : isObject(v) ? { list: cleanPages(v.list), saved: v.saved === true } : { list: [], saved: false }),
+  read: (v) => (Array.isArray(v) ? { list: cleanPages(v), saved: true } : isObj(v) ? { list: cleanPages(v.list), saved: v.saved === true } : { list: [], saved: false }),
   write: (v) => JSON.stringify(v.saved || v.list.length ? v.list : null),
   fields: [],
   asked: true,
@@ -135,7 +136,7 @@ export const pagesRule: KindRule<PagesValue> = {
 export const themesRule: KindRule<ThemesValue> = { key: "seen-themes", read: cleanThemes, write: (v) => JSON.stringify(v), fields: [], asked: true };
 export const themeFiltersRule: KindRule<ThemeFilters> = {
   key: "seen-theme-filters-hidden",
-  read: (v) => ({ hidden: v === 1 || (isObject(v) && v.hidden === true) }),
+  read: (v) => ({ hidden: v === 1 || (isObj(v) && v.hidden === true) }),
   write: (v) => (v.hidden ? "1" : "0"),
   fields: ["hidden"],
 };
@@ -331,9 +332,9 @@ const cleanLook = (v: unknown): ThemeLook => {
 };
 const LOOK_NEEDS = ["theme", "nav", "texture", "sections", "cards", "footer"];
 const LOOK_PARTS = [...LOOK_NEEDS, "cart", "productPage", "categoryPage", "header", "identity", "drawer"];
-const isLook = (v: unknown) => isObject(v) && LOOK_NEEDS.every((p) => v[p] !== undefined) && LOOK_NEEDS.every((p) => (cleanLook(v) as Row)[p] !== undefined);
+const isLook = (v: unknown) => isObj(v) && LOOK_NEEDS.every((p) => v[p] !== undefined) && LOOK_NEEDS.every((p) => (cleanLook(v) as Row)[p] !== undefined);
 const isName = (v: unknown) => text(v) && !!v.trim() && v.trim().length <= NAME_MAX;
-const isCopy = (v: unknown) => isObject(v) && hasExactly(v, ["id", "name", "look"]) && text(v.id) && OWN_ID.test(v.id) && isName(v.name) && isLook(v.look);
+const isCopy = (v: unknown) => isObj(v) && hasExactly(v, ["id", "name", "look"]) && text(v.id) && OWN_ID.test(v.id) && isName(v.name) && isLook(v.look);
 const newTheme = (id: string, v: { name: string; look: unknown }, now: number, more: Pick<CustomTheme, "from" | "copyOf">): CustomTheme => ({ id, name: v.name.trim(), at: now, look: cleanLook(v.look), ...more });
 
 /* ---------------- the pages ---------------- */
@@ -346,9 +347,9 @@ const PAGES_MOST = 200;
 
 /* what goes together: each part by its paths */
 const PARTS: string[][][] = [...LANGS.flatMap((l) => [[["title", l]], [["content", l], ["rich", l]]]), ...ALONE.map((k) => [[k]])];
-const at = (o: Row, [k, l]: string[]): unknown => (l === undefined ? o[k] : isObject(o[k]) ? o[k][l] : undefined);
-const put = (o: Row, [k, l]: string[], v: unknown) => void (o[k] = l === undefined ? v : { ...(isObject(o[k]) ? o[k] : {}), [l]: v });
-const named = (o: Row): string[][] => Object.keys(o).flatMap((k) => (BY_LANG.includes(k) && isObject(o[k]) ? Object.keys(o[k]).map((l) => [k, l]) : [[k]]));
+const at = (o: Row, [k, l]: string[]): unknown => (l === undefined ? o[k] : isObj(o[k]) ? o[k][l] : undefined);
+const put = (o: Row, [k, l]: string[], v: unknown) => void (o[k] = l === undefined ? v : { ...(isObj(o[k]) ? o[k] : {}), [l]: v });
+const named = (o: Row): string[][] => Object.keys(o).flatMap((k) => (BY_LANG.includes(k) && isObj(o[k]) ? Object.keys(o[k]).map((l) => [k, l]) : [[k]]));
 
 /** What he changed in a page: only the parts that differ, both ways, or null */
 export function pageDiff(was: InfoPage, now: InfoPage): PageDiff | null {
@@ -363,7 +364,7 @@ export function pageDiff(was: InfoPage, now: InfoPage): PageDiff | null {
 
 /* the same parts both ways, each whole */
 function isPageDiff(was: unknown, set: unknown): boolean {
-  if (!isObject(was) || !isObject(set)) return false;
+  if (!isObj(was) || !isObj(set)) return false;
   const [w, s] = [was, set].map((o) => named(o).map(String).sort());
   const whole = PARTS.filter((part) => part.some((x) => s.includes(String(x)))).flat().map(String).sort();
   return s.length > 0 && same(w, s) && same(s, whole);
@@ -434,7 +435,7 @@ function withHisPages(now: DesignValues, c: PageChanges | undefined, f: DesignAs
   out = [...made, ...out];
   return same(out, list) ? {} : pagesKept(out, his.map((p) => p.id));
 }
-const isPageChanges = (v: unknown) => isObject(v) && hasExactly(v, ["put", "gone"], ["was"]) && [v.put, v.gone, v.was ?? []].every(Array.isArray);
+const isPageChanges = (v: unknown) => isObj(v) && hasExactly(v, ["put", "gone"], ["was"]) && [v.put, v.gone, v.was ?? []].every(Array.isArray);
 
 /* ---------------- each op ---------------- */
 
@@ -443,9 +444,9 @@ const isOwnTheme = (v: Row) => isThemeId(v.id);
 const isPageId = (v: unknown) => text(v) && /^[1-9]\d{0,11}$/.test(v) && !themePage(Number(v));
 const isIds = (v: unknown): v is number[] => Array.isArray(v) && v.every((x) => Number.isInteger(x)) && new Set(v).size === v.length;
 const isBody = (v: unknown) =>
-  isObject(v) && hasExactly(v, ["config"], ["identity", "theme", "pages", "setupWhatsapp"]) && isObject(v.config) && maybe(v, "setupWhatsapp", text) && maybe(v, "identity", isIdentityChange) && maybe(v, "theme", isThemeId) && maybe(v, "pages", isPageChanges);
+  isObj(v) && hasExactly(v, ["config"], ["identity", "theme", "pages", "setupWhatsapp"]) && isObj(v.config) && maybe(v, "setupWhatsapp", text) && maybe(v, "identity", isIdentityChange) && maybe(v, "theme", isThemeId) && maybe(v, "pages", isPageChanges);
 const isIdentityChange = (v: unknown) => {
-  if (!isObject(v) || !hasExactly(v, ["was", "set"]) || !isObject(v.was) || !isObject(v.set)) return false;
+  if (!isObj(v) || !hasExactly(v, ["was", "set"]) || !isObj(v.was) || !isObj(v.set)) return false;
   const [was, set] = [v.was, v.set];
   const fields = Object.keys(set);
   return fields.length > 0 && hasExactly(was, fields) && fields.every((x) => IDENTITY_FIELDS.includes(x as IdentityField) && text(set[x]) && (text(was[x]) || was[x] === null));
@@ -459,7 +460,7 @@ const PAGED = () => ["pages"] as const;
 const RULES: Readonly<Record<DesignOp["kind"], Readonly<Record<string, Rule>>>> = {
   design: {
     publish: rule<Of<"design", "publish">>({
-      read: (v) => hasExactly(v, ["op", "kind", "id", "v", "config"], ["identity", "pages", "theme", "setupWhatsapp"]) && v.id === "main" && text(v.v) && isObject(v.config) && maybe(v, "setupWhatsapp", text) && maybe(v, "identity", isIdentityChange) && maybe(v, "pages", isPageChanges) && maybe(v, "theme", isThemeId),
+      read: (v) => hasExactly(v, ["op", "kind", "id", "v", "config"], ["identity", "pages", "theme", "setupWhatsapp"]) && v.id === "main" && text(v.v) && isObj(v.config) && maybe(v, "setupWhatsapp", text) && maybe(v, "identity", isIdentityChange) && maybe(v, "pages", isPageChanges) && maybe(v, "theme", isThemeId),
       needs: (op) => ["design", "draft", "themes", "setup", "pause", ...(op.pages ? (["pages"] as const) : [])],
       seen: designSeen,
       run(now, op, f) {
@@ -548,7 +549,7 @@ const RULES: Readonly<Record<DesignOp["kind"], Readonly<Record<string, Rule>>>> 
   },
   themes: {
     use: rule<Of<"themes", "use">>({
-      read: (v) => hasExactly(v, ["op", "kind", "id", "v", "config"]) && isOwnTheme(v) && text(v.v) && isObject(v.config),
+      read: (v) => hasExactly(v, ["op", "kind", "id", "v", "config"]) && isOwnTheme(v) && text(v.v) && isObj(v.config),
       needs: THEMED,
       seen: designSeen,
       run(now, op, f) {
@@ -557,7 +558,7 @@ const RULES: Readonly<Record<DesignOp["kind"], Readonly<Record<string, Rule>>>> 
       },
     }),
     customize: rule<Of<"themes", "customize">>({
-      read: (v) => hasExactly(v, ["op", "kind", "id", "v", "copy", "config"]) && isOwnTheme(v) && !(v.id as string).startsWith("mine-") && text(v.v) && isCopy(v.copy) && isObject(v.config),
+      read: (v) => hasExactly(v, ["op", "kind", "id", "v", "copy", "config"]) && isOwnTheme(v) && !(v.id as string).startsWith("mine-") && text(v.v) && isCopy(v.copy) && isObj(v.config),
       needs: THEMED,
       seen: designSeen,
       run(now, op, f) {
@@ -600,7 +601,7 @@ const RULES: Readonly<Record<DesignOp["kind"], Readonly<Record<string, Rule>>>> 
       },
     }),
     reset: rule<Of<"themes", "reset">>({
-      read: (v) => hasExactly(v, ["op", "kind", "id", "v", "look"], ["config"]) && isOwnTheme(v) && text(v.v) && isLook(v.look) && maybe(v, "config", isObject),
+      read: (v) => hasExactly(v, ["op", "kind", "id", "v", "look"], ["config"]) && isOwnTheme(v) && text(v.v) && isLook(v.look) && maybe(v, "config", isObj),
       needs: THEMED,
       seen: designSeen,
       run(now, op, f) {
@@ -612,7 +613,7 @@ const RULES: Readonly<Record<DesignOp["kind"], Readonly<Record<string, Rule>>>> 
       },
     }),
     remove: rule<Of<"themes", "remove">>({
-      read: (v) => hasExactly(v, ["op", "kind", "id", "v"], ["config"]) && isOwnTheme(v) && text(v.v) && maybe(v, "config", isObject),
+      read: (v) => hasExactly(v, ["op", "kind", "id", "v"], ["config"]) && isOwnTheme(v) && text(v.v) && maybe(v, "config", isObj),
       needs: THEMED,
       seen: designSeen,
       run(now, op, f) {
@@ -626,7 +627,7 @@ const RULES: Readonly<Record<DesignOp["kind"], Readonly<Record<string, Rule>>>> 
       },
     }),
     leave: rule<Of<"themes", "leave">>({
-      read: (v) => hasExactly(v, ["op", "kind", "id", "v", "config"], ["copy"]) && isOwnTheme(v) && !(v.id as string).startsWith("mine-") && text(v.v) && isObject(v.config) && maybe(v, "copy", isCopy),
+      read: (v) => hasExactly(v, ["op", "kind", "id", "v", "config"], ["copy"]) && isOwnTheme(v) && !(v.id as string).startsWith("mine-") && text(v.v) && isObj(v.config) && maybe(v, "copy", isCopy),
       needs: THEMED,
       seen: designSeen,
       run(now, op, f) {
@@ -642,10 +643,10 @@ const RULES: Readonly<Record<DesignOp["kind"], Readonly<Record<string, Rule>>>> 
     }),
     putBack: rule<Of<"themes", "putBack">>({
       read: (v) => {
-        const parts = isObject(v.to) ? Object.keys(v.to) : [];
-        if (!hasExactly(v, ["op", "kind", "id", "v", "to"]) || v.id !== "undo" || !isObject(v.v) || !isObject(v.to) || !hasExactly(v.to, ["themes"], ["design", "draft"]) || !hasExactly(v.v, parts)) return false;
+        const parts = isObj(v.to) ? Object.keys(v.to) : [];
+        if (!hasExactly(v, ["op", "kind", "id", "v", "to"]) || v.id !== "undo" || !isObj(v.v) || !isObj(v.to) || !hasExactly(v.to, ["themes"], ["design", "draft"]) || !hasExactly(v.v, parts)) return false;
         /* a store is never taken back to one with no design */
-        return parts.every((p) => text((v.v as Row)[p]) && isObject((v.to as Row)[p])) && (!v.to.design || !!designRule.read(v.to.design).config);
+        return parts.every((p) => text((v.v as Row)[p]) && isObj((v.to as Row)[p])) && (!v.to.design || !!designRule.read(v.to.design).config);
       },
       needs: THEMED,
       seen: (op) => op.v as Partial<Record<Seen, string>>,
@@ -670,7 +671,7 @@ const RULES: Readonly<Record<DesignOp["kind"], Readonly<Record<string, Rule>>>> 
   },
   pages: {
     add: rule<Of<"pages", "add">>({
-      read: (v) => hasExactly(v, ["op", "kind", "id", "value"]) && isPageId(v.id) && isObject(v.value) && hasExactly(v.value, ["title", "content"], ["rich", ...ALONE]) && maybe(v.value, "address", (x) => isPageAddress(x)),
+      read: (v) => hasExactly(v, ["op", "kind", "id", "value"]) && isPageId(v.id) && isObj(v.value) && hasExactly(v.value, ["title", "content"], ["rich", ...ALONE]) && maybe(v.value, "address", (x) => isPageAddress(x)),
       needs: PAGED,
       run(now, op, f) {
         const page = newPage(Number(op.id), op.value as Row, f.now);
@@ -727,7 +728,7 @@ const ruleOf = (op: Row): Rule | null => {
 
 /** An op as it was sent, exactly its parts, or null */
 export function readDesignOp(v: unknown): DesignOp | null {
-  return isObject(v) && ruleOf(v)?.read(v) ? (v as unknown as DesignOp) : null;
+  return isObj(v) && ruleOf(v)?.read(v) ? (v as unknown as DesignOp) : null;
 }
 
 /** The op done on the values as they are now: what it changes, or why it is not done (then nothing is) */
@@ -792,7 +793,7 @@ export function designMine(op: DesignOp): (had: Partial<DesignValues>, r: { now:
     /* that one goes by the setup as the change beside it left it */
     if (op.op === "whatsapp" || data.fixed === null || !ruleOf(op as unknown as Row)?.needs(op as unknown as Row).every((k) => had[k])) return {};
     /* it was kept, so its themes are there and his; the one that `leave` takes off is not */
-    const done = runDesignOp(had as DesignValues, op, { known: () => true, owns: () => op.op !== "leave", now, fixed: isObject(data.fixed) ? data.fixed : {} });
+    const done = runDesignOp(had as DesignValues, op, { known: () => true, owns: () => op.op !== "leave", now, fixed: isObj(data.fixed) ? data.fixed : {} });
     if ("no" in done) return {};
     /* only the server knows whether the first design leaves the store closed */
     const { pause: _pause, ...mine } = done.next;

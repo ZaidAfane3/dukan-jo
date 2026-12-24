@@ -2,7 +2,7 @@
 
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import type { Lang } from "../content";
-import { arCount, countNum } from "../arCount";
+import { countNum, arProducts } from "../arCount";
 import { ProductImage } from "./parts";
 import type { StoreProduct } from "./useStoreData";
 
@@ -55,7 +55,7 @@ function ItemPic({ x, sizes, className }: { x: MegaItem; sizes: string; classNam
 
 const words = {
   en: { products: (n: number) => (n === 1 ? "1 product" : `${countNum(n)} products`) },
-  ar: { products: (n: number) => arCount(n, { one: "منتج واحد", two: "منتجان", few: "منتجات", many: "منتجًا" }) },
+  ar: { products: arProducts },
 };
 
 const chevron = (open: boolean) => (

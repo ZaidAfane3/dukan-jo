@@ -18,6 +18,7 @@ import { JORDAN_TODAY } from "./jordanSql";
 import { STORE_ORDERS_SQL } from "./orderSql";
 import { parsed } from "./rowValues";
 import { keptMoney } from "@/components/moneyText";
+import { isObj } from "@/components/isObj";
 
 /* The shops table: one row per merchant account, worked out on the server from what the merchant's pages sync to
    store_data. Diwan reads only this row (names, counts and totals), never the products, orders or customers
@@ -50,7 +51,6 @@ type Q = Pick<PoolClient, "query">;
 /* The counts, worked out here from the opened values (store_data is encrypted, so SQL can't read inside it). Only
    the numbers leave this function. */
 type Counts = { product_count: number; order_count: number; total_sales: string; first_at: Date | null; first_product: Date | null; published: boolean; paused: boolean; theme_id: string };
-const isObj = (x: unknown): x is Record<string, unknown> => !!x && typeof x === "object" && !Array.isArray(x);
 /* The theme in use: seen-themes.active, or for a design he saved from a theme ("mine-..."), the theme it came from. Only an
    id from a fixed shape is kept (it is shown in Diwan and counted); anything else counts as Bastah's default design. */
 function themeOf(v: unknown): string {

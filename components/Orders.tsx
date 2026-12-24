@@ -53,12 +53,11 @@ import { MANY } from "./store/products";
 import { KindFailed, notKept } from "./store/words";
 import { createPortal } from "react-dom";
 import { OrderMessageDialog } from "./CustomerMail";
+import { field } from "./dash/looks";
 
 
 /* the corner note about pieces that could not go back to stock (one at a time) */
 const NOT_BACK = "orders-not-back";
-const field =
-  "w-full rounded-xl border border-control bg-card px-4 text-sm outline-none transition placeholder:text-muted/70 focus:border-primary focus:ring-2 focus:ring-primary/25";
 /* the undo note at the bottom (UndoToast.tsx) */
 const undoWords: Record<Lang, { deleted: (n: number) => string }> = {
   en: { deleted: (n) => `Order #${n} deleted` },
@@ -1219,7 +1218,7 @@ export function Orders() {
       <Suspense fallback={null}>
         <OpenFromAddress onOpen={setWantOpen} />
       </Suspense>
-      <DashboardBar active="orders" subtabs={o.tabs} subHrefs={["/orders", "/orders/invoices"]} activeSub={0} />
+      <DashboardBar active="orders" subtabs={o.tabs} activeSub={0} />
 
       <main data-lang-fade className="ob mx-auto max-w-[1720px] px-5 py-8 md:px-10">
         <span className="ob-eyebrow ob-reveal">

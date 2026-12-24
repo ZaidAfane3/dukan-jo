@@ -1,4 +1,4 @@
-/* The store language picked in setup (components/Onboarding.tsx saveMyStoreLanguage), review of PR #47, 19 Dec 2026:
+/* The store language picked in setup (saveMyStoreLanguage), review of PR #47, 19 Dec 2026:
    on a live store it goes on the store's design and on the designer's draft he left, so the draft's Save does not put
    the old language back. */
 import { beforeEach, describe, expect, it } from "vitest";

@@ -19,6 +19,7 @@ import { firstSale, fromFils, isTestOrder, orderAt, orderSplit, type CountedOrde
 import { dayNumberStart, jordanDayNumber, jordanParts, dateText, monthName, weekdayName, keyOfDayNumber } from "./jordanTime";
 import { jodText, MERCHANT_MONEY } from "./moneyText";
 import { EmptyState } from "./dash/EmptyState";
+import { calm } from "./playOnce";
 
 const DAY = 86_400_000;
 const MIX = [0, 28, 52, 76, 100];
@@ -89,7 +90,6 @@ export function activityData(orders: CountedOrder[], history: { day: string; vis
 }
 
 const clamp = (v: number, a: number, b: number) => Math.min(Math.max(v, a), b);
-const reducedMotion = () => typeof window !== "undefined" && !!window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
 
 /* A tiny spring for the tooltip (stiffness 520, damping 42, mass .6, as in the original) */
 function makeSpring(apply: (x: number, y: number) => void) {
@@ -126,7 +126,7 @@ function makeSpring(apply: (x: number, y: number) => void) {
     to(x: number, y: number) {
       s.tx = x;
       s.ty = y;
-      if (reducedMotion()) return this.jump(x, y);
+      if (calm()) return this.jump(x, y);
       if (!s.raf) {
         s.last = 0;
         s.raf = requestAnimationFrame(step);
@@ -210,7 +210,7 @@ export function ReportsActivity({ data, lang, campaignsHref, start = "calendar",
     return () => ro.disconnect();
   }, []);
   useEffect(() => {
-    setAnimate(!reducedMotion());
+    setAnimate(!calm());
     const t = window.setTimeout(() => setAnimate(false), 1400);
     return () => window.clearTimeout(t);
   }, [entrance]);

@@ -16,6 +16,7 @@ import { otherLang, wordKey, type ProductWords, type WordField } from "./product
 import { cleanSku, cleanSkus, cleanVatBp, lineFactsOf } from "./reportFacts";
 import { COLOUR_MAX, inBin, isKnownCity, isUnlimited, kindHasSizes, lineColour, productColours, productKind, productSizes, savedCities, sizeName, soldOnline, tookColoursOf, visitorEmail, withColourTotals, type LineColour, type ProductKind, type SizeStock } from "./safeOrder";
 import { ORDER_LIMITS } from "./safeOrder";
+import { objOf } from "./isObj";
 
 /* ============================== shared ============================== */
 
@@ -68,13 +69,11 @@ export function picture(v: unknown): string {
   return /^\/[a-z0-9_-]+(\/[a-z0-9_-]+)*\/[a-z0-9_.-]+\.(jpe?g|png|webp|gif)$/i.test(v) && !v.includes("..") ? v : "";
 }
 
-const record = (v: unknown): Record<string, unknown> | null => (v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : null);
-
 /** A saved list: each entry is cleaned, and the ones that can't be are dropped. Anything else gives an empty list. */
 export function cleanList<T>(raw: unknown, clean: (x: Record<string, unknown>) => T | null): T[] {
   if (!Array.isArray(raw)) return [];
   return raw.flatMap((x) => {
-    const r = record(x);
+    const r = objOf(x);
     const c = r && clean(r);
     return c ? [c] : [];
   });
@@ -164,7 +163,7 @@ export function cleanColours(x: Record<string, unknown>, pic: (v: unknown) => st
   const raw = Array.isArray(x.colours) ? x.colours : [];
   const own = x.colourPics === true;
   return stock.map((c) => {
-    const r = raw.find((y) => record(y)?.id === c.id) as Record<string, unknown> | undefined;
+    const r = raw.find((y) => objOf(y)?.id === c.id) as Record<string, unknown> | undefined;
     const images = own && Array.isArray(r?.images) ? r.images.map(pic).filter(Boolean).slice(0, COLOUR_MAX.pictures) : [];
     return { id: c.id, ar: c.ar, en: c.en, hex: c.hex, ...(images.length ? { images } : {}), ...(c.sizes ? { sizes: c.sizes } : { quantity: c.quantity }) };
   });
@@ -222,7 +221,7 @@ export function cleanProduct(raw: Record<string, unknown>): Product | null {
   if (id === null) return null;
   const price = money(x.price);
   const sale = money(x.sale);
-  const f = record(x.focus);
+  const f = objOf(x.focus);
   const images = Array.isArray(x.images) ? x.images.map(picture).filter(Boolean).slice(0, 6) : [];
   const categories = productCategories(x);
   return {
@@ -661,7 +660,7 @@ export function cleanCoupon(x: Record<string, unknown>): Coupon | null {
   const dtype = x.dtype === undefined ? undefined : oneOf(x.dtype, DISCOUNT_TYPES, kind === "shipping" ? "ship" : "order");
   const pos = (v: unknown) => count(v, 0);
   const amt = (v: unknown) => money(v) ?? 0;
-  const comb = record(x.comb);
+  const comb = objOf(x.comb);
   return {
     id: cleanLine(x.id, 60),
     type,
@@ -745,7 +744,7 @@ const invoicePicture = (v: unknown): string =>
 export const taxNumber = (v: unknown): string => (typeof v === "string" ? latin(v).replace(/\D/g, "").slice(0, INVOICE_MAX.taxNumber) : "");
 
 export function cleanInvoice(raw: unknown): InvoiceSettings {
-  const x = record(raw) ?? {};
+  const x = objOf(raw) ?? {};
   const d = defaultInvoice;
   const out = { ...d } as Record<string, unknown>;
   for (const [k, def] of Object.entries(d)) if (typeof def === "boolean") out[k] = typeof x[k] === "boolean" ? x[k] : def;

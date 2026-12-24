@@ -24,7 +24,7 @@ import { NEW_CATEGORY_MAX, productCategories, type Product } from "./records";
 import { cleanLine } from "./safe";
 import { CATEGORY_LIST_MAX, categoryItemOf, categoryOfName, categoryRenames, madeCategory, withCategoryNames, type CategoryItem, type CategoryRenames } from "./storefront/categories";
 import { designListsLosing, designWithCategoryRenames } from "./storefront/categoryLinks";
-import { arCount, countNum } from "./arCount";
+import { arCount, countNum, arProducts } from "./arCount";
 import { sameJson } from "./undo";
 import { useCategoryItems, XIcon } from "./productFields";
 import { tempId } from "./store/item";
@@ -83,7 +83,7 @@ const words = {
     hasSubs: "تحته تصنيفات أخرى، لذا يبقى تصنيفًا رئيسيًا.",
     newPh: "مثال: رجالي، نسائي، أولاد، بنات",
     add: "إضافة",
-    count: (n: number) => (n === 0 ? "لا منتجات فيه بعد" : arCount(n, { one: "منتج واحد", two: "منتجان", few: "منتجات", many: "منتجًا" })),
+    count: (n: number) => (n === 0 ? "لا منتجات فيه بعد" : arProducts(n)),
     remove: "حذف هذا التصنيف",
     removed: (n: number) => (n ? `يُحذف عند الحفظ: ${n === 1 ? "يفقد منتجه" : n === 2 ? "يفقد منتجاه" : "تفقد منتجاته"} هذا التصنيف` : "يُحذف عند الحفظ"),
     keep: "إبقاؤه",

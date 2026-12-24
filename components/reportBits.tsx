@@ -9,18 +9,6 @@ import { countNum } from "./arCount";
 /* Small pieces the home page (Dashboard.tsx), Abandoned carts and Reports share. They live here, not in Reports.tsx, so
    the pages that only need a counting number or a refresh button don't load the whole Reports page with them. */
 
-/** Small seeded random generator, so a given seed always gives the same numbers. */
-export function mulberry32(seed: number) {
-  let a = seed >>> 0;
-  return () => {
-    a = (a + 0x6d2b79f5) >>> 0;
-    let t = a;
-    t = Math.imul(t ^ (t >>> 15), t | 1);
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
-
 /** The bar or point of a chart that is pointed at, only while the chart still has it. A tap keeps its place on a phone, so
     a shorter period (a year, then this month) can come with a place past its last day: nothing is pointed at then. */
 export const pointed = (at: number | null, points: number): number | null => (at !== null && at >= 0 && at < points ? at : null);

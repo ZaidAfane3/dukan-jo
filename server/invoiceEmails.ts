@@ -36,6 +36,7 @@ import { readSetting, readSettings } from "./settings";
 import { returnDaysOf } from "@/components/returnsPromise";
 import { savedValue, savedValues } from "./store/values";
 import { langOr } from "@/components/langs";
+import { isObj } from "@/components/isObj";
 
 /* The store's invoice, emailed to its customer (owner, 14 Dec 2026: «متى تُرسل الفاتورة» now sends it).
 
@@ -69,7 +70,6 @@ import { langOr } from "@/components/langs";
      street (the rest hidden), and any phone number in the order's note masked to its last 3 digits. This is done here,
      so the full address and numbers never reach the browser. */
 
-const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
 
 /* ---------------- the link ---------------- */
 

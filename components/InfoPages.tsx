@@ -39,9 +39,6 @@ import { copy } from "./infoPagesWords";
 
 export { type InfoPage, PAGE_TITLE_MAX, fitPageTitle, typedPageTitle, titleHasDroppedSigns, TITLE_SIGNS_WORDS, newPageId, sameNamePage, SAME_NAME_WORDS } from "./infoPageParts";
 
-/* His unsaved changes to the pages (the designer's draft keeps these): see pageChanges.ts */
-export { keptPageChanges, pageChanges, withPageChanges, type PageChanges } from "./pageChanges";
-
 /* Ready pages a merchant can start a new page from. The text is a starting point he can edit. It never repeats the page's
    name: the page shows its title above it, and a renamed page kept the old name in its first line (designer notes) */
 export const pageTemplates: { id: string; name: Bi; title: Bi; content: Bi }[] = [
@@ -650,7 +647,7 @@ function Shell({ screen, children }: { screen: "policies" | "pages"; children: R
   const c = copy[lang];
   return (
     <div className="dash min-h-screen bg-page">
-      <DashboardBar active="pages" subtabs={[c.policies, c.pagesTab]} subHrefs={["/pages", "/pages/mine"]} activeSub={screen === "policies" ? 0 : 1} />
+      <DashboardBar active="pages" subtabs={[c.policies, c.pagesTab]} activeSub={screen === "policies" ? 0 : 1} />
       <main data-lang-fade className="mx-auto max-w-[1280px] px-5 pb-[60px] pt-[26px] md:px-7">
         {children}
       </main>

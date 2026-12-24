@@ -1,7 +1,7 @@
 "use client";
 
 import "./carts.css";
-import { arCount, arManyAt, countNum, spanText, arForm } from "./arCount";
+import { arManyAt, countNum, spanText, arForm, arProducts } from "./arCount";
 import "./cartsFrames.css";
 import "./cartsList.css";
 import Link from "next/link";
@@ -726,7 +726,7 @@ export function AbandonedCarts() {
 
   /* how long ago a cart was left, as the mock-up says it */
   const ago = (h: number) => hoursAgoText(now - h * 3_600_000, lang, now);
-  const pieces = (n: number) => (ar ? arCount(n, { one: "منتج واحد", two: "منتجان", few: "منتجات", many: "منتجًا" }) : `${countNum(n)} ${n === 1 ? "product" : "products"}`);
+  const pieces = (n: number) => (ar ? arProducts(n) : `${countNum(n)} ${n === 1 ? "product" : "products"}`);
   /* the «?» lines, with Diwan's numbers */
   /* (Arabic says «100 تذكير», «101 تذكير», not «تذكيرًا», after a whole hundred) */
   const reminders = (n: number) => (ar && (n === 0 || n >= 100) && n % 100 <= 2 ? `${countNum(n)} ${arManyAt(n, "تذكيرًا")}` : counted(t.nReminders, n));
@@ -745,7 +745,7 @@ export function AbandonedCarts() {
 
   return (
     <div className="dash min-h-screen bg-page">
-      <DashboardBar active="marketing" subtabs={m.tabs} subHrefs={["/marketing/abandoned-carts", "/marketing/reminders"]} activeSub={0} />
+      <DashboardBar active="marketing" subtabs={m.tabs} activeSub={0} />
 
       <main data-lang-fade className="cz mx-auto max-w-[1720px] px-5 py-8 md:px-10">
         <div className="cz-head">

@@ -4,6 +4,7 @@ import { cleanPlans, PLANS_DEFAULT, type PlansSetting } from "../plans";
 import { ARCHIVE_DEFAULT, archiveHoursOf, type ArchiveSetting } from "../orderArchive";
 import { RETURN_DAYS_MAX, RETURNS_DEFAULT, type ReturnsSetting } from "../returnRules";
 import { returnsBoth, type ReturnDays } from "../returnsPromise";
+import { isObj } from "../isObj";
 
 /* The platform settings Diwan can change (platform_settings rows), their starting values and the rules each value must pass.
    Plain TypeScript with no browser APIs: the settings route runs the same clean functions on every value it is sent, and the
@@ -564,8 +565,6 @@ export function okSupportNumber(v: string): boolean {
 /** A support email: empty, or one that looks like an address */
 export const okSupportEmail = (v: string): boolean => !v.trim() || !!cleanEmail(v);
 
-type Obj = Record<string, unknown>;
-const isObj = (v: unknown): v is Obj => !!v && typeof v === "object" && !Array.isArray(v);
 
 /* English and Arabic of one line, both written (null when either is missing) */
 function biLine(v: unknown, max: number): Bi | null {

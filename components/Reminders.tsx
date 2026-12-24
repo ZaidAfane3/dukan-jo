@@ -19,10 +19,9 @@ import type { Outcome } from "./store/backend";
 import { addItem, removeItem, restoreItem, setItem, undone, useKind } from "./store/memory";
 import { tempId } from "./store/ops";
 import { KindFailed, notKept } from "./store/words";
+import { field, headChip } from "./dash/looks";
 
 const LISTS = { abandoned: "reminders", repurchase: "repurchase" } as const;
-const field =
-  "w-full rounded-xl border border-control bg-card px-4 text-sm outline-none transition placeholder:text-muted/70 focus:border-primary focus:ring-2 focus:ring-primary/25";
 
 /* This page's colours: the line, the soft fill, the muted text and the brand's tints, kept in one place */
 const tone = {
@@ -325,14 +324,13 @@ export function Reminders({ kind = "abandoned" }: { kind?: "abandoned" | "repurc
       <DashboardBar
         active="marketing"
         subtabs={kind === "repurchase" ? [] : m.tabs}
-        subHrefs={kind === "repurchase" ? undefined : ["/marketing/abandoned-carts", "/marketing/reminders"]}
         activeSub={kind === "repurchase" ? 0 : 1}
       />
 
       <main data-lang-fade className="mx-auto max-w-[1720px] px-5 py-8 md:px-10">
         {/* The heading sits on the page, above the card: the eyebrow with the page's menu icon, the title with its last
             words in the accent colour, the line under it, and the "New reminder" button on the other side. */}
-        <span className="inline-flex items-center gap-2 rounded-full bg-dk-tint px-3.5 py-[7px] text-[12.5px] font-semibold leading-none text-dk-brand-ink">
+        <span className={headChip}>
           <Icon2 name={kind === "repurchase" ? "alarm" : "link"} size={15} />
           {c.eyebrow}
         </span>

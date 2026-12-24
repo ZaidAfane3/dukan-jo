@@ -24,6 +24,7 @@ import { savedValue } from "./store/values";
 import { joinSaved } from "./store/read";
 import { jordanStart } from "./jordanSql";
 import { langOr } from "@/components/langs";
+import { isObj } from "@/components/isObj";
 
 /* The emails visitors leave on a store (table store_signups, server/schema.ts), kept for the store's merchant only:
    - "newsletter": the store's newsletter block (POST /api/public/store/<link>/newsletter);
@@ -66,7 +67,6 @@ export type SignupResult =
   /* back in stock: the product, or that size or colour of it, is not in the store any more (his page is an older one) */
   | { status: 409; body: { result: "gone" } };
 
-const isObj = (x: unknown): x is Record<string, unknown> => !!x && typeof x === "object" && !Array.isArray(x);
 
 /* the shop at this link name, open for visitors, or the refusal */
 async function openShop(slug: unknown): Promise<{ id: string } | Extract<SignupResult, { status: 404 | 409 }>> {

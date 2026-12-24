@@ -8,6 +8,7 @@
 
 import type { QueryResultRow } from "pg";
 import { SETTING_DEFAULTS, type SettingKey } from "@/components/diwan/platformSettings";
+import { objOf } from "@/components/isObj";
 
 type Pool = { query: (sql: string, params?: unknown[]) => Promise<{ rows: QueryResultRow[] }> };
 
@@ -45,7 +46,6 @@ export type ActivityRow = {
 const PLAIN = new Set(["status", "priority", "role", "active", "mode", "price", "version", "featured", "sort", "placement", "audience", "template", "banner"]);
 
 const str = (v: unknown): string | null => (v == null ? null : typeof v === "string" || typeof v === "number" || typeof v === "boolean" ? String(v) : null);
-const obj = (v: unknown): Record<string, unknown> | null => (v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : null);
 const same = (a: unknown, b: unknown) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
 
 /** What changed between a "before" and an "after" kept in the log: plain values with both sides, the rest by name only */
@@ -74,8 +74,8 @@ function settingDiff(before: Record<string, unknown> | null, after: Record<strin
       if (a !== b) switches.push({ field: k, from: typeof b === "boolean" ? String(b) : null, to: String(a) });
       continue;
     }
-    const inA = obj(a);
-    const inB = obj(b);
+    const inA = objOf(a);
+    const inB = objOf(b);
     if (typeof inA?.on === "boolean" && typeof inB?.on === "boolean" && inA.on !== inB.on) {
       switches.push({ field: k, from: String(inB.on), to: String(inA.on) });
       if (same({ ...inA, on: null }, { ...inB, on: null })) continue;
@@ -88,22 +88,22 @@ function settingDiff(before: Record<string, unknown> | null, after: Record<strin
 }
 
 /* a name kept in the log as text, or in both languages ({ en, ar }: a theme's) */
-const nameOf = (v: unknown): string | null => str(v) || str(obj(v)?.en) || str(obj(v)?.ar) || null;
+const nameOf = (v: unknown): string | null => str(v) || str(objOf(v)?.en) || str(objOf(v)?.ar) || null;
 
 /** The safe facts of one line (see the top of this file) */
 function detailOf(action: string, meta: Record<string, unknown> | null, staffNames: Map<string, string>, targetName: string | null, targetId: string | null = null): Detail | null {
   const m = meta ?? {};
-  const before = obj(m.before);
-  const after = obj(m.after);
+  const before = objOf(m.before);
+  const after = objOf(m.after);
   const title = str(m.title) || nameOf(m.name) || str(m.slug) || undefined;
   switch (action) {
     case "ticket.update": {
       const changes: Change[] = [];
       for (const field of ["status", "priority"]) {
-        const c = obj(m[field]);
+        const c = objOf(m[field]);
         if (c) changes.push({ field, from: str(c.from), to: str(c.to) });
       }
-      const a = obj(m.assignee);
+      const a = objOf(m.assignee);
       if (a) {
         const name = (id: unknown) => (str(id) ? staffNames.get(String(id)) ?? `#${id}` : null);
         changes.push({ field: "assignee", from: name(a.from), to: name(a.to) });
@@ -185,7 +185,7 @@ function detailOf(action: string, meta: Record<string, unknown> | null, staffNam
     case "settings.change": {
       /* which parts of the setting changed, by name; only switches and short plain values (Bastah Ship's price) with both sides. A
          first save compares with the starting value. */
-      const start = targetId && targetId in SETTING_DEFAULTS ? obj(SETTING_DEFAULTS[targetId as SettingKey]) : null;
+      const start = targetId && targetId in SETTING_DEFAULTS ? objOf(SETTING_DEFAULTS[targetId as SettingKey]) : null;
       const d = settingDiff(before ?? start, after);
       return d.changes || d.changedFields ? d : null;
     }
@@ -222,7 +222,7 @@ const shopIdOf = (
 ) =>
   r.target_type === "shop"
     ? r.target_id
-    : (str(obj(r.meta)?.account) ?? str(obj(r.meta)?.shop) ?? (r.target_type && r.target_id ? owners?.get(`${r.target_type}:${r.target_id}`) ?? null : null));
+    : (str(objOf(r.meta)?.account) ?? str(objOf(r.meta)?.shop) ?? (r.target_type && r.target_id ? owners?.get(`${r.target_type}:${r.target_id}`) ?? null : null));
 
 /* the tables whose rows belong to one store, for the lines about them that don't name it */
 const OWNED: Record<string, string> = {
@@ -249,7 +249,7 @@ export async function describeActivity(pool: Pool, rows: AuditRow[]): Promise<Ac
   const shopIds = Array.from(new Set(rows.map((r) => shopIdOf(r, owners)).filter((x): x is string => !!x && /^\d{1,18}$/.test(x))));
   const staffIds = new Set<string>();
   for (const r of rows) {
-    const a = obj(obj(r.meta)?.assignee);
+    const a = objOf(objOf(r.meta)?.assignee);
     if (a?.from) staffIds.add(String(a.from));
     if (a?.to) staffIds.add(String(a.to));
     if (r.target_type === "staff" && r.target_id) staffIds.add(String(r.target_id));
@@ -276,7 +276,7 @@ export async function describeActivity(pool: Pool, rows: AuditRow[]): Promise<Ac
     docs.rows.map((d) => [String(d.id), { kind: String(d.kind), seq: d.seq == null ? null : Number(d.seq), removed: d.removed_at != null, ...(d.public_id ? { publicId: String(d.public_id) } : {}) }]),
   );
   return rows.map((r) => {
-    const meta = obj(r.meta);
+    const meta = objOf(r.meta);
     const sid = shopIdOf({ target_type: r.target_type, target_id: r.target_id, meta }, owners);
     /* the store's name now; for a store deleted since (or with no name at all), the name the line kept when it was
        written (meta.store), else its number, so the Store column never looks empty */

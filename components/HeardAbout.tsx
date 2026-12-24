@@ -18,6 +18,8 @@ import { StatefulButton } from "./StatefulButton";
 import { useSending } from "./useSending";
 import { guideOn } from "./welcomeGuideState";
 import { whyRefused } from "./whyRefused";
+import { DkIcon } from "./dash/Icon";
+import { DK_ICONS } from "./dash/iconData";
 
 /* «كيف سمعت عن بسطة؟» / "How did you hear about Bastah?" (owner, 15 Dec 2026): a small pop-up a new merchant gets once,
    the first time he is signed in, with a few big choices (one tap answers) and «تخطي» / "Skip". Answered or skipped, it
@@ -121,24 +123,13 @@ function settle(done: boolean) {
   });
 }
 
-/* the menu's two-tone megaphone (Dark line, its body in Lavender tint, no tile; same drawing as Campaigns.tsx), owner 15 Dec 2026:
-   decoration only */
-const MEGAPHONE_BODY = "M16 5.5C17.42 4.886 18.788 4.02 20 3.214C20.186 3.095 20.407 3.022 20.638 3.004C20.869 2.986 21.101 3.024 21.309 3.113C21.517 3.202 21.691 3.339 21.813 3.508C21.935 3.677 22 3.872 22 4.071V17.429C22 17.628 21.935 17.823 21.813 17.992C21.691 18.161 21.517 18.298 21.309 18.387C21.101 18.476 20.869 18.516 20.638 18.496C20.407 18.478 20.186 18.405 20 18.286C18.788 17.48 17.42 16.614 16 16C14.849 15.4 13.664 15 12.5 15H5C3.34315 15 2 13.6569 2 12V9.5C2 7.84315 3.34315 6.5 5 6.5H12.5C13.664 6.5 14.849 6.1 16 5.5Z";
-function MegaphoneIcon() {
-  return (
-    <svg aria-hidden viewBox="0 0 24 24" width="40" height="40" fill="none" stroke="var(--icon-line)" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
-      <path d={MEGAPHONE_BODY} fill="var(--icon-tint)" stroke="none" />
-      <path d={`${MEGAPHONE_BODY}M10 15V19C10 20.1046 9.10457 21 8 21C6.2 21 5.5 18.5 5.5 15M16 5.5V16`} />
-    </svg>
-  );
-}
-
-/* the same megaphone, huge, behind the page: its body in Lavender tint, its line Lavender (decoration only) */
+/* the menu's megaphone, huge, behind the page: its body in Lavender tint, its line Lavender (decoration only) */
+const [MEGAPHONE_BODY, MEGAPHONE] = [DK_ICONS.mega.t[1].d, DK_ICONS.mega.p[0][1].d];
 function BigMegaphone() {
   return (
     <svg viewBox="0 0 24 24" width="100%" height="100%" fill="none" stroke="rgb(var(--lavender))" strokeWidth="0.6" strokeLinecap="round" strokeLinejoin="round">
       <path d={MEGAPHONE_BODY} fill="rgb(var(--lavender-tint))" stroke="none" />
-      <path d={`${MEGAPHONE_BODY}M10 15V19C10 20.1046 9.10457 21 8 21C6.2 21 5.5 18.5 5.5 15M16 5.5V16`} />
+      <path d={MEGAPHONE} />
     </svg>
   );
 }
@@ -273,7 +264,7 @@ export function HeardAbout() {
   const all = [...ask.choices.map((c) => ({ id: c.id, label: lang === "ar" ? c.ar : c.en })), ...(ask.other ? [{ id: "other", label: w.other }] : [])];
   return (
     /* the whole page, not a pop-up (owner, 16 Dec 2026), with a huge megaphone behind it; same questions and rules */
-    <div data-dukkan-popup data-heard-about className="fixed inset-0 z-[100] overflow-y-auto overflow-x-hidden bg-page">
+    <div data-bastah-popup data-heard-about className="fixed inset-0 z-[100] overflow-y-auto overflow-x-hidden bg-page">
       <div aria-hidden className="pointer-events-none fixed -bottom-[12vh] -end-[10vw] h-[95vh] w-[95vh] opacity-[0.16] rtl:-scale-x-100">
         <BigMegaphone />
       </div>
@@ -287,7 +278,7 @@ export function HeardAbout() {
           aria-describedby="heard-about-sub"
           className="dash dk-pop m-auto w-full max-w-xl py-10 text-fg"
         >
-        <MegaphoneIcon />
+        <DkIcon name="mega" size={40} />
         <h2 id="heard-about-title" className="mt-4 text-3xl font-extrabold tracking-tight sm:text-4xl">
           {w.title(brandName(lang))}
         </h2>

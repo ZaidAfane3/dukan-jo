@@ -4,13 +4,14 @@ import { categoryOps, productHolder } from "./categories";
 import { HOLDERS } from "./categoryNames";
 import { designOps, draftOps, pagesOps, themesOps, type DesignFacts } from "./design";
 import { draftHolder, draftOps as igDraftOps, type DraftFacts } from "./igDraft";
-import { applySet, groupsDiff, hasExactly, isObject, MAX_VALUE, same, TEMP_ID, tempId, wholeGroups, withSet } from "./item";
+import { applySet, groupsDiff, hasExactly, MAX_VALUE, same, TEMP_ID, tempId, wholeGroups, withSet } from "./item";
 import { addOrder } from "./manualOrder";
 import { orderOps, type OrderFacts } from "./ownOrders";
 import { previewOrder } from "./previewOrder";
 import { isKind, isList, isRemoved, itemOf, keyOf, KINDS, LISTS, listOf, readKind, rowsOf, type ItemSet, type Kind, type Kinds, type ListKind, type ListRule, type Lists, type One, type OneKind, type Row } from "./kinds";
 import { productOps, type ProductFacts } from "./products";
 import { setupOps } from "./setup";
+import { isObj } from "../isObj";
 
 export { applySet, tempId };
 
@@ -99,7 +100,7 @@ const LIST_OPS: Readonly<Record<string, OpRule>> = {
     once: true,
     read(v) {
       const op = v as ListOp<Op>;
-      if (!hasExactly(v, ["op", "kind", "id", "value"], ["last"]) || !TEMP_ID.test(op.id) || (Object.hasOwn(v, "last") && v.last !== true) || !isObject(v.value)) return null;
+      if (!hasExactly(v, ["op", "kind", "id", "value"], ["last"]) || !TEMP_ID.test(op.id) || (Object.hasOwn(v, "last") && v.last !== true) || !isObj(v.value)) return null;
       const known: string[] = ruleOf(op.kind).groups.flat();
       const named = Object.keys(v.value);
       return named.length && named.every((f) => known.includes(f)) ? op : null;
@@ -118,7 +119,7 @@ const LIST_OPS: Readonly<Record<string, OpRule>> = {
     },
   },
   set: {
-    read: (v) => (hasExactly(v, ["op", "kind", "id", "was", "set"]) && isObject(v.was) && isObject(v.set) && wholeGroups(ruleOf(v.kind as ListKind), v.was, v.set) ? (v as Op) : null),
+    read: (v) => (hasExactly(v, ["op", "kind", "id", "was", "set"]) && isObj(v.was) && isObj(v.set) && wholeGroups(ruleOf(v.kind as ListKind), v.was, v.set) ? (v as Op) : null),
     async run(held, op: ListOp<ItemSet>) {
       const { rows, at, item } = await find(held, op);
       if (!item) return { no: "changed" };
@@ -128,7 +129,7 @@ const LIST_OPS: Readonly<Record<string, OpRule>> = {
     },
   },
   remove: {
-    read: (v) => (hasExactly(v, ["op", "kind", "id"], ["was"]) && (!Object.hasOwn(v, "was") || isObject(v.was)) ? (v as Op) : null),
+    read: (v) => (hasExactly(v, ["op", "kind", "id"], ["was"]) && (!Object.hasOwn(v, "was") || isObj(v.was)) ? (v as Op) : null),
     async run(held, op: ListOp<{ was?: Row }>, { now }) {
       const { rows, at, item } = await find(held, op);
       if (!item) return;
@@ -161,7 +162,7 @@ export function opRule(kind: Kind, op: string): OpRule | null {
 /** An op as it was sent, or null when it is not one: an unknown kind or op, a part too many or too few, a field a page
     may not set */
 export function readOp(v: unknown): Op | null {
-  if (!isObject(v) || typeof v.op !== "string" || !isKind(v.kind) || typeof v.id !== "string" || !v.id) return null;
+  if (!isObj(v) || typeof v.op !== "string" || !isKind(v.kind) || typeof v.id !== "string" || !v.id) return null;
   return opRule(v.kind, v.op)?.read(v) ?? null;
 }
 

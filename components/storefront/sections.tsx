@@ -1078,7 +1078,7 @@ const sectionNames = {
     in it (emptyForCustomers), or it is drawn only as the welcome pop-up (nothing on the page to scroll to: config.ts
     drawnWhere, which only a block of the home page can be: `home`; a page's own sign-up is drawn in its place there). A
     sign-up inside the footer is drawn there, so a link to it leads there. The store (StorefrontTheme hiddenPart, with the
-    screen size and what it measured) and the designer's link notes (panels.tsx LinkTargets, for the home page's blocks or
+    screen size and what it measured) and the designer's link notes (PageLink.tsx LinkTargets, for the home page's blocks or
     a page's) both ask this, then the one rule for the link itself (categoryLinks.ts partLinkShows). */
 export function partUnseen(sec: SectionConfig, data: PartData, lang: Lang, sells: Sells, shop: string, home: boolean): boolean {
   return drawnWhere(sec, home) === "popup" || emptyForCustomers(sec, data, lang, sells, shop);

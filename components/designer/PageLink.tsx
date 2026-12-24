@@ -147,7 +147,7 @@ export function useCategoryList() {
 }
 
 /** Under a link whose words name one of the store's categories (a tile called "Women" sent to the product grid): the live
-    store opens that category's page instead (sections.tsx nameOpensCategory), so it is said here, with a press that sets
+    store opens that category's page instead (sectionBase.tsx nameOpensCategory), so it is said here, with a press that sets
     the link to the category itself so the setting says what happens */
 export function NameOpensCategory({ lang, labels, link, onLink }: { lang: Lang; labels: (string | undefined)[]; link: string | undefined; onLink: (to: string) => void }) {
   const cats = useStoreCategories(lang);

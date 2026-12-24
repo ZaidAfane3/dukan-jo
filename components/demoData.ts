@@ -12,6 +12,7 @@ import { returnAmount, type ReturnReason, type ReturnState } from "./returnRules
 import type { MerchantReturn } from "@/server/returns";
 import { TOUR_RETURNS_KEY, type TourReturns } from "./tourReturnsKept";
 import { roundFils, keptMoney } from "./moneyText";
+import { mulberry32 } from "./mulberry32";
 
 /* Everything the platform tour shows: a made-up perfume store with made-up products, orders,
    customers and coupons. Nothing here belongs to a real store, person or phone number. */
@@ -21,18 +22,6 @@ import { roundFils, keptMoney } from "./moneyText";
 const DAY = 86_400_000;
 const HOUR = 3_600_000;
 const bi = (lang: Lang, en: string, ar: string) => (lang === "ar" ? ar : en);
-
-/** A repeatable random series (the same tour every time, in both languages) */
-function series(seed: number) {
-  let a = seed >>> 0;
-  return () => {
-    a = (a + 0x6d2b79f5) >>> 0;
-    let t = a;
-    t = Math.imul(t ^ (t >>> 15), t | 1);
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
 
 /* ---------- the tour's abandoned carts (Marketing > Abandoned carts, and the sums the home page and Reports show) ---------- */
 
@@ -201,7 +190,7 @@ export function demoSeed(lang: Lang): { values: Record<string, string>; local: R
   const keyOf = (i: number) => ((i + 1) * 2654435761 >>> 0).toString(16).padStart(8, "0") + ((i + 7) * 40503 >>> 0).toString(16).padStart(8, "0");
 
   /* ---------- the orders: about a year of them, most in the last three months ---------- */
-  const rnd = series(20261218);
+  const rnd = mulberry32(20261218);
   const pick = <T,>(list: readonly T[]) => list[Math.floor(rnd() * list.length)];
   /* how often each product is bought */
   const weights: [number, number][] = [[10, 7], [2, 6], [1, 6], [6, 4], [7, 3], [3, 3], [4, 2], [8, 3], [11, 3], [12, 3]];
@@ -609,7 +598,7 @@ export function tourVisitStats(nowMs = Date.now()): VisitStats {
   const today = new Date(`${jordanDayKey(nowMs)}T00:00:00Z`).getTime();
   /* each day's visits: about 45 a day lately, fewer a year ago, more on Thursday and Friday evenings */
   const dayVisits = (daysAgo: number) => {
-    const r = series(Math.floor((today - daysAgo * DAY) / DAY))();
+    const r = mulberry32(Math.floor((today - daysAgo * DAY) / DAY))();
     const base = daysAgo <= 90 ? 40 + ((90 - daysAgo) / 90) * 14 : daysAgo <= 180 ? 24 : daysAgo <= 365 ? 13 : 10;
     const wd = new Date(today - daysAgo * DAY).getUTCDay();
     return Math.round(base * (0.75 + r * 0.5) * (wd === 4 || wd === 5 ? 1.25 : 1));
@@ -627,7 +616,7 @@ export function tourVisitStats(nowMs = Date.now()): VisitStats {
   const dateOf = (daysAgo: number) => new Date(today - daysAgo * DAY).toISOString().slice(0, 10);
   const monthDays = new Date(today).getUTCDate() - 1;
   const lastHour = Math.max(4, Math.round((dayVisits(0) * hourShare[hourNow]) / shareSum));
-  const rm = series(Math.floor(nowMs / (5 * 60_000)));
+  const rm = mulberry32(Math.floor(nowMs / (5 * 60_000)));
   /* the hour's visitors shared out over its twelve bars, so the bars add up to the number over them */
   const shares = Array.from({ length: 12 }, () => 0.4 + rm() * 1.2);
   const upTo = (i: number) => Math.round((counts(lastHour).visitors * shares.slice(0, i).reduce((a, b) => a + b, 0)) / shares.reduce((a, b) => a + b, 0));

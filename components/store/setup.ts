@@ -1,9 +1,10 @@
 import { cleanSetup } from "../safeAccount";
 import { SLUG_RULE, visibleLength } from "../safe";
 import type { SavedSetup } from "../setup";
-import { hasExactly, isObject, same } from "./item";
+import { hasExactly, same } from "./item";
 import type { KindRule } from "./kinds";
 import type { Holding, Op, OpRule } from "./ops";
+import { isObj } from "../isObj";
 
 /* THE STORE'S SETUP. His fields go one change at a time. His link and a step he finished are ops of their own: a page
    never sends `slug` or `done` as a field. */
@@ -15,8 +16,8 @@ export const setupKind: KindRule<SetupValue> = {
   key: "seen-setup",
   /* the saved text has pickup and shipping beside the other fields; a value that was read has them in `delivery` */
   read(v) {
-    const o = isObject(v) ? v : { pays: [] };
-    const { pickup, shipping, ...rest } = cleanSetup(isObject(o.delivery) ? { ...o, pickup: o.delivery.pickup, shipping: o.delivery.shipping } : o) as SavedSetup;
+    const o = isObj(v) ? v : { pays: [] };
+    const { pickup, shipping, ...rest } = cleanSetup(isObj(o.delivery) ? { ...o, pickup: o.delivery.pickup, shipping: o.delivery.shipping } : o) as SavedSetup;
     return { ...rest, delivery: { pickup: pickup === true, shipping } };
   },
   write: (v) => JSON.stringify(flatSetup(v)),

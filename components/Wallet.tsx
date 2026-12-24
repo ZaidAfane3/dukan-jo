@@ -30,11 +30,12 @@ import { orderStatusName } from "./ordersContent";
 import { BASTAH_B } from "./bastahLogoArt";
 import { DateRangePicker } from "./dash/DatePicker";
 import { levelOf, deliveredText, ordersText, thresholdsOf, type WalletData, type WalletPay } from "./bastahCard";
-import { growIn, Icon, Line, reduced, shrinkOut, TICK, WalletGlyph, WalletToast, X_PATH, type Lang, type WalletToastMsg } from "./walletBits";
+import { growIn, Icon, Line, shrinkOut, TICK, WalletGlyph, WalletToast, X_PATH, type Lang, type WalletToastMsg } from "./walletBits";
 import "./wallet.css";
 import { EmptyState } from "./dash/EmptyState";
 import { Jod } from "./Jod";
 import { PAY_WORDS } from "./orderWords";
+import { calm } from "./playOnce";
 
 /* The merchant's Wallet («المحفظة»): his store's money, as the owner approved it on 12 Dec 2026 (the mock-up's
    words, word for word). Customers pay him directly; Bastah never holds their money. His
@@ -143,7 +144,7 @@ function BastahCard({ level, w, store, mini = false, onOpen, expanded }: { level
   /* the shine follows the cursor while it moves over the card, and fades when it leaves (not with reduced motion) */
   const move = (e: React.PointerEvent) => {
     const c = ref.current;
-    if (!c || mini || reduced()) return;
+    if (!c || mini || calm()) return;
     const r = c.getBoundingClientRect();
     c.classList.add("is-lit");
     c.style.setProperty("--mx", `${(30 + ((e.clientX - r.left) / r.width) * 40).toFixed(1)}%`);

@@ -73,6 +73,7 @@ import { bumpRev, changeValue, putValue, savedValue, savedValues } from "./store
 import { countUses } from "./store/uses";
 import { parsed } from "./rowValues";
 import { isPaid } from "@/components/storeNumbers";
+import { isObj } from "@/components/isObj";
 
 /* Orders customers place on a store's public page (app/[slug], POST /api/public/store/<slug>/orders), kept in
    store_orders so they reach the merchant (GET /api/orders) wherever he signs in.
@@ -100,7 +101,6 @@ import { isPaid } from "@/components/storeNumbers";
 export const shopLock = (q: { query: PoolClient["query"] }, accountId: string | number) =>
   q.query(`SELECT pg_advisory_xact_lock(71002, ($1::bigint % 2147483647)::int)`, [accountId]);
 
-const isObj = (x: unknown): x is Record<string, unknown> => !!x && typeof x === "object" && !Array.isArray(x);
 
 type Shop = { account_id: string; slug: string; status: string; paused: boolean; published: boolean };
 

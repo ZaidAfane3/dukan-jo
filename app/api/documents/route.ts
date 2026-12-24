@@ -4,8 +4,8 @@ import { db } from "@/server/db";
 import { ACCOUNT_BYTES, ACTIVE, BODY_MAX, checkUpload, documentName, documentsRoute, MERCHANT_KINDS, merchantDocument, partnerKind, partnerName, PER_ACCOUNT, PER_PARTNER, REJECTED_SHOWN, type CheckedFile, type MerchantKind } from "@/server/documents";
 import { storageFull } from "@/server/media";
 import { inTransaction } from "@/server/tickets";
-import { courierPhoneKey, HOLD_MINUTES, ownCourierPhone } from "@/server/courierProof";
-import { savedMobile } from "@/components/phone";
+import { HOLD_MINUTES, ownCourierPhone } from "@/server/courierProof";
+import { savedMobile, courierPhoneKey } from "@/components/phone";
 import { doneAgain } from "@/server/onceKey";
 import { savedValue, saveLock } from "@/server/store/values";
 

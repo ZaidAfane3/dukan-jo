@@ -28,6 +28,7 @@ import { parsed } from "./rowValues";
 import { roundFils } from "@/components/moneyText";
 import { jordanStart, jordanMoment, jordanDate } from "./jordanSql";
 import { langOr } from "@/components/langs";
+import { isObj } from "@/components/isObj";
 
 /* Carts customers leave on a store (table store_carts, server/schema.ts), for Marketing > Abandoned carts.
 
@@ -76,7 +77,6 @@ const CITY_MAX = 60;
 const KEY = /^[A-Za-z0-9-]{16,64}$/;
 const LINK = /^(\d{1,18})-([0-9a-f]{32})$/;
 
-const isObj = (x: unknown): x is Record<string, unknown> => !!x && typeof x === "object" && !Array.isArray(x);
 
 /* fingerprints made for one shop only, so a copy of the database can't tell that the same person shopped in two stores */
 const keyHash = (accountId: string, key: string) => blind(`cart:${accountId}:${key}`);

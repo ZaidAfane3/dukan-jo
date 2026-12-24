@@ -16,7 +16,8 @@ import { FileDrop } from "./FileDrop";
 import { approvedForPhone, hasUsableProof, MAX_PROOFS, ProofRows, proofsInPlay, ProofsUnread, syncProofPartner, unreadWords, usePartnerProofs } from "./partnerProofs";
 import { typedMoney } from "./records";
 import { currencyWord } from "./moneyText";
-import { bad, card3d, FieldError, focusFirst, icon, inputClass, Label, PhoneField, PreviewPanel, RequiredNote, SaveButton, type StepProps, StepSave, TwoTone } from "./OnboardingParts";
+import { bad, card3d, FieldError, focusFirst, icon, Label, PhoneField, PreviewPanel, RequiredNote, SaveButton, type StepProps, StepSave, TwoTone } from "./OnboardingParts";
+import { field } from "./dash/looks";
 
 /* The setup's fifth step (Onboarding.tsx): delivery and the ways to pay */
 
@@ -208,7 +209,7 @@ export function ShippingStep({ store, onSave }: StepProps) {
               aria-describedby={checked && !shipServes(platform, city) ? "ob-ship-city-gone" : undefined}
               value={shipCityShown(platform, city, lang)}
               onChange={(e) => { setCity(e.target.value); if (errors.city) setErrors((x) => ({ ...x, city: undefined })); }}
-              className={`${inputClass} h-12 ${errors.city ? bad : ""}`}
+              className={`${field} h-12 ${errors.city ? bad : ""}`}
             >
               <option value="">{s.cityPh}</option>
               {/* only the cities Bastah Ship serves now */}
@@ -229,7 +230,7 @@ export function ShippingStep({ store, onSave }: StepProps) {
               onChange={(e) => { setAddress(e.target.value); if (errors.address) setErrors((x) => ({ ...x, address: undefined })); }}
               placeholder={s.addressPh}
               maxLength={ACCOUNT_LIMITS.address}
-              className={`${inputClass} h-12 ${errors.address ? bad : ""}`}
+              className={`${field} h-12 ${errors.address ? bad : ""}`}
             />
             {errors.address && <FieldError id="ob-ship-address-err">{errors.address}</FieldError>}
           </div>
@@ -333,7 +334,7 @@ export function ShippingStep({ store, onSave }: StepProps) {
             onChange={(e) => { setName(e.target.value); if (errors.name) setErrors((x) => ({ ...x, name: undefined })); }}
             placeholder={s.namePhs[kind]}
             maxLength={ACCOUNT_LIMITS.shipName}
-            className={`${inputClass} h-12 ${errors.name ? bad : ""}`}
+            className={`${field} h-12 ${errors.name ? bad : ""}`}
           />
           {errors.name && <FieldError id="ob-ship-name-err">{errors.name}</FieldError>}
         </div>
@@ -365,7 +366,7 @@ export function ShippingStep({ store, onSave }: StepProps) {
               value={fee}
               onChange={(e) => { setFee(typedMoney(e.target.value, 3)); if (errors.fee) setErrors((x) => ({ ...x, fee: undefined })); }}
               placeholder="0"
-              className={`${inputClass} h-12 ps-14 text-start ${errors.fee ? bad : ""}`}
+              className={`${field} h-12 ps-14 text-start ${errors.fee ? bad : ""}`}
             />
           </div>
           {errors.fee && <FieldError id="ob-ship-fee-err">{errors.fee}</FieldError>}

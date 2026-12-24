@@ -40,10 +40,11 @@ import {
 } from "../safeOrder";
 import type { SavedSetup } from "../setup";
 import { cleanCategoryList, type CategoryItem } from "../storefront/categories";
-import { hasExactly, isObject, TEMP_ID } from "./item";
+import { hasExactly, TEMP_ID } from "./item";
 import type { Row } from "./kinds";
 import type { Did, Not } from "./ops";
 import { addOwnOrder, madeBy, setupOf, type OrderCtx, type OrderHeld, type OwnOrder } from "./ownOrders";
+import { isObj } from "../isObj";
 
 /* AN ORDER HE PLACES IN HIS OWN STORE PREVIEW: what the checkout offers, and the order it makes, priced from his saved
    products and discounts as the public store prices one (server/storeOrders.ts placeStoreOrder). The checkout shows
@@ -67,7 +68,7 @@ export function previewCustomer(orders: readonly Row[], phone: string, email: st
   const mine = orders.filter(
     (o) => o.status !== "cancelled" && o.status !== "refunded" && ((ph && typeof o.phone === "string" && phoneDigits(o.phone) === ph) || (em && typeof o.email === "string" && o.email.toLowerCase() === em)),
   );
-  const used = mine.flatMap((o) => (Array.isArray(o.discounts) ? o.discounts.flatMap((d: unknown) => (typeof d === "string" ? [d] : isObject(d) && typeof d.id === "string" ? [d.id] : [])) : []));
+  const used = mine.flatMap((o) => (Array.isArray(o.discounts) ? o.discounts.flatMap((d: unknown) => (typeof d === "string" ? [d] : isObj(d) && typeof d.id === "string" ? [d.id] : [])) : []));
   return { orders: mine.length, used };
 }
 
@@ -149,7 +150,7 @@ export function previewCatalog(products: readonly Row[], lines: readonly Preview
     out.cats.set(id, productCategories(p));
     const first = (v: unknown) => (Array.isArray(v) ? safeStoredImage(v[0]) : "");
     if (first(p.images)) out.images.set(id, first(p.images));
-    if (colours.length && p.colourPics === true && Array.isArray(p.colours)) for (const c of p.colours) if (isObject(c) && first(c.images)) out.images.set(`${id}|${String(c.id)}`, first(c.images));
+    if (colours.length && p.colourPics === true && Array.isArray(p.colours)) for (const c of p.colours) if (isObj(c) && first(c.images)) out.images.set(`${id}|${String(c.id)}`, first(c.images));
   }
   if (out.items.length) return out;
   /* a sample is there in each size and colour it was picked in, with no end to its stock */
@@ -276,7 +277,7 @@ export type PreviewOp = { op: "preview"; kind: "orders"; id: string; value: Prev
 
 const text = (v: unknown, max: number): v is string => typeof v === "string" && v.length <= max;
 const isSample = (v: unknown): v is PreviewSample =>
-  isObject(v) &&
+  isObj(v) &&
   hasExactly(v, ["name", "price"], ["image", "colour", "cats"]) &&
   text(v.name, PRODUCT_MAX.name) &&
   money(v.price) !== null &&
@@ -284,7 +285,7 @@ const isSample = (v: unknown): v is PreviewSample =>
   (v.colour === undefined || lineColour(v.colour) !== null) &&
   (v.cats === undefined || (Array.isArray(v.cats) && v.cats.length <= PRODUCT_MAX.categories && v.cats.every((c) => text(c, 80))));
 const isLine = (l: unknown): l is PreviewLine =>
-  isObject(l) &&
+  isObj(l) &&
   hasExactly(l, ["id", "qty"], ["size", "colour", "sample"]) &&
   Number.isSafeInteger(l.id) &&
   Number.isSafeInteger(l.qty) &&
@@ -295,7 +296,7 @@ const isLine = (l: unknown): l is PreviewLine =>
 /* (what is right in them is checkCheckout's to say) */
 const WORDS = ["name", "phone", "email", "fulfil", "city", "address", "note", "deliveryNote", "pay"];
 const isForm = (v: unknown): v is PreviewForm =>
-  isObject(v) &&
+  isObj(v) &&
   hasExactly(v, [...WORDS, "lines"], ["contact", "speed", "code"]) &&
   WORDS.every((k) => text(v[k], 1000)) &&
   (v.contact === undefined || v.contact === "phone" || v.contact === "email") &&

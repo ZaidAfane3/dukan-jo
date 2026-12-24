@@ -10,7 +10,7 @@ import { Field, input, Toggle } from "./controls";
 import { pageLinksNote } from "./PageLink";
 
 /* Editing a page of the store (an info page) inside the designer. What he types goes into the designer's draft (the
-   designer's Save puts it on the store, like the rest of the design: InfoPages.tsx setDesignerPages), and the preview
+   designer's Save puts it on the store, like the rest of the design: infoPagesStore.ts setDesignerPages), and the preview
    shows the page as he writes it. */
 
 const words = {

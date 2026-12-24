@@ -11,6 +11,7 @@ import { cleanDate, cleanLine, cleanLines, cleanMoney, emailOf, isSlug, safeColo
 import type { SavedSetup } from "./setup";
 import { PRODUCT_MAX } from "./records";
 import { PRODUCT_KINDS, productKind, productSizes, savedCities, savedFreeOwn, savedOwnSpeeds, savedPays, type ProductKind } from "./safeOrder";
+import { objOf } from "./isObj";
 
 /** The longest each field may be. The form fields use the same numbers. */
 export const ACCOUNT_LIMITS = {
@@ -30,8 +31,6 @@ export const ACCOUNT_LIMITS = {
   shipFee: 100,
 };
 
-type Obj = Record<string, unknown>;
-const obj = (v: unknown): Obj | null => (v && typeof v === "object" && !Array.isArray(v) ? (v as Obj) : null);
 const whole = (v: unknown, min: number, max: number, fallback: number) =>
   typeof v === "number" && Number.isInteger(v) && v >= min && v <= max ? v : fallback;
 const time = (v: unknown) => whole(v, 0, 8.64e15, 0);
@@ -58,7 +57,7 @@ export const DOB_MIN = "1900-01-01";
 export const dobError = { en: "Enter a real date of birth.", ar: "أدخل تاريخ ميلاد صحيحًا." };
 
 export function cleanProfile(v: unknown): Profile {
-  const p = obj(v) ?? {};
+  const p = objOf(v) ?? {};
   return {
     name: cleanLine(p.name, ACCOUNT_LIMITS.name),
     /* kept as typed (but cleaned) so a wrong saved email can still be seen and corrected */
@@ -83,12 +82,12 @@ export const profileFollows = (now: Profile, from: Profile, to: Profile): Profil
 /* ---------------- first-time setup ---------------- */
 
 export function cleanSetup(v: unknown, tasks = 6): SavedSetup | null {
-  const s = obj(v);
+  const s = objOf(v);
   if (!s) return null;
   const done = Array.from({ length: tasks }, (_, i) => (Array.isArray(s.done) ? s.done[i] === true : false));
-  const pr = obj(s.product);
+  const pr = objOf(s.product);
   const price = typeof pr?.price === "string" || typeof pr?.price === "number" ? cleanMoney(pr.price) : "";
-  const sh = obj(s.shipping);
+  const sh = objOf(s.shipping);
   return {
     name: cleanLine(s.name, ACCOUNT_LIMITS.storeName),
     description: cleanLines(s.description, ACCOUNT_LIMITS.description),
@@ -173,7 +172,7 @@ export function cleanTickets(v: unknown, categories = 10): Ticket[] {
   if (!Array.isArray(v)) return [];
   const out: Ticket[] = [];
   for (const item of v.slice(0, ACCOUNT_LIMITS.tickets)) {
-    const t = obj(item);
+    const t = objOf(item);
     if (!t) continue;
     const id = typeof t.id === "string" && /^#\d{1,9}$/.test(t.id) ? t.id : "";
     const subject = cleanLine(t.subject, ACCOUNT_LIMITS.subject);

@@ -6,6 +6,7 @@ import type { OwnedTheme } from "@/components/themes";
 import { savedOfAll } from "./store/read";
 import type { Reader } from "./store/values";
 import { roundFils } from "@/components/moneyText";
+import { isObj } from "@/components/isObj";
 
 /* Which themes a store really has. The purchases Bastah recorded (theme_purchases, written by app/api/themes/purchase) are
    the only proof: what a browser saves about itself (the "owned" list in its seen-themes) is checked against them here,
@@ -84,7 +85,6 @@ export async function themeOwner(q: Query, accountId: string | number): Promise<
   return (id) => !paid.has(id) || bought.has(id);
 }
 
-const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
 
 /** The theme a saved seen-themes value (its text, or read already) says the store uses: the theme in use, or for one of
     his copies of a theme (a customized copy, or "Make a copy") the theme it was made from, so a copy or edit of a theme

@@ -94,7 +94,7 @@ export function HeroCards({ lang, ids, onChange }: { lang: Lang; ids?: number[];
   const [products, setProducts] = useState<{ id: number; name: string; category: string }[]>([]);
   useEffect(() => setProducts(readProducts(true)), [lists]);
   /* a picked product he hid or that is out of the list for now stays picked (the store skips it and shows the next one, up
-     to 3: sections.tsx Hero), so it comes back when he shows it again; only the shown ones count toward the 3. When it
+     to 3: Hero.tsx), so it comes back when he shows it again; only the shown ones count toward the 3. When it
      comes back with 3 others picked, the store shows the first 3 in his order: the ones after them are marked as not shown. */
   const shownIds = (ids ?? []).filter((id) => products.some((p) => p.id === id));
   const on = shownIds.slice(0, 3);

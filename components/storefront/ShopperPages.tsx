@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { useBoxErrors } from "../useSending";
-import { CLIQ_SENT, isOrderStatus, statusWord, type OrderStatus, payWord } from "../orderWords";
+import { CLIQ_SENT, isOrderStatus, statusWord, payWord } from "../orderWords";
 import { DatePicker } from "../dash/DatePicker";
 import { dateText } from "../jordanTime";
 import { latestBirthday } from "../records";
@@ -13,6 +13,7 @@ import { colourName, inLang, KNOWN_CITIES } from "../safeOrder";
 import type { NoticeWay } from "../orderNoticeRules";
 import { RATING_TEXT_MAX, ratingAfter, type RatingForm } from "./ratingRules";
 import type { ReturnPolicy } from "./ReturnRequest";
+import type { ShopperOrder as Order } from "@/server/shoppers";
 import { AccountLoading, hello, I, loadedPage, MENU, meNow, notThisAccount, post, RED, refreshShopper, setMe, setOut, tabWord, TINT, useShopper, useSignOut, type AccountTab, type Lang } from "./ShopperAccount";
 import { useStoreTone } from "./storeTone";
 import { useWindowFocus } from "./useWindowFocus";
@@ -28,31 +29,6 @@ import { P, card, cardRadius, field, fieldRadius, primaryBtn, primaryStyle } fro
 /* the return page alone, and its picture box: only for who asks for a return */
 const ReturnRequest = loadedPage(() => import("./ReturnRequest").then((m) => m.ReturnRequest));
 
-type Order = {
-  key: string;
-  number: number;
-  store: { name: string; slug: string };
-  created: number;
-  status: OrderStatus;
-  items: { name: string; qty: number; price: number; size?: string; colour?: { ar: string; en: string }; image?: string }[];
-  subtotal: number;
-  discount: number;
-  delivery: number;
-  total: number;
-  fulfil: "delivery" | "pickup";
-  /* nothing in it is delivered; the delivery fee the store still confirms (server/shoppers.ts) */
-  noShip?: true;
-  feeOpen?: true;
-  city: string;
-  pay: "cliq" | "cash" | "card";
-  paid: boolean;
-  awaitingPayment: boolean;
-  /* his rating of it, when he gave one (rated once it was delivered: RateOrder) */
-  rating?: { stars: number; text: string; show: boolean };
-  /* the code for his next order at this store it gave him once delivered, and its last day (YYYY-MM-DD): only while it
-     can be used (server/shoppers.ts) */
-  nextCode?: { code: string; ends: string };
-};
 type Rating = NonNullable<Order["rating"]>;
 /* the rating as the server saved it (null: none) and the order's status now, when the answer said it */
 type Rated = (r: Rating | null, status?: Order["status"]) => void;

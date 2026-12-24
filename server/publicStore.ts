@@ -27,6 +27,7 @@ import { publicCategoryList } from "@/components/storefront/categories";
 import { savedCategories } from "@/components/store/categories";
 import { joinSavedKeys } from "./store/read";
 import { parsed } from "./rowValues";
+import { isObj } from "@/components/isObj";
 
 /* A store as anyone sees it at its address (app/[slug] and GET /api/public/store/<slug>). The shop is found by its link
    name in the shops table; its saved data (store_data, opened by db()) is read only for the few keys a storefront
@@ -47,7 +48,6 @@ import { parsed } from "./rowValues";
    use is read (server/themeOwnership.ts themeInUse), to know whether the store bought it; nothing of it is sent out. */
 const READ_KEYS = ["seen-setup", "seen-storefront", "seen-products", "seen-pages", "seen-maintenance", "seen-themes", "seen-coupons", "seen-categories"];
 
-const isObj = (x: unknown): x is Record<string, unknown> => !!x && typeof x === "object" && !Array.isArray(x);
 const strings = (v: unknown, max: number) => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string").slice(0, max) : undefined);
 
 /* one saved product, with only the parts a storefront reads; the storefront checks each value again (toStoreProduct).

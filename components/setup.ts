@@ -57,7 +57,7 @@ export function accountName(): string {
   }
 }
 
-/* The name a store shows while he has not typed one: the designer's own default (designer/panels.tsx). Never his own
+/* The name a store shows while he has not typed one: the designer's own default (designer/identityForms.tsx). Never his own
    name from signup: that is the account's name, not the store's. */
 export const defaultStoreName = (lang: "en" | "ar") => (lang === "ar" ? "متجرك" : "Your store");
 

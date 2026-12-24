@@ -42,6 +42,9 @@ export const isJordanNumber = (value: string) => jordanNumber(value) !== "";
 /** A saved phone as a +962 field shows it: the 9 digits of a Jordan mobile, otherwise what was typed (cleaned). */
 export const shownMobile = (value: string) => jordanMobile(value) || typedPhone(value);
 
+/** What tells one courier's phone from another's: the 9 digits of a Jordan mobile, otherwise all its digits ("" for none) */
+export const courierPhoneKey = (phone: string | null | undefined): string => (phone ? jordanMobile(phone) || phone.replace(/\D/g, "") : "");
+
 /** A Jordan mobile in the one form it is saved in (+9627XXXXXXXX), or "" when it is not one. */
 export const savedMobile = (value: string) => {
   const d = jordanMobile(value);

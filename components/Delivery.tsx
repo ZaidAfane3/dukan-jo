@@ -44,14 +44,13 @@ import { useStoreLanguage } from "./storefront/storeLanguageNow";
 import { Jod } from "./Jod";
 import { PAY_WORDS } from "./orderWords";
 import { ANY_PHONE_MAX } from "./phone";
+import { field } from "./dash/looks";
 
 /* The delivery options a merchant chose in setup. Until now there was no place to change them. With his own delivery
    partner he can also add or remove the partner's proof here, the same files as in the setup's shipping step: they go
    to Bastah's team to check (components/partnerProofs.tsx). */
 
 const card = "rounded-2xl bg-card shadow-sm ring-1 ring-fg/10";
-const field =
-  "w-full rounded-xl border border-control bg-card px-4 text-sm outline-none transition placeholder:text-muted/70 focus:border-primary focus:ring-2 focus:ring-primary/25";
 /* a field with a mistake in it */
 const bad = "!border-rose-500 focus:!ring-rose-500/25";
 

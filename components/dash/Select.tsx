@@ -12,6 +12,7 @@ import "./gooey.css";
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { placeIn, refit, type Rect } from "./gooeyPlace";
 import { createPortal } from "react-dom";
+import { calm } from "../playOnce";
 
 /* ---------- the original's springs, turned into CSS linear() curves ---------- */
 /* A spring is simulated once (stiffness k, damping c, mass m) and sampled into a linear() easing, so the browser plays
@@ -45,7 +46,6 @@ const ROW_H = 44;
 const PAD = 10;
 const MAXH = 340;
 
-const reduced = () => typeof window !== "undefined" && !!window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
 
 /** The row the arrows are on stays in sight in an open list */
 function useRowInSight(list: React.RefObject<HTMLUListElement | null>, act: number, open: boolean) {
@@ -166,7 +166,7 @@ export function GooeyMenu({
       return;
     }
     setShown(false);
-    const t = window.setTimeout(() => setMounted(false), reduced() ? 0 : Math.min(SNAP.d, 520));
+    const t = window.setTimeout(() => setMounted(false), calm() ? 0 : Math.min(SNAP.d, 520));
     return () => window.clearTimeout(t);
   }, [open]);
 
@@ -313,7 +313,7 @@ export function GooeyMenu({
   }
 
   const { r, pr } = geo;
-  const rm = reduced();
+  const rm = calm();
   /* the drawing box holds the pill and the panel with 24px to spare all round, so the blur is never cut */
   const x0 = Math.min(r.left, pr.left) - 24;
   const y0 = Math.min(r.top, pr.top) - 24;
@@ -449,7 +449,7 @@ export function Select({
   const close = (refocus: boolean) => {
     setOpen(false);
     /* after the fold starts, the keyboard goes back to the pill */
-    if (refocus) window.setTimeout(() => trig.current?.focus({ preventScroll: true }), reduced() ? 0 : 90);
+    if (refocus) window.setTimeout(() => trig.current?.focus({ preventScroll: true }), calm() ? 0 : 90);
   };
   const choose = (i: number) => {
     const o = options[i];
@@ -602,7 +602,7 @@ export function MultiSelect({
   };
   const close = (refocus: boolean) => {
     setOpen(false);
-    if (refocus) window.setTimeout(() => trig.current?.focus({ preventScroll: true }), reduced() ? 0 : 90);
+    if (refocus) window.setTimeout(() => trig.current?.focus({ preventScroll: true }), calm() ? 0 : 90);
   };
 
   useRowInSight(list, act, open);

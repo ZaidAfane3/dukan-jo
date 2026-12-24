@@ -29,6 +29,7 @@ import { KNOWN_CITIES } from "./safeOrder";
 import { latin } from "./digits";
 import { anyCategoryOf, renamedCategories, type CategoryItem, type CategoryRenames } from "./storefront/categories";
 import { storeToday, storeTime } from "./jordanTime";
+import { isObj } from "./isObj";
 
 /** The three kinds a discount combines with (amount off products and buy X get Y are both product discounts) */
 export type DiscountClass = "prod" | "order" | "ship";
@@ -90,7 +91,7 @@ export function runningNextCoupon(list: Coupon[], f: DiscountFeatures, today = s
 }
 
 /** The automatic discounts the store sent the cart, checked before use */
-export const sentDiscounts = (list: unknown): Coupon[] => (Array.isArray(list) ? list.flatMap((x) => cleanCoupon(x && typeof x === "object" && !Array.isArray(x) ? x : {}) ?? []) : []);
+export const sentDiscounts = (list: unknown): Coupon[] => (Array.isArray(list) ? list.flatMap((x) => cleanCoupon(isObj(x) ? x : {}) ?? []) : []);
 
 /** A discount as a customer's cart may know it: what it takes off and when, without its uses, its note or when it was
     made (the server sends these with the store and with a code that was accepted) */

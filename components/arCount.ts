@@ -12,6 +12,9 @@ export function arCount(n: number, w: { one: string; two: string; few: string; m
   return `${shown} ${arFew(n) ? w.few : arManyAt(n, w.many)}`;
 }
 
+/** A count of products as the subject: «منتج واحد», «منتجان», «3 منتجات», «11 منتجًا», «100 منتج» */
+export const arProducts = (n: number): string => arCount(n, { one: "منتج واحد", two: "منتجان", few: "منتجات", many: "منتجًا" });
+
 /** Whether a count takes the plural (3 to 10 of each hundred): its verb is then feminine («نُقلت 3 طلبات», «نُقل 11 طلبًا») */
 export const arFew = (n: number): boolean => n % 100 >= 3 && n % 100 <= 10;
 

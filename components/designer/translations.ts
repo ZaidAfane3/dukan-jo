@@ -5,6 +5,7 @@ import { findTheme } from "../themes";
 import { sampleTexts as readyTexts } from "./copy";
 import type { Lang } from "../Prefs";
 import type { Draft, Update } from "./panelParts";
+import { isObj } from "../isObj";
 
 /* Every word of the store is written twice, in English and in Arabic, and the designer edits the one of the language it is in.
    These find the texts written in one language only, so the designer can say the other one still shows the old words: the ones
@@ -338,7 +339,7 @@ function unswapped(v: unknown, was: unknown, shown: Set<string>): unknown {
     if (!back && !rest.length) return v;
     const o = (back ? swapBi(v) : { ...v }) as Record<string, unknown>;
     /* the rest of it (a header link's dropdown) is put back like any other part */
-    const w = was && typeof was === "object" && !Array.isArray(was) ? (was as Record<string, unknown>) : {};
+    const w = isObj(was) ? was : {};
     for (const [k, x] of rest) o[k] = unswapped(x, w[k], shown);
     return o;
   }
@@ -354,7 +355,7 @@ function unswapped(v: unknown, was: unknown, shown: Set<string>): unknown {
       return unswapped(x, n !== null ? named.get(n) : old[i], shown);
     });
   }
-  const w = was && typeof was === "object" && !Array.isArray(was) ? (was as Record<string, unknown>) : {};
+  const w = isObj(was) ? was : {};
   const o: Record<string, unknown> = {};
   for (const [k, x] of Object.entries(v)) o[k] = unswapped(x, w[k], shown);
   return o;

@@ -15,7 +15,7 @@
 
 import type { QueryResultRow } from "pg";
 import { cleanSetup } from "@/components/safeAccount";
-import { jordanMobile } from "@/components/phone";
+import { courierPhoneKey } from "@/components/phone";
 import { HOLD_MAX_MINUTES, HOLD_MINUTES } from "@/components/proofHold";
 import { seal } from "./crypto";
 import { db } from "./db";
@@ -24,8 +24,6 @@ import { logMerchant } from "./merchantLog";
 type Query = { query: (sql: string, params?: unknown[]) => Promise<{ rows: QueryResultRow[]; rowCount?: number | null }> };
 
 /** A courier phone in the one form two numbers are compared in (the 9 digits of a Jordan mobile); "" for none */
-export const courierPhoneKey = (phone: string | null | undefined): string => (phone ? jordanMobile(phone) || phone.replace(/\D/g, "") : "");
-
 /** approved_phone of an old approval pinned while the store had no own courier saved: it is for no courier, so it never
     matches a phone (courierPhoneKey of it is "" and courierApprovals skips it rather than reading it as "any") */
 export const NO_COURIER = "none";

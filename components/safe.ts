@@ -430,6 +430,9 @@ export function noLongDash(v: unknown, lang: "en" | "ar"): unknown {
     .replace(/\s*[\u2013\u2014]+\s*/g, lang === "ar" ? "، " : ", ");
 }
 
+/** What was typed, without its HTML tags (anything but text stays as it is, for the cleaners here) */
+export const noTags = (v: unknown) => (typeof v === "string" ? v.replace(/<\/?[a-z][^<>]*>/gi, "") : v);
+
 /** Same as cleanLine, but keeps line breaks (at most two empty lines in a row). */
 export function cleanLines(s: unknown, max = 2000): string {
   if (typeof s !== "string") return "";

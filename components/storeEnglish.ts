@@ -1,3 +1,5 @@
+import { isObj } from "./isObj";
+
 /* A store's language, «لغة المتجر» / "Store language" (owner, 18 Dec 2026): Arabic only, English only, or both. Chosen in
    the setup's Store identity step and in the designer's Store identity (one drop-down each, the same value), and kept in
    the store's design as header.storeLanguage ("ar" | "en" | "both"), with header.showLanguage (the language button's
@@ -30,7 +32,6 @@ export function designLanguage(design: unknown): StoreLanguage {
     it keeps none: its kept design's choice, else (no design made yet) the one picked in the setup alone, `language`,
     which the designer puts on the design it makes (storage.ts pendingDraftLanguage). His unsaved `work` is never asked. */
 export function draftLanguage(draft: unknown): StoreLanguage | null {
-  const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
   if (!isObj(draft)) return null;
   if (isObj(draft.kept) && isObj(draft.kept.config)) return designLanguage(draft.kept.config);
   return isStoreLanguage(draft.language) ? draft.language : null;

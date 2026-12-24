@@ -28,7 +28,8 @@ import { PRODUCT_KINDS, kindHasSizes, kindShips, renamedSizes, sizeName, sizeTwi
 import { RudeNote } from "./RudeNote";
 import { amountTooBig, currencyWord } from "./moneyText";
 import { Jod } from "./Jod";
-import { bad, card3d, FieldError, focusFirst, icon, inputClass, Label, RequiredNote, SaveButton, type StepProps, StepSave, TwoTone } from "./OnboardingParts";
+import { bad, card3d, FieldError, focusFirst, icon, Label, RequiredNote, SaveButton, type StepProps, StepSave, TwoTone } from "./OnboardingParts";
+import { field } from "./dash/looks";
 
 /* The setup's fourth step (Onboarding.tsx): the first product */
 
@@ -306,7 +307,7 @@ function ProductForm({ store, onSave }: StepProps) {
               onChange={(e) => { setName(e.target.value); if (errors.name) setErrors((x) => ({ ...x, name: undefined })); }}
               placeholder={p.namePh}
               maxLength={ACCOUNT_LIMITS.productName}
-              className={`${inputClass} h-12 ${errors.name ? bad : ""}`}
+              className={`${field} h-12 ${errors.name ? bad : ""}`}
             />
             {errors.name && <FieldError id="ob-product-name-err">{errors.name}</FieldError>}
           </div>
@@ -324,7 +325,7 @@ function ProductForm({ store, onSave }: StepProps) {
                 onChange={(e) => { setPrice(typedMoney(e.target.value)); if (errors.price) setErrors((x) => ({ ...x, price: undefined })); }}
                 inputMode="decimal"
                 placeholder={p.pricePh}
-                className={`${inputClass} h-12 pe-14 ${errors.price ? bad : ""}`}
+                className={`${field} h-12 pe-14 ${errors.price ? bad : ""}`}
               />
             </div>
             {errors.price && <FieldError id="ob-product-price-err">{errors.price}</FieldError>}
@@ -339,7 +340,7 @@ function ProductForm({ store, onSave }: StepProps) {
               placeholder={lang === "ar" ? "اكتب التفاصيل التي يحتاجها عملاؤك" : "Write the details your customers need"}
               rows={3}
               maxLength={PRODUCT_MAX.description}
-              className={`${inputClass} resize-y py-3`}
+              className={`${field} resize-y py-3`}
             />
             <RudeNote lang={lang} text={description} />
           </div>
@@ -369,7 +370,7 @@ function ProductForm({ store, onSave }: StepProps) {
               kind={kind}
               sizes={sizes}
               error={errors.sizes}
-              inputClass={inputClass}
+              inputClass={field}
               /* a product in colours: each size's stock is its colours' together, shown and not typed here */
               lockedQty={held ? sizes.map((z) => Math.max(0, Math.floor(Number(z.quantity) || 0))) : undefined}
               lockedNote={held ? heldSizesNote : undefined}
@@ -399,7 +400,7 @@ function ProductForm({ store, onSave }: StepProps) {
               onUnlimited={(v) => { setUnlimited(v); if (errors.quantity) setErrors((x) => ({ ...x, quantity: undefined })); }}
               onQuantity={(v) => { setQuantity(latin(v).replace(/\D/g, "").replace(/^0+(?=\d)/, "").slice(0, QTY_DIGITS)); if (errors.quantity) setErrors((x) => ({ ...x, quantity: undefined })); }}
               inputId="ob-product-quantity"
-              inputClass={`${inputClass} ${errors.quantity ? bad : ""}`}
+              inputClass={`${field} ${errors.quantity ? bad : ""}`}
               error={errors.quantity}
               required
               neutral={!physical}
@@ -427,7 +428,7 @@ function ProductForm({ store, onSave }: StepProps) {
             </div>
 
             <div className="mt-4">
-              <Tilt max={20} className="store-preview">
+              <Tilt className="store-preview">
                 <div style={{ transformStyle: "preserve-3d" }}>
                   <div className={`mx-auto p-4 transition-all duration-500 ${card3d} ${device === "mobile" ? "max-w-[15rem]" : ""}`} style={{ transform: "translateZ(15px)", transformStyle: "preserve-3d" }}>
                     <div className={`flex gap-4 ${device === "mobile" ? "flex-col-reverse" : "items-center"}`}>
@@ -436,7 +437,7 @@ function ProductForm({ store, onSave }: StepProps) {
                         <p className="mt-2 text-sm font-semibold">
                           {priceNumber > 0 ? <Jod n={priceNumber} lang={lang} fixed curAs="span" /> : <span className="text-muted">-</span>}
                         </p>
-                        {/* what he wrote about it, under "About this product" as the product page shows it (storefront/sections.tsx) */}
+                        {/* what he wrote about it, under "About this product" as the product page shows it (storefront/ProductPage.tsx) */}
                         {description.trim() && (
                           <div className="mt-3">
                             <p className="text-[11px] font-bold">{lang === "ar" ? "عن المنتج" : "About this product"}</p>

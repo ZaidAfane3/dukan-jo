@@ -10,10 +10,10 @@ import { lostSession, stopped } from "../session";
 import { hereValue, setHereValues } from "../pageStorage";
 import { bounceIfSuspended } from "../suspended";
 import { noteTourMove } from "../tourMoves";
-import { isObject } from "./item";
 import { checkKind, EVERY_KIND, isKind, isList, itemOf, keyOf, readKind, type Kind, type Kinds, type ListKind, type Row } from "./kinds";
 import { holdOver, itemsOf, kindIn, runOps, savedNow, type Facts, type Items, type Op } from "./ops";
 import { setupAfterProducts } from "./setup";
+import { isObj } from "../isObj";
 
 /* Where the store's values are (memory.ts asks here, the pages never do): Bastah's server for a signed-in merchant, or
    this browser (pageStorage.ts) for a guest and for the tour's made-up store, which send nothing. */
@@ -47,19 +47,19 @@ export type Backend = {
   send: (ops: readonly Op[], o: { wait?: number; leaving?: boolean; anew?: boolean }) => Promise<Done>;
 };
 
-const valuesIn = (v: unknown): Values => Object.fromEntries(Object.entries(isObject(v) ? v : {}).flatMap(([k, x]) => (isKind(k) ? [[k, checkKind(k, x)]] : [])));
+const valuesIn = (v: unknown): Values => Object.fromEntries(Object.entries(isObj(v) ? v : {}).flatMap(([k, x]) => (isKind(k) ? [[k, checkKind(k, x)]] : [])));
 function itemsIn(v: unknown): Items {
   const items = (kind: ListKind, list: unknown) =>
-    (Array.isArray(list) ? list : []).flatMap((x: Row) => (typeof x?.id === "string" && typeof x.at === "number" ? [{ id: x.id, at: x.at, value: isObject(x.value) ? itemOf(kind, x.value) : null }] : []));
-  return Object.fromEntries(Object.entries(isObject(v) ? v : {}).flatMap(([k, list]) => (isKind(k) && isList(k) ? [[k, items(k, list)]] : [])));
+    (Array.isArray(list) ? list : []).flatMap((x: Row) => (typeof x?.id === "string" && typeof x.at === "number" ? [{ id: x.id, at: x.at, value: isObj(x.value) ? itemOf(kind, x.value) : null }] : []));
+  return Object.fromEntries(Object.entries(isObj(v) ? v : {}).flatMap(([k, list]) => (isKind(k) && isList(k) ? [[k, items(k, list)]] : [])));
 }
 /* said as { word: ids } */
-const outcomesIn = (v: unknown): Record<string, string> => Object.fromEntries(Object.entries(isObject(v) ? v : {}).flatMap(([word, ids]) => (Array.isArray(ids) ? ids : []).map((id) => [String(id), word])));
+const outcomesIn = (v: unknown): Record<string, string> => Object.fromEntries(Object.entries(isObj(v) ? v : {}).flatMap(([word, ids]) => (Array.isArray(ids) ? ids : []).map((id) => [String(id), word])));
 /* what a "changed" says of each of many (ownOrders.ts answer) */
-const ofMany = (more?: Record<string, unknown>) => (isObject(more?.outcomes) ? { said: more } : {});
-const kindsIn = <T>(v: unknown, is: (x: unknown) => x is T): Partial<Record<Kind, T>> => Object.fromEntries(Object.entries(isObject(v) ? v : {}).filter((x): x is [string, T & {}] => isKind(x[0]) && is(x[1])));
+const ofMany = (more?: Record<string, unknown>) => (isObj(more?.outcomes) ? { said: more } : {});
+const kindsIn = <T>(v: unknown, is: (x: unknown) => x is T): Partial<Record<Kind, T>> => Object.fromEntries(Object.entries(isObj(v) ? v : {}).filter((x): x is [string, T & {}] => isKind(x[0]) && is(x[1])));
 const isText = (x: unknown): x is string => typeof x === "string";
-const isStep = (x: unknown): x is { from: string; to: string } => isObject(x) && isText(x.from) && isText(x.to);
+const isStep = (x: unknown): x is { from: string; to: string } => isObj(x) && isText(x.from) && isText(x.to);
 const saidIn = (d: Record<string, unknown>): Said | undefined =>
   typeof d.rev === "number" ? { rev: d.rev, now: typeof d.now === "number" ? d.now : Date.now(), versions: kindsIn(d.versions, isStep), values: valuesIn(d.values), items: itemsIn(d.items) } : undefined;
 /* what an outcome says of the items: nothing when there is no list in it */
@@ -104,7 +104,7 @@ const server: Backend = {
     const had = kinds.flatMap((k) => (have[k] === undefined ? [] : [`${k}:${have[k]}`]));
     const r = await merchantCall(`/api/store/kinds?of=${kinds.join(",")}${had.length ? `&have=${had.join(",")}` : ""}`, "GET", undefined, kinds.some(isList) ? { wait: LIST_WAIT } : {});
     if (r?.status === 401 || r?.data.result === "other-account") lostSession();
-    if (r?.status !== 200 || typeof r.data.rev !== "number" || !isObject(r.data.values)) return null;
+    if (r?.status !== 200 || typeof r.data.rev !== "number" || !isObj(r.data.values)) return null;
     return { rev: r.data.rev, values: valuesIn(r.data.values), versions: kindsIn(r.data.versions, isText), same: Array.isArray(r.data.same) ? r.data.same.filter(isKind) : [] };
   },
   async send(asked, { wait, leaving, anew }) {
@@ -132,7 +132,7 @@ const server: Backend = {
     const said = saidIn(d);
     if (r.status === 200) {
       const outcomes = d.outcomes === undefined ? {} : { outcomes: outcomesIn(d.outcomes) };
-      return { outcome: { result: "ok", ...(Array.isArray(d.gone) ? { gone: d.gone.filter(isText) } : {}), ...withItems(said?.items), ...outcomes, data: isObject(d.data) ? d.data : {} }, said, before };
+      return { outcome: { result: "ok", ...(Array.isArray(d.gone) ? { gone: d.gone.filter(isText) } : {}), ...withItems(said?.items), ...outcomes, data: isObj(d.data) ? d.data : {} }, said, before };
     }
     if (r.status === 401 || d.result === "other-account") lostSession();
     if (r.status === 423) void bounceIfSuspended();

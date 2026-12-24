@@ -287,7 +287,7 @@ export function Invoices() {
 
   return (
     <div className="dash min-h-screen bg-page">
-      <DashboardBar active="orders" subtabs={o.tabs} subHrefs={["/orders", "/orders/invoices"]} activeSub={1} />
+      <DashboardBar active="orders" subtabs={o.tabs} activeSub={1} />
 
       <main data-lang-fade className="mx-auto max-w-[1720px] px-5 py-8 md:px-10">
         {/* the page's head: its name, the title with its last words in the brand's script, and Restore defaults */}

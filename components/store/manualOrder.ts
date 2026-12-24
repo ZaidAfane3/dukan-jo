@@ -7,10 +7,11 @@ import { isCity, ORDER_LIMITS, ownCities, SIZE_MAX, unitPrice } from "../safeOrd
 import { visibleLength } from "../safe";
 import { jordanMobile } from "../phone";
 import { fromFils, toFils } from "../storeNumbers";
-import { hasExactly, isObject, same, TEMP_ID } from "./item";
+import { hasExactly, same, TEMP_ID } from "./item";
 import type { Row } from "./kinds";
 import type { Did, Not } from "./ops";
 import { addOwnOrder, cleanOwnOrder, madeBy, putOrder, setupOf, type OrderCtx, type OrderHeld, type OwnOrder } from "./ownOrders";
+import { isObj } from "../isObj";
 
 /* AN ORDER HE ADDS BY HAND («+ New order»): what its form asks, what is wrong with it, and the order it makes from his
    saved products. The form shows these answers and the server gives the same ones. */
@@ -98,9 +99,9 @@ const text = (v: unknown, max: number) => typeof v === "string" && v.length <= m
 /* the most lines one order takes: as many as a return of it can name (orderFacts.ts cleanPartLines) */
 const LINES_MAX = 500;
 const isLine = (l: unknown): boolean =>
-  isObject(l) && hasExactly(l, ["id", "qty"], ["size"]) && recordId(l.id) !== null && Number.isSafeInteger(l.qty) && (l.qty as number) >= 1 && (l.qty as number) <= ORDER_LIMITS.qty && (l.size === undefined || text(l.size, SIZE_MAX.name));
+  isObj(l) && hasExactly(l, ["id", "qty"], ["size"]) && recordId(l.id) !== null && Number.isSafeInteger(l.qty) && (l.qty as number) >= 1 && (l.qty as number) <= ORDER_LIMITS.qty && (l.size === undefined || text(l.size, SIZE_MAX.name));
 const isForm = (v: unknown): v is ManualForm =>
-  isObject(v) &&
+  isObj(v) &&
   hasExactly(v, ["customer", "phone", "way", "pay", "lines"], ["city", "address", "fee", "note"]) &&
   text(v.customer, ORDER_MAX.customer) &&
   text(v.phone, 40) &&

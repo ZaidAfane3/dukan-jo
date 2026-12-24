@@ -3,6 +3,7 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { LEVEL_NAMES, type ShipLevel } from "./diwan/platformSettings";
 import { speedKey, speedName, type SpeedOffer } from "./safeOrder";
+import { calm } from "./playOnce";
 
 /* Bastah Ship's delivery speeds as every page draws them (docs/ship-options-spec.md; the look is the redesign mock-up's
    section 30): the speed's picture (two-tone, the icon rule: the --icon-line stroke and one --icon-tint shape, no tile), its
@@ -84,7 +85,6 @@ export function SpeedBadge({ level, lang }: { level: ShipLevel; lang: "en" | "ar
   );
 }
 
-const reduced = () => typeof window !== "undefined" && !!window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
 
 /** A number that counts to its new value (about half a second, easing out) whenever it changes, or from `from` each time
     `replay` changes (a speed just picked counts up from 0). With reduced motion it just changes. */
@@ -96,7 +96,7 @@ export function CountUp({ value, format, from, replay }: { value: number; format
     const start = first.current ? value : from ?? last.current;
     first.current = false;
     last.current = value;
-    if (reduced() || start === value) return setShown(value);
+    if (calm() || start === value) return setShown(value);
     const t0 = performance.now();
     let raf = 0;
     const step = (now: number) => {

@@ -212,7 +212,7 @@ export function TwoStepPrompt() {
   const [phoneOk, setPhoneOk] = useState(false);
   const [by, setBy] = useState<"email" | "phone">("email");
   const phone = phoneOk && by === "phone";
-  /* drawn: shown, or fading away after it closed (CSS in globals.css: .two-step-in / .two-step-rise / .two-step-out) */
+  /* drawn: shown, or fading away after it closed (CSS in globals.css: .two-step-in / .two-step-out) */
   const [drawn, setDrawn] = useState(false);
   if (show && !drawn) setDrawn(true);
   const leaving = drawn && !show;
@@ -383,11 +383,11 @@ export function TwoStepPrompt() {
   return createPortal(
     <>
     {/* the answer is not in yet: the page's loading look over it (the dashboard's, as the page itself shows it first).
-        Marked as one of Bastah's own layers (data-dukkan-popup), so the calm-page check made the moment the answer comes
+        Marked as one of Bastah's own layers (data-bastah-popup), so the calm-page check made the moment the answer comes
         (it is still drawn then) does not take it for something the merchant opened: it kept the ask off the first page
         after signing in */}
     {waiting && !show && (
-      <div data-two-step-wait data-dukkan-popup className="fixed inset-0 z-[110] overflow-hidden bg-page">
+      <div data-two-step-wait data-bastah-popup className="fixed inset-0 z-[110] overflow-hidden bg-page">
         <DashSkeleton variant={pathname === "/dashboard" ? "home" : "form"} />
       </div>
     )}
@@ -397,7 +397,7 @@ export function TwoStepPrompt() {
         <div
           ref={box}
           data-two-step-prompt
-          data-dukkan-popup
+          data-bastah-popup
           role="dialog"
           aria-modal="true"
           aria-labelledby="two-step-prompt-title"

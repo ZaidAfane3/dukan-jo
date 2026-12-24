@@ -4,9 +4,10 @@ import { INSTAGRAM_ID, money, PRODUCT_MAX } from "../records";
 import { cleanLine, cleanLines } from "../safe";
 import { renamedCategories, type CategoryRenames } from "../storefront/categories";
 import type { CategoryHolder } from "./categories";
-import { hasExactly, isObject, same } from "./item";
+import { hasExactly, same } from "./item";
 import type { ListKind, ListRule } from "./kinds";
 import type { Op, OpRule } from "./ops";
+import { isObj } from "../isObj";
 
 /* THE INSTAGRAM IMPORT'S DRAFT: the posts he is about to import, each as he changed it in the review, so he can leave and
    go on later. The same for the server and the pages. One tab at a time changes it, so what is sent last stays.
@@ -127,7 +128,7 @@ export const draftOps: Readonly<Record<string, OpRule>> = {
       if (v.id !== DRAFT) return null;
       if (hasExactly(v, ["op", "kind", "id", "clear"])) return v.clear === true ? (v as Op) : null;
       if (!hasExactly(v, ["op", "kind", "id"], ["put", "out"]) || (v.put === undefined && v.out === undefined)) return null;
-      const put = v.put === undefined || (Array.isArray(v.put) && v.put.every(isObject) && isIds(v.put.map((x) => x.id)));
+      const put = v.put === undefined || (Array.isArray(v.put) && v.put.every(isObj) && isIds(v.put.map((x) => x.id)));
       return put && (v.out === undefined || isIds(v.out)) ? (v as Op) : null;
     },
     async run(held, op: { put?: Record<string, unknown>[]; out?: string[]; clear?: true }, { facts }) {

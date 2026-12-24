@@ -1,3 +1,5 @@
+import { isObj } from "./isObj";
+
 /* The words, links and pictures of Bastah's own landing page (the page at "/"), its nav and its footer. This
    file is the only source of the website's copy (nothing in the database or Diwan changes it): to change the website, edit
    SITE_DEFAULTS below and ship the code. The page's sections, in order, are drawn by components/Nav.tsx (header and phone
@@ -488,8 +490,6 @@ export function partGap(a: string, b: string): string {
 
 /* ---------------- one language ---------------- */
 
-type Obj = Record<string, unknown>;
-const isObj = (v: unknown): v is Obj => !!v && typeof v === "object" && !Array.isArray(v);
 
 /** The same shape with every { en, ar } pair turned into the text of one language */
 export type Localized<T> = T extends Bi ? string : T extends (infer U)[] ? Localized<U>[] : T extends object ? { [K in keyof T]: Localized<T[K]> } : T;

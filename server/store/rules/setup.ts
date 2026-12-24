@@ -2,7 +2,7 @@ import { hasDoubleDash, reservedForNew } from "@/components/safe";
 import { cleanProduct, parseList } from "@/components/records";
 import { readKind, type Kinds } from "@/components/store/kinds";
 import { setupKind, STEP, withStep } from "@/components/store/setup";
-import { courierPhoneKey, handOverProofs } from "@/server/courierProof";
+import { handOverProofs } from "@/server/courierProof";
 import { db } from "@/server/db";
 import { logMerchant } from "@/server/merchantLog";
 import { slugTaken } from "@/server/shops";
@@ -11,6 +11,7 @@ import type { No, Tx } from "../change";
 import { putValue, savedValue } from "../values";
 import type { Client } from "./context";
 import { sellRule } from "./live";
+import { courierPhoneKey } from "@/components/phone";
 
 const no = (result: string, more?: { held: true }): No => ({ status: 409, body: { result, ...more } });
 

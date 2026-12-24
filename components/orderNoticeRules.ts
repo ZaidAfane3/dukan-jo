@@ -1,4 +1,5 @@
-import { cleanLine, cleanLines } from "./safe";
+import { cleanLine, cleanLines, noTags } from "./safe";
+import { isObj } from "./isObj";
 
 /* The emails a store's customer gets after each step of his order (Marketing > Customer notifications,
    components/CustomerEmails.tsx; sent by server/orderNotices.ts). Plain TypeScript with no browser or server APIs: the
@@ -101,14 +102,12 @@ export const NOTICE_WAY_DEFAULTS: Record<Exclude<NoticeWay, "delivery">, Partial
 
 /* room for a text over the limit to be kept long enough to be refused, never quietly cut */
 const ROOM = 2;
-const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
 
 /** His texts as they are kept: plain text (the email shows it as text, never as HTML), a one-line subject and a message
     of paragraphs, cleaned like his other texts and never cut (`noticeTooLong` says what is over). "" = the starting words. */
 export function cleanNoticeText(v: unknown): NoticeText {
   const o = isObj(v) ? v : {};
   /* a whole tag pasted in (<b>, <script>…</script>) goes, not just its brackets, so no "b…/b" is left in his words */
-  const noTags = (v: unknown) => (typeof v === "string" ? v.replace(/<\/?[a-z][^<>]*>/gi, "") : v);
   const one = (x: unknown): NoticeWords => {
     const w = isObj(x) ? x : {};
     return { subject: cleanLine(noTags(w.subject), NOTICE_MAX.subject * ROOM), body: cleanLines(noTags(w.body), NOTICE_MAX.body * ROOM) };

@@ -14,6 +14,7 @@ import { ordersList, type OwnOrder } from "./ownOrders";
 import { productList } from "./products";
 import { reportList, type SavedReport } from "./reports";
 import { setupKind, type SetupValue } from "./setup";
+import { isObj } from "../isObj";
 
 /* THE KINDS A STORE SAVES, the ones that go one change at a time (POST /api/store/change/<kind>/<id>): what each looks
    like, how it is read from the saved text and written back, and which of its fields a page may set. The server, the
@@ -163,7 +164,7 @@ function parsed(text: string | null): unknown {
   }
 }
 
-const rowsIn = (v: unknown): Row[] => (Array.isArray(v) ? v.filter((x) => !!x && typeof x === "object" && !Array.isArray(x)) : []);
+const rowsIn = (v: unknown): Row[] => (Array.isArray(v) ? v.filter(isObj) : []);
 /** A list's items as saved, the removed ones too */
 export const rowsOf = (text: string | null): Row[] => rowsIn(parsed(text));
 export const isRemoved = (row: Row): row is Row & { removed: number } => typeof row.removed === "number";

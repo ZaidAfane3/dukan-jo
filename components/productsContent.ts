@@ -1,9 +1,8 @@
 import type { Lang } from "./content";
-import { arCount, arFew, arManyAt, countNum } from "./arCount";
+import { arCount, arFew, arManyAt, countNum, arProducts } from "./arCount";
 import type { ProductKind } from "./safeOrder";
 
 /* a count of products as the subject («حُذف منتجان»), and after a word that governs it («حذف منتجين») */
-const arProducts = (n: number) => arCount(n, { one: "منتج واحد", two: "منتجان", few: "منتجات", many: "منتجًا" });
 const arProductsObject = (n: number) => arCount(n, { one: "منتج واحد", two: "منتجين", few: "منتجات", many: "منتجًا" });
 
 const arPieces = (n: number) => arCount(n, { one: "قطعة واحدة", two: "قطعتان", few: "قطع", many: "قطعة" });

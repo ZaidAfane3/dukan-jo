@@ -1,4 +1,5 @@
 import type { Lang } from "./content";
+import { isObj } from "./isObj";
 
 /* Pop-up templates: what each coded pop-up is made of. A template is a React component (components/popupTemplates.tsx)
    with slots that Diwan's form fills in (/diwan/popups) and the server checks (server/popups.ts cleanSlots). This file
@@ -116,7 +117,6 @@ export const PLACEMENTS: PopupPlacement[] = ["home", "any"];
 /* ---------------- reading slot values (they may be missing or of the wrong shape) ---------------- */
 
 const str = (v: unknown) => (typeof v === "string" ? v : "");
-const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
 
 /** A slot in both languages */
 export const biOf = (slots: SlotValues, key: string): Bi => {

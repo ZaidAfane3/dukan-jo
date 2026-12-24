@@ -300,7 +300,7 @@ export function Hero({ id, s: given, ctx }: { id: string; s: Extract<SectionConf
     const eyebrow = pick(s.eyebrow);
     const size = pick(s.size);
     const head = { fontFamily: "var(--sf-heading)" };
-    /* the white button's words are Bastah's Royal purple (the designer shows the same color as "Automatic", panels.tsx autoColor) */
+    /* the white button's words are Bastah's Royal purple (the designer shows the same color as "Automatic", elementForm.tsx autoColor) */
     const solid = light ? "bg-[var(--sf-primary)] text-[var(--sf-on)]" : "bg-white text-royal";
     return (
       <section className={full ? "" : ctx.compact ? "px-4 pt-4" : "px-8 pt-6"}>

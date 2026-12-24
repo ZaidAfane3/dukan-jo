@@ -12,6 +12,7 @@ import type { InfoPage } from "../InfoPages";
 import type { StoreLanguage } from "../storeEnglish";
 import type { DraftBody } from "../store/design";
 import { kindNow } from "../store/now";
+import { isObj } from "../isObj";
 
 export { designFrom };
 
@@ -159,7 +160,6 @@ export function loadConfig(): StorefrontConfig {
     original. Nothing is read from this browser's storage, which belongs to the visitor. `platform`: Bastah's settings
     as the page has them (usePublicSettings), so the server's drawing and the browser's first one say the same. */
 export function visitorDesign(own: unknown, template: unknown, pages: unknown[] | null, shipMode: "own" | "seen" | undefined, platform?: PublicSettings): StorefrontConfig {
-  const isObj = (v: unknown) => !!v && typeof v === "object" && !Array.isArray(v);
   const cfg = isObj(own)
     ? relinkPages(designFrom(own), pages ? ((sanitizePages(pages) ?? null) as PageRef[] | null) : null)
     : isObj(template)

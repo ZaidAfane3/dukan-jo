@@ -24,6 +24,8 @@ import "./campaignsList.css";
 import { copy, type Copy, type Status } from "./campaignsWords";
 import { btn, call, dateOf, type Full, type Info, type Row, type Stats, whyOf } from "./campaignParts";
 import { CampaignForm } from "./CampaignForm";
+import { headChip } from "./dash/looks";
+import { DkIcon } from "./dash/Icon";
 
 /* Marketing > Campaigns: the merchant writes one message and Bastah sends it to his own store's customers
    (server/campaigns.ts; GET/POST /api/campaigns, /api/campaigns/<id>, .../send, /api/campaigns/test,
@@ -262,8 +264,8 @@ export function Campaigns() {
             «+ حملة جديدة» at its end */}
         <header className="flex flex-wrap items-end justify-between gap-4 motion-safe:animate-[rise_.7s_cubic-bezier(.22,1,.36,1)_both]">
           <div className="min-w-0">
-            <span className="inline-flex items-center gap-2 rounded-full bg-dk-tint px-3.5 py-[7px] text-[12.5px] font-semibold leading-none text-dk-brand-ink">
-              {megaphoneIcon}
+            <span className={headChip}>
+              <DkIcon name="campaigns" size={15} />
               {c.eyebrow}
             </span>
             <h1 className="mt-2.5 text-[32px] font-bold leading-[1.2] tracking-[-0.01em] text-dk-ink">
@@ -345,7 +347,7 @@ export function Campaigns() {
                 <button type="button" onClick={() => void read()} className={`${btn} mt-3 h-10 border border-fg/20 hover:bg-soft`}>{c.retry}</button>
               </div>
             ) : rows.length === 0 ? (
-              <EmptyState icon={megaphoneBig} hint={c.empty} action={{ label: <>+ {c.create}</>, onClick: create, disabled: !info }} />
+              <EmptyState icon="campaigns" hint={c.empty} action={{ label: <>+ {c.create}</>, onClick: create, disabled: !info }} />
             ) : (
               <>
                 {rows.map((x, i) => (
@@ -558,19 +560,6 @@ function CampaignCard({ x, i, c, lang, tracking, busy, asking, deleting, delFail
     </article>
   );
 }
-/* ---------------- the head's pieces ---------------- */
-
-/* the menu's two-tone megaphone (--icon-line, its body in --icon-tint, no tile): small in the chip, big on the empty list */
-const MEGAPHONE_BODY = "M16 5.5C17.42 4.886 18.788 4.02 20 3.214C20.186 3.095 20.407 3.022 20.638 3.004C20.869 2.986 21.101 3.024 21.309 3.113C21.517 3.202 21.691 3.339 21.813 3.508C21.935 3.677 22 3.872 22 4.071V17.429C22 17.628 21.935 17.823 21.813 17.992C21.691 18.161 21.517 18.298 21.309 18.387C21.101 18.476 20.869 18.516 20.638 18.496C20.407 18.478 20.186 18.405 20 18.286C18.788 17.48 17.42 16.614 16 16C14.849 15.4 13.664 15 12.5 15H5C3.34315 15 2 13.6569 2 12V9.5C2 7.84315 3.34315 6.5 5 6.5H12.5C13.664 6.5 14.849 6.1 16 5.5Z";
-const megaphone = (size: number) => (
-  <svg viewBox="0 0 24 24" width={size} height={size} fill="none" stroke="var(--icon-line)" strokeWidth={1.5} strokeLinecap="round" strokeLinejoin="round" aria-hidden className="shrink-0">
-    <path d={MEGAPHONE_BODY} fill="var(--icon-tint)" stroke="none" />
-    <path d={`${MEGAPHONE_BODY}M10 15V19C10 20.1046 9.10457 21 8 21C6.2 21 5.5 18.5 5.5 15M16 5.5V16`} />
-  </svg>
-);
-const megaphoneIcon = megaphone(15);
-const megaphoneBig = megaphone(48);
-
 /* ---------------- a campaign that started: what it said and how it went ---------------- */
 
 function CampaignDetails({ x, c, lang, tracking, onClose }: { x: Full; c: Copy; lang: Lang; tracking: boolean; onClose: () => void }) {

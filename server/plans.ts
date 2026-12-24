@@ -7,6 +7,7 @@ import { storeToday } from "@/components/jordanTime";
 import { savedValue } from "./store/values";
 import { JORDAN_TODAY, jordanStart } from "./jordanSql";
 import { REAL_STORE_ORDER } from "./orderSql";
+import { isObj } from "@/components/isObj";
 
 /* The plan each store is on (components/plans.ts), read where the server adds, sends or shows something a plan decides.
    A caller holding a connection (a transaction, a lock) passes it as `q`: never a second one from the pool then
@@ -63,7 +64,6 @@ export const planRemindersSql = (s: PlansSetting, shop: string): string =>
 /* ---------------- products ---------------- */
 
 type Item = Record<string, unknown>;
-const isItem = (x: unknown): x is Item => !!x && typeof x === "object" && !Array.isArray(x);
 const listOf = (text: string | null): unknown[] | null => {
   if (text === null) return [];
   try {
@@ -74,7 +74,7 @@ const listOf = (text: string | null): unknown[] | null => {
   }
 };
 /* a product in the bin (components/safeOrder.ts inBin) takes no place (server/shops.ts productCount) */
-const inStore = (p: unknown): p is Item => isItem(p) && !inBin(p);
+const inStore = (p: unknown): p is Item => isObj(p) && !inBin(p);
 
 /** How many products a saved list has in the store */
 export const productsIn = (text: string | null): number => (listOf(text) ?? []).filter(inStore).length;
@@ -87,17 +87,17 @@ export function backgroundVideoOff(stored: string | null, sent: string): string 
   const read = (t: string | null): Item | null => {
     try {
       const v: unknown = t === null ? null : JSON.parse(t);
-      return isItem(v) ? v : null;
+      return isObj(v) ? v : null;
     } catch {
       return null;
     }
   };
   const design = read(sent);
   const bg = design?.pageBackground;
-  if (!design || !isItem(bg) || bg.kind !== "video") return null;
+  if (!design || !isObj(bg) || bg.kind !== "video") return null;
   const before = read(stored)?.pageBackground;
-  if (isItem(before) && before.media === bg.media) return null;
-  return JSON.stringify({ ...design, pageBackground: isItem(before) ? before : { ...bg, kind: "none", media: "" } });
+  if (isObj(before) && before.media === bg.media) return null;
+  return JSON.stringify({ ...design, pageBackground: isObj(before) ? before : { ...bg, kind: "none", media: "" } });
 }
 
 /* ---------------- what he used ---------------- */

@@ -1,4 +1,5 @@
 import { qrMatrix } from "./qr";
+import { isObj } from "./isObj";
 
 /* The store's QR code as the Store link page draws it and lets the merchant download it (mock-up 6 and 12 Dec 2026): his
    store link, black or purple on white, with the 4-module quiet border scanners need, and, if he wants, his store's logo
@@ -18,7 +19,7 @@ export const QR_COLORS: Record<QrColor, string> = { ink: "#1f0433", brand: "#6d3
 
 /** The saved choices, each checked (anything else: the mock-up's start, no logo and black) */
 export function cleanQrPrefs(v: unknown): StoreQrPrefs {
-  const o = v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : {};
+  const o = isObj(v) ? v : {};
   return { logo: o.logo === true, color: o.color === "brand" ? "brand" : "ink" };
 }
 

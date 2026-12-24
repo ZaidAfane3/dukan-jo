@@ -1,3 +1,5 @@
+import { isObj } from "./isObj";
+
 /* What a merchant chose on Settings, Customize notifications: for each event, whether it should reach him by WhatsApp
    and whether by email. Shared by the page (components/NotificationPrefs.tsx) and the server
    (app/api/notification-prefs/route.ts, table notification_prefs in server/schema.ts). The email choice of the events in
@@ -33,19 +35,18 @@ export const defaultNotifyPrefs = (): NotifyPrefs =>
   Object.fromEntries(NOTIFY_EVENTS.map((e) => [e, { whatsapp: true, email: true }])) as NotifyPrefs;
 
 const isEvent = (k: string): k is NotifyEvent => (NOTIFY_EVENTS as readonly string[]).includes(k);
-const isPlain = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
 
 /** Checks choices sent by a page, strictly: an object of known events only, each with exactly a true/false `whatsapp`
     and `email`. Events left out are simply not in the answer (the caller fills them in). Anything else: null. */
 export function checkNotifyPrefs(v: unknown): Partial<NotifyPrefs> | null {
-  if (!isPlain(v)) return null;
+  if (!isObj(v)) return null;
   const keys = Object.keys(v);
   if (keys.length > NOTIFY_EVENTS.length) return null;
   const out: Partial<NotifyPrefs> = {};
   for (const k of keys) {
     if (!isEvent(k)) return null;
     const c = v[k];
-    if (!isPlain(c)) return null;
+    if (!isObj(c)) return null;
     const ck = Object.keys(c);
     if (ck.length !== NOTIFY_CHANNELS.length || !NOTIFY_CHANNELS.every((ch) => typeof c[ch] === "boolean")) return null;
     out[k] = { whatsapp: c.whatsapp as boolean, email: c.email as boolean };
@@ -57,10 +58,10 @@ export function checkNotifyPrefs(v: unknown): Partial<NotifyPrefs> | null {
     values are kept, everything else becomes the default */
 export function fullNotifyPrefs(v: unknown): NotifyPrefs {
   const out = defaultNotifyPrefs();
-  if (!isPlain(v)) return out;
+  if (!isObj(v)) return out;
   for (const e of NOTIFY_EVENTS) {
     const c = v[e];
-    if (!isPlain(c)) continue;
+    if (!isObj(c)) continue;
     for (const ch of NOTIFY_CHANNELS) if (typeof c[ch] === "boolean") out[e][ch] = c[ch] as boolean;
   }
   return out;
@@ -83,7 +84,7 @@ export function fromLocal(raw: string | null): NotifyPrefs | null {
   if (Array.isArray(v)) {
     wa = Array(n).fill(true);
     em = list(v);
-  } else if (isPlain(v)) {
+  } else if (isObj(v)) {
     wa = list(v.whatsapp);
     em = list(v.email);
   } else return null;

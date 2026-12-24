@@ -28,7 +28,7 @@
 
 import "./instagramImport.css";
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type RefObject } from "react";
-import { arCount, arFew, countNum } from "./arCount";
+import { arCount, arFew, countNum, arProducts } from "./arCount";
 import { DashModal } from "./DashModal";
 import { useSaveState } from "./saveState";
 import { StatefulButton } from "./StatefulButton";
@@ -54,6 +54,7 @@ import { InstagramHowTo } from "./InstagramHowTo";
 import { XIcon } from "./productFields";
 import { icons } from "./storefront/parts";
 import { Jod } from "./Jod";
+import { calm } from "./playOnce";
 
 /* the posts sent in one import call: small enough that a call ends well within a minute, pictures and all */
 const IMPORT_BATCH = 5;
@@ -75,8 +76,7 @@ type Summary = { added: number; skipped: number; failed: number; why: Fail[]; st
 
 /* Arabic counts: «منشور واحد», «منشوران», «3 منشورات», «11 منشورًا» */
 const arPostsAcc = (n: number) => arCount(n, { one: "منشور واحد", two: "منشورين", few: "منشورات", many: "منشورًا" });
-/* «منتج واحد», «منتجان» (after «مراجعة» / «استيراد»: «منتجين»), «3 منتجات», «11 منتجًا» */
-const arProducts = (n: number) => arCount(n, { one: "منتج واحد", two: "منتجان", few: "منتجات", many: "منتجًا" });
+/* arProducts after «مراجعة» / «استيراد»: «منتجين» */
 const arProductsGen = (n: number) => (n === 2 ? "منتجين" : arProducts(n));
 const enProducts = (n: number) => (n === 1 ? "1 product" : `${countNum(n)} products`);
 
@@ -250,7 +250,6 @@ const problemOf = (r: { data: Record<string, any> } | null) => (r === null ? "of
 const errorWords = (lang: Lang, why: string) =>
   copy[lang].errors[why] ?? (whyRefused(lang, { status: why === "signed-out" || why === "other-device" ? 401 : why === "suspended" ? 423 : 200, data: { result: why } }) || copy[lang].errors.other);
 const wait = (ms: number) => new Promise((go) => setTimeout(go, ms));
-const reducedMotion = () => typeof window !== "undefined" && !!window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
 /* a list of posts as the server gave it, each checked to have the fields the page reads */
 const postsOf = (data: Record<string, any>): Post[] =>
   (data.posts as Post[]).map((p) => ({ ...p, urls: Array.isArray(p.urls) ? p.urls.filter((u) => typeof u === "string") : [], description: typeof p.description === "string" ? p.description : "" }));
@@ -625,7 +624,7 @@ function ImportBox({ lang, status, setStatus, back, onClose, onShowHidden, onSho
         if (x && s.landed.length < 5) s.landed.push(x.urls[x.order[0]] ?? "");
       }
     };
-    const fly = reducedMotion() ? 0 : FLY_MS;
+    const fly = calm() ? 0 : FLY_MS;
     setCards(Object.fromEntries(ids.map((id) => [id, "wait" as const])));
     setProgress({ done: 0, total: ids.length });
     for (let i = 0; i < ids.length; i += IMPORT_BATCH) {
@@ -1022,7 +1021,7 @@ function Done({ lang, s, onShowHidden }: { lang: Lang; s: Summary; onShowHidden:
 /* the first screen's entrance (instagramImport.css .is-playing), once: the post and the empty product slide in, then a
    line is drawn for each part (picture, name, description, price) and the part lands on the product */
 function imPlay(root: HTMLElement) {
-  if (reducedMotion()) return;
+  if (calm()) return;
   root.classList.remove("is-playing");
   root.classList.add("is-waiting");
   void root.getBoundingClientRect();

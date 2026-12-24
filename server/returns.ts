@@ -34,6 +34,7 @@ import { refundOwnOrder } from "./store/ownOrders";
 import { bumpRev, changeValue, savedValue, saveLock } from "./store/values";
 import { roundFils } from "@/components/moneyText";
 import { langOr } from "@/components/langs";
+import { isObj } from "@/components/isObj";
 
 /* Return requests («طلبات الإرجاع»; the rules both sides share: components/returnRules.ts; the tables: server/schema.ts
    order_returns, order_return_photos, order_return_links, store_returns).
@@ -56,7 +57,6 @@ import { langOr } from "@/components/langs";
 
    Diwan's switch (platform setting 'order_returns') off: every request is refused, nothing is deleted. */
 
-const isObj = (x: unknown): x is Record<string, unknown> => !!x && typeof x === "object" && !Array.isArray(x);
 const ms = (v: unknown): number | null => (v == null ? null : new Date(v as string).getTime());
 type Q = { query: PoolClient["query"] };
 

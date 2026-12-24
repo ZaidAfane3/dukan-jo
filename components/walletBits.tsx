@@ -1,4 +1,5 @@
 import { StackToast, ToastHost } from "./dash/Toast";
+import { calm } from "./playOnce";
 
 /* The Wallet's small pieces (components/Wallet.tsx): the amounts as the mock-up writes them, the two-tone icons and the
    pop-up's grow-and-shrink motion. */
@@ -35,7 +36,6 @@ export const Line = ({ d, size = 18, width = 1.9 }: { d: string; size?: number; 
 export const X_PATH = "M7 7l10 10M17 7L7 17";
 export const TICK = "M5 12.5l4.2 4L19 7";
 /* ---------- motion: a dialog grows out of the control that opened it and shrinks back into it ---------- */
-export const reduced = () => typeof matchMedia !== "undefined" && matchMedia("(prefers-reduced-motion: reduce)").matches;
 export const wait = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 export function fromTo(box: Element, btn: Element) {
   const r = box.getBoundingClientRect();
@@ -44,12 +44,12 @@ export function fromTo(box: Element, btn: Element) {
 }
 export function growIn(bd: HTMLElement, box: HTMLElement, btn: HTMLElement | null) {
   bd.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 320, easing: "ease" });
-  if (reduced() || !btn?.isConnected) return void box.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 200 });
+  if (calm() || !btn?.isConnected) return void box.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 200 });
   box.animate([{ transform: fromTo(box, btn), opacity: 0 }, { opacity: 1, offset: 0.35 }, { transform: "none", opacity: 1 }], { duration: 640, easing: "cubic-bezier(.3,1.18,.5,1)" });
 }
 export async function shrinkOut(bd: HTMLElement, box: HTMLElement, btn: HTMLElement | null, ms = 300) {
   bd.animate([{ opacity: 1 }, { opacity: 0 }], { duration: ms, easing: "ease", fill: "forwards" });
-  if (!reduced() && btn?.isConnected)
+  if (!calm() && btn?.isConnected)
     box.animate([{ transform: "none", opacity: 1 }, { opacity: 1, offset: 0.6 }, { transform: fromTo(box, btn), opacity: 0 }], { duration: ms, easing: "cubic-bezier(.55,0,.8,.3)", fill: "forwards" });
   await wait(ms + 10);
 }

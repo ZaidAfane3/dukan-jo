@@ -30,6 +30,7 @@ import { useStoreLanguage } from "./storefront/storeLanguageNow";
 import { InfoNote, marketingNotes } from "./dash/InfoNote";
 import { accent } from "./headAccent";
 import { dateText } from "./jordanTime";
+import { field, headChip } from "./dash/looks";
 
 /* Marketing > Customer notifications (the mock-up's «إشعارات العملاء»). On top, the emails each customer gets after each
    step of his order (components/orderNoticeRules.ts, server/orderNotices.ts, GET/PUT /api/order-notices): one card per
@@ -443,7 +444,7 @@ export function CustomerEmails() {
       <DashboardBar active="marketing" subtabs={[c.title]} activeSub={0} />
       <main data-lang-fade className="mx-auto max-w-[1720px] space-y-5 px-5 py-8 md:px-10">
         <header className="motion-safe:animate-[rise_.7s_cubic-bezier(.22,1,.36,1)_both]">
-          <span className="inline-flex items-center gap-2 rounded-full bg-dk-tint px-3.5 py-[7px] text-[12.5px] font-semibold leading-none text-dk-brand-ink">
+          <span className={headChip}>
             {mailIcon}
             {c.title}
           </span>
@@ -786,7 +787,6 @@ function NoticeEditor({ c, lang, notice, tour, onClose, onSaved, onOff }: {
     setProblem(whyRefused(lang, r) || e.fail);
   };
 
-  const field = "w-full rounded-xl border border-control bg-card px-4 text-sm outline-none transition placeholder:text-muted/70 focus:border-primary focus:ring-2 focus:ring-primary/25";
   const bad = "!border-rose-500 focus:!ring-rose-500/25";
   const footer = (
     <>

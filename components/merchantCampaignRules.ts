@@ -1,5 +1,6 @@
 import { cleanLine, cleanLines } from "./safe";
 import { SITE_HOST } from "./siteAddress";
+import { isObj } from "./isObj";
 
 /* The rules of a campaign Bastah's team emails to merchants (Diwan > Marketing > Campaigns to merchants), shared by the
    page (app/diwan/(console)/merchant-campaigns) and the server (server/merchantCampaigns.ts), so what the form accepts
@@ -47,7 +48,7 @@ const pick = <T>(list: readonly T[], v: unknown, fallback: T): T => (list.includ
 
 /** An audience as it is kept: each filter one of its choices, anything else its "any" */
 export function cleanMerchantAudience(v: unknown): MerchantAudience {
-  const a = v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : {};
+  const a = isObj(v) ? v : {};
   return {
     stores: pick(AUDIENCE_STORES, a.stores, "all"),
     joined: pick(AUDIENCE_JOINED, a.joined, 0),

@@ -49,13 +49,13 @@ export const onPages = (path: string, pages: readonly string[]) => pages.some((p
 
 /* A pop-up never lands on something the merchant has started: each one, when its turn comes, checks that nothing was
    started on this page since it opened (watchStarted) and that the page is calm (pageIsCalm); if not, it waits for a
-   later page. The pop-ups' own outer layers carry data-dukkan-popup: clicks and keys inside them, and the closing one
+   later page. The pop-ups' own outer layers carry data-bastah-popup: clicks and keys inside them, and the closing one
    still on screen, do not count, so one can follow another on the same page. */
 
 /** Nothing on the page is open or being filled in: no dialog, checkout, drawer or menu over it, the page not held still
-    by one, and nothing focused to type in (Bastah's own pop-ups, data-dukkan-popup, are not counted) */
+    by one, and nothing focused to type in (Bastah's own pop-ups, data-bastah-popup, are not counted) */
 export function pageIsCalm(): boolean {
-  const ours = (el: Element) => !!el.closest("[data-dukkan-popup]");
+  const ours = (el: Element) => !!el.closest("[data-bastah-popup]");
   for (const el of Array.from(document.querySelectorAll('[role="dialog"], [role="alertdialog"], [aria-modal="true"], dialog[open], [data-theme-preview]'))) {
     if (!ours(el)) return false;
   }
@@ -66,7 +66,7 @@ export function pageIsCalm(): boolean {
     if (s.display !== "none" && s.visibility !== "hidden" && s.pointerEvents !== "none" && Number(s.opacity) > 0.05) return false;
   }
   /* the page held still by something else (one of Bastah's pop-ups closing still holds it for a moment) */
-  if (document.body.style.overflow === "hidden" && !document.querySelector("[data-dukkan-popup]")) return false;
+  if (document.body.style.overflow === "hidden" && !document.querySelector("[data-bastah-popup]")) return false;
   const a = document.activeElement;
   if (a instanceof HTMLElement && !ours(a) && (a.isContentEditable || a.matches("input, textarea, select"))) return false;
   return true;
@@ -77,7 +77,7 @@ export function pageIsCalm(): boolean {
 export function watchStarted(): { started: () => boolean; busy: () => boolean; stop: () => void } {
   let on = false;
   const touch = (e: Event) => {
-    if (e.target instanceof Element && e.target.closest("[data-dukkan-popup]")) return;
+    if (e.target instanceof Element && e.target.closest("[data-bastah-popup]")) return;
     on = true;
   };
   const events = ["pointerdown", "keydown", "input", "popstate"] as const;
@@ -196,7 +196,7 @@ export function MerchantPopup() {
 
   if (!popup) return null;
   return (
-    <div data-dukkan-popup className="fixed inset-0 z-[100] flex items-center justify-center bg-black/50 p-4 backdrop-blur-[2px]" onClick={close}>
+    <div data-bastah-popup className="fixed inset-0 z-[100] flex items-center justify-center bg-black/50 p-4 backdrop-blur-[2px]" onClick={close}>
       <div ref={box} role="dialog" aria-modal="true" aria-labelledby="bastah-popup-title" className="dk-pop flex w-full justify-center" onClick={(e) => e.stopPropagation()}>
         <PopupTemplate template={popup.template} slots={popup.slots} lang={lang} titleId="bastah-popup-title" act={(a) => void act(a)} />
       </div>

@@ -16,6 +16,7 @@ import { columnsOf } from "./reportColumns";
 import { columnHelp, groupName } from "./reportColumnsContent";
 import { groupOn, groupsOf, pickedOnly, withColumn, withGroup, type GroupKey } from "./reportPicker";
 import { reportsCopy } from "./reportsContent";
+import { calm } from "./playOnce";
 
 /* the sections' icons, two-tone like every Bastah icon (reports.css .rp-tt: a Dark line over one Lavender-tint shape) */
 const GROUP_ICONS: Record<GroupKey, React.ReactNode> = {
@@ -36,7 +37,6 @@ const Icon = ({ children, className = "" }: { children: React.ReactNode; classNa
 
 /* how long a section takes to fold (reportPanel.css .rp-grp-b), after which its switches leave the page */
 const FOLD_MS = 340;
-const reduced = () => typeof window !== "undefined" && !!window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
 
 /** section: the report type (saved section number); columns: the ones in the file now, in the type's order; noProfit: his
     plan has no costs and profit, so those columns are not offered */
@@ -76,7 +76,7 @@ export function ColumnPicker({ lang, section, columns, noProfit, onChange }: { l
           const n = new Set(s);
           n.delete(k);
           return n;
-        }), reduced() ? 0 : FOLD_MS),
+        }), calm() ? 0 : FOLD_MS),
       );
   };
 
@@ -155,7 +155,7 @@ export function ColumnSummary({ lang, section, columns }: { lang: "ar" | "en"; s
       return;
     }
     const el = countRef.current;
-    if (!el || reduced()) return;
+    if (!el || calm()) return;
     el.classList.remove("is-bump");
     void el.offsetWidth;
     el.classList.add("is-bump");

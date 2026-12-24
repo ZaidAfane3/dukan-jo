@@ -16,7 +16,7 @@ import { PAY_KEYS, customersReport, inventoryReport, ordersReport, paymentsRepor
 import { dateText } from "./jordanTime";
 import { useStoreOrders, type StoreOrders } from "./useStoreOrders";
 import { usePageTitle } from "./pageTitle";
-import { AnimatedNumber, Money, mulberry32, pctDecimals, RefreshButton, type HelpInfo } from "./reportBits";
+import { AnimatedNumber, Money, pctDecimals, RefreshButton, type HelpInfo } from "./reportBits";
 import { jodText, MERCHANT_MONEY } from "./moneyText";
 import { countNum } from "./arCount";
 import { reportsCopy } from "./reportsContent";
@@ -29,6 +29,7 @@ import { cutNote } from "./orderCut";
 import { Bars, Delta, HelpTip, MoreButton, NotTrackedPanel, Placeholder, Rate, RealCard, SHORT_LIST, Stat, type HelpKey } from "./reportCards";
 import { real } from "./oldReportsWords";
 import { VisitorsReport } from "./ReportsVisitors";
+import { mulberry32 } from "./mulberry32";
 
 /* The page as it was before the mock-up's (/reports?section=…, which nothing links to any more), with its sections' reports:
    the tour's made-up numbers, or a real store's own. Kept until the owner decides whether to delete it. */

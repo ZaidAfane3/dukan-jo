@@ -12,6 +12,7 @@ import { merchantCall } from "./merchantApi";
 import { StatefulButton } from "./StatefulButton";
 import { useSaid, useSending } from "./useSending";
 import { whyRefused } from "./whyRefused";
+import { field } from "./dash/looks";
 
 /* Writing to a store's customer through Bastah (owner, 19 Dec 2026; rules: components/customerMailRules.ts, sending:
    server/customerMail.ts). The merchant sees his customers' emails masked, so Bastah sends his words to the full address
@@ -104,7 +105,6 @@ const words = {
   },
 };
 
-const field = "w-full rounded-xl border border-control bg-card px-4 text-sm outline-none transition placeholder:text-muted/70 focus:border-primary focus:ring-2 focus:ring-primary/25";
 const label = "mb-1.5 block text-xs font-semibold text-muted";
 const sendBtn = `inline-flex h-11 items-center justify-center gap-2 rounded-xl bg-ink px-5 text-sm font-semibold text-onink transition hover:bg-deep ${demoOff}`;
 const cancelBtn = "inline-flex h-11 items-center rounded-xl border border-fg/20 px-4 text-sm font-semibold transition hover:bg-soft disabled:cursor-not-allowed disabled:opacity-40";

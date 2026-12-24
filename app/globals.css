@@ -384,7 +384,7 @@ label:has(> .sr-only) { position: relative; }
   [style*="linear-gradient(-45deg"] { animation: none; }
 }
 
-/* The usual cover with no color and no picture (storefront/sections.tsx): its gradient drifts slowly from the store
+/* The usual cover with no color and no picture (storefront/Hero.tsx): its gradient drifts slowly from the store
    color through Lavender to the pale Lavender tint and back, and its two soft circles float gently. Still for a
    visitor who asked for less motion. */
 .sf-hero-drift {
@@ -413,7 +413,7 @@ label:has(> .sr-only) { position: relative; }
   .sf-hero-drift, .sf-orb-a, .sf-orb-b { animation: none; }
 }
 
-/* The designer: words and pictures that can be slid sideways (Movers in storefront/sections.tsx). A text shows its box
+/* The designer: words and pictures that can be slid sideways (Movers in storefront/MoveTools.tsx). A text shows its box
    under the mouse, unless the box that is clicked to edit it already draws one */
 .sf-movers :is(h1, h2, h3, h4, p, img, [data-move]) { cursor: grab; user-select: none; }
 /* the main cover: its pieces only slide sideways, and the pointer says so */

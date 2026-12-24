@@ -1338,7 +1338,7 @@ export function Designer() {
     }
   };
 
-  /* The pages written into the draft (InfoPages.tsx savePages while the designer is open). The same pages as they were
+  /* The pages written into the draft (infoPagesStore.ts savePages while the designer is open). The same pages as they were
      made from: none of his own any more, so nothing shows as unsaved. */
   pagesWrite.current = (list) =>
     !templateMode &&

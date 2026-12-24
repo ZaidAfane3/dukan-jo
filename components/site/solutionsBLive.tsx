@@ -5,6 +5,7 @@ import { createPortal } from "react-dom";
 import type { Lang } from "@/components/content";
 import { DESIGNER_DEMO, type DesignerDemoData } from "./designerDemo";
 import { MARKETING } from "./marketingContent";
+import { calm } from "../playOnce";
 
 /* The moving parts of the store design and marketing pages (components/site/storeDesign.tsx, marketing.tsx), as the
    approved mock-up has them: the store designer at work, the coupons card, and the faded icons behind a page's title.
@@ -24,7 +25,6 @@ function Still({ at, className, style }: { at: (size: 1200 | 2160) => string; cl
     </picture>
   );
 }
-const reduced = () => typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
 const pct = (v: number, of: number) => `${(v / of) * 100}%`;
 
 /* ---------------- the store designer at work ---------------- */
@@ -44,7 +44,7 @@ export function DesignerDemo({ lang, label }: { lang: Lang; label: string }) {
 
   useEffect(() => {
     const el = box.current;
-    if (!el || reduced()) return;
+    if (!el || calm()) return;
     return runDesigner(el, X, lang);
   }, [X, lang]);
 
@@ -316,7 +316,7 @@ export function HeroArt({ kind }: { kind: "burst" | "draw" }) {
     }
     /* draw: icons in the faded edge draw in by themselves; the brush starts at the top visible icon and goes to the nearest next */
     const brush = box.querySelector<HTMLElement>(".hero-art__brush");
-    if (!brush || reduced()) { box.classList.add("hero-art--done"); return; }
+    if (!brush || calm()) { box.classList.add("hero-art--done"); return; }
     const STEP = 560, B = 60;
     const c0 = box.getBoundingClientRect(), cx = c0.left + c0.width / 2, cy = c0.top + c0.height / 2;
     const pts = its.map((el) => {

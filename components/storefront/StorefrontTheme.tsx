@@ -1629,7 +1629,7 @@ function Store({ config: given = defaultConfig, device = "auto", interactive = t
   const hiddenPart = (to: string) => config.sections.some((s) => s.id === to && (!drawnAt(s, compact, designing) || partUnseen(s, data, lang, sells, shop, true))) || (!design && emptyParts.includes(to));
   /* The header, the side menu (its own links too) and the footer all keep or drop a link to a block by this one rule
      (categoryLinks.ts partLinkShows): gone when customers don't see the block, unless its words name a category (it
-     opens that category's page). The designer's notes beside those links ask the same rule (panels.tsx useLinkUnseen). */
+     opens that category's page). The designer's notes beside those links ask the same rule (linkForms.tsx useLinkUnseen). */
   const partShows = (link: string | undefined, labels: (string | undefined)[]) => partLinkShows(link, labels, hiddenPart, data.categories, data.catList);
   /* A dropdown's links (categoryLinks.ts, MegaMenu.tsx): every category of the store (its first product's picture and how many
      products it holds), or the links he picked; and its "View all": where he set it, else all the products */
@@ -1678,7 +1678,7 @@ function Store({ config: given = defaultConfig, device = "auto", interactive = t
     /* its "View all" follows the one rule too (partShows; its words are the store's "View all", which name no category):
        where he set it, while customers see that; else a dropdown of categories leads to all the products, and one of his
        links has none (round 10: a "View all" to a hidden or empty block did nothing). The designer says so by its "View
-       all" picker (panels.tsx NavigationForm, viewAllUnseen). */
+       all" picker (headerForms.tsx NavigationForm, viewAllUnseen). */
     const own = ((x) => (x && partShows(x, []) ? x : ""))(to?.trim() || "");
     const where = own || (m.kind === "categories" ? shop : "");
     const viewAll = where ? { key: "all", title: own ? config.texts.viewAll[lang]?.trim() || c.viewAll : lang === "ar" ? "كل المنتجات" : "All products", link: linkProps(where, ctx) } : null;
@@ -2327,7 +2327,7 @@ function Store({ config: given = defaultConfig, device = "auto", interactive = t
             {/* the search page's own blocks, under the results */}
             {searchQ && (config.pageBlocks?.search ?? []).map((s) => renderSection(s, ctx))}
             {/* hidden, not taken away, while a search shows: its sliders and places are as he left them when it clears */}
-            {/* the first section shown (most often the hero) loads its picture first: fetchPriority high (sections.tsx) */}
+            {/* the first section shown (most often the hero) loads its picture first: fetchPriority high (sectionBase.tsx) */}
             {/* data-sf-home: the home page's blocks are drawn (the empty-parts measurement reads them only here) */}
             <div data-sf-home="" style={{ display: searchQ ? "none" : "contents" }}>{homeOrder(config.sections, firstShown).map((s) => renderSection(s, ctx, s.id === firstShown, true))}</div>
           </>

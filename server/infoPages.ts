@@ -6,6 +6,7 @@ import type { PoolClient } from "pg";
 import { open } from "./crypto";
 import { startingPages } from "./legalPages";
 import { savedKeys, savedValue, type Reader } from "./store/values";
+import { isObj } from "@/components/isObj";
 
 /* A save of the store's info pages ("seen-pages", server/store/rules/pages.ts) as the server keeps it. The browser's copy is never
    trusted: each page's formatted text is cleaned again by the same rules the store reads it with
@@ -21,7 +22,6 @@ import { savedKeys, savedValue, type Reader } from "./store/values";
    Only these fields (and "legal", one of the three policies) are looked at; everything else of the list is saved as it
    came (the store's readers check it). */
 
-const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
 const LEGAL = ["returns", "terms", "privacy"];
 
 /** The pages as the server has them now, by id (only read when a part is switched off). Read in the save's own

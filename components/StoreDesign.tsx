@@ -9,6 +9,7 @@ import { openDesigner } from "./openDesigner";
 import { usePageTitle } from "./pageTitle";
 import { usePrefs } from "./Prefs";
 import { STORE_PREFIX } from "./siteAddress";
+import { headChip } from "./dash/looks";
 
 /* The Store design page of the dashboard (owner, 13 Dec 2026): the store
    designer itself (app/(merchant)/design, components/designer) is not drawn inside the dashboard. This page says what it holds and
@@ -84,7 +85,7 @@ export function StoreDesign() {
       <main data-lang-fade className="mx-auto max-w-[1280px] px-5 pb-[60px] pt-[26px] md:px-7">
         {/* the eyebrow chip with the page's icon, the title with its last words in the purple
             script, and the line under it */}
-        <span className="inline-flex items-center gap-2 rounded-full bg-dk-tint px-3.5 py-[7px] text-[12.5px] font-semibold leading-none text-dk-brand-ink">
+        <span className={headChip}>
           {brushIcon}
           {w.chip}
         </span>

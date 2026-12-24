@@ -117,7 +117,7 @@ export function WelcomeGuideCard({ guide: { step, ask } }: { guide: Guide }) {
 
   const words = ask ? { title: w.again, text: w.againText(step, ALL, entry?.label ?? "") } : w.steps[key];
   return (
-    <div ref={root} data-dukkan-popup className="wg dash">
+    <div ref={root} data-bastah-popup className="wg dash">
       <div aria-hidden className="wg-light" />
       <div key={`${step} ${ask}`} ref={box} role="dialog" aria-modal="true" aria-labelledby="wg-title" aria-describedby={ask ? "wg-text" : "wg-count wg-text"} className="wg-card">
         <div className="wg-body">

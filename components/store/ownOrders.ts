@@ -12,11 +12,12 @@ import { holdsStockAfter } from "../safeOrder";
 import type { SavedSetup } from "../setup";
 import type { SalesTax } from "../diwan/platformSettings";
 import type { Outcome } from "./backend";
-import { hasExactly, isObject, TEMP_ID } from "./item";
+import { hasExactly, TEMP_ID } from "./item";
 import type { ListRule, Row } from "./kinds";
 import { MANY, orderLines, orderStock, type OrderLine } from "./products";
 import type { Did, Not } from "./ops";
 import type { PreviewSettings } from "./previewOrder";
+import { isObj } from "../isObj";
 
 /* THE ORDERS A MERCHANT KEEPS HIMSELF: added by hand (channel 0: never touches stock or a discount's uses) or placed in
    his own store preview (channel 1: takes its stock once confirmed). Each change is one op: the status, the stock, the
@@ -35,7 +36,7 @@ export type OwnOrder = Order & {
 const MARKS = ["boardAt", "doneAt", "archived"] as const;
 
 function cleanDeletedFrom(v: unknown): DeletedFrom | null {
-  if (!isObject(v) || !(STATUS_KEYS as readonly unknown[]).includes(v.status)) return null;
+  if (!isObj(v) || !(STATUS_KEYS as readonly unknown[]).includes(v.status)) return null;
   return {
     status: v.status as StatusKey,
     ...(typeof v.held === "boolean" ? { held: v.held } : {}),
@@ -227,7 +228,7 @@ function answer(asked: number, refused: Refused[], notBack: StockLine[] = []): D
 /** Why the order `id` of a move was not moved, as the answer says it, and the products it is short of; null: it was */
 export function notMoved(r: Outcome, id: number): { why?: string; short: StockLine[] } | null {
   const said: Record<string, unknown> = r.result === "ok" ? { ...r.data, outcomes: r.outcomes } : ("said" in r && r.said) || {};
-  const own = (k: string): unknown => (isObject(said[k]) ? said[k][id] : undefined);
+  const own = (k: string): unknown => (isObj(said[k]) ? said[k][id] : undefined);
   const why = own("outcomes");
   if (r.result === "ok" && !why) return null;
   return { why: typeof why === "string" ? why : r.result === "refused" ? r.code : r.result, short: stockLines(own("short")) };
@@ -256,7 +257,7 @@ export const orderOps = {
   move: {
     read(v: Row): MoveOp | null {
       if (!hasExactly(v, ["op", "kind", "id", "moves"]) || !Array.isArray(v.moves)) return null;
-      if (!v.moves.every((m) => isObject(m) && hasExactly(m, ["id", "from", "to"]) && isStatus(m.from) && isStatus(m.to))) return null;
+      if (!v.moves.every((m) => isObj(m) && hasExactly(m, ["id", "from", "to"]) && isStatus(m.from) && isStatus(m.to))) return null;
       return numbersOk(String(v.id), v.moves.map((m: Row) => m.id), MOVE_BATCH) ? (v as MoveOp) : null;
     },
     async run(held: OrderHeld, op: MoveOp, { now, facts }: OrderCtx): Promise<Did | Not> {

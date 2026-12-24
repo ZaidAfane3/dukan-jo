@@ -543,8 +543,6 @@ export function DashboardBar({
   /** the page's own name(s); the one at activeSub names the page in the top bar's trail when the menu doesn't */
   subtabs: string[];
   activeSub: number;
-  /** kept for the pages that still pass it: the top bar no longer draws page tabs (mock-up: a trail instead) */
-  subHrefs?: (string | null)[];
   action?: React.ReactNode;
 }) {
   const { lang } = usePrefs();

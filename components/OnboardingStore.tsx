@@ -18,7 +18,8 @@ import type { DesignOp } from "./store/design";
 import { formLangs, STORE_LANGUAGE_WORDS, STORE_LANGUAGES, type StoreLanguage } from "./storeEnglish";
 import { EnglishNotice } from "./designer/EnglishNotice";
 import { dropUndos, offerUndo } from "./undo";
-import { bad, card3d, FieldError, focusFirst, inputClass, Label, type LogoFile, PreviewPanel, RequiredNote, SaveButton, type StepProps, StepSave } from "./OnboardingParts";
+import { bad, card3d, FieldError, focusFirst, Label, type LogoFile, PreviewPanel, RequiredNote, SaveButton, type StepProps, StepSave } from "./OnboardingParts";
+import { field } from "./dash/looks";
 
 /* The setup's first step (Onboarding.tsx): the store's name, description, logo, colour and language */
 
@@ -230,7 +231,7 @@ export function IdentityStep({ store, onSave }: StepProps) {
                 setPickedLanguage(l);
                 if (l === "both") setBothNotice(true);
               }}
-              className={`${inputClass} h-12`}
+              className={`${field} h-12`}
             >
               {STORE_LANGUAGES.map((l) => (
                 <option key={l} value={l}>{lw.options[l]}</option>
@@ -250,7 +251,7 @@ export function IdentityStep({ store, onSave }: StepProps) {
             onChange={(e) => { setName(e.target.value); if (nameError) setNameError(""); }}
             placeholder={c.namePh}
             maxLength={ACCOUNT_LIMITS.storeName}
-            className={`${inputClass} h-12 ${nameError ? bad : ""}`}
+            className={`${field} h-12 ${nameError ? bad : ""}`}
           />
           {nameError && <FieldError id="ob-name-err">{nameError}</FieldError>}
         </div>
@@ -270,7 +271,7 @@ export function IdentityStep({ store, onSave }: StepProps) {
                   onChange={(e) => { const v = e.target.value.slice(0, MAX_DESCRIPTION); setDescriptions((d) => ({ ...d, [l]: v })); }}
                   placeholder={content[l].onboarding.descPh}
                   rows={4}
-                  className={`${inputClass} resize-none py-3`}
+                  className={`${field} resize-none py-3`}
                 />
                 <p dir="ltr" className="mt-2 text-xs text-muted">{descriptions[l].length}/{MAX_DESCRIPTION}</p>
               </div>
@@ -334,7 +335,7 @@ export function IdentityStep({ store, onSave }: StepProps) {
               aria-label={c.hexLabel}
               aria-invalid={hexInvalid}
               placeholder="#ae72ff"
-              className={`${inputClass} h-11 pe-14 text-sm font-semibold uppercase ${hexInvalid ? "!border-rose-500 !ring-rose-500/25" : ""}`}
+              className={`${field} h-11 pe-14 text-sm font-semibold uppercase ${hexInvalid ? "!border-rose-500 !ring-rose-500/25" : ""}`}
             />
             <label className="absolute end-3 top-1/2 h-6 w-6 -translate-y-1/2 cursor-pointer overflow-hidden rounded-full border border-control shadow-sm transition hover:scale-110" title={c.pickColor}>
               <span className="absolute inset-0 transition-colors duration-300" style={{ backgroundColor: color }} />

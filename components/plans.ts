@@ -14,6 +14,7 @@
    - No trial days and no fourth plan. Bastah Ship and WhatsApp messages are outside the plans. */
 
 import type { Lang } from "./content";
+import { isObj } from "./isObj";
 
 export const PLAN_IDS = ["basic", "growth", "pro"] as const;
 export type PlanId = (typeof PLAN_IDS)[number];
@@ -255,7 +256,6 @@ export function reportsFrom(months: number, today: string): string | null {
 
 /* ---------- checking what Diwan saves ---------- */
 
-const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
 
 /** Diwan's plans, checked: every number whole and within PLAN_NUMBER_MAX (a price has up to 3 decimals), at least one
     product, and no plan with less than the one below it. null when it can't be used; never rounded. */

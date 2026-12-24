@@ -106,7 +106,7 @@ export const contactT = {
   },
 };
 
-/* The looks of the product page (see ProductPage in sections.tsx): a name and a short line for each */
+/* The looks of the product page (see storefront/ProductPage.tsx): a name and a short line for each */
 export const productPageT: Record<"en" | "ar", { title: string; hint: string; kinds: Record<ProductPageStyle, [string, string]>; buyNow: string; buyNowHint: string; buyNowText: string; buyNowDefault: string }> = {
   en: {
     title: "Product page design",

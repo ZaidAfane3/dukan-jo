@@ -3,9 +3,10 @@ import { cleanProduct, PRODUCT_MAX, type OrderItem, type Product, type ProductCo
 import { sizeSkuKey, stockLeaves } from "../reportFacts";
 import { COLOUR_MAX, colourIdOf, inBin, kindHasSizes, LIMITED_STOCK_MAX, ORDER_LIMITS, productKind, renamedSizes, SIZE_MAX, sizeKey, sizeName, sizeOf, sizeTwice, stockNotBack, stockTaken, takeStock, type LineColour, type SizeStock } from "../safeOrder";
 import type { StockLine } from "../stockLines";
-import { groupsDiff, hasExactly, isObject, same, TEMP_ID, wholeGroups } from "./item";
+import { groupsDiff, hasExactly, same, TEMP_ID, wholeGroups } from "./item";
 import type { ItemSet, ListKind, ListRule, Row } from "./kinds";
 import type { Ctx, Did, Held, Not, Op, OpRule } from "./ops";
+import { isObj } from "../isObj";
 
 /* HIS PRODUCTS, one change at a time: the same for the server, the tour and the guest's store. No database, no browser.
 
@@ -99,7 +100,7 @@ function reshaped(p: Product, raw: Row, was: (name: string) => SizeStock | undef
     ...raw,
     sizes: renamedSizes(sizes.map((name) => ({ name, quantity: was(name)?.quantity ?? 0, from: was(name)?.name, was: was(name)?.was }))),
     colours: Array.isArray(raw.colours)
-      ? raw.colours.filter(isObject).map((c) => {
+      ? raw.colours.filter(isObj).map((c) => {
           const had = p.colours?.find((x) => x.id === c.id);
           return sizes.length ? { ...c, sizes: Object.fromEntries(sizes.map((name) => [name, had?.sizes?.[was(name)?.name ?? ""] ?? 0])) } : { ...c, quantity: had?.quantity ?? 0 };
         })
@@ -412,7 +413,7 @@ export function nextProductIds(last: string | null, rows: readonly Row[], orders
   const named: unknown[] = rows.map((p) => p.id);
   try {
     const list: unknown = JSON.parse(orders ?? "[]");
-    for (const o of Array.isArray(list) ? list : []) if (isObject(o) && Array.isArray(o.items)) named.push(...o.items.map((i: unknown) => (isObject(i) ? i.id : 0)));
+    for (const o of Array.isArray(list) ? list : []) if (isObj(o) && Array.isArray(o.items)) named.push(...o.items.map((i: unknown) => (isObj(i) ? i.id : 0)));
   } catch {
     /* the orders can't be read: the last id given is above theirs */
   }
@@ -431,7 +432,7 @@ export const orderLines = (items: readonly OrderItem[]): OrderLine[] =>
     it.id === undefined ? [] : [{ at, id: it.id, name: it.name, qty: it.qty, took: it.took ?? it.qty, ...(it.size ? { size: it.size } : {}), ...(it.colour ? { colour: it.colour } : {}), ...(!it.colour && it.tookColours ? { tookColours: it.tookColours } : {}) }],
   );
 
-const isRemoved = (p: unknown) => isObject(p) && typeof p.removed === "number";
+const isRemoved = (p: unknown) => isObj(p) && typeof p.removed === "number";
 
 /** An own order's pieces taken out of the saved products (`take`), or exactly what each line took given back. Taking is all
     or nothing: `short` names the lines with too little left. `lines`: with what each took now. `notBack`: the ones whose
@@ -444,7 +445,7 @@ export function orderStock<P>(products: readonly P[], lines: readonly OrderLine[
     const notBack = stockNotBack(live, [...lines]).map((it) => told(it, it.took));
     return { ok: true, products: takeStock([...products], lines.map((it) => ({ ...it, qty: -it.took }))) as P[], lines: [...lines], notBack };
   }
-  const inColours = (id: number) => live.some((p) => isObject(p) && p.id === id && Array.isArray(p.colours) && p.colours.length > 0);
+  const inColours = (id: number) => live.some((p) => isObj(p) && p.id === id && Array.isArray(p.colours) && p.colours.length > 0);
   const t = stockTaken(live, lines.map(({ tookColours: _was, ...it }) => (coloursOff && inColours(it.id) ? { ...it, qty: 0 } : it)));
   if (t.short.length) return { ok: false, short: t.short.map((it) => told(it, it.qty)) };
   const after = takeStock(live, t.lines.map((it) => ({ ...it, qty: it.took }))) as P[];
@@ -475,19 +476,19 @@ type Many = Part<{ ids?: number[] }>;
 const isCount = (v: unknown): v is number => typeof v === "number" && Number.isInteger(v) && v >= 0 && v <= 1_000_000;
 const areCells = (v: unknown, numbers: readonly string[], ok: (c: Row) => boolean) =>
   Array.isArray(v) && v.length <= (SIZE_MAX.count + 1) * (COLOUR_MAX.count + 1) &&
-  v.every((c) => isObject(c) && hasExactly(c, numbers, ["size", "colour"]) && ok(c) && [c.size, c.colour].every((x) => x === undefined || typeof x === "string"));
+  v.every((c) => isObj(c) && hasExactly(c, numbers, ["size", "colour"]) && ok(c) && [c.size, c.colour].every((x) => x === undefined || typeof x === "string"));
 const isCells = (v: unknown): v is Cell[] => areCells(v, ["was", "set"], (c) => (c.was === null || isCount(c.was)) && isCount(c.set));
 const isCellsWas = (v: unknown): v is CellWas[] => areCells(v, ["was"], (c) => isCount(c.was));
 const isRenamed = (v: unknown): v is Record<string, string> => {
-  const names = isObject(v) ? Object.values(v) : [];
+  const names = isObj(v) ? Object.values(v) : [];
   return names.length > 0 && names.length <= SIZE_MAX.count && names.every((n) => typeof n === "string" && n) && new Set(names).size === names.length;
 };
 /* a line of an order, its words as an order keeps them: the answer says them again, so none may be longer */
 const isOrderLine = (l: unknown): l is OrderLine =>
-  isObject(l) && hasExactly(l, ["at", "id", "name", "qty", "took"], ["size", "colour", "tookColours"]) && isCount(l.at) && Number.isSafeInteger(l.id) && typeof l.name === "string" && l.name.length <= PRODUCT_MAX.name && isCount(l.qty) && isCount(l.took) &&
+  isObj(l) && hasExactly(l, ["at", "id", "name", "qty", "took"], ["size", "colour", "tookColours"]) && isCount(l.at) && Number.isSafeInteger(l.id) && typeof l.name === "string" && l.name.length <= PRODUCT_MAX.name && isCount(l.qty) && isCount(l.took) &&
   (l.size === undefined || l.size === sizeName(l.size)) &&
-  (l.colour === undefined || (isObject(l.colour) && hasExactly(l.colour, ["id", "ar", "en"], ["hex"]) && Object.values(l.colour).every((x) => typeof x === "string" && x.length <= COLOUR_MAX.name))) &&
-  (l.tookColours === undefined || (isObject(l.tookColours) && Object.keys(l.tookColours).length <= COLOUR_MAX.count && Object.entries(l.tookColours).every(([c, n]) => !!c && colourIdOf(c) === c && isCount(n))));
+  (l.colour === undefined || (isObj(l.colour) && hasExactly(l.colour, ["id", "ar", "en"], ["hex"]) && Object.values(l.colour).every((x) => typeof x === "string" && x.length <= COLOUR_MAX.name))) &&
+  (l.tookColours === undefined || (isObj(l.tookColours) && Object.keys(l.tookColours).length <= COLOUR_MAX.count && Object.entries(l.tookColours).every(([c, n]) => !!c && colourIdOf(c) === c && isCount(n))));
 /* one product by its address, or several with their ids */
 const readMany = (v: Row, more: readonly string[] = [], maybe: readonly string[] = []): Op | null => {
   if (v.id !== MANY) return hasExactly(v, ["op", "kind", "id", ...more], maybe) && !more.length ? (v as Op) : null;
@@ -530,7 +531,7 @@ export const productOps: Readonly<Record<string, OpRule>> = {
     once: true,
     read: (v) => {
       const value = v.value;
-      return hasExactly(v, ["op", "kind", "id", "value", "stock"], ["last"]) && TEMP_ID.test(String(v.id)) && (!Object.hasOwn(v, "last") || v.last === true) && isObject(value) && hasExactly(value, FIELDS) && isCells(v.stock) ? (v as Op) : null;
+      return hasExactly(v, ["op", "kind", "id", "value", "stock"], ["last"]) && TEMP_ID.test(String(v.id)) && (!Object.hasOwn(v, "last") || v.last === true) && isObj(value) && hasExactly(value, FIELDS) && isCells(v.stock) ? (v as Op) : null;
     },
     /* `last`: the setup's own product goes after the others */
     async run(held, op: Part<{ value: Row; stock: Cell[]; last?: true }>, ctx: Ctx) {
@@ -548,8 +549,8 @@ export const productOps: Readonly<Record<string, OpRule>> = {
     counts: (op) => Array.isArray(op.stock) && op.stock.length > 0,
     read(v) {
       /* several: only shown or hidden */
-      if (v.id === MANY) return isObject(v.set) && hasExactly(v.set, ["hidden"]) && typeof v.set.hidden === "boolean" ? readMany(v, ["set"]) : null;
-      if (!hasExactly(v, ["op", "kind", "id", "was", "set"], ["renamed", "stock", "stockWas"]) || !isObject(v.was) || !isObject(v.set)) return null;
+      if (v.id === MANY) return isObj(v.set) && hasExactly(v.set, ["hidden"]) && typeof v.set.hidden === "boolean" ? readMany(v, ["set"]) : null;
+      if (!hasExactly(v, ["op", "kind", "id", "was", "set"], ["renamed", "stock", "stockWas"]) || !isObj(v.was) || !isObj(v.set)) return null;
       const fields = Object.keys(v.set).length || Object.keys(v.was).length;
       return (fields ? wholeGroups(views, v.was, v.set) : v.stock !== undefined) && (v.stock === undefined || (isCells(v.stock) && v.stock.length)) && (v.stockWas === undefined || isCellsWas(v.stockWas)) && (v.renamed === undefined || isRenamed(v.renamed)) ? (v as Op) : null;
     },
@@ -584,7 +585,7 @@ export const productOps: Readonly<Record<string, OpRule>> = {
   },
   /* for good, only out of the bin; `was`: the Undo of a new one, which then goes completely */
   remove: {
-    read: (v) => (Object.hasOwn(v, "was") && !(isObject(v.was) && hasExactly(v.was, [...FIELDS, "stock"])) ? null : readMany(v, [], ["was"])),
+    read: (v) => (Object.hasOwn(v, "was") && !(isObj(v.was) && hasExactly(v.was, [...FIELDS, "stock"])) ? null : readMany(v, [], ["was"])),
     async run(held, op: Part<{ ids?: number[]; was?: Row }>, { now, facts }) {
       const { was } = op;
       if (!was) return each(held, op, (row) => (isRemoved(row) ? "already" : inBin(row) ? { ...row, removed: now } : "changed"), "already");

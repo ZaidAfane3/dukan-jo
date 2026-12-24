@@ -15,6 +15,7 @@ import { signedInAs } from "./demoSandbox";
 import { pageTab } from "./pageStorage";
 import { leaveUnasked } from "./session";
 import { StackToast } from "./dash/Toast";
+import { isObj } from "./isObj";
 
 /** How long it is held before it goes */
 export const HOLD_MS = 3000;
@@ -165,7 +166,7 @@ export function takeDraft(k: string, owner = draftOwner()): Record<string, unkno
     if (!raw) return null;
     pageTab.removeItem(draftKey(k, owner));
     const d: unknown = JSON.parse(raw);
-    return d && typeof d === "object" && !Array.isArray(d) && (d as Record<string, unknown>).owner === owner ? (d as Record<string, unknown>) : null;
+    return isObj(d) && d.owner === owner ? d : null;
   } catch {
     return null;
   }

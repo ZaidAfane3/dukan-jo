@@ -17,11 +17,11 @@ import { CATEGORY_LINK_MAX, categoryLink } from "./storefront/categoryLinks";
 import { MOVE_KEY } from "./storefront/moveKeys";
 import { isDarkPageText, isLightPageBg, PAGE_VEIL_MIN } from "./storefront/lightPage";
 import { okRichLink, RICH_BLOCKS_MAX, RICH_ITEMS_MAX, RICH_MAX, RICH_RUNS_MAX, type Align, type Line, type RichBi, type RichDoc, type Run } from "./richDoc";
+import { isObj } from "./isObj";
 
 type Spec = (v: unknown, i: number) => unknown;
 type Obj = Record<string, unknown>;
 
-const isObj = (v: unknown): v is Obj => typeof v === "object" && v !== null && !Array.isArray(v);
 
 /* ------------------------------ values ------------------------------ */
 

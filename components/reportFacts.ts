@@ -14,8 +14,8 @@ import type { SalesTax } from "./diwan/platformSettings";
 import { latin } from "./digits";
 import { colourIdOf, inBin, isUnlimited, productColours, productSizes, sizeName } from "./safeOrder";
 import { roundFils } from "./moneyText";
+import { isObj } from "./isObj";
 
-const isObj = (x: unknown): x is Record<string, unknown> => !!x && typeof x === "object" && !Array.isArray(x);
 
 /* ---------------- SKU ---------------- */
 

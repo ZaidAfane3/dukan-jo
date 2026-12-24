@@ -1766,7 +1766,7 @@ export const DIWAN_SCHEMA = `
   CREATE INDEX IF NOT EXISTS order_status_history_at ON order_status_history (account_id, changed_at);
   /* a page of store orders reads only its own orders' rows (server/reportData.ts orderFactsFor) */
   CREATE INDEX IF NOT EXISTS order_status_history_store ON order_status_history (store_order_id) WHERE store_order_id IS NOT NULL;
-  /* Diwan's sales across every store go by the time of each change (server/shops.ts SALE_MOVES_SQL) */
+  /* Diwan's sales across every store go by the time of each change (server/orderSql.ts SALE_MOVES_SQL) */
   CREATE INDEX IF NOT EXISTS order_status_history_time ON order_status_history (changed_at) WHERE source = 'store';
   /* the status "Awaiting review" is gone (see store_orders above): its rows say New */
   UPDATE order_status_history SET from_value = 'pending' WHERE field = 'status' AND from_value = 'review';

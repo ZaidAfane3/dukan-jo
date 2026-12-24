@@ -6,6 +6,7 @@ import { isBiKind, isTemplateId, PLACEMENTS, templateRule, type PopupPlacement, 
 import type { Audience } from "./announce";
 import { cleanAudience, cleanWhen } from "./audience";
 import { db } from "./db";
+import { isObj } from "@/components/isObj";
 
 /* Pop-ups Bastah's team shows merchants in their dashboard (Diwan: /diwan/popups; merchants: components/MerchantPopup.tsx).
    This checks what Diwan's form sends: the template and its slots against the template's definition
@@ -60,7 +61,6 @@ async function cleanTheme(v: unknown): Promise<string | null> {
   return rowCount ? v : null;
 }
 
-const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
 /** Whether a cleaned slot has anything in it (a slot in both languages: in either one) */
 const filled = (v: SlotValues[string] | undefined) =>
   typeof v === "string" ? v !== "" : !!v && (Array.isArray(v.en) ? v.en.length > 0 || (v.ar as string[]).length > 0 : v.en !== "" || v.ar !== "");

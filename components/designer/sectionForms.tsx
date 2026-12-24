@@ -200,7 +200,7 @@ export function TilesForm({ lang, s, onChange, text }: { lang: Lang; s: TilesEl;
   const lx = dc[lang].luxe;
   const items = s.settings.items ?? [];
   const [bad, setBad] = useState<PicNote>(null);
-  /* a tile leading to a category or product the store no longer has is hidden from customers (Tiles in sections.tsx) */
+  /* a tile leading to a category or product the store no longer has is hidden from customers (Tiles in storefront/Banners.tsx) */
   const tileCats = useStoreCategories(lang);
   const tileList = useCategoryList();
   const tileProducts = useStoreProducts();

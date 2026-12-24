@@ -1,4 +1,4 @@
-import { jordanMobile } from "./phone";
+import { courierPhoneKey } from "./phone";
 import { readyToSell, SETUP_STEPS, SHIP_STEP, shipStepProved, type SellNeed } from "./safeOrder";
 
 /* Why exactly a store can't go live (or would stop selling), beyond safeOrder readyToSell's three codes, so the merchant
@@ -22,12 +22,10 @@ export type SellWhy = { steps?: number[]; delivery?: DeliveryWhy; live?: boolean
     (null: an approval that counts for any courier; server/courierProof.ts) */
 export type ProofLike = { status?: string | null; approvedPhone?: string | null };
 
-const phoneKey = (p: string | null | undefined) => (p ? jordanMobile(p) || p.replace(/\D/g, "") : "");
-
 /** Whether an approved proof counts for the courier with this phone (as server/courierProof.ts approvedFor: no phone
     kept counts for any; a phone kept only for that courier; "none" for no courier at all) */
 const approvedFor = (d: ProofLike, phone: string | null | undefined) =>
-  d.status === "approved" && (d.approvedPhone == null || (!!phoneKey(d.approvedPhone) && phoneKey(d.approvedPhone) === phoneKey(phone)));
+  d.status === "approved" && (d.approvedPhone == null || (!!courierPhoneKey(d.approvedPhone) && courierPhoneKey(d.approvedPhone) === courierPhoneKey(phone)));
 
 /** Where his proofs stand for the courier with this phone: approved for it first, then one waiting for Bastah's review,
     then one not accepted, then one approved only for another courier; "none" when he has none */

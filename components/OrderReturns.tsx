@@ -148,7 +148,7 @@ export function OrderReturns() {
 
   return (
     <div className="dash min-h-screen bg-page">
-      <DashboardBar active="orders" subtabs={[...o.tabs, c.title]} subHrefs={["/orders", "/orders/invoices", null]} activeSub={2} />
+      <DashboardBar active="orders" subtabs={[...o.tabs, c.title]} activeSub={2} />
       <main data-lang-fade className="ob mx-auto max-w-[1720px] px-5 py-8 md:px-10">
         <span className="ob-eyebrow ob-reveal">
           <TwoTone {...IC.orders} size={15} />

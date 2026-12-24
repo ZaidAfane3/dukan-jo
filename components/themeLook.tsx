@@ -3,6 +3,7 @@
    the pale purple dk-tint with its words dk-brand-ink, green dk-good on dk-good-tint, red dk-bad on dk-bad-tint. */
 
 import { TwoTone, type KLName } from "./themeIcons";
+import { headChip } from "./dash/looks";
 
 /* the main button has the dashboard's `ink` colour (Lavender), in the mock-up's pill shape */
 const btn = "inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-full font-semibold transition duration-200 hover:-translate-y-px dk-press disabled:pointer-events-none disabled:opacity-60";
@@ -50,7 +51,7 @@ export const fadeUp = (delay = 0, duration = 0.45) => ({
 export function ThemesHead({ icon, chip, title, sub, lang, children }: { icon: KLName; chip: string; title: readonly string[]; sub?: string; lang: "en" | "ar"; children?: React.ReactNode }) {
   return (
     <header>
-      <span className="inline-flex items-center gap-2 rounded-full bg-dk-tint px-3.5 py-[7px] text-[12.5px] font-semibold leading-none text-dk-brand-ink">
+      <span className={headChip}>
         <TwoTone name={icon} size={15} />
         {chip}
       </span>

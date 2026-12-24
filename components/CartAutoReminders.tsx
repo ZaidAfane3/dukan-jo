@@ -23,6 +23,7 @@ import { CART_AUTO_DEFAULT, CART_MESSAGE_MAX, cartSteps, cartTextTooLong, cleanC
 import { storeToday } from "./jordanTime";
 import { kindNow, ready as known } from "./store/memory";
 import { roundFils } from "./moneyText";
+import { headChip } from "./dash/looks";
 
 /* Marketing > Automatic reminders (owner, 16 Dec 2026: «make it تذكيرات تلقائية, not one button that sends to all, so it
    limits spam; he chooses the time and what to include, and show him what the automatic reminder email looks like»).
@@ -313,11 +314,11 @@ export function CartAutoReminders() {
 
   return (
     <div className="dash min-h-screen bg-page">
-      <DashboardBar active="marketing" subtabs={m.tabs} subHrefs={["/marketing/abandoned-carts", "/marketing/reminders"]} activeSub={1} />
+      <DashboardBar active="marketing" subtabs={m.tabs} activeSub={1} />
 
       <main data-lang-fade className="mx-auto max-w-[1720px] px-5 py-8 md:px-10">
         {/* the heading, as the other marketing pages draw it */}
-        <span className="inline-flex items-center gap-2 rounded-full bg-dk-tint px-3.5 py-[7px] text-[12.5px] font-semibold leading-none text-dk-brand-ink">
+        <span className={headChip}>
           <Icon2 i={BELL} size={15} />
           {t.eyebrow}
         </span>

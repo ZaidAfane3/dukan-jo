@@ -45,9 +45,6 @@ export type Store = {
 /* `also`: what goes with the step's save, in one. `by`: sends the setup's own change itself, with more in the same request */
 export type StepProps = { store: Store; onSave: (patch: Partial<Store>, also?: DesignOp[], by?: (setup: Op[]) => Promise<Outcome>) => Promise<Outcome | undefined> };
 
-export const inputClass =
-  "w-full rounded-xl border border-control bg-card px-4 text-sm outline-none transition placeholder:text-muted/70 focus:border-primary focus:ring-2 focus:ring-primary/25";
-
 /* ====================================================================
    Small shared pieces
    ==================================================================== */
@@ -164,7 +161,7 @@ export function PreviewPanel({ hint, children }: { hint?: string; children: Reac
   return (
     <div className="rounded-3xl bg-soft p-4 pb-6">
       {hint && <p className="px-2 pb-4 pt-2 text-center text-sm font-semibold">{hint}</p>}
-      <Tilt max={20} className="store-preview">{children}</Tilt>
+      <Tilt className="store-preview">{children}</Tilt>
     </div>
   );
 }

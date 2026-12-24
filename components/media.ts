@@ -238,7 +238,7 @@ export async function sendBackground(id: string): Promise<{ url: string } | { wa
   const { getMedia, mediaGone } = await import("./storefront/mediaStore");
   const file = await getMedia(id);
   if (!file) return { waits: (await mediaGone(id)) ? "gone" : "later" };
-  /* its name stays while it is cut again (designer/panels.tsx): its bytes tell the cuts apart */
+  /* its name stays while it is cut again (designer/pageBackground.tsx): its bytes tell the cuts apart */
   const print = (await fingerprint(await file.arrayBuffer())) ?? `${file.size}:${Math.random()}`;
   const r = await once(`${id}:${print}`, () => uploadImage(file, "background", { redraw: false, quiet: true }));
   if ("url" in r) return r;
