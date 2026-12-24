@@ -684,7 +684,7 @@ describe.skipIf(!ok)("his own orders on a local Postgres", () => {
     expect((await walletOf(s.id, "2026-01-01", "2030-01-01")).period.sales).toBe(0);
     const closed = [...(await closedMonths(s.id, [month], monthSpan(month).to + 3_600_000)).values()];
     expect(closed).toHaveLength(1);
-    expect(closed[0]).toMatchObject({ figures: { sum: { figures: { orders: 3, gross: 77.25, discounts: 2.5, net: 74.75, delivery: 1.755, charged: 76.505, cogs: 12 }, refunds: { count: 1, amount: 22.5 } }, o: { all: 4, byStatus: { pending: 1, delivered: 2, refunded: 1 }, pickup: 3, online: 2, manual: 2 } } });
+    expect(closed[0]).toMatchObject({ figures: { sum: { figures: { orders: 3, gross: 77.25, discounts: 2.5, net: 74.75, delivery: 1.755, charged: 76.505, cogs: 24 }, refunds: { count: 1, amount: 22.5 } }, o: { all: 4, byStatus: { pending: 1, delivered: 2, refunded: 1 }, pickup: 3, online: 2, manual: 2 } } });
     await sound(s);
   }, 60_000);
 

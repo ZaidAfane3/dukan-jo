@@ -69,6 +69,19 @@ describe.skipIf(!ok)("two staff saving the same thing", () => {
     today = (await pool.query(`SELECT (now() AT TIME ZONE 'Asia/Amman')::date::text AS d`)).rows[0].d;
   }, 60_000);
 
+  it("two owners taking access away at the same moment: both are answered, and somebody can still sign in", async () => {
+    const { PATCH } = await import("@/app/api/diwan/staff/[id]/route");
+    const member = async () => String((await pool.query(`INSERT INTO staff (email, name, role, password_hash) VALUES ($1, 'M', 'owner', 'none') RETURNING id`, [`m${++n}@example.test`])).rows[0].id);
+    const set = async (id: string, active: boolean) => (await read(await PATCH(req(`/api/diwan/staff/${id}`, "PATCH", { action: "active", active, reason: "test", myPassword: PASSWORD }), { params: Promise.resolve({ id }) }))).status;
+    for (let i = 0; i < 6; i++) {
+      const [a, b] = [await member(), await member()];
+      expect(await Promise.all([set(b, false), set(a, false)])).toEqual([200, 200]);
+      expect((await pool.query(`SELECT active FROM staff WHERE id = ANY($1::bigint[])`, [[a, b]])).rows).toEqual([{ active: false }, { active: false }]);
+      expect(await set(a, true)).toBe(200);
+      expect(await set(a, false)).toBe(200);
+    }
+  }, 30_000);
+
   it("a payment from a page opened before the plan changed saves nothing", async () => {
     const id = await store("pro", null);
     const r = await pay(id, { months: 1, plan: "basic", was: { plan: "basic", paidUntil: null } });

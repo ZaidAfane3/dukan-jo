@@ -106,6 +106,22 @@ describe.skipIf(!ok)("pictures of the platform's designs", () => {
     expect((await pool.query(`SELECT account_id FROM media WHERE id = $1`, [his.ok ? his.id : ""])).rows[0].account_id).toBe(m.id);
   });
 
+  it("one never saved in a design goes after a month; one a design ever had, or has now, stays", async () => {
+    const { sweepPlatformMedia } = await import("./media");
+    await sweepPlatformMedia(pool);
+    const [never, fresh, once, again] = [await upload(staff, await pic()), await upload(staff, await pic()), await upload(staff, await pic()), await pic()];
+    const resent = await upload(staff, again);
+    expect(await saveTemplate(once.url ?? "")).toBe(200);
+    expect(await saveTemplate(fresh.url ?? "")).toBe(200);
+    await pool.query(`UPDATE media SET created_at = now() - interval '31 days' WHERE id = ANY($1::text[])`, [[never.id, once.id, resent.id]]);
+    /* sent once more today: it waits for its design from now */
+    expect((await upload(staff, again)).id).toBe(resent.id);
+    /* the same picture sent again never makes one that a design had count as never saved */
+    expect((await pool.query(`SELECT was_used FROM media WHERE id = $1`, [once.id])).rows[0].was_used).toBe(true);
+    expect(await sweepPlatformMedia(pool)).toBeGreaterThanOrEqual(1);
+    expect(await Promise.all([never, fresh, once, resent].map((p) => shown(p.url ?? "")))).toEqual([404, 200, 200, 200]);
+  });
+
   it("only staff, and only real pictures", async () => {
     const m = await merchant();
     expect((await upload(m.cookie, await pic())).status).toBe(401);

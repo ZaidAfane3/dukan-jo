@@ -14,7 +14,7 @@ import { moreRows, rowKey } from "./moreRows";
 import { navItemFor } from "./nav";
 import type { Role } from "./perms";
 import { timeoutSignal } from "../timeoutSignal";
-import { toSignIn } from "./signInAgain";
+import { BACKGROUND, toSignIn } from "./signInAgain";
 import { StatefulButton, type StatefulButtonProps } from "../StatefulButton";
 import { countNum, arCount } from "../arCount";
 import { jodText } from "../moneyText";
@@ -35,7 +35,8 @@ export function useT() {
   return useCallback((en: string, ar: string) => (lang === "ar" ? ar : en), [lang]);
 }
 
-export type ApiState<T> = { data: T | null; error: string | null; loading: boolean; reload: () => void };
+/** `follow`: asked again by the page itself (a campaign on its way), which is not the staff member doing something */
+export type ApiState<T> = { data: T | null; error: string | null; loading: boolean; reload: () => void; follow: () => void };
 
 /** Loads JSON from a Diwan API route. A signed-out answer sends the page to the sign-in, keeping the text typed on it
     and coming back here afterwards (signInAgain.tsx toSignIn). */
@@ -44,14 +45,17 @@ export function useApi<T>(url: string | null): ApiState<T> {
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(!!url);
   const [n, setN] = useState(0);
+  const byItself = useRef(false);
   useEffect(() => {
+    const headers = byItself.current ? BACKGROUND : undefined;
+    byItself.current = false;
     if (!url) return;
     let alive = true;
     setLoading(true);
     /* stopped when the page closes or asks again, and given up after 20 s (the page shows its error and "Try again"
        instead of a spinner that turns forever) */
     const stop = new AbortController();
-    fetch(url, { credentials: "same-origin", cache: "no-store", signal: timeoutSignal(20_000, stop.signal) })
+    fetch(url, { credentials: "same-origin", cache: "no-store", headers, signal: timeoutSignal(20_000, stop.signal) })
       .then(async (r) => {
         if (r.status === 401) {
           toSignIn();
@@ -72,7 +76,11 @@ export function useApi<T>(url: string | null): ApiState<T> {
       stop.abort();
     };
   }, [url, n]);
-  return { data, error, loading, reload: () => setN((x) => x + 1) };
+  const ask = (own: boolean) => {
+    byItself.current = own;
+    setN((x) => x + 1);
+  };
+  return { data, error, loading, reload: () => ask(false), follow: () => ask(true) };
 }
 
 /** Sends a change to a Diwan API route (sendChange.ts: once, however often it is pressed or tried again). Resolves to the

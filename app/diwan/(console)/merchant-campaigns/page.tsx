@@ -114,7 +114,7 @@ export default function MerchantCampaignsPage() {
   const sending = !!s.data?.campaigns.some((c) => c.status === "sending");
   useEffect(() => {
     if (!sending) return;
-    const id = setInterval(() => s.reload(), 5_000);
+    const id = setInterval(() => s.follow(), 5_000);
     return () => clearInterval(id);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sending]);

@@ -36,11 +36,11 @@ import { hasArabic } from "../safe";
 import { useSpots } from "./spotSignal";
 import { richPlain } from "../richDoc";
 import { AccountButton, AccountButtonLook, accountTabOf, loadedPage, type AccountTab } from "./ShopperAccount";
-import { useVisitorStore } from "./visitorStore";
+import { useVisitorRefresh, useVisitorStore } from "./visitorStore";
 import { useShownRatings } from "./ratings";
 import { sendVisit } from "../sendVisit";
 import { usePageTitle } from "../pageTitle";
-import { basketStorageKey, readBasket, withRestored, writeBasket } from "./visitorBasket";
+import { basketAsWritten, basketStorageKey, readBasket, withRestored, writeBasket } from "./visitorBasket";
 import { keepCartLink } from "./visitorCart";
 import { RichBody } from "../richText";
 import { pageIdOfParam, pageParam } from "../pageAddress";
@@ -764,11 +764,24 @@ function Store({ config: given = defaultConfig, device = "auto", interactive = t
   /* the newest store data, for the browser's events below */
   const dataNow = useRef(data);
   dataNow.current = data;
+  const refreshStore = useVisitorRefresh();
+  const refreshNow = useRef(refreshStore);
+  refreshNow.current = refreshStore;
   /* another tab of the same store changed the basket: this one follows it */
   useEffect(() => {
     if (!settled || !basketStore) return;
     const onStorage = (e: StorageEvent) => {
-      if (e.key === basketStore) setQtyMap(readBasket(basketStore, dataNow.current.products).qty);
+      if (e.key !== basketStore) return;
+      const theirs = basketAsWritten(basketStore);
+      setQtyMap(theirs);
+      /* it holds something this page has not read yet (added to the store, or renamed, since it opened) */
+      const known = dataNow.current.products;
+      const unknown = Object.keys(theirs).some((k) => {
+        const { id, size } = basketParts(k);
+        const p = known.find((x) => String(x.id) === id);
+        return !p || (!!size && !p.sizes?.some((z) => z.name === size));
+      });
+      if (unknown) void refreshNow.current?.();
     };
     window.addEventListener("storage", onStorage);
     return () => window.removeEventListener("storage", onStorage);
@@ -2204,7 +2217,7 @@ function Store({ config: given = defaultConfig, device = "auto", interactive = t
         /* the cart drawn inside the preview where he is looking, filled with the first products when nothing was added
            (sample products while the store has none, so the cart's design can be seen) */
         <div className={`absolute z-[60] ${cartAt ? "" : "inset-x-0 top-0 h-[min(100%,880px)]"}`} style={cartAt ? { top: cartAt.top, height: cartAt.height, left: cartAt.left, width: cartAt.width } : undefined}>
-          <CartPanel contained open onClose={onCartClose ?? (() => {})} lang={lang} catList={data.catList} lines={cartLines.length ? cartLines : (data.products.length ? data.products : sampleProducts(lang)).flatMap((p) => sampleLine(p)).slice(0, 2)} products={data.products} setQty={designCartQty} fd={fd} priceLanguage={priceLang(config.theme.prices, lang)} onCleared={(_from, ordered) => setQtyMap((m) => withoutOrdered(m, ordered))} pickup={data.pickup} ownFee={data.ownFee} ownCities={data.ownCities} shipMode={data.shipMode} freeSpeeds={data.freeSpeeds} ownOptions={data.ownOptions} chosenPays={data.pays} look={config.cart?.style} showStep={cartStep} doneWords={doneWords} hide={config.cart?.off} checkoutWord={config.texts.checkout?.[lang]?.trim() ?? ""} buyNowWord={config.productPage?.buyNowText?.[lang]?.trim() ?? ""} terms={cartTerms} policies={cartPolicies} />
+          <CartPanel contained open onClose={onCartClose ?? (() => {})} lang={lang} catList={data.catList} lines={cartLines.length ? cartLines : (data.products.length ? data.products : sampleProducts(lang)).flatMap((p) => sampleLine(p)).slice(0, 2)} products={data.products} setQty={designCartQty} fd={fd} priceLanguage={priceLang(config.theme.prices, lang)} onCleared={(_from, ordered, sent) => setQtyMap((m) => withoutOrdered(m, ordered, sent))} pickup={data.pickup} ownFee={data.ownFee} ownCities={data.ownCities} shipMode={data.shipMode} freeSpeeds={data.freeSpeeds} ownOptions={data.ownOptions} chosenPays={data.pays} look={config.cart?.style} showStep={cartStep} doneWords={doneWords} hide={config.cart?.off} checkoutWord={config.texts.checkout?.[lang]?.trim() ?? ""} buyNowWord={config.productPage?.buyNowText?.[lang]?.trim() ?? ""} terms={cartTerms} policies={cartPolicies} />
         </div>
       )}
       {/* on the public store the order goes to Bastah's server for the merchant (a test order: no payment yet), in his preview it is saved in his browser */}
@@ -2244,7 +2257,7 @@ function Store({ config: given = defaultConfig, device = "auto", interactive = t
       )}
       {/* never in the loading screen: its cart asked about an order on its way, took the answer and forgot the order, so the
           store that replaced it showed a full basket and no thank-you, and he ordered twice */}
-      {!design && interactive && !skeleton && <CartPanel catList={data.catList} onFree={quick ? undefined : setCartFree} open={cartOpen} onClose={() => { setCartOpen(false); setQuick(null); }} lang={lang} lines={quick ? linesOf(quick) : cartLines} products={data.products} setQty={quick ? setQuickQty : setQty} quick={!!quick} basketAsked={basketAsked} fd={fd} priceLanguage={priceLang(config.theme.prices, lang)} onCleared={(from, ordered) => (from === "quick" ? setQuick((m) => (m ? {} : m)) : setQtyMap((m) => withoutOrdered(m, ordered)))} pickup={data.pickup} ownFee={data.ownFee} ownCities={data.ownCities} shipMode={data.shipMode} chosenPays={data.pays} look={config.cart?.style} doneWords={doneWords} hide={config.cart?.off} checkoutWord={config.texts.checkout?.[lang]?.trim() ?? ""} buyNowWord={config.productPage?.buyNowText?.[lang]?.trim() ?? ""} terms={cartTerms} policies={cartPolicies} orderTo={visitor ? visitor.setup.slug : undefined} autoDiscounts={visitor?.discounts} freeSpeeds={data.freeSpeeds} ownOptions={data.ownOptions} notice={quick ? undefined : basketLost} onNoticeSeen={noticeSeen} />}
+      {!design && interactive && !skeleton && <CartPanel catList={data.catList} onFree={quick ? undefined : setCartFree} open={cartOpen} onClose={() => { setCartOpen(false); setQuick(null); }} lang={lang} lines={quick ? linesOf(quick) : cartLines} products={data.products} setQty={quick ? setQuickQty : setQty} quick={!!quick} basketAsked={basketAsked} fd={fd} priceLanguage={priceLang(config.theme.prices, lang)} onCleared={(from, ordered, sent) => (from === "quick" ? setQuick((m) => (m ? {} : m)) : setQtyMap((m) => withoutOrdered(m, ordered, sent)))} pickup={data.pickup} ownFee={data.ownFee} ownCities={data.ownCities} shipMode={data.shipMode} chosenPays={data.pays} look={config.cart?.style} doneWords={doneWords} hide={config.cart?.off} checkoutWord={config.texts.checkout?.[lang]?.trim() ?? ""} buyNowWord={config.productPage?.buyNowText?.[lang]?.trim() ?? ""} terms={cartTerms} policies={cartPolicies} orderTo={visitor ? visitor.setup.slug : undefined} autoDiscounts={visitor?.discounts} freeSpeeds={data.freeSpeeds} ownOptions={data.ownOptions} notice={quick ? undefined : basketLost} onNoticeSeen={noticeSeen} />}
       <main style={{ maxWidth: STORE_COLUMN, marginInline: "auto", ...(overCover ? ({ "--sf-over": `${headH}px` } as React.CSSProperties) : {}) }}>
         {acct && routed && visitor ? (
           <AccountView tab={acct} landed={acctLanded.current} lang={lang} prices={priceLang(config.theme.prices, lang)} compact={compact} slug={visitor.setup.slug} policy={returnPolicy} onTab={openAccount} onClose={closeAccount} />

@@ -698,6 +698,23 @@ export function priceCart(lines: { id: unknown; qty: unknown; size?: unknown; co
   return { items, subtotal: roundFils(items.reduce((s, it) => s + it.qty * it.price, 0)), changed };
 }
 
+/** The sizes a cart asked for by a name the merchant has changed since (sizeOf): what an answer about the cart says with
+    its lines, so a page that still has the old names finds each of its own */
+export type SizeNow = { id: number; from: string; to: string };
+export function sizesNow(lines: readonly { id: unknown; size?: unknown }[], catalog: Sellable[]): SizeNow[] {
+  const out: SizeNow[] = [];
+  for (const l of lines) {
+    const id = productId(l?.id);
+    const from = typeof l?.size === "string" ? l.size : "";
+    const to = from && sizeOf(catalog.find((p) => p.id === id)?.sizes ?? [], from)?.name;
+    if (id !== null && to && to !== from && !out.some((x) => x.id === id && x.from === from)) out.push({ id, from, to });
+  }
+  return out;
+}
+/** The name a line's size has in that answer */
+export const sizeNow = (list: unknown, id: number, size?: string): string | undefined =>
+  (size && Array.isArray(list) ? (list as SizeNow[]).find((x) => x?.id === id && x.from === size && typeof x.to === "string")?.to : undefined) ?? size;
+
 /* ============================== checkout form ============================== */
 
 /* Characters that take no space: they don't count as something written */

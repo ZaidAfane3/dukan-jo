@@ -59,7 +59,8 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ slug: stri
     if (tooMany(req, "store-order", 20, 15)) return slowDown();
     /* the store first: nothing below is counted for a link name no store has (server/auth.ts storeForLimits) */
     const shop = await storeForLimits(p.slug);
-    if (!shop) return answer({ result: "none" }, 404);
+    /* (his order got in before the store changed its link: he hears of it, never "this store is gone") */
+    if (!shop) return before ? answer({ result: "ok", order: before }, 200) : answer({ result: "none" }, 404);
     /* per store, from every visitor together, per customer mobile and per customer email (a pickup or not-delivered
        order may have no mobile: owner, 15 Dec 2026): only orders that went in count, so a stranger sending empty or
        broken orders can't use up a store's allowance and lock its real customers out. The email counts even when a

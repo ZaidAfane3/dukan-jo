@@ -2,7 +2,7 @@
 
 /* A product's own page: its pictures, its words, its choices and "remind me when it's back". */
 
-import { colourName, UNLIMITED_STOCK, visitorEmail } from "../safeOrder";
+import { colourName, sizeOf, UNLIMITED_STOCK, visitorEmail } from "../safeOrder";
 import { sendChange } from "../sendChange";
 import { useSending } from "../useSending";
 import { returnsTitle } from "../returnsPromise";
@@ -376,7 +376,9 @@ export function ProductPage({ p, ctx, onBack, look = "classic", fd, pickup = fal
   const pl = priceLang(ctx.config.theme.prices, ctx.lang);
   /* clothing and shoes: the customer picks a size, and the stock and the basket are that size's */
   const sized = !!p.sizes?.length;
-  const [size, setSize] = useState<string | null>(null);
+  const [picked, setSize] = useState<string | null>(null);
+  /* (one the merchant renamed since he picked it is that size under its name now) */
+  const size = picked && (sizeOf(p.sizes ?? [], picked)?.name ?? picked);
   /* a product in colours: the customer picks a colour (the first one that has stock is chosen when the page opens), and
      the pictures, the stock, the sold-out sizes and the basket are that colour's */
   const coloured = !!p.colours?.length;
@@ -405,7 +407,7 @@ export function ProductPage({ p, ctx, onBack, look = "classic", fd, pickup = fal
   /* a product that is not delivered to an address (a code, a service: safeOrder productShips) promises no delivery */
   const perkLine = perkLineWith(p.noShip ? { ...ctx.sells, delivers: false } : ctx.sells);
   useEffect(() => { setPick(1); setMore(false); setSize(null); setColour(firstColour(p)); }, [p.id]); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => setPick(1), [size, colour]);
+  useEffect(() => setPick(1), [picked, colour]);
   const count = inBasket > 0 ? inBasket : pick;
   /* the stepper stops at what the basket takes: the stock (of that size), or with no limit one order's most (999) */
   const most = basketMost(sizeLeft);

@@ -1,5 +1,5 @@
 import { pageLocal } from "../pageStorage";
-import { priceCart, sizeOf } from "../safeOrder";
+import { cartQty, ORDER_LIMITS, priceCart, productId, sizeOf, UNLIMITED_STOCK } from "../safeOrder";
 import type { LostLine } from "./Cart";
 import { basketKey, basketParts } from "./basketKeys";
 import type { StoreProduct } from "./useStoreData";
@@ -49,6 +49,14 @@ export function readBasket(key: string, products: StoreProduct[]): { qty: Record
     if (now < was) lost.push({ name: p?.name ?? "", ...(p?.sizes?.length && l.size ? { size: l.size } : {}), ...(colour ? { colour: { ar: colour.ar, en: colour.en } } : {}), qty: now });
   }
   return { qty: out, lost };
+}
+
+/** The basket another tab of this browser just wrote, as it wrote it: that tab may know products, sizes and stock this
+    older page has not read yet, so nothing is taken out by this page's own (it only shows the lines it knows) */
+export function basketAsWritten(key: string): Record<string, number> {
+  const out: Record<string, number> = {};
+  for (const [k, n] of Object.entries(readItems(key) ?? {})) if (productId(basketParts(k).id) !== null && typeof n === "number" && cartQty(n, UNLIMITED_STOCK) === n && Object.keys(out).length < ORDER_LIMITS.lines) out[k] = n;
+  return out;
 }
 
 /** Keeps the basket (an empty one is removed). Unchanged items are not written again, so another tab of the same

@@ -115,3 +115,11 @@ describe("what is sent of the review", () => {
     expect(draft()).toEqual(many.map((x) => cleanItem({ ...x })));
   });
 });
+
+it("an import kept before 24 Dec 2026 ({ v, at, items }) is still there", () => {
+  const items = [item("178001"), item("178002", { name: "Mine" })];
+  saved["seen-ig-draft"] = JSON.stringify({ v: 1, at: NOW, items });
+  expect(draft()).toEqual(items.map((i) => cleanItem(i)));
+  saved["seen-ig-draft"] = JSON.stringify({ v: 1, at: NOW, items: "x" });
+  expect(draft()).toEqual([]);
+});

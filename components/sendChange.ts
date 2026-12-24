@@ -119,8 +119,8 @@ export function sendChange(path: string, method: "POST" | "PUT" | "PATCH" | "DEL
   if (raw || o.fresh) return request(path, method, sent, o, o.headers);
   /* a password or a code is never part of the mark (it is kept in the browser), and typed wrong, then right, it is the same
      request (the server takes a repeat only with the same words: onceKey.ts). In a change of the store a code is a
-     discount's: no secret, and another code is another change. */
-  const secret = path.startsWith("/api/store/change/") ? /password/i : /password|code/i;
+     discount's: no secret, and another code is another change. (The password form names its two "current" and "next".) */
+  const secret = path.startsWith("/api/store/change/") ? /password/i : path.startsWith("/api/account/password") ? /password|code|^(current|next)$/i : /password|code/i;
   const same = JSON.stringify(body ?? null, (k, v) => (secret.test(k) ? undefined : v));
   const place = placeOf(path, o.who);
   const text = `${method} ${path} ${sent ?? ""}`;

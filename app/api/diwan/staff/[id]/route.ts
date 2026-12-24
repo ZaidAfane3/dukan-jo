@@ -57,6 +57,9 @@ export const PATCH = staffRoute("staff", async (req: NextRequest, me, { params }
   let target: { id?: string; name: string; email: string } = { name: "", email: "" };
   try {
     await c.query("BEGIN");
+    /* taking access away looks at every active member too (lastOwner): all locked here first, in one order, or two owners
+       doing it at the same moment would each hold the row the other waits for */
+    if (action === "active" && body?.active === false) await c.query(`SELECT id FROM staff WHERE active OR id = $1 ORDER BY id FOR UPDATE`, [id]);
     const { rows } = await c.query(`SELECT id, active, email, name, email_confirmed_at IS NOT NULL AS confirmed FROM staff WHERE id = $1 FOR UPDATE`, [id]);
     const s = rows[0];
     if (!s) {

@@ -34,17 +34,38 @@ beforeEach(() => {
 });
 
 describe("the order that is kept", () => {
-  it("has the saved prices and Bastah Ship's fee, no cost or SKU, and takes no stock before he confirms it", async () => {
+  it("has the saved prices, cost and SKU and Bastah Ship's fee, and takes no stock before he confirms it", async () => {
     const r = placed(await place({ note: " hi " }, 23));
     expect(order(1001)).toEqual({
       id: 1001, customer: "Sara Ali", phone: "+962791234567", total: 23, status: "pending", channel: 1, held: false, created: NOW, form: FORM,
-      fulfil: "delivery", city: "Amman", address: "Gardens street", note: "hi", pay: "cash", delivery: 3, feeOpen: false,
-      items: [{ id: 1, name: "P1", qty: 2, price: 10, image: "/demo/1.jpg" }],
+      fulfil: "delivery", city: "Amman", address: "Gardens street", note: "hi", pay: "cash", delivery: 3, feeOpen: false, taxNumber: "",
+      items: [{ id: 1, name: "P1", qty: 2, price: 10, image: "/demo/1.jpg", cost: 4, sku: "AB-1" }],
     });
     expect(r).toEqual({ number: 1001, items: order(1001).items, subtotal: 20, discount: 0, coupon: null, names: [], delivery: 3, feeOpen: false, fulfil: "delivery", total: 23, ships: true, nextLater: false });
     expect(products()[0].quantity).toBe(10);
     await move(1001, "pending", "processing");
     expect(products()[0].quantity).toBe(8);
+  });
+
+  it("registered for sales tax: each line keeps its rate, and the order his number", async () => {
+    saved["seen-invoice"] = JSON.stringify({ taxOn: true, taxNumber: "123456789" });
+    await place({}, 23, { tax: SETTING_DEFAULTS.sales_tax } as OrderFacts);
+    expect(order(1001)).toMatchObject({ taxNumber: "123456789", items: [{ cost: 4, vatBp: 1600 }] });
+  });
+
+  it("a code that takes nothing off is not on the order and none of its uses is counted; one that does is on its lines", async () => {
+    saved["seen-coupons"] = JSON.stringify([coupon("c1", { code: "SHIP", dtype: "ship", kind: "shipping", value: 0 }), coupon("c2", { code: "TEN", dtype: "prod", picks: [1] })]);
+    setup({ mode: "seen" }, { pickup: true, pickupAddress: { city: "Amman", address: "Street 1" } });
+    await place({ code: "SHIP", fulfil: "pickup" }, 20);
+    expect(order(1001)).not.toHaveProperty("coupon");
+    expect(discounts().map((d) => d.used)).toEqual([0, 0]);
+    await place({ code: "TEN" }, 21, {}, "nabcdefgh2");
+    expect(order(1002).items).toMatchObject([{ off: 2 }]);
+  });
+
+  it("a size he renamed meanwhile is said with the cart as it can be ordered now", async () => {
+    saved["seen-products"] = JSON.stringify([product(1, { kind: "clothing", quantity: 1, sizes: [{ name: "Medium", was: ["M"], quantity: 1 }] } as never)]);
+    expect(await place({ lines: [{ id: 1, qty: 2, size: "M" }] }, 23)).toMatchObject({ no: "lines", more: { items: [{ size: "Medium", qty: 1 }], sizes: [{ id: 1, from: "M", to: "Medium" }] } });
   });
 
   it("a code: what it takes off, its use counted once, said again as it was placed", async () => {

@@ -32,6 +32,12 @@ export async function slugHeld(slug: string, accountId: string | number | null, 
   return rows.length > 0;
 }
 
+/** The store that gave up this link less than HOLD_DAYS ago, or null */
+export async function heldFor(q: Query, slug: string): Promise<string | null> {
+  const { rows } = await q.query(`SELECT account_id FROM slug_holds WHERE slug = lower($1) AND until > now()`, [slug]);
+  return rows[0] ? String(rows[0].account_id) : null;
+}
+
 /** Where the store that gave up this link (less than HOLD_DAYS ago) is now: its new link and name, or null (no such
     store, it has no link now, or Bastah suspended it) */
 export async function movedStore(slug: string): Promise<{ slug: string; name: string } | null> {

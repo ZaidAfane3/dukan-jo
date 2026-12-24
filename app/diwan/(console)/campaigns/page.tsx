@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { askConfirm, Dialog, tell } from "@/components/diwan/dialogs";
 import { ShopAndOwner, ShopOnly, useUrlParam } from "@/components/diwan/shopBits";
+import { BACKGROUND } from "@/components/diwan/signInAgain";
 import { CampaignsSkeleton } from "@/components/diwan/skeletons";
 import { Accent, Badge, Btn, DataTable, Loaded, LoadMore, PageHead, refusedWords, send, td, useFmt, useMore, useT, type Tone, chip } from "@/components/diwan/ui";
 import { oneOf, useListScroll, useListState } from "@/components/diwan/useListState";
@@ -25,7 +26,7 @@ type Data = { rows: Row[]; total: number; page: number; pageSize: number };
 /* one campaign as it is now, or null when it couldn't be read (the next round tries again) */
 async function readOne(id: string): Promise<Full | null> {
   try {
-    const r = await fetch(`/api/diwan/campaigns/${encodeURIComponent(id)}`, { credentials: "same-origin", cache: "no-store", signal: timeoutSignal(20_000) });
+    const r = await fetch(`/api/diwan/campaigns/${encodeURIComponent(id)}`, { credentials: "same-origin", cache: "no-store", headers: BACKGROUND, signal: timeoutSignal(20_000) });
     const j = await r.json().catch(() => null);
     return r.ok && j?.campaign ? (j.campaign as Full) : null;
   } catch {

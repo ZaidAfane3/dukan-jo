@@ -22,14 +22,21 @@ export function basketParts(key: string): { id: string; size?: string; colour?: 
 
 /** The basket once an order is in: only what was ordered goes, by amount too, so anything added while the order was being
     sent stays. A line the order holds without its colour or size (the server no longer sells it by one) is taken from
-    that product's own entries. The same object when nothing goes. */
-export function withoutOrdered(basket: Record<string, number>, ordered: readonly { id: number; qty: number; size?: string; colour?: string | { id: string } }[]): Record<string, number> {
+    that product's own entries. `sent`: the lines as this page sent them: one the order has in a size the merchant renamed
+    since is still in the basket under its old name. The same object when nothing goes. */
+type Ordered = { id: number; qty: number; size?: string; colour?: string | { id: string } };
+export function withoutOrdered(basket: Record<string, number>, ordered: readonly Ordered[], sent: readonly Ordered[] = []): Record<string, number> {
   const next = { ...basket };
   let changed = false;
+  const colourOf = (x: Ordered) => (typeof x.colour === "string" ? x.colour : x.colour?.id);
+  const keyOf = (x: Ordered) => basketKey(x.id, x.size, colourOf(x));
+  const has = new Set(ordered.map(keyOf));
+  const old = sent.filter((x) => !has.has(keyOf(x)));
   for (const it of ordered) {
-    const colour = typeof it.colour === "string" ? it.colour : it.colour?.id;
-    const own = basketKey(it.id, it.size, colour);
-    const keys = own in next ? [own] : Object.keys(next).filter((k) => {
+    const colour = colourOf(it);
+    const own = keyOf(it);
+    const at = own in next ? -1 : old.findIndex((x) => x.id === it.id && colourOf(x) === colour && x.qty === it.qty && keyOf(x) in next);
+    const keys = own in next ? [own] : at >= 0 ? [keyOf(old.splice(at, 1)[0])] : Object.keys(next).filter((k) => {
       const p = basketParts(k);
       return p.id === String(it.id) && (!it.size || p.size === it.size) && (!colour || p.colour === colour);
     });

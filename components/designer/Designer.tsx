@@ -48,6 +48,7 @@ import { hasStoreContact, pageAccess, visibleLength } from "../safe";
 import { SellNeeds, useSellReady } from "../ReadyToSell";
 import { usePublicSettings } from "../platformPublic";
 import { designMine, holdsBrowserFile, type DesignOp, type DraftBody } from "../store/design";
+import { same } from "../store/item";
 import type { Kinds } from "../store/kinds";
 import { kindNow, onItsWay, reload as reloadKinds, send, setItem, useKind, versionNow, type Outcome } from "../store/memory";
 import { STEP } from "../store/setup";
@@ -589,6 +590,11 @@ export function Designer() {
      The newest design is not the tried theme, so it is no longer tried; Undo back to his try-out tries that theme again,
      so its Save still names it and still checks that it was bought. */
   const triedIn = useRef(new WeakMap<Draft, ThemeInfo | null>());
+  /* the work he had left unsaved when he opened a theme to try: not shown while he tries it, and there again once he lets
+     go of the try-out (dropWork) */
+  const earlier = useRef<DraftBody | null>(null);
+  /* the pictures that got their address while a Save was on its way (whileSaving) */
+  const savesOnWay = useRef(new Set<Map<string, string>>());
   /* The picture editor: the product whose picture was clicked in the preview (null: closed), and the points chosen for the sample products */
   const [pic, setPic] = useState<{ id: number; name: string; image: string; focus: { x: number; y: number } } | null>(null);
   const [focusOverrides, setFocusOverrides] = useState<Record<number, { x: number; y: number }>>({});
@@ -673,12 +679,13 @@ export function Designer() {
          time comes back over it, still unsaved: what this browser kept when it could not go, else the draft's `work`. */
       const { kept, work } = kindNow("draft") ?? { kept: null, work: null };
       const base = kept && !storeIsLive() && !tryTheme ? fromBody(kept, d) : d;
-      const found = ro || tryTheme ? null : unsentWork(HERE, [work]);
+      const found = ro ? null : unsentWork(HERE, [work]);
       const here = found?.value ? found : null;
       /* (null: he threw that work away, and the server has not heard of it: see dropWork) */
       const thrown = found?.value === null && found.v === versionNow("draft");
-      const left = ro || tryTheme || thrown ? null : ((here?.value as DraftBody | undefined) ?? work);
-      const back = left?.config ? fromBody(left, base) : null;
+      const left = ro || thrown ? null : ((here?.value as DraftBody | undefined) ?? work);
+      if (tryTheme) earlier.current = left?.config ? left : null;
+      const back = !tryTheme && left?.config ? fromBody(left, base) : null;
       if (back && designText(back) !== designText(base)) {
         if (!here) workKept.isKept(designText(back));
         setDraft(back);
@@ -736,6 +743,8 @@ export function Designer() {
       }
       /* changed meanwhile: the next look starts again (the pictures already sent are not sent twice) */
       if (!alive || !map.size || !draftRef.current) return;
+      /* (a Save on its way was sent with the picture itself) */
+      for (const s of savesOnWay.current) map.forEach((url, u) => s.set(u, url));
       const swap = <T,>(v: T): T => swapKnown(v, map);
       /* a step keeps the theme that was tried in it (see triedIn) */
       const step = (d: Draft): Draft => {
@@ -937,11 +946,26 @@ export function Designer() {
   /* nothing differs any more (he took his changes back, or threw them away): nothing is left unsaved. Until the server has
      heard so, this browser remembers it (null), or the designer would open on them again. */
   const dropWork = () => {
+    if (trying && earlier.current) return putEarlierBack(earlier.current);
     dropUnsent(HERE);
     if (!kindNow("draft")?.work && !onItsWay("draft")) return;
     keepUnsent(HERE, madeFrom.current.draft, null);
     const heard = dropOnceKept(HERE);
     void sendInTurn(() => ({ op: "drop", kind: "draft", id: "work" }), keptAfterAll).then((r) => {
+      if (r.result !== "ok") return;
+      madeFrom.current.draft = versionNow("draft");
+      heard();
+    });
+  };
+  /* the theme he only tried goes, and the work he had left before it is what waits for him again (also when keeping the
+     try-out took its place meanwhile) */
+  const putEarlierBack = (b: DraftBody) => {
+    keepUnsent(HERE, madeFrom.current.draft, b);
+    const heard = dropOnceKept(HERE);
+    if (!onItsWay("draft") && same(kindNow("draft")?.work, b)) return heard();
+    const d = fromBody(b, newestSaved());
+    const body = workBody({ draft: d, saw: madeFrom.current.setup, ...(d.pages ? { pages: changesOf(d.pages) } : {}) });
+    void sendInTurn(() => ({ op: "work", kind: "draft", id: "work", v: madeFrom.current.draft, on: madeFrom.current.design, body }), keptAfterAll).then((r) => {
       if (r.result !== "ok") return;
       madeFrom.current.draft = versionNow("draft");
       heard();
@@ -1606,6 +1630,19 @@ export function Designer() {
     sending.current = job;
     return job.finally(() => void (sending.current = null));
   };
+  /* Runs a Save, and gives the design as it was sent with the pictures that got their address meanwhile named by it: what
+     the page has now is compared with that, or it would count as changed */
+  const whileSaving = async <T,>(go: () => Promise<T>): Promise<{ r: T; asNow: <V>(v: V) => V }> => {
+    const swaps = new Map<string, string>();
+    savesOnWay.current.add(swaps);
+    try {
+      const r = await go();
+      return { r, asNow: (v) => (swaps.size ? swapKnown(v, swaps) : v) };
+    } finally {
+      savesOnWay.current.delete(swaps);
+    }
+  };
+  const isStill = (d: Draft, asNow: (v: Draft) => Draft) => draftRef.current === d || (asNow(d) !== d && !!draftRef.current && designText(draftRef.current) === designText(asNow(d)));
   const sendDesignNow = async (asDraft: boolean): Promise<boolean> => {
     const d = draft;
     dismissToast("designer-save");
@@ -1621,7 +1658,7 @@ export function Designer() {
     const here = dropOnceKept(HERE);
     const since = Date.now();
     let sent: Awaited<ReturnType<typeof picturesReady>> = { config: kept.config };
-    const r = await saving.send(async (): Promise<Outcome> => {
+    const { r, asNow } = await whileSaving(() => saving.send(async (): Promise<Outcome> => {
       sent = await picturesReady(kept.config, kindNow("design")?.config ?? null);
       await onItsWay("draft");
       await onItsWay("design");
@@ -1637,18 +1674,20 @@ export function Designer() {
           if (isSave(op)) his = onNewestPages(his);
         },
       );
-    }, (x) => x.result === "ok");
+    }, (x) => x.result === "ok"));
     if (!r) return false;
     setSaveOwed(sendInTurn.owed());
     if (r.result !== "ok") {
       await notSaved(r);
       return false;
     }
-    here(draftRef.current === d);
+    /* typed on while it went: that stays his unsaved work */
+    const still = isStill(d, asNow);
+    here(still);
+    /* what he left before trying a theme gave way to the theme he saved */
+    earlier.current = null;
     nowOnNewest();
     tellNote("design-saved", { since });
-    /* typed on while it went: that stays his unsaved work */
-    const still = draftRef.current === d;
     const was = kept.config.pageBackground;
     let shows = sent.config.pageBackground;
     if (!sent.waits && JSON.stringify(was) !== JSON.stringify(shows)) swapBackground(was, shows);
@@ -1664,11 +1703,11 @@ export function Designer() {
     if (d.pages) pagesSavedNow(before);
     const saved: Draft = { ...kept, config: { ...kept.config, pageBackground: shows } };
     if (still) {
-      const next = sent.waits && sent.waits !== "gone" ? kept : saved;
+      const next = asNow(sent.waits && sent.waits !== "gone" ? kept : saved);
       draftRef.current = next;
       setDraft(next);
     }
-    setSaved(JSON.stringify(saved));
+    setSaved(JSON.stringify(asNow(saved)));
     setElsewhere(null);
     /* Saved, the theme being tried is the store's theme now */
     if (trying) setTryKept(true);
@@ -1719,7 +1758,7 @@ export function Designer() {
     if (staffNewer) staffVersion.current = staffNewer.version;
     setStaffNewer(null);
     let newer = false;
-    const ok = await saving.send(
+    const { r: ok, asNow } = await whileSaving(() => saving.send(
       () =>
         sendStaff(async () => {
           /* the original design (Restore the main design): nothing is kept for it, so new stores follow the one in the code */
@@ -1730,9 +1769,9 @@ export function Designer() {
           return r;
         }),
       (kept) => kept,
-    );
+    ));
     if (ok) {
-      setSaved(JSON.stringify(d));
+      setSaved(JSON.stringify(asNow(d)));
       setFlash("saved");
       setTimeout(() => setFlash((f) => (f === "saved" ? null : f)), 3000);
       /* not kept by the server (signed out, or no right to) */

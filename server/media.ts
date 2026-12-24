@@ -223,7 +223,10 @@ export async function putMedia(pool: Pool, accountId: string | null, kind: Media
         if (accountId !== null) givenAgainNow(accountId, same.rows[0].id);
         /* in use again from now: the sweep starts counting its unused time again, also after a restart of this server, and
            it waits for its page like a new file */
-        await c.query(`UPDATE media SET unused_since = NULL, was_used = false WHERE id = $1 AND (unused_since IS NOT NULL OR was_used)`, [same.rows[0].id]);
+        /* (a file of the platform's stays one a design has named: stores may have copied that design. Its date is the
+           last time it was sent: sweepPlatformMedia) */
+        if (accountId === null) await c.query(`UPDATE media SET unused_since = now() WHERE id = $1`, [same.rows[0].id]);
+        else await c.query(`UPDATE media SET unused_since = NULL, was_used = false WHERE id = $1 AND (unused_since IS NOT NULL OR was_used)`, [same.rows[0].id]);
         return { ok: true, id: same.rows[0].id, url: mediaUrl(same.rows[0].id), bytes: same.rows[0].bytes, existed: true };
       }
       if (accountId !== null) {
@@ -252,7 +255,10 @@ export async function putMedia(pool: Pool, accountId: string | null, kind: Media
 
   const first = await attempt();
   /* a store that keeps sending: what its pages no longer use is cleared now and then, not only once it is full */
-  if (accountId === null) return first;
+  if (accountId === null) {
+    if (first.ok && !first.existed && sweepDue("platform", BACKGROUND_SWEEP_EVERY)) void sweepPlatformMedia(pool).catch((e) => console.error("[media] platform sweep", e));
+    return first;
+  }
   if (first.ok && !first.existed) sweepSoon(pool, accountId);
   if (first.ok || (first.problem !== "full" && first.problem !== "day")) return first;
   /* full: files no saved page uses any more (a replaced photo, a cut picture tried before the last one) are cleared,
@@ -439,6 +445,16 @@ export async function mediaGone(c: Query, accountId: string, set: [string, strin
   return Object.fromEntries(gone.map(([k, ids]) => [k, ids.filter((id) => !before.get(k)?.has(id))] as const).filter(([, ids]) => ids.length));
 }
 
+/* the files the platform's own designs, settings and pop-ups name now */
+async function platformIds(c: Query): Promise<string[]> {
+  const { rows } = await c.query(
+    `SELECT design::text AS v FROM catalog_themes WHERE design::text LIKE '%/media/%'
+     UNION ALL SELECT value::text FROM platform_settings WHERE value::text LIKE '%/media/%'
+     UNION ALL SELECT image || ' ' || slots::text FROM popups WHERE image LIKE 'http%/media/%' OR slots::text LIKE '%/media/%'`,
+  );
+  return rows.flatMap((r) => mediaIdsIn(String(r.v)));
+}
+
 async function sweepInTx(c: Query, accountId: string, hours: number): Promise<{ id: string; backend: string }[]> {
   /* every saved key, not only the picture keys: an address copied anywhere keeps its file */
   const used = new Set<string>();
@@ -456,12 +472,7 @@ async function sweepInTx(c: Query, accountId: string, hours: number): Promise<{ 
   }
   /* a theme store design copied from this store names its files, saved outside it: whatever the platform's designs and
      settings use stays */
-  const platform = await c.query(
-    `SELECT design::text AS v FROM catalog_themes WHERE design::text LIKE '%/media/%'
-     UNION ALL SELECT value::text FROM platform_settings WHERE value::text LIKE '%/media/%'
-     UNION ALL SELECT image || ' ' || slots::text FROM popups WHERE image LIKE 'http%/media/%' OR slots::text LIKE '%/media/%'`,
-  );
-  for (const r of platform.rows) mediaIdsIn(String(r.v)).forEach((id) => used.add(id));
+  (await platformIds(c)).forEach((id) => used.add(id));
   /* named by a saved page: once it no longer is, a full store may clear it sooner */
   await c.query(`UPDATE media SET was_used = true WHERE account_id = $1 AND NOT was_used AND id = ANY($2::text[])`, [accountId, Array.from(used)]);
   /* and a file just given again for a picture sent once more, whose page is not saved yet */
@@ -489,7 +500,31 @@ export async function adoptPlatformMedia(pool: Query, text: string): Promise<num
   const ids = Array.from(new Set(mediaIdsIn(text)));
   if (!ids.length) return 0;
   const { rowCount } = await pool.query(`UPDATE media SET account_id = NULL WHERE id = ANY($1::text[]) AND account_id IS NOT NULL`, [ids]);
+  /* a saved design has named them: never cleared (sweepPlatformMedia) */
+  await pool.query(`UPDATE media SET was_used = true WHERE id = ANY($1::text[]) AND account_id IS NULL AND NOT was_used`, [ids]);
   return rowCount ?? 0;
+}
+
+/* How long a picture staff sent waits for its design to be saved (their designer can stay open for days) */
+const PLATFORM_UNUSED_DAYS = 30;
+const PLATFORM_MARKED = "media-platform-marked-1";
+/** Clears the pictures staff sent for a platform design and never saved in one. One a saved design has ever named stays
+    for good (was_used): stores that took the design name it too. The files that were there before this was kept may be
+    such ones, so the first time marks them all. Gives how many files went. */
+export async function sweepPlatformMedia(pool: Pool): Promise<number> {
+  const gone = await inTx(pool, async (c) => {
+    await c.query(`SELECT pg_advisory_xact_lock(hashtextextended('media-platform', 0))`);
+    const first = await c.query(`INSERT INTO start_seeds (key) VALUES ($1) ON CONFLICT (key) DO NOTHING`, [PLATFORM_MARKED]);
+    if (first.rowCount) await c.query(`UPDATE media SET was_used = true WHERE account_id IS NULL AND NOT was_used`);
+    const { rows } = await c.query(
+      `DELETE FROM media WHERE account_id IS NULL AND NOT was_used AND COALESCE(unused_since, created_at) < now() - make_interval(days => $1) AND NOT (id = ANY($2::text[])) RETURNING id, backend`,
+      [PLATFORM_UNUSED_DAYS, await platformIds(c)],
+    );
+    return rows as { id: string; backend: string }[];
+  });
+  await removeBlobs(gone);
+  if (gone.length) console.log(`[media] platform: cleared ${gone.length} pictures never saved in a design`);
+  return gone.length;
 }
 
 /* ---------------- taking a file down (Diwan) ---------------- */

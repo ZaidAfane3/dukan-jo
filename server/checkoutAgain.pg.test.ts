@@ -79,6 +79,18 @@ describe.skipIf(!ok)("a checkout sent again after a lost answer", () => {
     expect(mails).toHaveLength(2);
   }, 30_000);
 
+  it("the store changed its link meanwhile: the order that got in is still answered on the old one", async () => {
+    await store(2);
+    await lost();
+    const old = slug;
+    await pool.query(`UPDATE shops SET slug = $2 WHERE account_id = $1`, [id, `${slug}-new`]);
+    await pool.query(`INSERT INTO slug_holds (slug, account_id, until) VALUES ($1, $2, now() + interval '10 days')`, [old, id]);
+    expect(await again({})).toMatchObject({ status: 200, body: { result: "ok", order: { number: 1001 } } });
+    /* nothing was ever placed with this key */
+    expect(await send({})).toMatchObject({ status: 404, body: { result: "none" } });
+    expect((await order()).number).toBe(1001);
+  }, 30_000);
+
   it("a total that moved meanwhile is said, and the next press takes them", async () => {
     await store(2);
     await lost({ expect: 12 });

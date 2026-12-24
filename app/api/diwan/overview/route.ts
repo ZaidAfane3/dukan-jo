@@ -43,7 +43,8 @@ export const GET = staffRoute("shops.read", async (req) => {
          board): every one not solved or closed. proofs: courier proofs waiting on Documents. */
       SELECT (SELECT count(*) FROM tickets WHERE kind = 'support' AND status NOT IN ('resolved', 'closed'))::int AS tickets,
              (SELECT count(*) FROM tickets WHERE kind IN ('bug', 'idea') AND status NOT IN ('resolved', 'closed'))::int AS feedback,
-             (SELECT count(*) FROM store_reports WHERE status = 'new')::int AS reports,
+             /* the reports the Store reports page opens on: new, and the ones being checked */
+             (SELECT count(*) FROM store_reports WHERE status IN ('new', 'checking'))::int AS reports,
              (SELECT count(*) FROM documents WHERE status = 'waiting' AND removed_at IS NULL AND NOT draft)::int AS documents,
              (SELECT count(*) FROM documents WHERE kind = 'courier_proof' AND status = 'waiting' AND removed_at IS NULL AND NOT draft)::int AS proofs`),
     pool.query(

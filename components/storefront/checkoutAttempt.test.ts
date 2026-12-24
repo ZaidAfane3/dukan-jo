@@ -32,6 +32,11 @@ describe("the checkout remembered in the tab", () => {
     expect(keptAttempt("shop", "basket")).toMatchObject({ key: "", prev: [P1] });
   });
 
+  it("one kept before 24 Dec 2026 (keys alone) is still the order that was sent", () => {
+    sessionStorage.setItem("bastah-checkout:shop", JSON.stringify({ key: K2, fp: "a", prev: [K1, "x", 5, null] }));
+    expect(keptAttempt("shop", "basket")).toMatchObject({ key: K2, of: "", fp: "a", prev: [P1] });
+  });
+
   it("an order that is in leaves nothing, and nothing is kept before the first press", () => {
     keepNow("shop", "basket", now);
     expect(keptAttempt("shop", "basket")).toBeNull();

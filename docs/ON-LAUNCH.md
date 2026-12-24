@@ -219,6 +219,11 @@ check the periods with a lawyer under Jordan's Personal Data Protection Law (202
 - [ ] **How merchants pay their plan.** The plans (9.99, 19.99 and 39.99 JOD a month), their limits, the free start and
       what happens when a plan isn't paid are built. Today a merchant asks through a support ticket and staff record the
       payment in Diwan. Decide: stay by hand, or online payment.
+- [ ] **Before the payment gateway is linked: a paid theme can go live without being bought.** Trying a paid theme
+      (`/design?theme=atelier`), moving something, leaving, then opening `/design` again brings that work back, and
+      "Save as theme" then takes it (components/designer/Designer.tsx `unbought()` looks at the theme being tried and the
+      one in use, not at the one the brought-back work came from: `draft.theme`). Check that one too, there and on the
+      server.
 - [ ] A database made before 22 Dec 2026 still holds the old commission tables, unused, until it is reset.
 - [ ] **The terms say nothing about what Bastah charges.** The commission sections were taken out; the subscription needs
       its own section (price, renewal, non-payment, cancelling, refunds), checked by a lawyer.

@@ -26,18 +26,23 @@ const ATTEMPTS = "bastah-checkout";
 export const DETAILS = "bastah-details:";
 const attemptStore = (slug: string, which: Checkout) => `${ATTEMPTS}${which === "quick" ? "-quick" : ""}:${slug.trim().toLowerCase()}`;
 const ATTEMPT_KEY = /^[A-Za-z0-9-]{16,64}$/;
-const isSent = (k: unknown): k is SentKey => !!k && ATTEMPT_KEY.test(String((k as SentKey).key)) && typeof (k as SentKey).of === "string";
+/* (one kept before 24 Dec 2026 is a key alone, with no word on what it was of) */
+const sentKey = (k: unknown): SentKey | null => {
+  const v = typeof k === "string" ? { key: k } : (k as Partial<SentKey> | null);
+  return v && ATTEMPT_KEY.test(String(v.key)) && (v.of === undefined || typeof v.of === "string") ? { key: String(v.key), of: v.of ?? "" } : null;
+};
 
 export function keptAttempt(slug: string, which: Checkout): KeptAttempt | null {
   try {
     const v = JSON.parse(pageTab.getItem(attemptStore(slug, which)) ?? "null") as { key?: unknown; of?: unknown; fp?: unknown; prev?: unknown; now?: unknown } | null;
     if (!v || typeof v !== "object") return null;
-    const prev = Array.isArray(v.prev) ? v.prev.filter(isSent).slice(-5) : [];
+    const prev = Array.isArray(v.prev) ? v.prev.flatMap((k) => sentKey(k) ?? []).slice(-5) : [];
     const n = v.now && typeof v.now === "object" ? (v.now as Record<string, unknown>) : {};
     const now: Partial<CheckoutNow> = {};
     for (const k of NOW_KEYS) if (typeof n[k] === "string") now[k] = (n[k] as string).slice(0, 1000);
     const { fp } = v;
-    return isSent(v) && typeof fp === "string" ? { key: v.key, of: v.of, fp, prev, now } : prev.length || Object.keys(now).length ? { key: "", of: "", fp: "", prev, now } : null;
+    const last = sentKey(v);
+    return last && typeof fp === "string" ? { ...last, fp, prev, now } : prev.length || Object.keys(now).length ? { key: "", of: "", fp: "", prev, now } : null;
   } catch {
     return null;
   }

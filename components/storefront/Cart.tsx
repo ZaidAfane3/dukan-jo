@@ -12,7 +12,7 @@ import { LEVEL_NAMES, SHIP_LEVELS, type LegalPage, type ShipLevel } from "../diw
 import { CountUp, hourWords, SpeedArt, SpeedChoice } from "../ShipSpeed";
 import { jordanMobile } from "../phone";
 import { lineName } from "../productWords";
-import { checkCheckout, isCity, pickedIn, KNOWN_CITIES, freeCovers, freeKeys, orderPays, ownSpeeds, OWN_SPEED_ID, speedKey, speedName, type OwnSpeed, ORDER_LIMITS, sameDayPast, savedPays, shipSpeeds, storeDelivery, storeFulfils, type Payment, type SpeedOffer, colourName, type CheckoutField, type CheckoutValue, type Fulfil, type PricedLine } from "../safeOrder";
+import { checkCheckout, isCity, pickedIn, KNOWN_CITIES, freeCovers, freeKeys, orderPays, ownSpeeds, OWN_SPEED_ID, speedKey, speedName, type OwnSpeed, ORDER_LIMITS, sameDayPast, savedPays, shipSpeeds, storeDelivery, storeFulfils, type Payment, type SpeedOffer, colourName, type CheckoutField, type CheckoutValue, type Fulfil, type PricedLine, sizeNow } from "../safeOrder";
 import { cleanCoupon, COUPON_CODE, discountType, type Coupon, type CouponRefusal } from "../records";
 import { appliedLabel, moreForFree, priceDiscounts, runningNextCoupon, sentDiscounts, type DiscountInput } from "../discounts";
 import { loadDiscounts } from "../freeDeliveryStore";
@@ -238,7 +238,7 @@ function PolicyLink({ link, newTab }: { link: StorePolicyLink; newTab: string })
   );
 }
 
-export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fdIn, priceLanguage, onCleared, pickup: pickupSaved = false, ownFee = null, ownCities, shipMode, freeSpeeds, ownOptions, chosenPays, look = "drawer", contained = false, showStep, doneWords, hide = [], checkoutWord = "", buyNowWord = "", orderTo, notice, onNoticeSeen, onFree, autoDiscounts, quick = false, basketAsked = 0, terms, policies = [], catList }: { /* goes up each time the store opens the panel to show the basket itself ("View cart"), whatever step it was left on */ basketAsked?: number; /* the store's published policies (returns, terms, privacy) in the visitor's language: links by the order button, the return policy on the thank-you. `href`: its own address (opens in a new tab, the checkout stays); else `onOpen` opens it in the store */ policies?: StorePolicyLink[]; /* his categories list: a discount on categories covers a product by either name of one, as the server reads it */ catList?: CategoryItem[]; /* «أوافق على الشروط» / "I agree to the terms" (designer: cart, cart.terms): a tick box the customer must tick before placing the order, with the store's words ("": the store's own) and a way to open the page it names */ terms?: { text: string; onOpen?: () => void }; open: boolean; onClose: () => void; lang: Lang; lines: Line[]; products: StoreProduct[]; setQty: (p: StoreProduct, n: number, size?: string, colour?: string) => void; fd: FreeDelivery; priceLanguage: Lang; /* an order is in: which checkout it came from and the lines it holds, so only those leave the basket */ onCleared: (from: Checkout, ordered: readonly PricedLine[]) => void; pickup?: boolean; ownFee?: number | "ask" | null; /* his own courier's cities as saved (none: all) */ ownCities?: string[]; shipMode: "own" | "seen" | null; chosenPays?: Payment[]; look?: CartStyle; /* drawn inside its box (the designer's preview) instead of over the window */ contained?: boolean; /* the designer's page menu: the step of the checkout to show (the thank-you with a sample order) */ showStep?: "cart" | "details" | "done"; /* the merchant's own thank-you title and message ("": the store's own words) */ doneWords?: { title: string; text: string }; /* the parts he switched off in the designer (suggestions, coupon box) */ hide?: CartPart[]; /* his own words for the Checkout button ("": the store's) */ checkoutWord?: string; /* his own words for the «اشترِ الآن» / "Buy it now" button, the title of its checkout too ("": the store's) */ buyNowWord?: string; orderTo?: string; /* lines a kept basket lost when the page opened again (visitorBasket.ts), and told once he has seen them */ notice?: LostLine[]; onNoticeSeen?: () => void; /* told the free delivery offer as this basket stands (FreeShown), so the store's bar and product page say what the cart does */ onFree?: (v: FreeShown) => void; /* the public store: its automatic discounts as the server sent them (server/storeOrders.ts publicDiscounts) */ autoDiscounts?: unknown[]; /* with Bastah Ship: the faster speeds his free delivery covers as saved (left out: Diwan's default) */ freeSpeeds?: string[]; ownOptions?: OwnSpeed[]; /* «اشترِ الآن» / "Buy it now": `lines` are the one product bought now (not the basket), the panel opens on the
+export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fdIn, priceLanguage, onCleared, pickup: pickupSaved = false, ownFee = null, ownCities, shipMode, freeSpeeds, ownOptions, chosenPays, look = "drawer", contained = false, showStep, doneWords, hide = [], checkoutWord = "", buyNowWord = "", orderTo, notice, onNoticeSeen, onFree, autoDiscounts, quick = false, basketAsked = 0, terms, policies = [], catList }: { /* goes up each time the store opens the panel to show the basket itself ("View cart"), whatever step it was left on */ basketAsked?: number; /* the store's published policies (returns, terms, privacy) in the visitor's language: links by the order button, the return policy on the thank-you. `href`: its own address (opens in a new tab, the checkout stays); else `onOpen` opens it in the store */ policies?: StorePolicyLink[]; /* his categories list: a discount on categories covers a product by either name of one, as the server reads it */ catList?: CategoryItem[]; /* «أوافق على الشروط» / "I agree to the terms" (designer: cart, cart.terms): a tick box the customer must tick before placing the order, with the store's words ("": the store's own) and a way to open the page it names */ terms?: { text: string; onOpen?: () => void }; open: boolean; onClose: () => void; lang: Lang; lines: Line[]; products: StoreProduct[]; setQty: (p: StoreProduct, n: number, size?: string, colour?: string) => void; fd: FreeDelivery; priceLanguage: Lang; /* an order is in: which checkout it came from and the lines it holds, so only those leave the basket */ onCleared: (from: Checkout, ordered: readonly PricedLine[], sent: readonly PricedLine[]) => void; pickup?: boolean; ownFee?: number | "ask" | null; /* his own courier's cities as saved (none: all) */ ownCities?: string[]; shipMode: "own" | "seen" | null; chosenPays?: Payment[]; look?: CartStyle; /* drawn inside its box (the designer's preview) instead of over the window */ contained?: boolean; /* the designer's page menu: the step of the checkout to show (the thank-you with a sample order) */ showStep?: "cart" | "details" | "done"; /* the merchant's own thank-you title and message ("": the store's own words) */ doneWords?: { title: string; text: string }; /* the parts he switched off in the designer (suggestions, coupon box) */ hide?: CartPart[]; /* his own words for the Checkout button ("": the store's) */ checkoutWord?: string; /* his own words for the «اشترِ الآن» / "Buy it now" button, the title of its checkout too ("": the store's) */ buyNowWord?: string; orderTo?: string; /* lines a kept basket lost when the page opened again (visitorBasket.ts), and told once he has seen them */ notice?: LostLine[]; onNoticeSeen?: () => void; /* told the free delivery offer as this basket stands (FreeShown), so the store's bar and product page say what the cart does */ onFree?: (v: FreeShown) => void; /* the public store: its automatic discounts as the server sent them (server/storeOrders.ts publicDiscounts) */ autoDiscounts?: unknown[]; /* with Bastah Ship: the faster speeds his free delivery covers as saved (left out: Diwan's default) */ freeSpeeds?: string[]; ownOptions?: OwnSpeed[]; /* «اشترِ الآن» / "Buy it now": `lines` are the one product bought now (not the basket), the panel opens on the
      details, and the basket (kept on the server for reminders too) is left as it is */ quick?: boolean }) {
   const w = words[lang];
   /* the public store: after an order (or a "changed" answer) the store's products are read again, so what just sold out shows as sold out */
@@ -290,9 +290,11 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
   const linesNow = useRef<Record<Checkout, Line[]>>({ basket: [], quick: [] });
   linesNow.current[which] = lines;
   /* what is in the basket against what the store can sell now: each line it lost or cut */
-  const lostOf = (fresh: Map<string, number>): LostLine[] =>
+  /* (`idIn`: a line's entry as the answer has it: a size renamed since this page opened has its new name there) */
+  const idIn = (sizes: unknown) => (l: Line) => ofLine({ ...l, size: sizeNow(sizes, l.p.id, l.size) });
+  const lostOf = (fresh: Map<string, number>, id: (l: Line) => string): LostLine[] =>
     lines.flatMap((l) => {
-      const q = fresh.get(ofLine(l)) ?? 0;
+      const q = fresh.get(id(l)) ?? 0;
       const c = colourOfLine(l);
       return q < l.qty ? [{ name: l.p.name, ...(l.size ? { size: l.size } : {}), ...(c ? { colour: { ar: c.ar, en: c.en } } : {}), qty: q }] : [];
     });
@@ -778,7 +780,7 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
   /* Only what the order holds leaves the basket, so what he added while it was being sent (or looked for) stays. `done`:
      the checkout the order came from: a "Buy it now" order never takes anything out of the basket, nor ends its cart on
      the server unless all of it is in the order. `live`: that checkout is still the one it was sent from (a "Buy it now" closed since, or a reloaded
-     page's, is not). `of`: what it was of (checkoutAttempt.ts SentKey). `ordered`: the lines as sent, for an older answer that does not list them. */
+     page's, is not). `of`: what it was of (checkoutAttempt.ts SentKey). `ordered`: the lines as sent, for an older answer that does not list them and for a size renamed since. */
   function shownPlaced(got: PlacedAnswer, phoneIn: string, emailIn: string, payIn: Pay | null, done: Checkout, of: string, live: boolean, ordered: readonly PricedLine[] = []) {
     const mobile = jordanMobile(phoneIn);
     /* a correction the order couldn't take: who it really reaches, never what he typed */
@@ -827,7 +829,7 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
     setTermsFix(null);
     settleBasketCode(done, got.coupon);
     /* (a "Buy it now" no longer open has nothing left to empty: it never comes back) */
-    if (done === "basket" || live) onCleared(done, items.length ? items : ordered);
+    if (done === "basket" || live) onCleared(done, items.length ? items : ordered, ordered);
     void refreshStore?.();
   }
   /* the reloaded page's order got in: its thank-you, shown when the cart opens (as after any order) */
@@ -843,7 +845,7 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
     setSending(true);
     setSendErr("");
     /* (why "slow": this visitor can't try codes for a while, see couponSlow) */
-    let j: { result?: string; order?: PlacedAnswer; items?: PricedLine[]; why?: CouponRefusal | "slow"; fields?: string[]; terms?: { fee?: unknown; freeDelivery?: { on?: unknown; min?: unknown }; coupon?: unknown; discounts?: unknown; speed?: unknown; notFor?: unknown }; clock?: unknown; choices?: unknown } = {};
+    let j: { result?: string; order?: PlacedAnswer; items?: PricedLine[]; sizes?: unknown; why?: CouponRefusal | "slow"; fields?: string[]; terms?: { fee?: unknown; freeDelivery?: { on?: unknown; min?: unknown }; coupon?: unknown; discounts?: unknown; speed?: unknown; notFor?: unknown }; clock?: unknown; choices?: unknown } = {};
     let status = 0;
     /* the order itself (what he chose and typed): the same order keeps its key, any change gets a new one */
     const order = {
@@ -933,10 +935,11 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
     if (j.result === "changed" && Array.isArray(j.items)) {
       /* the cart as the store can sell it now: quantities cut to the stock, sold out products out, today's prices */
       const fresh = new Map(j.items.map((it) => [lineId(it), it.qty]));
-      setLost(lostOf(fresh));
+      const answeredAs = idIn(j.sizes);
+      setLost(lostOf(fresh, answeredAs));
       /* (only the lines it could not keep, and never more than he has now: he may have changed the basket meanwhile) */
       lines.forEach((l) => {
-        const left = fresh.get(ofLine(l)) ?? 0;
+        const left = fresh.get(answeredAs(l)) ?? 0;
         const has = linesNow.current[mine].find((x) => ofLine(x) === ofLine(l))?.qty ?? 0;
         if (left < l.qty && left < has) setQty(l.p, left, l.size, l.colour);
       });
@@ -968,7 +971,7 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
          under the free delivery amount because a product changed is a product change). */
       const items = j.items;
       const goods = items.length !== lines.length || lines.some((l) => {
-        const it = items.find((x) => lineId(x) === ofLine(l));
+        const it = items.find((x) => lineId(x) === answeredAs(l));
         return !it || it.qty !== l.qty || Math.abs(it.price - priceAt(l.p)) > 0.0005;
       });
       /* (the new basket still has something delivered to an address) */
@@ -1183,7 +1186,11 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
       else setView("basket", { step: "done", placed: placedNow });
       setDoneId(got.number);
       settleBasketCode(mine, got.coupon);
-      if (live) onCleared(mine, lines.map((l) => ({ id: l.p.id, name: l.p.name, qty: l.qty, price: priceAt(l.p), ...(l.size ? { size: l.size } : {}), ...((c) => (c ? { colour: { id: c.id, ar: c.ar, en: c.en, hex: c.hex } } : {}))(colourOfLine(l)) })));
+      if (live) {
+        const sentLines = lines.map((l) => ({ id: l.p.id, name: l.p.name, qty: l.qty, price: priceAt(l.p), ...(l.size ? { size: l.size } : {}), ...((c) => (c ? { colour: { id: c.id, ar: c.ar, en: c.en, hex: c.hex } } : {}))(colourOfLine(l)) }));
+        /* (a sample's line has no number of its own) */
+        onCleared(mine, got.items.some((it) => it.id === undefined) ? sentLines : items, sentLines);
+      }
       return;
     }
     if (!live) return;
@@ -1191,8 +1198,9 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
     const said = asked.result === "refused" ? asked.said : undefined;
     if (why === "lines") {
       const fresh = new Map((Array.isArray(said?.items) ? (said.items as PricedLine[]) : []).map((it) => [lineId(it), it.qty]));
-      setLost(lostOf(fresh));
-      lines.forEach((l) => setQty(l.p, fresh.get(ofLine(l)) ?? 0, l.size, l.colour));
+      const answeredAs = idIn(said?.sizes);
+      setLost(lostOf(fresh, answeredAs));
+      lines.forEach((l) => setQty(l.p, fresh.get(answeredAs(l)) ?? 0, l.size, l.colour));
       setChanged(true);
       setStep("cart");
     } else if (why === "coupon") {

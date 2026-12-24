@@ -117,10 +117,16 @@ describe("how each is saved", () => {
     expect(value("draft").kept).toMatchObject({ theme: "mada", identity: { base: shown }, pages: { put: [{ id: 9 }] } });
   });
 
-  it("nothing saved: no design, an empty draft, no pages of his own; a draft of the old shape is empty", () => {
+  it("nothing saved: no design, an empty draft, no pages of his own; a draft of the old shape is his design and his unsaved work", () => {
     expect(designRule.read(null)).toEqual({ config: null });
     expect(designRule.read([])).toEqual({ config: null });
-    expect(draftRule.read({ config: DRAFT, identity: shown })).toEqual({ kept: null, work: null, language: null });
+    /* as the page kept it before 24 Dec 2026: the pages under another name, an identity with no English description */
+    const { descriptionEn: _, ...oldShown } = shown;
+    const pages = pageChanges([page(9, "b")], []);
+    const old = draftRule.read({ config: DRAFT, theme: "mada", identity: { ...oldShown, base: oldShown }, pageChanges: pages });
+    expect(old.kept).toEqual({ config: draftRule.read({ kept: { config: DRAFT }, work: null }).kept?.config, theme: "mada", identity: { ...shown, base: shown }, pages });
+    expect(old).toEqual({ kept: old.kept, work: old.kept, language: null });
+    expect(draftRule.read(JSON.parse(draftRule.write(old)))).toEqual(old);
     expect(pagesRule.read(null)).toEqual({ list: [], saved: false });
     expect(pagesRule.read([])).toEqual({ list: [], saved: true });
     expect(themesRule.read("x")).toEqual(themesNow());

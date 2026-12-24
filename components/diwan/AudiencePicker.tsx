@@ -94,7 +94,10 @@ export function AudiencePicker({ value, onChange, name }: { value: AudienceForm;
               </span>
             ))}
           </div>
-          <input className={`${field} max-w-md`} value={q} onChange={(e) => setQ(e.target.value)} placeholder={t("Search by store name or full email…", "ابحث باسم المتجر أو البريد كاملًا…")} />
+          <input className={`${field} max-w-md`} value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => {
+            /* it sits inside the form of what is being written: Enter here is his search, never a press of its button */
+            if (e.key === "Enter") e.preventDefault();
+          }} placeholder={t("Search by store name or full email…", "ابحث باسم المتجر أو البريد كاملًا…")} />
           {!!found.length && (
             <ul className="max-w-md divide-y divide-fg/10 rounded-xl ring-1 ring-fg/10">
               {found.map((x) => (

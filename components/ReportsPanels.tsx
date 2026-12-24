@@ -109,7 +109,12 @@ export function ReportsPanels({ open, setOpen, lang, inputs }: { open: PanelKind
       const was = await setItem("reports", editing, { ...editing, period: undefined, ...v });
       const gone = was.result === "changed" && was.items?.reports?.some((x) => !x.value);
       const kept = gone ? await addItem("reports", id, v) : was;
-      if (kept.result !== "ok") return kept;
+      if (kept.result !== "ok") {
+        /* changed elsewhere meanwhile: what he has here stays, and his next save is made from the newest */
+        const now = kept.result === "changed" ? kept.items?.reports?.find((x) => x.value)?.value : null;
+        if (now) setEditing(now);
+        return kept;
+      }
       setEditing(null);
       setOpen("manage");
       toast(w.updated, v.name);

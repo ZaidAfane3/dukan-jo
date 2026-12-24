@@ -44,6 +44,8 @@ import {
   type Sellable,
   inBin,
   visitorEmail,
+  sizesNow,
+  type SizeNow,
 } from "@/components/safeOrder";
 import { savedMobile } from "@/components/phone";
 import { ORDER_NUMBER_KEY } from "@/components/orderNumbers";
@@ -60,6 +62,7 @@ import { cartsRecovered } from "./storeCarts";
 import { findNextCode, giveNextCode, nextCodeComes, nextCodeFor, nextCodesFollowOrder, usableNextCode, useNextCode, type NextCode } from "./nextOrderCodes";
 import { noteShopperOrder, shopperReady } from "./shoppers";
 import { readSetting, readSettings } from "./settings";
+import { heldFor } from "./slugHolds";
 import { lineNames } from "@/components/productWords";
 import { langIn, storeLangOf } from "./storeEnglish";
 import { noteStockAlerts, stockCrossings, type StockAlert } from "./stockAlerts";
@@ -73,7 +76,7 @@ import type { OrderFacts } from "@/components/orderFacts";
 import { ordersPaused, planHas, planOf } from "./plans";
 import { freeUsedNotice, noteFreeUsed, type FreeNotice } from "./freeStart";
 import { storeToday } from "@/components/jordanTime";
-import { bumpRev, changeValue, putValue, savedValue, savedValues } from "./store/values";
+import { bumpRev, changeValue, putValue, savedValue, savedValues, shopLock } from "./store/values";
 import { countUses } from "./store/uses";
 import { parsed } from "./rowValues";
 import { isPaid } from "@/components/storeNumbers";
@@ -101,10 +104,7 @@ import { isObj } from "@/components/isObj";
    A checkout sends a key of its own (`attempt`) and keeps it until it is told the order is in: sent again (the answer
    was lost on the way), the order already saved for it is answered, and nothing is placed or taken twice. */
 
-/* the per-shop lock shared by placing an order and the merchant's saves of his products and discounts (two int keys) */
-export const shopLock = (q: { query: PoolClient["query"] }, accountId: string | number) =>
-  q.query(`SELECT pg_advisory_xact_lock(71002, ($1::bigint % 2147483647)::int)`, [accountId]);
-
+export { shopLock };
 
 type Shop = { account_id: string; slug: string; status: string; paused: boolean; published: boolean };
 
@@ -282,7 +282,7 @@ export type PlaceResult =
   | { status: 409; body: { result: "orders-paused" } }
   | { status: 400; body: { result: "invalid"; fields: (CheckoutField | "lines" | "speed")[]; choices?: StoreChoices } }
   | { status: 409; body: { result: "no-delivery"; pickup: boolean; choices: StoreChoices } }
-  | { status: 409; body: { result: "changed"; items: PricedLine[]; total?: number; terms: Terms; clock: number } }
+  | { status: 409; body: { result: "changed"; items: PricedLine[]; /* sizes renamed since his page opened (safeOrder sizesNow) */ sizes?: SizeNow[]; total?: number; terms: Terms; clock: number } }
   | { status: 409; body: { result: "coupon"; why: CouponRefusal } }
   /* its products (or its total) come to more than one order can be (safeOrder ORDER_LIMITS.total) */
   | { status: 409; body: { result: "too-big" } }
@@ -330,9 +330,10 @@ export async function findStoreAttempt(slug: unknown, key: unknown, sent?: unkno
   if (typeof key !== "string" || !ATTEMPT.test(key)) return { status: 400, body: { result: "invalid" } };
   const c = await (await db()).connect();
   try {
-    const shop = await findShop(c, slug);
-    if (!shop) return { status: 404, body: { result: "none" } };
-    const o = await orderByAttempt(c, shop.account_id, key, sent);
+    /* (a store that changed its link while the order was on its way: his page still asks by the old one) */
+    const account = (await findShop(c, slug))?.account_id ?? (typeof slug === "string" ? await heldFor(c, slug.trim()) : null);
+    if (!account) return { status: 404, body: { result: "none" } };
+    const o = await orderByAttempt(c, account, key, sent);
     return { status: 200, body: o ? { result: "ok", order: o } : { result: "not-placed" } };
   } finally {
     c.release();
@@ -464,7 +465,9 @@ export async function placeStoreOrder(slug: unknown, body: Record<string, unknow
     const terms: Terms = { fee, freeDelivery, discounts: publicDiscounts(discountList, features), ...(fast ? { speed: speedKey(speed) } : {}) };
 
     const priced = priceCart(lines as { id: unknown; qty: unknown; size?: unknown; colour?: unknown }[], catalog);
-    if (priced.changed || priced.items.length === 0) return { status: 409, body: { result: "changed", items: priced.items, terms, clock: storeClock() } };
+    const renamed = sizesNow(lines as { id: unknown; size?: unknown }[], catalog);
+    const sizes = renamed.length ? { sizes: renamed } : {};
+    if (priced.changed || priced.items.length === 0) return { status: 409, body: { result: "changed", items: priced.items, ...sizes, terms, clock: storeClock() } };
     /* products worth more than any amount a store keeps (a line may take a product's whole stock): too big to place */
     if (priced.subtotal > ORDER_LIMITS.total) return { status: 409, body: { result: "too-big" } };
 
@@ -527,7 +530,7 @@ export async function placeStoreOrder(slug: unknown, body: Record<string, unknow
     /* the customer was shown another total (a price or the delivery changed since the page opened): he looks again. The
        same when he was shown free delivery and the store would still ask for its fee: the total alone is then the same. */
     const expect = typeof body.expect === "number" && Number.isFinite(body.expect) ? body.expect : null;
-    if ((expect !== null && Math.abs(expect - total) > 0.0005) || (typeof body.feeOpen === "boolean" && body.feeOpen !== feeOpen)) return { status: 409, body: { result: "changed", items: priced.items, total, terms, clock: storeClock() } };
+    if ((expect !== null && Math.abs(expect - total) > 0.0005) || (typeof body.feeOpen === "boolean" && body.feeOpen !== feeOpen)) return { status: 409, body: { result: "changed", items: priced.items, ...sizes, total, terms, clock: storeClock() } };
 
     /* the order number goes on from the last number the shop ever gave (components/orderNumbers.ts: never lowered by a
        deletion), the shop's own orders (those he added by hand or from his preview) and its earlier store orders, so the

@@ -164,7 +164,8 @@ function parsed(text: string | null): unknown {
   }
 }
 
-const rowsIn = (v: unknown): Row[] => (Array.isArray(v) ? v.filter(isObj) : []);
+/* (an Instagram import kept before 24 Dec 2026 has its products under `items`) */
+const rowsIn = (v: unknown): Row[] => (Array.isArray(v) ? v.filter(isObj) : isObj(v) && v.v === 1 && Array.isArray(v.items) ? v.items.filter(isObj) : []);
 /** A list's items as saved, the removed ones too */
 export const rowsOf = (text: string | null): Row[] => rowsIn(parsed(text));
 export const isRemoved = (row: Row): row is Row & { removed: number } => typeof row.removed === "number";

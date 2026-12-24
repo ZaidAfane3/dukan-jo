@@ -65,6 +65,9 @@ const isLanguage = (v: unknown): v is StoreLanguage => STORE_LANGUAGES.includes(
 const isIdentity = (v: unknown): v is Identity => isObj(v) && IDENTITY_FIELDS.every((f) => text(v[f]));
 const plainIdentity = (v: Identity): Identity => ({ name: v.name, description: v.description, descriptionEn: v.descriptionEn, color: v.color, phone: v.phone });
 
+/* (an identity kept before the English description was one of its fields) */
+const withEnglish = (v: unknown): Row => (isObj(v) ? { ...v, descriptionEn: v.descriptionEn ?? "" } : {});
+
 function cleanBody(v: unknown): DraftBody | null {
   if (!isObj(v) || !isObj(v.config)) return null;
   const base = isObj(v.identity) ? v.identity.base : null;
@@ -121,6 +124,12 @@ export const draftRule: KindRule<DraftValue> = {
   key: "seen-design-draft",
   read: (v) => {
     const d = isObj(v) ? v : {};
+    /* One kept before 24 Dec 2026 is the draft itself, with no word on whether he saved it: a store not live yet opens on
+       it as its design, a live one has it as his unsaved work. */
+    if (isObj(d.config)) {
+      const old = cleanBody({ ...d, pages: d.pageChanges, ...(isObj(d.identity) ? { identity: { ...withEnglish(d.identity), base: withEnglish(d.identity.base) } } : {}) });
+      return { kept: old, work: old, language: null };
+    }
     return { kept: cleanBody(d.kept), work: cleanBody(d.work), language: isLanguage(d.language) ? d.language : null };
   },
   write: (v) => JSON.stringify(v),

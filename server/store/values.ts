@@ -9,7 +9,7 @@ import { seal } from "../crypto";
    - change.ts and rules/: a merchant's change (POST /api/store/change/<kind>/<id>) and its rules, one file a kind.
    The values come back opened (server/db.ts opens every answer) and are sealed here on the way in, always with their
    plain length, which is what the size limit counts. No lock is taken here but the row locks asked for ("hold"): the
-   store-order lock (71002, server/storeOrders.ts shopLock) and then the save lock (71004, saveLock) are the caller's. */
+   store-order lock (71002, shopLock) and then the save lock (71004, saveLock) are the caller's. */
 
 export type Reader = { query: (sql: string, params: unknown[]) => Promise<{ rows: QueryResultRow[]; rowCount?: number | null }> };
 type Id = string | number;
@@ -85,6 +85,8 @@ export async function revNow(q: Reader, accountId: Id): Promise<number> {
 }
 
 /** One save of the account's values at a time (71004): a lock that exists before any row does. Always taken after the
-    store-order lock (71002, server/storeOrders.ts shopLock), never the other way round. (server/shops.ts syncShopLocked
+    store-order lock (71002, shopLock), never the other way round. (server/shops.ts syncShopLocked
     takes the same one for longer than a transaction.) */
 export const saveLock = (q: Reader, accountId: Id) => q.query(`SELECT pg_advisory_xact_lock(71004, ($1::bigint % 2147483647)::int)`, [accountId]);
+/** The per-shop lock (71002) shared by placing an order and the merchant's saves of his products and discounts */
+export const shopLock = (q: Reader, accountId: Id) => q.query(`SELECT pg_advisory_xact_lock(71002, ($1::bigint % 2147483647)::int)`, [accountId]);

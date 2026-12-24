@@ -153,3 +153,16 @@ describe("sendChange", () => {
     expect(keys()).toEqual([null, null]);
   });
 });
+
+it("a new password with its wrong current one corrected, after a lost answer: the same request, and neither is kept here", async () => {
+  answers = ["lost"];
+  await sendChange("/api/account/password", "POST", { current: "typo-Secret1", next: "New-Secret1" });
+  expect(JSON.stringify([...kept])).not.toMatch(/Secret1/);
+  await sendChange("/api/account/password", "POST", { current: "right-Secret1", next: "New-Secret1" });
+  expect(new Set(keys()).size).toBe(1);
+  /* elsewhere those two words are what is changed */
+  answers = ["lost"];
+  await sendChange("/api/x", "POST", { next: "a" });
+  await sendChange("/api/x", "POST", { next: "b" });
+  expect(keys()[3]).not.toBe(keys()[2]);
+});

@@ -234,7 +234,7 @@ export function DiwanShell({ staff, children }: { staff: ShellStaff; children: R
             {children}
           </main>
           {/* the text typed before the session ended, put back after signing in again */}
-          <DraftsBack page={path} />
+          <DraftsBack page={path} who={staff.email} />
         </div>
         {/* the thin purple-grey scrollbars of the page and of every box that scrolls up and down (gradient-scroll.js) */}
         <DashScrollbars />
