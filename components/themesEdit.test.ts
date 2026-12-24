@@ -11,7 +11,7 @@ Object.assign(globalThis, {
   window: { dispatchEvent: () => true, addEventListener: () => {}, removeEventListener: () => {}, setTimeout: () => 0 },
 });
 
-const { applyTheme, themes } = await import("./themes");
+const { applyTheme, freeThemes, markThemeInUse, themes } = await import("./themes");
 const { loadConfig } = await import("./storefront/storage");
 const { sanitizeDesign } = await import("./safeDesign");
 const { defaultConfig } = await import("./storefront/config");
@@ -177,5 +177,24 @@ describe("a merchant tries another theme", () => {
     put(t, lang);
     expect(applyTheme(themes.find((x) => x.id === (t.id === "nabd" ? "wahj" : "nabd"))!, lang === "ar" ? "en" : "ar")).toBe(true);
     expect((JSON.parse(store.get("seen-themes")!) as { custom: unknown[] }).custom).toEqual([]);
+  });
+});
+
+describe("a merchant saves a theme straight from the designer", () => {
+  const listed = themes.filter((t) => t.inStore !== false && !freeThemes().some((f) => f.id === t.id) && !t.price);
+  it.each(listed.map((t) => [t.id] as const))("%s: it is in use, and in My themes once", (id) => {
+    store.set("seen-themes", JSON.stringify({ owned: [], custom: [], active: "" }));
+    expect(markThemeInUse(id)).toBe(true);
+    expect(markThemeInUse(id)).toBe(true);
+    const s = JSON.parse(store.get("seen-themes")!) as { active: string; owned: { id: string }[] };
+    expect(s.active).toBe(id);
+    expect(s.owned.map((o) => o.id)).toEqual([id]);
+  });
+  it("a paid theme he did not buy does not join them", () => {
+    store.set("seen-themes", JSON.stringify({ owned: [], custom: [], active: "" }));
+    for (const t of themes.filter((x) => x.price > 0 && !freeThemes().some((f) => f.id === x.id) && x.inStore !== false)) {
+      expect(markThemeInUse(t.id)).toBe(false);
+      expect(store.get("seen-themes") ?? "").not.toContain(t.id);
+    }
   });
 });

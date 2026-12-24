@@ -1204,10 +1204,13 @@ export async function leaveUnboughtTheme(lang: Lang): Promise<string | null> {
 }
 
 /** After the designer saved a theme being tried (/design?theme=...) as the store design: that theme is now the one in
-    use, so the server holds the save to the same rule as "Use this theme" (a paid one needs a purchase). */
+    use, so the server holds the save to the same rule as "Use this theme" (a paid one needs a purchase). A free theme of
+    the theme store tried this way without "Get it free" joins his themes, so My themes has its card. */
 export function markThemeInUse(id: string): boolean {
   if (unboughtBase(id)) return false;
-  return saveThemeState({ ...loadThemeState(), active: id });
+  const s = loadThemeState(), t = findTheme(id);
+  const joins = !!t && !t.custom && t.inStore !== false && !isFreeTheme(id) && !s.owned.some((o) => o.id === id);
+  return saveThemeState({ ...s, active: id, owned: joins ? [...s.owned, { id, at: Date.now(), paid: t.price }] : s.owned });
 }
 
 /** Adds the theme to the merchant's themes (prototype: no payment is taken). `method`: the way he chose to pay (one Diwan
