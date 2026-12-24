@@ -138,7 +138,7 @@ export function checkProductStep() {
 
 /** The setup step's product, as the step fills its fields. `colours`: the product in the list has colours (added on the
     Products page): its stock is kept colour by colour, so the step shows its kind and stock and never changes them */
-export type SetupProduct = { kind: ProductKind; name: string; price: string; quantity?: number; image?: string | null; description?: string; sizes?: SizeStock[]; shipping?: boolean; colours?: boolean };
+export type SetupProduct = { kind: ProductKind; name: string; price: string; quantity?: number; image?: string | null; description?: string; sizes?: SizeStock[]; shipping?: boolean; colours?: boolean; /* a new product's categories (the landing page's story, story/carryDraft.ts) */ categories?: string[] };
 
 const PRODUCTS_KEY = "seen-products";
 
@@ -195,7 +195,7 @@ export function syncSetupProduct(p: SetupProduct, id?: number, opened?: SetupPro
         }
       : {};
     const next = cleanProduct({
-      ...(old ?? { created: Date.now(), shipping: true }),
+      ...(old ?? { created: Date.now(), shipping: true, categories: p.categories ?? [] }),
       id: old?.id ?? nextProductId(items),
       /* a size chart added on the Products page stays; a kind that is not shipped is never shipped */
       kind: kindChanged || !old ? kind : old.kind,

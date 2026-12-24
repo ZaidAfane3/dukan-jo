@@ -170,7 +170,6 @@ html[dir=rtl] .lp .hero:before{transform:scaleX(-1)}
 @keyframes rgp-open{0%{opacity:0;transform:scaleX(.05)}to{opacity:1;transform:scaleX(1)}}
 @keyframes rgp-wave{0%,to{transform:skewY(0deg) scaleX(1)}16%{transform:skewY(2.6deg) scaleX(.97)}33%{transform:skewY(-2.2deg) scaleX(1)}50%{transform:skewY(2deg) scaleX(.975)}66%{transform:skewY(-1.5deg) scaleX(1)}83%{transform:skewY(1deg) scaleX(.985)}}
 @media (prefers-reduced-motion:reduce){.lp .rgp-pin,.lp .rgp-shadow,.lp .rgp-ring,.lp .rgp-flag{animation:none}}
-.lp .stage{position:relative;margin-top:clamp(44px,6vw,72px);padding-bottom:clamp(24px,4vw,56px)}
 .lp .browser{position:relative;border-radius:18px;background:var(--card);box-shadow:var(--shadow-lg);border:1px solid var(--line);overflow:hidden;max-width:1080px;margin-inline:auto}
 .lp .browser__bar{display:flex;align-items:center;gap:8px;height:38px;padding-inline:14px;background:var(--soft);border-bottom:1px solid var(--line);direction:ltr}
 .lp .browser__bar i{width:11px;height:11px;border-radius:50%;background:var(--line-2)}
@@ -178,25 +177,6 @@ html[dir=rtl] .lp .hero:before{transform:scaleX(-1)}
 .lp .browser img{width:100%}
 .lp .phone{position:absolute;width:clamp(150px,19vw,250px);aspect-ratio:390 / 844;border-radius:34px;background:var(--frame);padding:9px;box-shadow:var(--shadow-lg)}
 .lp .phone img{width:100%;height:100%;object-fit:cover;object-position:top;border-radius:26px}
-.lp .stage .phone{inset-inline-start:max(0px,calc(50% - 600px));bottom:0}
-.lp .chip{position:absolute;display:inline-flex;align-items:center;gap:10px;background:var(--card);border:1px solid var(--line);border-radius:16px;padding:12px 16px;box-shadow:var(--shadow);font:500 14.5px/1.35 var(--display)}
-.lp .chip small{display:block;font:400 12.5px/1.3 var(--body);color:var(--muted)}
-.lp .chip__ic{width:36px;height:36px;border-radius:10px;display:grid;place-items:center;background:rgb(var(--emerald-tint));color:var(--good);flex:none}
-.lp .chip__ic svg{width:18px;height:18px}
-/* a real logo (CliQ, Bastah's B) on a white tile with a thin line, instead of a drawn icon */
-.lp .chip__ic.chip__ic--logo{background:var(--card);border:1px solid var(--line);padding:5px}
-.lp .chip__ic--logo img{width:100%;height:100%;object-fit:contain;display:block}
-.lp .stage .chip--a{inset-inline-end:max(0px,calc(50% - 610px));top:18%}
-.lp .stage .chip--b{inset-inline-end:max(12px,calc(50% - 560px));bottom:14%}
-@media(max-width:900px){.lp .stage .chip{display:none}
-.lp .stage .phone{width:34%;inset-inline-start:8px;bottom:-6px;border-radius:22px;padding:5px}
-.lp .stage .phone img{border-radius:18px}}
-.lp .strip{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:18px 44px;padding-block:34px}
-.lp .strip__label{width:100%;text-align:center;font-size:14.5px;color:var(--muted)}
-.lp .strip img{height:30px;width:auto;object-fit:contain;filter:grayscale(1) contrast(1.1);opacity:.75;transition:filter .3s,opacity .3s}
-.lp .strip img:hover{filter:none;opacity:1}
-.lp .strip .cod{font:600 16px/1 var(--display);color:var(--ink-2);opacity:.8;display:inline-flex;gap:8px;align-items:center}
-.lp .strip .cod svg{width:22px;height:22px}
 .lp .bento{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:16px;margin-top:56px}
 .lp .tile{position:relative;grid-column:span 2;background:var(--soft);border-radius:var(--r-lg);padding:28px;overflow:hidden;text-decoration:none;color:inherit;display:flex;flex-direction:column;min-height:300px;transition:transform .5s var(--ease),box-shadow .5s var(--ease)}
 .lp .tile:hover{transform:translateY(-4px);box-shadow:var(--shadow)}
@@ -420,9 +400,8 @@ html[data-rv-on] .lp [data-rv].in{opacity:1;transform:none}
 .lp.is-home .hero__copy>:nth-child(1){animation-delay:.05s}
 .lp.is-home .hero__copy>:nth-child(2){animation-delay:.15s}
 .lp.is-home .hero__copy>:nth-child(n+3){animation-delay:.3s}
-.lp.is-home .stage{opacity:0;animation:heroIn .8s var(--ease) .4s forwards}
 @keyframes heroIn{0%{opacity:0;transform:translateY(20px)}to{opacity:1;transform:none}}
-@media(prefers-reduced-motion:reduce){.lp.is-home .hero__copy>*,.lp.is-home .stage{animation:none;opacity:1}}
+@media(prefers-reduced-motion:reduce){.lp.is-home .hero__copy>*{animation:none;opacity:1}}
 @media print{.lp .hdr,.lp .pbar,.lp .sheet{display:none}
 html[data-rv-on] .lp [data-rv]{opacity:1;transform:none}}
 .lp .theme__cap svg{width:20px;height:20px;flex:none}
@@ -453,7 +432,6 @@ html[lang=en] .lp .calli{font-family:var(--font-lp-calli),Georgia,serif;font-sty
 .lp .ui__pay img{height:24px;width:auto;max-width:80%;object-fit:contain}
 .lp .ui__pay span.cod{gap:8px;font:600 14px/1.25 var(--display);color:var(--ink-2);text-align:center}
 .lp .ui__pay span.cod svg{width:22px;height:22px;flex:none;color:var(--good)}
-.lp .strip img{height:28px}
 .lp .arch{overflow:visible}
 .lp .btn,.lp .btn--fill,.lp .btn--ghost,.lp .btn--ink,.lp .on-dark .btn--ghost,.lp .on-dark .btn--fill{background:none!important;border:0!important;border-radius:0!important;box-shadow:none!important;padding:0 2px;min-height:44px;position:relative;gap:10px;font-weight:600}
 .lp .btn:after{content:"";position:absolute;inset-inline:0;bottom:6px;height:2px;background:var(--brand);transform:scaleX(0);transform-origin:right;transition:transform .45s var(--ease)}
@@ -481,8 +459,6 @@ html[dir=ltr] .lp .btn:hover svg{transform:translate(4px)}
 .lp .dd__panel a>span:last-child{display:block}
 .lp .dd__panel .dd__ic{color:var(--brand-deep)}
 .lp .burger{border:0!important;background:transparent!important}
-.lp .strip .cod{transition:color .3s,opacity .3s}
-.lp .strip .cod:hover{color:var(--good);opacity:1}
 .lp .ui__pay span{cursor:pointer;transition:border-color .3s var(--ease),background-color .3s var(--ease),transform .2s var(--ease)}
 .lp .ui__pay span:hover:not(.sel){border-color:var(--line-2)}
 .lp .ui__pay span:active{transform:scale(.97)}

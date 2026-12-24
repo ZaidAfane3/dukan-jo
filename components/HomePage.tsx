@@ -5,14 +5,19 @@ import { SupportSeed } from "@/components/SupportSeed";
 import { PageLang } from "@/components/PageLang";
 import { SETTING_DEFAULTS } from "@/components/diwan/platformSettings";
 import { Nav } from "@/components/Nav";
-import { Hero } from "@/components/Hero";
-import { Experience, Faq, Features, FinalCta, Footer, Industries, Payments, Reveals, Themes, Trust } from "@/components/Sections";
+import { Story } from "@/components/story/Story";
+import { StoryAsk } from "@/components/story/StoryAsk";
+import { StoryJordan } from "@/components/story/StoryJordan";
+import { Experience, Faq, Features, FinalCta, Footer, Industries, Reveals, Themes, Trust } from "@/components/Sections";
 import "@/components/home.css";
+import "@/components/story/story.css";
 
 /* Bastah's landing page, at / in Arabic and at /en in English (app/page.tsx, app/en/page.tsx): the redesign approved on
    6 Dec 2026, drawn by the site's own components (Nav, Hero, Sections) with their words in components/siteContent.ts
    and their styles in components/home.css, every rule of which stays inside .lp so the rest of the app looks as
-   before. Both addresses carry the same page; /en opens in English whatever language the visitor chose before
+   before. It opens with the story (components/story, 23 Dec 2026): the visitor names his store, the same store follows him
+   down the page as he gives it a link, products, a colour and ways to pay, its orders spread over Jordan, and what he
+   entered goes with him into his account. Both addresses carry the same page; /en opens in English whatever language the visitor chose before
    (components/PageLang.tsx), so search engines see each language at an address of its own. /en is drawn in English
    already on the server, its structured data too, so a crawler that runs no scripts reads it in English. */
 
@@ -41,8 +46,9 @@ export async function HomePage({ lang }: { lang?: "en" }) {
       <div className="lp is-home">
         <Nav />
         <main id="main" data-lang-fade>
-          <Hero />
-          <Payments />
+          <Story />
+          <StoryJordan />
+          <StoryAsk />
           <Features />
           <Experience />
           <Themes />
