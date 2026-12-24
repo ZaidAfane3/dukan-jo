@@ -30,5 +30,5 @@ export async function startingPages(q: Query, accountId: string | number): Promi
      filled in behind his back. One live from before keeps the filled copy, as its customers already saw it. */
   const shop = await q.query(`SELECT COALESCE(published_at, created_at) AS since FROM shops WHERE account_id = $1`, [accountId]);
   const since = shop.rows[0]?.since ? new Date(shop.rows[0].since as string).getTime() : Date.now();
-  return since >= EMPTY_POLICIES_SINCE ? "[]" : JSON.stringify(starterLegalPages(await readSetting("store_legal_templates")));
+  return since >= EMPTY_POLICIES_SINCE ? "[]" : JSON.stringify(starterLegalPages(await readSetting("store_legal_templates", q)));
 }
