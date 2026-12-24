@@ -60,6 +60,7 @@ const { holdOver, itemsOf, kindIn, OPS, readOp, runOps, savedNow, tempId } = awa
 const { KIND_KEYS, KIND_NAMES, isList, keyOf, KINDS, LISTS, readKind, SOON } = await import("./kinds");
 /* the ones a page asks for together */
 const SMALL = KIND_NAMES.filter((k) => !KINDS[k].asked && !SOON.includes(k));
+const { linkOp } = await import("./setup");
 const { REQUEST_KEY } = await import("../sendChange");
 
 /* ---------------- the server ---------------- */
@@ -130,7 +131,7 @@ vi.stubGlobal("fetch", async (url: string, o: { method?: string; body?: string; 
 
 const { installAccounts, signInAs } = await import("../demoSandbox");
 const { SAVE_REFUSED, whenSignedOut } = await import("../serverSync");
-const { addItem, change, changedOutside, changesDone, changing, kindNow, listen, onItsWay, ready, reload, removeItem, restoreItem, send, setItem, undone, useKind } = await import("./memory");
+const { addItem, change, changedOutside, changesDone, changing, kindNow, listen, onItsWay, ready, reload, removeItem, restoreItem, send, sendOnLast, setItem, undone, useKind } = await import("./memory");
 installAccounts();
 const signedOut = vi.fn();
 whenSignedOut(signedOut);
@@ -989,6 +990,113 @@ describe("a list", () => {
     await all;
     expect(changing()).toBe(false);
   });
+});
+
+/* The same for what there is one of: the setup's steps, the delivery, the invoice */
+describe("a change after one that had no answer", () => {
+  const off = async (job: Promise<unknown>) => expect(await job).toEqual({ result: "offline" });
+  const qr = { logo: false, color: "ink" as const };
+  beforeEach(async () => void (await ready("goal", "qr", "setup")));
+
+  it.each([["it was done", lost], ["it was not", noAnswer]])("other words for the same field, and %s: his last words are what is kept", async (_, how) => {
+    next = [how, noAnswer];
+    await off(change("goal", goal(100), goal(200)));
+    expect(await change("goal", goal(100), goal(300))).toEqual(KEPT);
+    expect([has("goal"), kindNow("goal")]).toEqual([goal(300), goal(300)]);
+  });
+
+  it("put back as he saw it: the lost one is undone", async () => {
+    next = [lost, noAnswer];
+    await off(change("goal", goal(100), goal(200)));
+    expect(await change("goal", goal(100), goal(100))).toEqual(KEPT);
+    expect(has("goal")).toEqual(goal(100));
+    calls = [];
+    expect(await change("goal", goal(100), goal(100))).toEqual(KEPT);
+    expect(calls).toEqual([]);
+  });
+
+  it("another field: the lost one is not sent, and is still known when its field is changed again", async () => {
+    next = [lost, noAnswer];
+    await off(change("qr", qr, { ...qr, logo: true }));
+    calls = [];
+    expect((await change("qr", qr, { ...qr, color: "brand" })).result).toBe("ok");
+    expect(sent()).toMatchObject([{ set: { color: "brand" } }]);
+    next = [lost, noAnswer];
+    await off(change("qr", { ...qr, color: "brand" }, qr));
+    expect((await change("qr", { ...qr, color: "brand" }, { ...qr, color: "brand" })).result).toBe("ok");
+    expect(has("qr")).toEqual({ logo: false, color: "brand" });
+  });
+
+  it("changed elsewhere after the lost one was done: said, never written over", async () => {
+    next = [lost, noAnswer];
+    await off(change("goal", goal(100), goal(200)));
+    elsewhere("goal", goal(700));
+    expect((await change("goal", goal(100), goal(300))).result).toBe("changed");
+    expect(has("goal")).toEqual(goal(700));
+  });
+
+  it("still no answer: his new words are not sent", async () => {
+    next = [lost, noAnswer];
+    await off(change("goal", goal(100), goal(200)));
+    calls = [];
+    next = [noAnswer, noAnswer];
+    await off(change("goal", goal(100), goal(300)));
+    expect(sent()).toMatchObject([{ set: goal(200) }, { set: goal(200) }]);
+    expect((await change("goal", goal(100), goal(300))).result).toBe("ok");
+    expect(has("goal")).toEqual(goal(300));
+  });
+
+  it("what goes with it is done once, and with his new words when it is another", async () => {
+    const also = (logo: boolean): Op[] => [{ op: "set", kind: "qr", id: "main", was: { logo: false }, set: { logo } }];
+    next = [lost, noAnswer];
+    await off(change("goal", goal(100), goal(200), { also: also(true) }));
+    expect((await change("goal", goal(100), goal(300), { also: also(true) })).result).toBe("ok");
+    expect([has("goal"), has("qr").logo]).toEqual([goal(300), true]);
+    expect(sent().at(-1)).toMatchObject({ kind: "goal", set: goal(300) });
+  });
+
+  it("an item's Save: the same field that goes with it is his last words too", async () => {
+    await ready("reminders");
+    const also = (amount: number): Op[] => [{ op: "set", kind: "goal", id: "main", was: { amount: 100 }, set: { amount } }];
+    const id = tempId();
+    const value = { name: "Mine", amount: 2, unit: 1 as const, channel: 0 as const, discount: 0, active: true };
+    next = [lost, noAnswer];
+    await off(addItem("reminders", id, value, { also: also(5) }));
+    expect((await addItem("reminders", id, { ...value, name: "Better" }, { also: also(6) })).result).toBe("ok");
+    expect(has("reminders").map((r) => r.name)).toEqual(["Better", "R1", "R2", "R3"]);
+    expect(has("goal")).toEqual(goal(6));
+  });
+
+  it("an op that says itself what he saw is made again on what the lost one did", async () => {
+    const link = (slug: string) => sendOnLast("setup", "link", (did) => linkOp((did.at(-1)?.slug as string) ?? "", slug));
+    next = [lost, noAnswer];
+    await off(link("olive"));
+    expect((await link("green")).result).toBe("ok");
+    expect(has("setup").slug).toBe("green");
+    next = [noAnswer, noAnswer];
+    await off(sendOnLast("setup", "link", () => linkOp("green", "red")));
+    calls = [];
+    expect((await sendOnLast("setup", "link", () => linkOp("green", "red"))).result).toBe("ok");
+    expect(sent()).toHaveLength(1);
+  });
+});
+
+it("an answer from an earlier press: every kind it changed is read again, not only the one he named", async () => {
+  const l = open("reminders");
+  const g = open("goal");
+  await settle();
+  (OPS as Record<string, unknown>).reminders = { empty: { read: (v) => v as Op, run: async (held) => (held.setRows("reminders", []), held.setValue("goal", goal(9))) } satisfies OpRule };
+  const empty = { op: "empty", kind: "reminders", id: "many" } as Op;
+  next = [lost, noAnswer];
+  expect((await send([empty])).result).toBe("offline");
+  /* (an answer that does not carry the values: a design's never does) */
+  next = [async (c) => {
+    const { values: _v, items: _i, ...said } = (await (await serve(c)).json()) as Record<string, unknown>;
+    return json(200, said);
+  }];
+  expect((await send([empty])).result).toBe("ok");
+  expect([l().value, g().value]).toEqual([[], goal(9)]);
+  Reflect.deleteProperty(OPS, "reminders");
 });
 
 /* Its answer lost twice: what he saves next is built on what that one did, when it was done */

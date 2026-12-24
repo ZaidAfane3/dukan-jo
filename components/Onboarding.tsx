@@ -19,9 +19,9 @@ import { DashSkeleton } from "./DashSkeleton";
 import { changed, onTop, withFields } from "./store/apply";
 import type { Outcome } from "./store/backend";
 import { ONE, type Fields } from "./store/kinds";
-import { change, kindNow, send, useKind } from "./store/memory";
+import { change, kindNow, sendOnLast, useKind } from "./store/memory";
 import type { Op } from "./store/ops";
-import { deliveryOnTop, linkOp, STEP, stepOp, type SetupValue } from "./store/setup";
+import { deliveryOnTop, linkOp, STEP, stepOp, type LinkOp, type SetupValue } from "./store/setup";
 import { KindFailed, notKept } from "./store/words";
 import { CityGone, OwnCities, PaysPicker, payWords } from "./Delivery";
 import { pushNotification } from "./notifications";
@@ -2050,7 +2050,7 @@ function SetupTasks({ now }: { now: SetupValue }) {
     const ok = await stepSave.run(async () => {
       const step = ({ [STEP.store]: 1, [STEP.contact]: 2, [STEP.delivery]: 5 } as const)[index];
       const diff = changed("setup", was, mine);
-      r = await (by ? by(diff ? [{ op: "set", kind: "setup", id: ONE, ...diff }] : []) : index === STEP.link ? send([linkOp(was.slug, patch.slug ?? "")]) : change("setup", was, mine, { also: [...(step ? [stepOp(step)] : []), ...also] }));
+      r = await (by ? by(diff ? [{ op: "set", kind: "setup", id: ONE, ...diff }] : []) : index === STEP.link ? sendOnLast("setup", "link", (did: readonly LinkOp[]) => linkOp(did.at(-1)?.slug ?? was.slug, patch.slug ?? "")) : change("setup", was, mine, { also: [...(step ? [stepOp(step)] : []), ...also] }));
       /* kept, or changed elsewhere: his next Save goes from what is there now, and the step shows it with what he changed */
       if (r.result === "ok" || r.result === "changed") {
         const there = kindNow("setup") ?? was;

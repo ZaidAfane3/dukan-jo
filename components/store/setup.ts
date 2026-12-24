@@ -43,7 +43,7 @@ export const STEP = { store: 0, contact: 1, link: 2, product: 3, delivery: 4, de
 export const withStep = (s: SetupValue, step: number): SetupValue => (s.done[step] === true ? s : { ...s, done: s.done.map((d, i) => d || i === step) });
 
 /** The store link he chose. `was`: the one he saw ("" for none). */
-type LinkOp = Op & { kind: "setup"; was: string; slug: string };
+export type LinkOp = Op & { kind: "setup"; was: string; slug: string };
 export const linkOp = (was: string, slug: string): LinkOp => ({ op: "link", kind: "setup", id: "link", was, slug });
 /** A step of the setup page is finished (1, 2 or 5); the link, the first product and the design finish theirs by themselves */
 type StepOp = Op & { kind: "setup"; step: 1 | 2 | 5 };
@@ -55,13 +55,13 @@ const stepFilled = (s: SetupValue, step: StepOp["step"]): boolean =>
 
 /** After a request that changed his products: the setup's product step is done once one of his own is in the store,
     wherever he added it (owner, 16 Dec 2026), and stays done when he deletes it; and the product the step's own Save made
-    in this request is named in the setup by the id it was given. The same for the server and this browser's own store. */
+    in this request, or changed after a Save whose answer was lost, is named in the setup by the id it was given. The same for the server and this browser's own store. */
 export async function setupAfterProducts(held: Holding): Promise<void> {
   const there = held.touched("products").filter((x) => x.next && !x.next.deletedAt);
   if (!there.length) return;
   const [saved, now] = [await held.was("setup"), await held.value("setup")];
   if (same(saved, now) && (await held.text(setupKind.key)) === null) return;
-  const made = there.find((x) => !x.before)?.next;
+  const made = (there.find((x) => !x.before) ?? (there.length === 1 ? there[0] : undefined))?.next;
   const next = withStep(made && now.product && !now.product.id && !same(now.product, saved.product) ? { ...now, product: { ...now.product, id: made.id } } : now, STEP.product);
   if (next !== now) held.setValue("setup", next);
 }

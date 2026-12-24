@@ -117,6 +117,10 @@ vi.mock("./store/memory", async (real) => {
     return slots.get(k);
   };
   const unread = { config: null };
+  const send = (ops: { op: string; slug: string }[]) => {
+    mem.calls.push({ ops });
+    return answered(() => put({ ...(mem.slot.value as object), slug: ops[0].slug }));
+  };
   return {
     ...(await real<object>()),
     useKind: (k: string) => (k === "setup" ? mem.slot : slotOf(k)),
@@ -129,10 +133,8 @@ vi.mock("./store/memory", async (real) => {
       mem.calls.push({ kind, ops: o.also ?? [], was: diff?.was, now: diff?.set });
       return answered(() => put({ ...(mem.slot.value as object), ...diff?.set }));
     },
-    send: (ops: { op: string; slug: string }[]) => {
-      mem.calls.push({ ops });
-      return answered(() => put({ ...(mem.slot.value as object), slug: ops[0].slug }));
-    },
+    send,
+    sendOnLast: (_kind: string, _id: string, make: (did: never[]) => { op: string; slug: string }) => send([make([])]),
   };
 });
 vi.mock("./store/now", async (real) => ({ ...(await real<object>()), kindNow: (k: string) => (k === "pause" ? mem.pause : k === "design" ? mem.design : k === "setup" && mem.slot.state === "ready" ? mem.slot.value : null) }));

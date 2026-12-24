@@ -7,8 +7,8 @@ import { demoOffText, useDemo } from "./demoSandbox";
 import { usePrefs } from "./Prefs";
 import { isPlatformPage, isSlug, slugDropped, slugDroppedText, slugProblem, type SlugProblem } from "./safe";
 import { reservedSlugError } from "./safeAccount";
-import { kindNow, send, undone, useKind } from "./store/memory";
-import { linkOp, STEP } from "./store/setup";
+import { kindNow, send, sendOnLast, undone, useKind } from "./store/memory";
+import { linkOp, STEP, type LinkOp } from "./store/setup";
 import { KindFailed, notKept } from "./store/words";
 import { pushNotification } from "./notifications";
 import { useLeaveGuard } from "./leaveGuard";
@@ -224,7 +224,7 @@ export function StoreLink() {
     setConfirming("");
     /* a link saved here is the setup's link step done too (owner, 16 Dec 2026: he can choose it before the other steps) */
     const stepWas = kindNow("setup")?.done[STEP.link] === true;
-    const r = await send([linkOp(was, v)]);
+    const r = await sendOnLast("setup", "link", (did: readonly LinkOp[]) => linkOp(did.at(-1)?.slug ?? was, v));
     if (r.result !== "ok") {
       const code = r.result === "refused" ? r.code : "";
       /* changed elsewhere: the link it has now is his current one, and what he typed stays */

@@ -2,8 +2,8 @@
    (setup.ts). What they do on the server: server/store/setup.pg.test.ts. */
 import { describe, expect, it } from "vitest";
 import { KINDS, readKind } from "./kinds";
-import { readOp } from "./ops";
-import { deliveryOnTop, flatSetup, linkOp, STEP, stepOp, withStep } from "./setup";
+import { holdOver, readOp } from "./ops";
+import { deliveryOnTop, flatSetup, linkOp, setupAfterProducts, STEP, stepOp, withStep } from "./setup";
 
 const { read, write } = KINDS.setup;
 const saved = (o: object) => write(read(o));
@@ -44,6 +44,25 @@ describe("what a page may send", () => {
     expect(set({ name: "Green" })).toBeTruthy();
     expect([set({ slug: "green" }), set({ done: [true] }), set({ pickup: true }), set({ shipping: null })]).toEqual([null, null, null, null]);
   });
+});
+
+it("the first product, also one changed after a Save whose answer was lost, is named in the setup by its id", async () => {
+  const row = (id: number, name: string) => ({ id, name, price: 5, quantity: 1, kind: "standard" });
+  const copy = (name: string) => ({ kind: "standard", name, price: "5", quantity: 1 });
+  const after = async (before: object[], next: object[], product: object | null) => {
+    const texts: Record<string, string> = { "seen-setup": saved({ name: "Olive" }), "seen-products": JSON.stringify(before) };
+    const held = holdOver(async (key) => texts[key] ?? null, 1);
+    const had = await held.rows("products");
+    held.setRows("products", next.map((x) => had.find((y) => JSON.stringify(y) === JSON.stringify(x)) ?? x) as never);
+    if (product) held.setValue("setup", { ...(await held.value("setup")), product } as never);
+    await setupAfterProducts(held);
+    return (await held.value("setup")).product as { id?: number; name: string } | null;
+  };
+  expect(await after([], [row(4, "Oud")], copy("Oud"))).toMatchObject({ id: 4 });
+  expect(await after([row(4, "Oud"), row(9, "Mug")], [row(4, "Musk"), row(9, "Mug")], copy("Musk"))).toMatchObject({ id: 4, name: "Musk" });
+  /* several, or none of the step's own: not known which */
+  expect(await after([row(4, "Oud"), row(9, "Mug")], [row(4, "Musk"), row(9, "Cup")], copy("Musk"))).not.toHaveProperty("id");
+  expect(await after([row(4, "Oud")], [row(4, "Musk")], null)).toBeNull();
 });
 
 describe("the delivery changed on two devices (deliveryOnTop)", () => {

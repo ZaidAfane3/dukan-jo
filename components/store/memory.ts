@@ -63,7 +63,7 @@ function set<K extends Kind>(k: K, part: Partial<Slot<K>> = {}) {
 function forget() {
   turn++;
   revs = {};
-  for (const m of [readAt, queue, showing, onWay, rereading, forms]) m.clear();
+  for (const m of [readAt, queue, showing, onWay, rereading, forms, unheard]) m.clear();
   together = null;
   clearSlots();
   EVERY_KIND.forEach((k) => drawn.add(k));
@@ -297,7 +297,8 @@ async function post(mine: number, ops: readonly Op[], o: Sending, seen = 0, anew
   /* signed out, or another account, meanwhile */
   if (mine !== turn) return { outcome: NOT_HIS };
   if (before && said && outcome.result === "ok") {
-    await again(kindsOf(ops).filter((k) => slot(k).state === "ready"));
+    /* what it did is not new: all it changed is read as it is now, before his page goes on from it */
+    await again(EVERY_KIND.filter((k) => slot(k).state === "ready" && (said.versions[k] || ops.some((x) => x.kind === k))));
     if (mine !== turn) return { outcome: NOT_HIS };
     if (stale(ops, said, seen)) return post(mine, ops, o, seen, true);
   }
@@ -357,22 +358,81 @@ const sendNow = async (mine: number, ops: readonly Op[], o: Sending) => (await p
 const kindsOf = (ops: readonly Op[]) => [...new Set(ops.map((o) => o.kind))];
 const shown = <K extends Kind>(kind: K, show: SendOptions<K>["show"]): Shown | null => (show ? { kind, show } : null);
 
+/* A change of what there is one of that had no answer, twice: it may be done, though he was told nothing was kept. Its same
+   words again are the same request. Other words for the same thing go after it: it is sent first, as it was, and they are
+   made on what it left. Known in this page's memory only, until it is answered. (Of a list's items: `forms`, below.) */
+const unheard = new Map<string, { ops: readonly Op[]; o: Sending }[]>();
+const NONE: readonly Op[] = [];
+type After = { done: readonly Op[]; there: (kind: Kind) => object };
+const fieldsOf = (kind: Kind, ops: readonly Op[]) => ops.flatMap((x) => (x.kind === kind && x.op === "set" ? Object.keys(x.set as object) : []));
+/* they set the same field */
+const meet = (a: readonly Op[], b: readonly Op[]) => kindsOf(a).some((k) => fieldsOf(k, a).some((f) => fieldsOf(k, b).includes(f)));
+/* What goes with his words, once the lost ones are done: not again what those did, and a field they set is as they left it */
+function restOf(also: readonly Op[], { done, there }: After): Op[] {
+  return also.filter((x) => !done.some((y) => same(x, y))).map((x) => {
+    const did = isList(x.kind) || x.op !== "set" ? [] : done.filter((y) => y.kind === x.kind && y.op === "set");
+    const was = x.was as Record<string, unknown>;
+    const left = Object.keys(did.length ? was : {}).filter((f) => did.some((y) => Object.hasOwn(y.set as object, f) && same((y.was as typeof was)[f], was[f])));
+    const now = there(x.kind) as typeof was;
+    return left.length ? { ...x, was: { ...was, ...Object.fromEntries(left.map((f) => [f, now[f] ?? null])) } } : x;
+  });
+}
+/* Sends what `make` gives, after the lost ones of `key` it `goesOn` from */
+async function sendAfter(mine: number, key: string, make: (after: After) => { ops: readonly Op[]; o: Sending }, goesOn: (lost: readonly Op[], ops: readonly Op[]) => boolean): Promise<Outcome> {
+  const heard = (ops: readonly Op[], lost?: { ops: readonly Op[]; o: Sending }) => unheard.set(key, [...(unheard.get(key) ?? []).filter((x) => !same(x.ops, ops)), ...(lost ? [lost] : [])]);
+  let after: After = { done: NONE, there: (k) => slot(k).value };
+  let now = make(after);
+  let told = NOTHING;
+  for (const lost of unheard.get(key) ?? []) {
+    if (same(lost.ops, now.ops) || !goesOn(lost.ops, now.ops)) continue;
+    const { outcome, said } = await post(mine, lost.ops, { ...lost.o, leaving: now.o.leaving });
+    if (unsure(outcome) || mine !== turn) return outcome;
+    heard(lost.ops);
+    /* refused: his words go as he typed them */
+    if (outcome.result !== "ok") continue;
+    /* (an answer that had no room for the values: as they are read again) */
+    await Promise.all(kindsOf(lost.ops).map((k) => rereading.get(k)));
+    after = { done: [...after.done, ...lost.ops], there: (k) => said?.values[k] ?? slot(k).value };
+    now = make(after);
+    told = outcome;
+  }
+  if (!now.ops.length) return told;
+  const { outcome } = await post(mine, now.ops, now.o);
+  if (mine !== turn) return NOT_HIS;
+  heard(now.ops, unsure(outcome) ? now : undefined);
+  return outcome;
+}
+
 /** Sends what he changed between `saw` and `now` (the fields that differ, nothing else), after a change of the same kind
     still on its way */
 export function change<K extends OneKind>(kind: K, saw: One[K], now: One[K], o: SendOptions<K> = {}): Promise<Outcome> {
   const diff = changed(kind, saw, now);
-  const [first, ...rest] = o.also ?? [];
-  if (!diff) return first ? send([first, ...rest], { mine: o.mine, wait: o.wait, leaving: o.leaving }) : Promise.resolve(NOTHING);
-  const ops: Op[] = [{ op: "set", kind, id: ONE, ...diff }, ...(o.also ?? [])];
-  const show = o.show ?? ((v: Kinds[K]) => withFields(kind, v as One[K], diff.set) as Kinds[K]);
-  return inLine(kindsOf(ops), { kind, show, set: diff.set }, (mine) => sendNow(mine, ops, o));
+  const { also = NONE } = o;
+  const key = keyOfItem(kind, ONE);
+  if (!diff && !also.length && !unheard.get(key)?.length) return Promise.resolve(NOTHING);
+  const make = (after: After) => {
+    const had = after.there(kind) as One[K];
+    const mine = after.done.length ? changed(kind, had, { ...had, ...pick(now, [...fieldsOf(kind, after.done), ...Object.keys(diff?.set ?? {})]) }) : diff;
+    return { ops: [...(mine ? [{ op: "set", kind, id: ONE, ...mine }] : []), ...restOf(also, after)], o };
+  };
+  const show = o.show ?? (diff ? (v: Kinds[K]) => withFields(kind, v as One[K], diff.set) as Kinds[K] : undefined);
+  return inLine(kindsOf([{ kind } as Op, ...also]), show ? { kind, show, set: diff?.set } : null, (mine) => sendAfter(mine, key, make, (lost, ops) => !diff || meet(lost, ops)));
 }
 
 /** Sends these ops in one request: all of them are done or none. `show` is of the first one's kind. */
 export function send(ops: readonly [Op, ...Op[]], o: SendOptions = {}): Promise<Outcome> {
   const all = [...ops, ...(o.also ?? [])];
-  all.forEach((x) => forms.delete(keyOfItem(x.kind, x.id)));
+  for (const x of all) for (const m of [forms, unheard]) m.delete(keyOfItem(x.kind, x.id));
   return inLine(kindsOf(all), shown(ops[0].kind, o.show), (mine) => sendNow(mine, all, o));
+}
+/** Sends one op that says itself what he saw (his link, a page). `make`: the op, null when nothing is left to send; `did`,
+    what turned out to be done since of what he sent before with no answer: he goes on from that. */
+export function sendOnLast<O extends Op>(kind: Kind, id: string, make: (did: readonly O[]) => O | null, mine?: (op: O) => SendOptions["mine"]): Promise<Outcome> {
+  const ops = ({ done }: After) => {
+    const op = make(done as readonly O[]);
+    return { ops: op ? [op] : NONE, o: { mine: op ? mine?.(op) : undefined } };
+  };
+  return inLine([kind], null, (turn) => sendAfter(turn, keyOfItem(kind, id), ops, () => true));
 }
 
 /* A Save of an item that had no answer, twice: it may be done, though he was told nothing was kept. Its same words again
@@ -388,8 +448,9 @@ type Form = {
   kept?: { last: Kept; had: Item; rev: number };
   /** a new item that is made: from then on its form is one of an item that is there */
   made?: Item;
-  /** all that is done of what he sent, and what the last answer said */
+  /** all that is done of what he sent, how it left the values there is one of, and what the last answer said */
   done: readonly Op[];
+  left?: Said["values"];
   said: Outcome;
 };
 const forms = new Map<string, Form>();
@@ -429,7 +490,7 @@ async function save<K extends ListKind>(mine: number, { key, kind, add, saw: ope
   const words = (): Op[] => {
     const item = saw();
     const op = item ? setOf(kind, item, nowOn(item, form.done), more, form.kept) : add;
-    return [...(op ? [op] : []), ...(o.also ?? []).filter((x) => !form.done.some((y) => same(x, y)))];
+    return [...(op ? [op] : []), ...restOf(o.also ?? [], { done: form.done, there: (k) => form.left?.[k] ?? slot(k).value })];
   };
   /* the form was opened again since: he saw what they did */
   if (form.kept && seen() >= form.kept.rev) form.kept = undefined;
@@ -443,6 +504,7 @@ async function save<K extends ListKind>(mine: number, { key, kind, add, saw: ope
     /* refused: his words go as he typed them */
     if (outcome.result === "ok" && said) {
       form.done = [...form.done, ...lost];
+      form.left = { ...form.left, ...said.values };
       form.said = outcome;
       const [op] = lost;
       const named = outcome.items?.[kind];
@@ -455,9 +517,11 @@ async function save<K extends ListKind>(mine: number, { key, kind, add, saw: ope
     forms.set(key, form);
     ops = words();
   }
+  /* "ok" says all that this Save did since what he saw, also what those before it did: his Undo takes all of it back */
+  const whole = (o: Outcome, last?: Op): Outcome => (o.result === "ok" && form.kept ? { ...o, data: { ...partsOf(last ? { op: last, data: o.data, before: form.kept.last } : form.kept.last) } } : o);
   if (!ops.length) {
     forms.delete(key);
-    return form.said;
+    return whole(form.said);
   }
   const at = seen();
   const { outcome } = await post(mine, ops, o, at);
@@ -467,12 +531,12 @@ async function save<K extends ListKind>(mine: number, { key, kind, add, saw: ope
     const there = outcome.result === "changed" ? outcome.items?.[kind] : undefined;
     const made = add && there?.[0]?.value;
     /* a new one that is made stays known until its form is done: added again it would be two */
-    if (made) forms.set(key, { made, done: form.done, said: form.said });
+    if (made) forms.set(key, { made, done: form.done, left: form.left, said: form.said });
     /* refused, or what went with it was changed elsewhere: what is known of the item is still so */
     else if (outcome.result !== "ok" && !there && (form.made || form.kept)) forms.set(key, { ...form, lost: undefined });
     else forms.delete(key);
   }
-  return outcome;
+  return whole(outcome, ops.find((x) => x.kind === kind && x.op === "set"));
 }
 
 /** Adds an item, in front or as the `last`. `id`: its form's tempId(), the same for each Save of that form. */

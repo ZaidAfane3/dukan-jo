@@ -22,8 +22,8 @@ import { useSaveHold } from "./saveHold";
 import type { Lang } from "./content";
 import { usePageTitle } from "./pageTitle";
 import { onServer } from "./merchantApi";
-import { designMine, pageDiff, type DesignOp } from "./store/design";
-import { kindNow, send, useKind, type Outcome } from "./store/memory";
+import { designMine, pageDiff, putPageDiff, type DesignOp } from "./store/design";
+import { kindNow, send, sendOnLast, useKind, type Outcome } from "./store/memory";
 import { KindFailed, notKept } from "./store/words";
 import { storeUrl } from "./siteAddress";
 import { keptPageAddress, pageAddressProblem, pageParam, PAGE_ADDRESS_MAX, typedPageAddress, type PageAddressProblem } from "./pageAddress";
@@ -428,6 +428,7 @@ export function savePages(list: InfoPage[]): boolean {
 }
 
 /* one change of his pages (store/design.ts) */
+type PageOp = Extract<DesignOp, { kind: "pages" }>;
 const sendPage = (op: DesignOp): Promise<Outcome> => send([op], { mine: designMine(op) });
 const notKeptToast = (lang: Lang, r: Exclude<Outcome, { result: "ok" }>) => toast({ key: "pg-save", title: notKept[lang][r.result], tone: "bad" });
 
@@ -1483,7 +1484,7 @@ function Editor({
       return;
     }
 
-    const l = pagesNow.current;
+    if (draft.id !== "new" && !saw.current && !page) return;
     const tp = lock && draft.legal ? ps.store_legal_templates[draft.legal] : null;
     const plain = cleanLines(richPlain(now), RICH_MAX + 2000);
     /* this language's words; the other language's stay as they are */
@@ -1527,34 +1528,43 @@ function Editor({
       ...(!draft.legal && draft.pol && sw.ownPolicies ? { pol: true } : {}),
       ...(address ? { address } : {}),
     };
-    let op: DesignOp | null;
     let stay = draft;
     const value = (p: Omit<InfoPage, "id" | "created">) => JSON.parse(JSON.stringify(p)) as object;
-    if (draft.id === "new") {
+    /* `did`: a Save before this one had no answer and turned out to be done, so he goes on from what it made of the page */
+    const makeOp = (did: readonly PageOp[]): PageOp | null => {
+      const l = did.length ? kindNow("pages")?.list ?? [] : pagesNow.current;
+      const last = did.at(-1);
+      const there = last && l.find((p) => String(p.id) === last.id);
+      if (there) {
+        const mine = last.op === "set" && saw.current ? putPageDiff(saw.current, last) : there;
+        saw.current = typeof mine === "string" ? there : mine;
+      }
+      const made = draft.id === "new" && !!there;
+      const was = saw.current ?? page;
+      if (was && (draft.id !== "new" || made)) {
+        const id = made ? was.id : draft.id;
+        /* the address it leaves keeps working: the server keeps it with the page (pageAddress.ts keptOldAddresses) */
+        const { rich: _r, auto: _a, pol: _p, address: _ad, was: _w, id: _id, created: _c, ...rest } = was;
+        const now = { ...rest, ...words(made ? null : was), ...meta };
+        /* deleted meanwhile: his Save brings it back */
+        if (!l.some((p) => p.id === id)) return { op: "add", kind: "pages", id: String(id), value: value(now) };
+        const diff = pageDiff(was, { ...now, id: was.id, created: was.created });
+        return diff && { op: "set", kind: "pages", id: String(id), ...diff };
+      }
       /* a policy made from its empty row takes its starting page's id when no page has it (so it is known as that
          policy everywhere); any other new page never takes the id of a deleted one (links to that page would open this
          one): above every id in the list and above the starting pages (1 to 3), and at least the seconds since 2026
          began, which only grow */
       const st = draft.legal ? legalStarter(draft.legal) : null;
       const id = (madeId.current ??= st && !l.some((p) => p.id === st.id) ? st.id : newPageId(l));
-      op = { op: "add", kind: "pages", id: String(id), value: value({ type: st ? st.type : draft.type, ...words(null), ...meta }) };
       /* from now on this editor edits that page */
       stay = { ...draft, id, title: byOther ? "" : draft.title };
-    } else {
-      const was = saw.current ?? page;
-      if (!was) return;
-      /* the address it leaves keeps working: the server keeps it with the page (pageAddress.ts keptOldAddresses) */
-      const { rich: _r, auto: _a, pol: _p, address: _ad, was: _w, id: _id, created: _c, ...rest } = was;
-      const now = { ...rest, ...words(was), ...meta };
-      if (l.some((p) => p.id === draft.id)) {
-        const diff = pageDiff(was, { ...now, id: was.id, created: was.created });
-        op = diff ? { op: "set", kind: "pages", id: String(draft.id), ...diff } : null;
-        /* deleted meanwhile: his Save brings it back */
-      } else op = { op: "add", kind: "pages", id: String(draft.id), value: value(now) };
-    }
+      return { op: "add", kind: "pages", id: String(id), value: value({ type: st ? st.type : draft.type, ...words(null), ...meta }) };
+    };
+    const first = makeOp([]);
     const after = thenLeave.current;
     thenLeave.current = null;
-    void saving.send(async (): Promise<Outcome> => (op ? sendPage(op) : { result: "ok", data: {} }), (r) => r.result === "ok").then((r) => {
+    void saving.send(async (): Promise<Outcome> => sendOnLast("pages", first?.id ?? String(draft.id), makeOp, designMine), (r) => r.result === "ok").then((r) => {
       if (!r) return;
       const there = kindNow("pages")?.list?.find((p) => p.id === stay.id);
       if (r.result === "ok" || r.result === "changed") saw.current = there ?? saw.current;
