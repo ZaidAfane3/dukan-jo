@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
 import { useRouter } from "next/navigation";
-import { AnimatePresence, motion, useReducedMotion, type Transition } from "framer-motion";
+import { AnimatePresence, motion, useIsPresent, useReducedMotion, type Transition } from "framer-motion";
 import { onAccountChange } from "../accountChange";
 import { BastahLogo } from "../BastahLogo";
 import { leaveFirst } from "../leaveGuard";
@@ -12,7 +12,7 @@ import { getNotifications, markRead, notificationLink, notificationsComplete, on
 import { jodText, MERCHANT_MONEY } from "../moneyText";
 import { inLang, KNOWN_CITIES } from "../safeOrder";
 import { usePublicSettings } from "../platformPublic";
-import { choosePlace, mouseMoved, type Box, type Place } from "./toastPlace";
+import { choosePlace, mouseMoved, tookPlace, type Box, type Place } from "./toastPlace";
 import "./toastStack.css";
 
 /* The one toast stack of the dashboard and Diwan: every pop-up note goes through it (the corner toasts «تم النسخ»,
@@ -23,7 +23,8 @@ import "./toastStack.css";
    - at most 3 show: the newest in front at the bottom, the two before it tucked behind, each 14px higher and 5% smaller,
      drawn plain (their words faded out), so only a strip of each peeks out above the front one;
    - the mouse on the stack (or the keyboard focus in it) fans them out into a list 10px apart; their time stops meanwhile;
-     a toast that shows under a resting mouse is not held by it, and leaves by itself;
+     a toast that shows under a resting mouse is not held by it, and leaves by itself, also one that takes the place of
+     the toast he just pressed;
    - every move is a spring (stiffness 380, damping 34, mass 1); a new one rises in from 24px below, one that goes slides
      60px towards its screen edge and fades (.22s);
    - bottom corner on the end side (the right in English, the left in Arabic, moving mirrored); it moves to the other
@@ -202,7 +203,7 @@ function Stack() {
   const [mounted, setMounted] = useState(false);
   useEffect(() => setMounted(true), []);
   const area = useRef<HTMLDivElement>(null);
-  const { hover, bind } = useHover(list.length > 0, area);
+  const { hover, bind } = useHover(list, area);
   const [focus, setFocus] = useState(false);
   const held = (hover || focus) && list.length > 0;
   const heldRef = useRef(held);
@@ -255,7 +256,7 @@ function Stack() {
         data-open={held || undefined}
         style={{ height: areaH }}
         {...bind}
-        onFocus={() => setFocus(true)}
+        onFocus={(e) => e.target.matches(":focus-visible") && setFocus(true)}
         onBlur={(e) => !e.currentTarget.contains(e.relatedTarget as Node) && setFocus(false)}
       >
         <AnimatePresence initial={false}>
@@ -313,6 +314,13 @@ function Card({
   const heightCb = useRef(onHeight);
   heightCb.current = onHeight;
 
+  /* it goes with the focus on one of its buttons: that goes back to the page, or it would hold the toasts that stay */
+  const here = useIsPresent();
+  useEffect(() => {
+    const on = document.activeElement;
+    if (!here && on instanceof HTMLElement && card.current?.contains(on)) on.blur();
+  }, [here]);
+
   /* its natural height, for the fanned-out list and for the ones tucked behind the front one */
   useLayoutEffect(() => {
     const el = body.current;
@@ -346,8 +354,6 @@ function Card({
         setLeft(s);
       }
       if (part >= 1) {
-        /* the focus was on one of its buttons: it goes back to the page instead of being lost */
-        if (card.current?.contains(document.activeElement)) (document.activeElement as HTMLElement).blur();
         used.delete(item.id);
         latest.current.onTimeout?.();
         dismissToast(item.id);
@@ -469,11 +475,12 @@ function somethingOpen() {
   );
 }
 
-/* the buttons the stack never covers: the page's main button (the one he just pressed, or a form's submit), every button
+/* the buttons the stack never covers: the page's main button (the one he just pressed, a form's submit or a Save:
+   StatefulButton.tsx), every button
    of a pop-up, dialog or drawer open over the page (it is drawn above them), and those of another note at the bottom
    (data-undo-avoid: the tour bar), and the orders' selection bar whole, with its count */
 const KEEP_CLEAR =
-  'main button[type="submit"], main [data-main-action], [data-dukkan-popup] button, [role="dialog"] button, [role="alertdialog"] button, [aria-modal="true"] button, [data-undo-avoid] button, .ob-selbar.on';
+  'main button[type="submit"], main [data-save-state], [data-dukkan-popup] button, [role="dialog"] button, [role="alertdialog"] button, [aria-modal="true"] button, [data-undo-avoid] button, .ob-selbar.on';
 function buttonsToKeep(): Box[] {
   const list = Array.from(document.querySelectorAll<HTMLElement>(KEEP_CLEAR));
   const a = document.activeElement;
@@ -558,7 +565,7 @@ function usePlace(on: boolean, held: boolean, area: React.RefObject<HTMLDivEleme
 /* The mouse holds the stack (its time stops, the toasts fan out) only once it really moved onto it: a toast that shows
    under a resting mouse leaves by itself. A finger on it holds it for a moment, as nothing says when it "left". */
 const TOUCH_HOLD_MS = 4000;
-function useHover(on: boolean, area: React.RefObject<HTMLDivElement | null>) {
+function useHover(list: Item[], area: React.RefObject<HTMLDivElement | null>) {
   const [hover, setHover] = useState(false);
   const last = useRef<{ x: number; y: number } | null>(null);
   const timer = useRef(0);
@@ -576,10 +583,14 @@ function useHover(on: boolean, area: React.RefObject<HTMLDivElement | null>) {
       window.clearTimeout(timer.current);
     };
   }, [area]);
-  /* the mouse can leave while a card under it goes away: nothing is held once the stack is empty */
+  /* the mouse can leave while a card under it goes away: nothing is held once the stack is empty, nor is a new toast in
+     the place of the one he pressed */
+  const before = useRef<number[]>([]);
   useEffect(() => {
-    if (!on) setHover(false);
-  }, [on]);
+    const now = list.map((x) => x.id);
+    if (!now.length || tookPlace(before.current, now)) setHover(false);
+    before.current = now;
+  }, [list]);
   return {
     hover,
     bind: {

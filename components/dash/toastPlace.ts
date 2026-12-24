@@ -27,6 +27,11 @@ export function choosePlace(home: Place["side"], boxes: Record<Place["side"], Bo
   return { side: home, lift };
 }
 
+/** Whether the toast in front went and a new one took its place (Undo pressed, then "Undone"), by the ids before and now,
+    the newest last: the mouse or the finger that pressed the first one does not hold the new one */
+export const tookPlace = (was: readonly number[], now: readonly number[]): boolean =>
+  was.length > 0 && now.length > 0 && !now.includes(was[was.length - 1]) && !was.includes(now[now.length - 1]);
+
 /** Whether the mouse really moved onto the stack: a toast that shows under a resting mouse gets the browser's own
     "mouse entered", at the place the mouse already was (`last`; null: not known yet), and is not held by it */
 export const mouseMoved = (last: { x: number; y: number } | null, now: { x: number; y: number }): boolean => !!last && (last.x !== now.x || last.y !== now.y);

@@ -2,7 +2,7 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { choosePlace, mouseMoved, type Box } from "./toastPlace";
+import { choosePlace, mouseMoved, tookPlace, type Box } from "./toastPlace";
 
 const box = (left: number, top: number, w: number, h: number): Box => ({ left, top, right: left + w, bottom: top + h });
 const over = (a: Box, b: Box) => a.right > b.left && a.left < b.right && a.bottom > b.top && a.top < b.bottom;
@@ -34,6 +34,14 @@ describe("the mouse and the toasts", () => {
     expect(mouseMoved(null, { x: 5, y: 5 })).toBe(false);
     expect(mouseMoved({ x: 5, y: 5 }, { x: 5, y: 5 })).toBe(false);
     expect(mouseMoved({ x: 5, y: 5 }, { x: 6, y: 5 })).toBe(true);
+  });
+  it("let go when the toast he pressed gives its place to a new one, not when an older one goes or a new one joins", () => {
+    expect(tookPlace([1], [2])).toBe(true);
+    expect(tookPlace([1, 2], [1, 3])).toBe(true);
+    expect(tookPlace([1, 2], [2])).toBe(false);
+    expect(tookPlace([1, 2], [1])).toBe(false);
+    expect(tookPlace([1], [1, 2])).toBe(false);
+    expect(tookPlace([], [1])).toBe(false);
   });
   it("the corner is chosen before the toast is painted, held or not", () => {
     const t = readFileSync(path.join(__dirname, "Toast.tsx"), "utf8");
