@@ -62,7 +62,7 @@ export function legibleOn(color: string, bg: string, fallback?: string): string 
 }
 
 /* A promo banner's frosted panel: its color and how much of it covers what is behind (the rest shows through), as the store
-   draws it (Banners in sections.tsx), and the words color that panel has by default */
+   draws it (Banners.tsx), and the words color that panel has by default */
 const bannerPanel = (b: Banner): { color: string; cover: number; ink: string } => {
   const own = hex(b.panelColor);
   if (own) return { color: own, cover: 0.72, ink: onColor(own) === "#ffffff" ? "#f4efe6" : "#2a1f16" };

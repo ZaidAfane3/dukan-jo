@@ -45,7 +45,7 @@ describe("an error of a form that says it through useSending.ts", () => {
     ["CartAutoReminders.tsx", ["useSaid(v)"]],
     ["Products.tsx", ["useBoxErrors<"]],
     ["InstagramReview.tsx", ["useBoxErrors<"]],
-    ["DiscountForm.tsx", ["useBoxErrors<"]],
+    ["DiscountsPage.tsx", ["useBoxErrors<"]],
   ] as [string, string[]][])("%s: goes with what it is about, with no clearing of its own", (f, uses) => {
     const s = src(f);
     for (const u of uses) expect(s, u).toContain(u);

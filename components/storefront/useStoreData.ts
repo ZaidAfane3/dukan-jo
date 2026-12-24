@@ -104,7 +104,7 @@ export type StoreData = {
   /* rich: the page's formatted text in this language (richDoc.ts), shown instead of the plain content when there */
   /* address: its readable address in the store's links (pageAddress.ts), when it has one */
   /* legal: which of Bastah's three policies it is (returns, terms, privacy: platformSettings.ts legalOf), for the links
-     the checkout and the thank-you show and the returns promise (sections.tsx sellsOf) */
+     the checkout and the thank-you show and the returns promise (promises.ts sellsOf) */
   pages: { id: number; title: string; content: string; rich?: RichDoc; sections: SectionConfig[]; address?: string; legal?: LegalPage; /* its old addresses, which still open it (pageAddress.ts) */ was?: string[] }[];
   /* `blank`: a published page with nothing to show in this language (pageShows), or `untitled`: with no title in it
      (pageLanguage.ts pageOpensIn): customers have no link to it */

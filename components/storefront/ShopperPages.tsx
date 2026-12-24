@@ -1,15 +1,11 @@
 "use client";
 
-import { useCallback, useEffect, useId, useRef, useState, type CSSProperties, type ReactNode } from "react";
-import { useBoxErrors, useSaid, useSending } from "../useSending";
+import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { useBoxErrors } from "../useSending";
 import { CLIQ_SENT, isOrderStatus, statusWord, type OrderStatus, payWord } from "../orderWords";
 import { DatePicker } from "../dash/DatePicker";
-import { secondsText } from "../arCount";
-import { codeDigits } from "../digits";
-import { feeOpenWords } from "../feeOpen";
 import { dateText } from "../jordanTime";
 import { latestBirthday } from "../records";
-import { jordanMobile, phoneError, typedPhone } from "../phone";
 import { payNote, storePayKey, usePublicSettings } from "../platformPublic";
 import { PaymentMark } from "../PaymentMethodIcon";
 import { lineName } from "../productWords";
@@ -17,232 +13,20 @@ import { colourName, inLang, KNOWN_CITIES } from "../safeOrder";
 import type { NoticeWay } from "../orderNoticeRules";
 import { RATING_TEXT_MAX, ratingAfter, type RatingForm } from "./ratingRules";
 import type { ReturnPolicy } from "./ReturnRequest";
-import { ACCOUNT_WORDS, AccountLoading, hello, I, loadedPage, MENU, meNow, notThisAccount, post, RED, refreshShopper, setMe, setOut, svg, tabWord, TINT, useShopper, useSignOut, type AccountTab, type Lang } from "./ShopperAccount";
+import { AccountLoading, hello, I, loadedPage, MENU, meNow, notThisAccount, post, RED, refreshShopper, setMe, setOut, tabWord, TINT, useShopper, useSignOut, type AccountTab, type Lang } from "./ShopperAccount";
 import { useStoreTone } from "./storeTone";
 import { useWindowFocus } from "./useWindowFocus";
 import { forgetCheckouts } from "./checkoutAttempt";
 import { Jod } from "../Jod";
 import { SHOPPER_NAME_MAX, EMAIL_MAX } from "../limits";
+import { W } from "./shopperWords";
+import { SignIn } from "./ShopperSignIn";
+import { P, card, cardRadius, field, fieldRadius, primaryBtn, primaryStyle } from "./shopperLooks";
 
 /* The account's pages of ShopperAccount.tsx (AccountView), loaded when a shopper opens one */
 
 /* the return page alone, and its picture box: only for who asks for a return */
 const ReturnRequest = loadedPage(() => import("./ReturnRequest").then((m) => m.ReturnRequest));
-
-/* (Arabic and English in step) */
-const W = {
-  ar: {
-    ...ACCOUNT_WORDS.ar,
-    /* the owner's line, at the top of the sign-in and of the account */
-    together: "بياناتك على متاجر بسطة موحَّدة ومحفوظة في حساب واحد لإدارتها بكل سهولة.",
-    phone: "رقم الجوال",
-    phoneHint: "سنرسل لك رمزًا من 6 أرقام عبر واتساب.",
-    sendCode: "أرسل الرمز",
-    sending: "جارٍ الإرسال…",
-    madeByOrder: "يُنشأ حسابك تلقائيًا مع أول طلب تطلبه برقم جوالك من أي متجر على بسطة.",
-    codeTitle: "أدخل رمز التحقق",
-    codeSent: "إذا كان لهذا الرقم طلبات على متاجر بسطة فقد أرسلنا رمزًا من 6 أرقام عبر واتساب إلى {phone}.",
-    code: "الرمز",
-    confirm: "تأكيد",
-    checking: "جارٍ التحقق…",
-    resendIn: "أرسل رمزًا جديدًا بعد {s}",
-    resend: "أرسل رمزًا جديدًا",
-    changeNumber: "تغيير الرقم",
-    wrong: "الرمز غير صحيح أو انتهت صلاحيته. اطلب رمزًا جديدًا إذا لزم.",
-    codeShort: "اكتب الرمز المكوّن من 6 أرقام.",
-    slow: "محاولات كثيرة. انتظر قليلًا ثم حاول مرة أخرى.",
-    off: "تسجيل الدخول بالرمز غير متاح الآن. حاول لاحقًا.",
-    /* another shopper signed in from another tab of this browser while this page was open */
-    switched: "تغيّر الحساب المسجَّل في هذا المتصفح، وهذه الصفحة تعرض الآن الحساب المسجَّل حاليًا. أي تغيير لم تحفظه من قبل لم يُحفظ.",
-    /* his session ended while this page was open (signed out from another tab, or it ran out) */
-    ended: "انتهى تسجيل دخولك في هذا المتصفح. سجّل الدخول من جديد للمتابعة. أي تغيير لم تحفظه من قبل لم يُحفظ.",
-    all: "الكل",
-    number: "رقم الطلب",
-    store: "المتجر",
-    status: "حالة الطلب",
-    total: "المجموع",
-    date: "تاريخ الطلب",
-    noOrders: "لا توجد طلبات بعد",
-    noOrdersHint: "ستظهر هنا طلباتك من كل متاجر بسطة.",
-    noPending: "لا توجد طلبات بانتظار الدفع",
-    noPendingHint: "عندما يكون لديك طلب لم تدفعه بعد يظهر هنا مع طريقة الدفع.",
-    loadFailed: "تعذّر تحميل طلباتك.",
-    details: "تفاصيل الطلب",
-    items: "المنتجات",
-    qty: "الكمية",
-    size: "المقاس",
-    colour: "اللون",
-    subtotal: "المجموع الفرعي",
-    discount: "الخصم",
-    delivery: "رسوم التوصيل",
-    free: "مجاني",
-    feeByStore: feeOpenWords.ar.byStore,
-    beforeDelivery: feeOpenWords.ar.totalBefore,
-    grand: "الإجمالي",
-    payWith: "طريقة الدفع",
-    paid: "مدفوع",
-    awaiting: "بانتظار الدفع",
-    deliverTo: "توصيل إلى {city}",
-    deliverHome: "توصيل",
-    pickup: "استلام من المتجر",
-    visit: "زيارة المتجر",
-    howToPay: "طريقة الدفع",
-    cardHow: "سيتواصل معك المتجر لإتمام الدفع بالبطاقة.",
-    firstName: "الاسم الأول",
-    lastName: "الاسم الأخير",
-    phoneNote: "رقم جوالك هو طريقة دخولك إلى حسابك، وتغييره سيتوفر لاحقًا.",
-    email: "البريد الإلكتروني",
-    birthday: "تاريخ الميلاد",
-    gender: "الجنس",
-    male: "ذكر",
-    female: "أنثى",
-    save: "حفظ",
-    saving: "جارٍ الحفظ…",
-    saved: "تم الحفظ",
-    errFirst: "اكتب اسمك الأول (حرفان على الأقل).",
-    errEmail: "أدخل بريدًا إلكترونيًا صحيحًا.",
-    errBirthday: "اختر تاريخ ميلاد صحيحًا.",
-    errSave: "تعذّر الحفظ. حاول مرة أخرى.",
-    promo: "الرسائل الترويجية",
-    promoText: "اختر ما إذا كنت ترغب في استلام الرسائل الترويجية من متاجر بسطة.",
-    remove: "حذف الحساب",
-    removeText: "سيُحذف حسابك وبياناتك الشخصية نهائيًا. تبقى طلباتك لدى المتاجر التي اشتريت منها، ولن تظهر في أي حساب بعد الآن.",
-    removeAsk: "حذف حسابك؟",
-    removeSure: "لا يمكن التراجع عن ذلك.",
-    removeYes: "نعم، احذف حسابي",
-    cancel: "إلغاء",
-    removing: "جارٍ الحذف…",
-    rate: "قيّم طلبك",
-    rateHint: "كيف كانت تجربتك مع هذا المتجر؟",
-    rateStars: "{n} من 5",
-    rateText: "اكتب رأيك (اختياري)",
-    rateShow: "اعرض تقييمي في صفحة المتجر",
-    rateShowHint: "يظهر باسمك الأول ومدينتك فقط، ولا يظهر التقييم الذي ليس فيه كلمات.",
-    rateSend: "أرسل التقييم",
-    rateUpdate: "حدّث التقييم",
-    rateSending: "جارٍ الإرسال…",
-    rateSent: "شكرًا، وصل تقييمك.",
-    rateNoStars: "اختر عدد النجوم أولًا.",
-    rateFailed: "تعذّر إرسال التقييم. حاول مرة أخرى.",
-    /* {done}: the finished order's status as this order shows it («تم التوصيل», or «مكتمل» when nobody delivered it) */
-    rateNotNow: "هذا الطلب لم يعد «{done}»، فلا يظهر تقييمك في صفحة المتجر. يمكنك إخفاؤه أو حذفه في أي وقت.",
-    rateKept: "هذا الطلب لم يعد «{done}»، فبقيت نجومك وكلماتك كما كانت.",
-    rateClosed: "هذا الطلب لم يعد «{done}»، فلا يمكن تقييمه الآن.",
-    rateDelete: "احذف تقييمي",
-    rateDeleteFailed: "تعذّر حذف التقييم. حاول مرة أخرى.",
-    /* the code for his next order this delivered order gave him (server/nextOrderCodes.ts) */
-    nextCode: "كود خصم لطلبك القادم من هذا المتجر:",
-    nextCodeUntil: "صالح حتى {date}، لك وحدك ولمرة واحدة.",
-  },
-  en: {
-    ...ACCOUNT_WORDS.en,
-    together: "Your details across Bastah stores are kept together in one account, easy to manage.",
-    phone: "Mobile number",
-    phoneHint: "We'll send you a 6-digit code on WhatsApp.",
-    sendCode: "Send the code",
-    sending: "Sending…",
-    madeByOrder: "Your account is made automatically with your first order from any Bastah store using your mobile number.",
-    codeTitle: "Enter the code",
-    codeSent: "If this number has orders on Bastah stores, we sent a 6-digit code on WhatsApp to {phone}.",
-    code: "Code",
-    confirm: "Confirm",
-    checking: "Checking…",
-    resendIn: "Send a new code in {s}",
-    resend: "Send a new code",
-    changeNumber: "Change the number",
-    wrong: "The code is wrong or has expired. Ask for a new one if needed.",
-    codeShort: "Type the 6-digit code.",
-    slow: "Too many tries. Wait a little and try again.",
-    off: "Signing in with a code isn't available right now. Please try later.",
-    switched: "The account signed in on this browser changed, and this page now shows the account signed in now. Any change you hadn't saved was not kept.",
-    ended: "You're signed out on this browser. Sign in again to go on. Any change you hadn't saved was not kept.",
-    all: "All",
-    number: "Order no.",
-    store: "Store",
-    status: "Status",
-    total: "Total",
-    date: "Order date",
-    noOrders: "No orders yet",
-    noOrdersHint: "Your orders from every Bastah store show here.",
-    noPending: "No orders awaiting payment",
-    noPendingHint: "An order you still need to pay for shows here, with how to pay.",
-    loadFailed: "Your orders couldn't be loaded.",
-    details: "Order details",
-    items: "Products",
-    qty: "Qty",
-    size: "Size",
-    colour: "Colour",
-    subtotal: "Subtotal",
-    discount: "Discount",
-    delivery: "Delivery fee",
-    free: "Free",
-    feeByStore: feeOpenWords.en.byStore,
-    beforeDelivery: feeOpenWords.en.totalBefore,
-    grand: "Total",
-    payWith: "Payment",
-    paid: "Paid",
-    awaiting: "Awaiting payment",
-    deliverTo: "Delivery to {city}",
-    deliverHome: "Delivery",
-    pickup: "Pickup from the store",
-    visit: "Visit the store",
-    howToPay: "How to pay",
-    cardHow: "The store will contact you to complete the card payment.",
-    firstName: "First name",
-    lastName: "Last name",
-    phoneNote: "Your mobile number is how you sign in. Changing it will come later.",
-    email: "Email",
-    birthday: "Birthday",
-    gender: "Gender",
-    male: "Male",
-    female: "Female",
-    save: "Save",
-    saving: "Saving…",
-    saved: "Saved",
-    errFirst: "Enter your first name (at least 2 letters).",
-    errEmail: "Enter a valid email.",
-    errBirthday: "Pick a valid birthday.",
-    errSave: "Couldn't save. Please try again.",
-    promo: "Promotional messages",
-    promoText: "Choose whether Bastah stores may send you promotional messages.",
-    remove: "Delete account",
-    removeText: "Your account and personal details will be deleted for good. Your orders stay with the stores you bought from and won't show in any account again.",
-    removeAsk: "Delete your account?",
-    removeSure: "This can't be undone.",
-    removeYes: "Yes, delete my account",
-    cancel: "Cancel",
-    removing: "Deleting…",
-    rate: "Rate your order",
-    rateHint: "How was your experience with this store?",
-    rateStars: "{n} of 5",
-    rateText: "Write what you think (optional)",
-    rateShow: "Show my rating on the store's page",
-    rateShowHint: "It shows with your first name and city only. A rating with no words is not shown.",
-    rateSend: "Send the rating",
-    rateUpdate: "Update the rating",
-    rateSending: "Sending…",
-    rateSent: "Thank you, your rating was sent.",
-    rateNoStars: "Choose the number of stars first.",
-    rateFailed: "Your rating couldn't be sent. Please try again.",
-    rateNotNow: "This order is no longer marked {done}, so your rating doesn't show on the store's page. You can hide it or delete it at any time.",
-    /* he changed his stars or words while the page still showed the order as delivered: the store kept the old ones */
-    rateKept: "This order is no longer marked {done}, so your stars and words stay as they were.",
-    /* he was rating an order that stopped being delivered before any rating of his was kept: where the form was */
-    rateClosed: "This order is no longer marked {done}, so it can't be rated now.",
-    rateDelete: "Delete my rating",
-    rateDeleteFailed: "Your rating couldn't be deleted. Please try again.",
-    nextCode: "A discount code for your next order at this store:",
-    nextCodeUntil: "Valid until {date}, for you only, once.",
-  },
-};
-
-const P = {
-  megaphone: <svg {...svg} className="h-5 w-5"><path d="M4 10v4a1 1 0 0 0 1 1h2l5 4V5L7 9H5a1 1 0 0 0-1 1Z" /><path d="M16 9a3.5 3.5 0 0 1 0 6M18.5 6.5a7 7 0 0 1 0 11" /></svg>,
-  userX: <svg {...svg} className="h-5 w-5"><circle cx="10" cy="8" r="4" /><path d="M3 21a7 7 0 0 1 12.5-4.3M17 15l4 4M21 15l-4 4" /></svg>,
-  chevron: <svg {...svg} className="h-4 w-4 rtl:-scale-x-100"><path d="m9 6 6 6-6 6" /></svg>,
-  clock: <svg {...svg} className="h-4 w-4"><circle cx="12" cy="12" r="8.5" /><path d="M12 7.5V12l3 2" /></svg>,
-  shield: <svg {...svg} className="h-5 w-5"><path d="M12 3 5 6v5c0 4.5 3 8 7 10 4-2 7-5.5 7-10V6l-7-3Z" /><path d="m9 12 2 2 4-4" /></svg>,
-};
 
 type Order = {
   key: string;
@@ -281,13 +65,6 @@ const doneIn = (line: string, o: Order, lang: Lang) => {
   const done = statusWord("delivered", wayOf(o), lang);
   return line.replace("{done}", lang === "en" ? done.toLowerCase() : done);
 };
-
-const card = "bg-white ring-1 ring-black/[0.06] shadow-[0_1px_2px_rgba(0,0,0,0.04)]";
-const cardRadius: CSSProperties = { borderRadius: "min(var(--sf-r2), 18px)" };
-const field = "h-12 w-full border border-black/20 bg-white px-4 text-[15px] text-[var(--sf-text)] outline-none transition focus:border-[var(--sf-primary)] focus:ring-2 focus:ring-[color-mix(in_srgb,var(--sf-primary)_30%,transparent)] disabled:bg-black/[0.03] disabled:text-sf-text/60";
-const fieldRadius: CSSProperties = { borderRadius: "var(--sf-ri)" };
-const primaryBtn = "inline-flex h-12 items-center justify-center gap-2 px-6 text-[15px] font-bold transition hover:brightness-95 active:scale-[0.98] disabled:opacity-60";
-const primaryStyle: CSSProperties = { background: "var(--sf-primary)", color: "var(--sf-on)", borderRadius: "var(--sf-pill)" };
 
 /** The account's pages, in place of the store's content. `tab`: the page of the address; `onTab` opens another (a new
     address); `onClose` goes back to the store. `prices`: the language the store writes its amounts in. */
@@ -392,143 +169,6 @@ function Together({ lang }: { lang: Lang }) {
       <span className="mt-0.5 shrink-0 text-[var(--sf-primarytext,var(--sf-primary))]">{P.shield}</span>
       <span>{W[lang].together}</span>
     </p>
-  );
-}
-
-const Heading = ({ children }: { children: ReactNode }) => (
-  <h1 className="mb-4 text-2xl font-extrabold text-[var(--sf-title,var(--sf-text))]" style={{ fontFamily: "var(--sf-heading)" }}>
-    {children}
-  </h1>
-);
-
-/* ---------------- sign-in: the mobile, then the code ---------------- */
-
-function SignIn({ lang, onDone, onClose }: { lang: Lang; onDone: () => void; onClose: () => void }) {
-  const w = W[lang];
-  const [step, setStep] = useState<"phone" | "code">("phone");
-  const [phone, setPhone] = useState("");
-  const [code, setCode] = useState("");
-  /* (the mobile and the code can't change while they are sent: what the page says next is about them) */
-  const form = useSending();
-  const [error, setError] = useSaid([step, phone, code]);
-  /* a code sent whose answer was lost */
-  const lost = useRef(false);
-  const [wait, setWait] = useState(0);
-  const codeBox = useRef<HTMLInputElement>(null);
-  const phoneBox = useRef<HTMLInputElement>(null);
-  useEffect(() => {
-    if (wait <= 0) return;
-    const t = setTimeout(() => setWait((s) => s - 1), 1000);
-    return () => clearTimeout(t);
-  }, [wait]);
-  useEffect(() => {
-    (step === "code" ? codeBox : phoneBox).current?.focus({ preventScroll: true });
-  }, [step]);
-  const why = (status: number, result: unknown) => (result === "slow-down" || status === 429 ? w.slow : result === "off" ? w.off : result === "invalid" ? phoneError[lang] : w.net);
-
-  const send = async () => {
-    setError("");
-    if (!jordanMobile(phone)) return setError(phoneError[lang]);
-    const r = await form.send(() => post("/api/shopper/code", { phone, lang }));
-    if (!r) return;
-    if (r.json?.result !== "sent") return setError(why(r.status, r.json?.result));
-    form.reset();
-    setStep("code");
-    setCode("");
-    setWait(typeof r.json.resend === "number" ? r.json.resend : 60);
-  };
-  const check = async () => {
-    setError("");
-    if (!/^\d{6}$/.test(code)) return setError(w.codeShort);
-    const r = await form.send(() => post("/api/shopper/verify", { phone, code }));
-    if (!r) return;
-    const ok = r.json?.result === "ok";
-    /* no answer, now or the time before: that try may have signed him in and used the code up, so "wrong" would not be
-       true. The server is asked who is signed in */
-    const unsure = r.status === 0 || r.status >= 500;
-    if (ok || unsure || lost.current) await refreshShopper();
-    if (ok || ((unsure || lost.current) && meNow().status === "in")) return onDone();
-    lost.current = unsure;
-    setError(r.json?.result === "wrong" || r.json?.result === "invalid" ? w.wrong : why(r.status, r.json?.result));
-  };
-  const shownPhone = `0${jordanMobile(phone)}`.replace(/^(\d{3})(\d{3})(\d{4})$/, "$1 $2 $3");
-
-  return (
-    <div className="mx-auto max-w-md">
-      <button type="button" onClick={onClose} className="mb-6 inline-flex items-center gap-2 text-sm font-bold text-[var(--sf-accenttext,var(--sf-accent))] hover:underline">
-        <span className="rotate-180">{P.chevron}</span>
-        {lang === "ar" ? "العودة إلى المتجر" : "Back to the store"}
-      </button>
-      <div className={`${card} p-6 sm:p-8`} style={cardRadius}>
-        <span className="mb-4 grid h-12 w-12 place-items-center rounded-full" style={{ background: TINT }}>{I.user}</span>
-        <Heading>{step === "phone" ? w.signIn : w.codeTitle}</Heading>
-        <p className="mb-6 text-sm leading-relaxed opacity-75">{w.together}</p>
-        <form
-          ref={form.hold}
-          noValidate
-          onSubmit={(e) => {
-            e.preventDefault();
-            void (step === "phone" ? send() : check());
-          }}
-        >
-          {step === "phone" ? (
-            <>
-              <label htmlFor="shopper-phone" className="mb-2 block text-sm font-bold">{w.phone}</label>
-              <div dir="ltr" className="flex items-stretch">
-                <span className="grid place-items-center border border-e-0 border-black/20 bg-black/[0.03] px-3 text-[15px] font-semibold" style={{ borderStartStartRadius: "var(--sf-ri)", borderEndStartRadius: "var(--sf-ri)" }}>+962</span>
-                <input
-                  ref={phoneBox}
-                  id="shopper-phone"
-                  type="tel"
-                  inputMode="tel"
-                  autoComplete="tel-national"
-                  placeholder="7X XXX XXXX"
-                  value={phone}
-                  onChange={(e) => setPhone(typedPhone(e.target.value))}
-                  aria-invalid={!!error || undefined}
-                  aria-describedby="shopper-phone-hint"
-                  className={field}
-                  style={{ borderStartStartRadius: 0, borderEndStartRadius: 0, borderStartEndRadius: "var(--sf-ri)", borderEndEndRadius: "var(--sf-ri)" }}
-                />
-              </div>
-              <p id="shopper-phone-hint" className="mt-2 text-xs opacity-60">{w.phoneHint}</p>
-            </>
-          ) : (
-            <>
-              <p className="mb-4 text-sm leading-relaxed">{w.codeSent.replace("{phone}", "⁦" + shownPhone + "⁩")}</p>
-              <label htmlFor="shopper-code" className="mb-2 block text-sm font-bold">{w.code}</label>
-              <input
-                ref={codeBox}
-                id="shopper-code"
-                dir="ltr"
-                inputMode="numeric"
-                autoComplete="one-time-code"
-                placeholder="••••••"
-                value={code}
-                onChange={(e) => setCode(codeDigits(e.target.value))}
-                aria-invalid={!!error || undefined}
-                className={`${field} text-center text-xl font-bold tracking-[0.5em]`}
-                style={fieldRadius}
-              />
-            </>
-          )}
-          {error && <p role="alert" className="mt-3 text-sm font-semibold" style={{ color: RED }}>{error}</p>}
-          <button type="submit" disabled={form.busy} data-save-state="" className={`${primaryBtn} mt-6 w-full`} style={primaryStyle}>
-            {form.busy ? (step === "phone" ? w.sending : w.checking) : step === "phone" ? w.sendCode : w.confirm}
-          </button>
-        </form>
-        {step === "code" ? (
-          <div className="mt-4 flex flex-wrap items-center justify-between gap-3 text-sm">
-            <button type="button" disabled={wait > 0 || form.busy} onClick={() => void send()} className="font-bold text-[var(--sf-primarytext,var(--sf-primary))] hover:underline disabled:font-medium disabled:text-sf-text/50 disabled:no-underline">
-              {wait > 0 ? w.resendIn.replace("{s}", secondsText(wait, lang)) : w.resend}
-            </button>
-            <button type="button" disabled={form.busy} onClick={() => setStep("phone")} className="font-semibold opacity-70 hover:underline">{w.changeNumber}</button>
-          </div>
-        ) : (
-          <p className="mt-5 text-xs leading-relaxed opacity-60">{w.madeByOrder}</p>
-        )}
-      </div>
-    </div>
   );
 }
 

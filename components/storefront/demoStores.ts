@@ -79,7 +79,7 @@ export function demoConfig(d: DemoStore, lang: "en" | "ar"): StorefrontConfig {
     x.type === "reviews"
       ? { ...x, settings: { ...x.settings, items: demoReviews(d, lang) } }
       : /* the picture tiles and the footer's "Collections" are the tour store's own categories (demoData.ts), each opening
-           its products as a real store's do (sections.tsx linkCategory), not Misk's sample words */
+           its products as a real store's do (sectionBase.tsx linkCategory), not Misk's sample words */
         x.type === "tiles"
         ? { ...x, settings: { ...x.settings, items: demoCategories.map((k, i) => ({ image: k.image, label: k.name, link: "products", chip: i === 1 ? ("dark" as const) : ("light" as const) })) } }
         : x,

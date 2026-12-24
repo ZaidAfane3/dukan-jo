@@ -9,13 +9,16 @@ import type { StoreProduct } from "./useStoreData";
 
 const file = (name: string) => readFileSync(new URL(name, import.meta.url), "utf8");
 
+/* the store around its sections */
+const root = ["./StorefrontTheme.tsx", "./AnnouncementBar.tsx", "./Footer.tsx"].map(file).join("\n");
+
 describe("the store's root is never a size container", () => {
   it("its width is kept without container-type, which held every fixed layer inside the page before iOS 18.4", () => {
     for (const v of [storeWidthVars(null), storeWidthVars(1425, 1440), storeWidthVars(600, 1440)]) {
       expect(v).not.toHaveProperty("containerType");
       expect(v.contain).toBe("inline-size");
     }
-    expect(file("./StorefrontTheme.tsx")).not.toMatch(/containerType|\[container-type|@container/);
+    expect(root).not.toMatch(/containerType|\[container-type|@container/);
   });
   it("the window's width before measuring and for a store that fills it, a preview's own width", () => {
     expect(storeWidthVars(null)["--sf-w"]).toBe("100vw");
@@ -23,7 +26,7 @@ describe("the store's root is never a size container", () => {
     expect(storeWidthVars(600, 1440)["--sf-w"]).toBe("600px");
   });
   it("no size in the store asks the root for a container's width: only the banners, which are containers themselves", () => {
-    expect(file("./StorefrontTheme.tsx")).not.toMatch(/\dcq[wihb]/);
+    expect(root).not.toMatch(/\dcq[wihb]/);
     const uses = ["./sections.tsx", "./sectionBase.tsx", "./Hero.tsx", "./Banners.tsx"].map(file).join("\n").split(/\r?\n/).filter((l) => /(\d|\})cq(w|i|h|b|min|max)\b/.test(l));
     /* 50cqi: the group of pictures in a one-colour card takes half of that card on a phone; the card around it is the
        container (the next check) */

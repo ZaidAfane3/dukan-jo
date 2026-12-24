@@ -29,7 +29,7 @@ function linkMark(x: { link: { href?: string; target?: string } }): React.ReactN
 export type MegaItem = {
   key: string;
   title: string;
-  /* the link's address and click (StorefrontTheme gives sections.tsx linkProps: a category, a page, a part, a web address) */
+  /* the link's address and click (StorefrontTheme gives sectionBase.tsx linkProps: a category, a page, a part, a web address) */
   link: { href?: string; onClick?: (e: React.MouseEvent) => void; target?: string; rel?: string };
   /* the first product of the category, for its picture */
   pic?: StoreProduct;

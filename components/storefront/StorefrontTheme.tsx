@@ -3,19 +3,17 @@
 import { pageLocal } from "../pageStorage";
 import { KeyArrow, StoreMissingArt } from "../StoreMissingArt";
 import { sendChange } from "../sendChange";
-import dynamic from "next/dynamic";
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { usePrefs } from "../Prefs";
 import { KindFailed } from "../store/words";
-import { coverUnderHeader, defaultConfig, drawerShows, drawnAt, drawnWhere, firstDrawn, footerColumns, homeOrder, FREE_DELIVERY_AMOUNT, HAS_SAVED_LIST, heroTitleFamily, hideDeadPageLinks, pageIdOf, samplePageId, type LogoConfig, type NavMenu, type StorefrontConfig } from "./config";
+import { coverUnderHeader, defaultConfig, drawerShows, drawnAt, drawnWhere, firstDrawn, homeOrder, HAS_SAVED_LIST, heroTitleFamily, hideDeadPageLinks, pageIdOf, samplePageId, type NavMenu, type StorefrontConfig } from "./config";
 import { copy, icons, ProductImage, LogoMark, onColor, picFill, priceLang, priceOf, readableOn, resolveLogo, drawerHeading, freeWord } from "./parts";
 import { patterns } from "./patterns";
 import { basketKey, basketParts, lineStock, withoutOrdered, withSizesNow } from "./basketKeys";
-import { CategoryPage, emptyForCustomers, footerSignups, partEmptyAt, shopAt, partUnseen, gridPerRow, welcomeSignup, inLang, linkProps, ProductPage, renderSection, RETURN_WORDS, SearchResults, sellsOf, surfaceInk, type Ctx, type Design } from "./sections";
-import { Marquee } from "./Marquee";
+import { CategoryPage, emptyForCustomers, footerSignups, partEmptyAt, shopAt, partUnseen, gridPerRow, welcomeSignup, inLang, linkProps, ProductPage, renderSection, SearchResults, sellsOf, surfaceInk, type Ctx, type Design } from "./sections";
 import { usePublicSettings } from "../platformPublic";
 import { LEGAL_PAGES } from "../diwan/platformSettings";
-import { categoryLink, categoryOfLink, isPhoneLink, partLinkShows, productLink, productOfLink, withoutMegaMenu } from "./categoryLinks";
+import { categoryLink, categoryOfLink, partLinkShows, productLink, productOfLink, withoutMegaMenu } from "./categoryLinks";
 import { DrawerDropdown, MegaMenu, type MegaCard, type MegaItem } from "./MegaMenu";
 import { fitHeader, phoneRoom } from "./headerFit";
 import { useWindowFocus } from "./useWindowFocus";
@@ -28,48 +26,39 @@ import { pageWords } from "./config";
 import { storeLinkLang } from "./pageLanguage";
 import { lostGoesHome } from "./partWay";
 import { categoriesOf, inCategory, matchCategory, pageShows, sampleProducts, storeDataReady, useStoreData, useStoreLists, type StoreData, type StoreProduct } from "./useStoreData";
-import { isOther, menuCategories, nestCategories, sameCategory, type CategoryItem } from "./categories";
-import { cartQty, ORDER_LIMITS, productId, type Payment } from "../safeOrder";
-import { PaymentMark } from "../PaymentMethodIcon";
-import { CartPanel, freeAsSaved, freeMissText, LineChoice, picturedIn, type FreeShown, type LostLine, type StorePolicyLink } from "./Cart";
-import { footerColors, footerDim, footerNameSize, hex, legibleOn, readsOn } from "./footerColors";
+import { isOther, menuCategories, nestCategories, sameCategory } from "./categories";
+import { cartQty, ORDER_LIMITS, productId } from "../safeOrder";
+import { CartPanel, freeAsSaved, LineChoice, picturedIn, type FreeShown, type LostLine, type StorePolicyLink } from "./Cart";
+import { hex, legibleOn, readsOn } from "./footerColors";
 import { lightPage } from "./lightPage";
-import { jordanNumber, shownMobile } from "../phone";
-import { latin } from "../digits";
+import { shownMobile } from "../phone";
 import { hasArabic } from "../safe";
 import { useSpots } from "./spotSignal";
 import { richPlain } from "../richDoc";
 import { AccountButton, AccountButtonLook, accountTabOf, loadedPage, type AccountTab } from "./ShopperAccount";
-/* the shopper's pages, once he opens one */
-const AccountView = loadedPage(() => import("./ShopperPages").then((m) => m.AccountView));
-/* the report form loads after the page, only in the browser: a visitor sees the store first (the cart stays: the
-   sections use it too) */
-const ReportStore = dynamic(() => import("./ReportStore").then((m) => m.ReportStore), { ssr: false });
 import { useVisitorStore } from "./visitorStore";
 import { useShownRatings } from "./ratings";
-import { returnsWords } from "../returnsPromise";
 import { sendVisit } from "../sendVisit";
 import { usePageTitle } from "../pageTitle";
 import { basketStorageKey, readBasket, withRestored, writeBasket } from "./visitorBasket";
 import { keepCartLink } from "./visitorCart";
 import { RichBody } from "../richText";
 import { pageIdOfParam, pageParam } from "../pageAddress";
-import { jordanParts } from "../jordanTime";
 import { jodText, roundFils } from "../moneyText";
 import { Jod } from "../Jod";
-import { PAY_WORDS } from "../orderWords";
+import { STORE_COLUMN, COLUMN_PAD } from "./storeColumn";
+import { linkGoneIn, resolveLink, whatsappHref } from "./storeLinks";
+import { SpotHole, holeWords } from "./SpotHole";
+import { freeDeliveryText, AnnouncementBar } from "./AnnouncementBar";
+import { Footer } from "./Footer";
 
-/* The store fills the whole browser (owner, 15 Dec): its page colour, header, footer and bands reach the edges, while its
-   content keeps this comfortable column in the middle, the width the designer draws it at. The header and the footer
-   pad themselves to it (COLUMN_PAD, the room on each side of the column); the pages sit in it (<main>); a band that
-   reaches the edges spreads into that room with --sf-gut (sections.tsx bleed). */
-const STORE_COLUMN = 1180;
-const COLUMN_PAD = `max(0px, calc((100% - ${STORE_COLUMN}px) / 2))`;
+/* the shopper's pages, once he opens one */
+const AccountView = loadedPage(() => import("./ShopperPages").then((m) => m.AccountView));
 
 /** The store's own width (--sf-w) and the room on each side of the content's column on a wide screen (--sf-gut: 0 on a
     phone, in the designer). A store that fills the window takes the window's (100vw), so the first HTML, before the page's
     code runs, and the loading screen already reach the edges, and nothing moves once it is measured. That counts the
-    scrollbar too: a few pixels the root cuts off, and the words stay in the column whatever the room is (sections.tsx
+    scrollbar too: a few pixels the root cuts off, and the words stay in the column whatever the room is (sectionBase.tsx
     bleed). A preview (the designer, a theme's card) takes its own width. `width`: as measured (null: not yet);
     `windowWidth`: the window's then.
     Never `container-type` on the root: iPhones before iOS 18.4 (Chrome before 129, Firefox before 133) then place every
@@ -135,26 +124,9 @@ function addressOf(v: View, pages: Paged = []): string {
   else if (v.q?.trim()) u.searchParams.set("q", v.q.trim());
   return u.pathname + u.search;
 }
-
-/* In the designer: the open settings point at a part of the store that is empty or hidden. It gets a dashed place with what
-   will show there, so he sees where his change goes (customers never see it). A Purple text edge on the
-   Lavender tint, with Dark words, like the designer's editing frame. */
-function SpotHole({ spot, text, className = "" }: { spot: string; text: string; className?: string }) {
-  return (
-    <span data-spot={spot} className={`inline-flex items-center justify-center rounded-lg border-2 border-dashed border-primary bg-lavender-tint px-3 py-1.5 text-xs font-bold text-fg ${className}`}>
-      {text}
-    </span>
-  );
-}
-/* the words of those places */
 /* The store name's line height, in step with its size: a fixed line (text-xl's 28px) under a big name cut off its top, the
    box clipping what did not fit, and the small line under the name rode up over it. Room for Arabic letters' marks too. */
 const NAME_LINE = 1.35;
-
-const holeWords = {
-  en: { links: "Your links will show here", tagline: "Your short line will show here", bar: "The announcement bar is off: it will show here when you turn it on", column: "This column is hidden: it will show here when you show it", license: "Your license will show here", about: "Your store description will show here" },
-  ar: { links: "ستظهر روابطك هنا", tagline: "سيظهر سطرك القصير هنا", bar: "الشريط الإعلاني مخفي، وسيظهر هنا عند تفعيله", column: "هذا العمود مخفي، وسيظهر هنا عند إظهاره", license: "ستظهر رخصتك هنا", about: "سيظهر وصف متجرك هنا" },
-};
 
 type Props = {
   config?: StorefrontConfig;
@@ -1224,7 +1196,7 @@ function Store({ config: given = defaultConfig, device = "auto", interactive = t
   /* The language button (header.showLanguage, off unless he turns it on; with Diwan's store_english switch on it is the
      store's language, components/storeEnglish.ts, and a store in one language never shows it): it switches the store between Arabic and
      English for this visitor, and on the public store it is remembered for this store, so he finds it in his language
-     when he comes back. A text he wrote in one language only shows in that language only (sections.tsx inLang). In
+     when he comes back. A text he wrote in one language only shows in that language only (sectionBase.tsx inLang). In
      the designer it shows where it goes, and a click picks the header as anywhere else. */
   /* the footer's own language button (footer.showLanguage): never in a store in one language, like the header's */
   const footLang = !!config.footer.showLanguage && !onlyLang;
@@ -1305,7 +1277,7 @@ function Store({ config: given = defaultConfig, device = "auto", interactive = t
   /* «رأس شفاف فوق الغلاف» / "See-through over the cover" (header.overCover, owner's decision #15): on the home page, over an
      edge-to-edge cover that is its first block (coverUnderHeader), the header has no bar of its own and white words with a
      soft shadow; it turns solid once the shopper scrolls (or opens a dropdown, whose panel takes the header's colors). The
-     cover gets the header's height as extra room at its top (--sf-over, sections.tsx Hero), so nothing hides under it. The
+     cover gets the header's height as extra room at its top (--sf-over, Hero.tsx), so nothing hides under it. The
      designer draws the page from its top, so it shows the see-through look. */
   /* the home page's first block as the store draws it (config.ts firstDrawn: at this size, in its place, not empty), in the
      designer too, which draws its stand-ins (the welcome pop-up, an empty block, one of the other screen size) after it
@@ -1591,7 +1563,6 @@ function Store({ config: given = defaultConfig, device = "auto", interactive = t
       {icons.menu}
     </button>
   );
-
 
   /* the full search bar's width and place (beside the basket, or in the middle of the header) */
   const searchSize = config.nav.searchSize ?? "medium";
@@ -2468,160 +2439,6 @@ function Store({ config: given = defaultConfig, device = "auto", interactive = t
   );
 }
 
-/* The "free delivery above ..." offer from the Marketing menu, worded for the customer's basket:
-   the offer itself, how much is left to add, or that the order already gets it. */
-function freeDeliveryText(fd: FreeDelivery, lang: "en" | "ar", total: number, prices: "en" | "ar", { left, from, miss }: FreeShown): string {
-  if (!fd.on) return "";
-  const ar = lang === "ar";
-  const money = (n: number) => jodText(n, prices, { within: lang });
-  if (total <= 0) return from === null ? "" : ar ? `توصيل مجاني للطلبات فوق ${money(from)}` : `Free delivery on orders above ${money(from)}`;
-  /* no amount can be promised: why, when there is a reason to say */
-  if (miss || left === null) return miss ? freeMissText(miss, lang) : "";
-  if (left > 0) return ar ? `أضف ${money(left)} للحصول على توصيل مجاني` : `Add ${money(left)} more for free delivery`;
-  return ar ? "طلبك يحصل على توصيل مجاني" : "Your order gets free delivery";
-}
-
-function AnnouncementBar({ config, lang, design, reduceMotion, offer, freeAmount, basketEmpty, offerColor, linkFor, linkShows, noReturns = false, returnDays, spotted = false }: { config: StorefrontConfig; lang: "en" | "ar"; design?: Design; reduceMotion: boolean; offer: string; /* the store's free delivery amount, "" while the offer is off */ freeAmount: string; basketEmpty: boolean; offerColor: string; /* a link's place, with its words (one naming a category opens it: linkProps) */ linkFor: (link: string, labels: (string | undefined)[]) => React.AnchorHTMLAttributes<HTMLAnchorElement>; /* whether a link to a block of the home page shows (partLinkShows: the header's, side menu's and footer's one rule) */ linkShows: (link: string, labels: (string | undefined)[]) => boolean; /* the store has no return policy customers can open: a message promising returns is left out (sections.tsx Sells.returns) */ noReturns?: boolean; /* the days it takes returns for: Bastah's own returns message says them (returnsPromise.ts) */ returnDays?: number | null; /* its settings are open in the designer: switched off, it shows where it would be */ spotted?: boolean }) {
-  const a = config.announcement;
-  /* only what he wrote in this language: an empty message is skipped (never the other language's words in its place) */
-  const written = a.show ? a.messages.map((m) => ({ ...m, label: returnsWords(m.text[lang] ?? "", lang, returnDays), bold: inLang(m.lead, lang) })).filter((m) => m.label.trim() || (m.bold && !m.text[lang]?.trim())) : [];
-  /* a message naming the free delivery amount (FREE_DELIVERY_AMOUNT) gets the store's own amount, the one the cart and the
-     product page use; while the offer is off it is left out, so it never promises what the store doesn't give */
-  const namesFree = (m: { label: string; bold: string }) => m.label.includes(FREE_DELIVERY_AMOUNT) || m.bold.includes(FREE_DELIVERY_AMOUNT);
-  const kept = written.filter((m) => (!namesFree(m) || freeAmount) && !(noReturns && RETURN_WORDS.test(`${m.label} ${m.bold}`)));
-  const own = kept.map((m) => (namesFree(m) ? { ...m, label: m.label.split(FREE_DELIVERY_AMOUNT).join(freeAmount), bold: m.bold.split(FREE_DELIVERY_AMOUNT).join(freeAmount) } : m));
-  /* The free delivery offer is one more message of the same bar, so there is never a second bar. With the basket empty it
-     only repeats the amount, so it is left out when a message of his already names it. */
-  const showOffer = !!offer && !(basketEmpty && kept.some(namesFree));
-  const list = showOffer ? [...own, { text: { en: offer, ar: offer }, link: "", color: offerColor, textColor: "", label: offer, bold: "" }] : own;
-  /* the links at the side of the bar (his words in this language only) and his social accounts at the other side: a computer only */
-  /* for customers, never one to a block they don't see (the one rule of the header, side menu and footer: linkShows) */
-  const sideLinks = a.show ? (a.links ?? []).map((l) => ({ label: inLang(l.text, lang), link: l.link, labels: [l.text.en, l.text.ar] })).filter((l) => l.label && (design || linkShows(l.link, l.labels))) : [];
-  const sideSocial = a.show && a.social ? barNetworks.flatMap((key, k) => {
-    const to = resolveLink(config.footer.social[key] ?? "", { social: key });
-    return to?.kind === "url" ? [{ key, href: to.href, blank: to.blank, icon: icons.social[k] }] : [];
-  }) : [];
-  const sides = sideLinks.length > 0 || sideSocial.length > 0;
-  const [i, setI] = useState(0);
-  const [paused, setPaused] = useState(false);
-  const rotate = a.motion === "fade" && list.length > 1 && !reduceMotion;
-  useEffect(() => {
-    if (!rotate || paused) return;
-    const id = setInterval(() => setI((n) => n + 1), Math.max(2, a.seconds) * 1000);
-    return () => clearInterval(id);
-  }, [rotate, paused, a.seconds]);
-
-  if (!list.length && !sides) {
-    /* turned on with nothing written yet: customers see no bar; the designer shows a dashed place that opens its settings */
-    if (design && !a.show && spotted) return <div className="flex justify-center px-4 py-1.5"><SpotHole spot="announcement" text={holeWords[lang].bar} className="w-full" /></div>;
-    if (!design || !a.show) return null;
-    return (
-      <button type="button" data-spot="announcement" onClick={() => design.select("announcement")} className="block w-full border-y border-dashed border-fg/25 bg-fg/[0.03] py-2 text-center text-xs font-semibold text-sf-text/55">
-        {/* messages written in the other language only: the bar is not empty, it has no words in this language yet (designer notes) */}
-        {a.messages.some((m) => (m.text[lang === "ar" ? "en" : "ar"] ?? "").trim())
-          ? lang === "ar" ? "رسائل الشريط مكتوبة بالإنجليزية فقط: اكتبها بالعربية في الإعدادات لتظهر هنا" : "The bar's messages are written in Arabic only: write them in English in its settings to show them here"
-          : lang === "ar" ? "اكتب رسالة الشريط الإعلاني في الإعدادات لتظهر هنا" : "Write the announcement bar's message in its settings to show it here"}
-      </button>
-    );
-  }
-  const inkOn = (m: { color: string; textColor: string }) => legibleOn(m.textColor || onColor(m.color), m.color, onColor(m.color));
-  const item = (m: (typeof list)[number], key: string, extra = "") => {
-    /* his text color, unless it vanishes on the bar's color: then the automatic one */
-    const color = inkOn(m);
-    /* a message is plain words: its "where it goes when pressed" setting was removed (owner, 18 Dec 2026), so a link an
-       older design saved is not followed either (the bar's side links keep theirs) */
-    const lead = false as boolean;
-    /* <bdi>: his words keep their own direction ("خصم 20%" in an English store, or inside the left-to-right ticker).
-       The bold words first, then the message in a lighter weight. */
-    const words = m.bold ? <><bdi className="font-extrabold">{m.bold}</bdi>{m.label.trim() && <> <bdi className="font-normal">{m.label}</bdi></>}</> : <bdi>{m.label}</bdi>;
-    return lead ? (
-      <a key={key} {...linkFor(m.link, [m.text.en, m.text.ar])} className={`underline-offset-2 hover:underline ${extra}`} style={{ color }}>{words}</a>
-    ) : (
-      <span key={key} className={extra} style={{ color }}>{words}</span>
-    );
-  };
-
-  const wrap = `overflow-hidden text-sm font-semibold transition-colors duration-500 ${design ? "cursor-pointer" : ""}`;
-  /* the bar with its side parts: his links at the start, his accounts at the end, the messages in the middle */
-  const frame = (bar: { color: string; textColor: string }, middle: React.ReactNode, extra: React.HTMLAttributes<HTMLDivElement> = {}) => {
-    const ink = inkOn(bar);
-    return (
-      <div role="note" data-spot="announcement" onClick={() => design?.select("announcement")} className={wrap} style={{ background: bar.color }} {...extra}>
-        <div className={sides ? "flex items-center gap-3 px-4" : ""}>
-          {sides && (
-            <ul className="hidden min-w-0 flex-1 basis-0 items-center gap-4 text-xs font-medium md:flex">
-              {sideLinks.map((l, k) => (
-                <li key={k} className="truncate">
-                  {design || !l.link.trim() ? <span style={{ color: ink }}><bdi>{l.label}</bdi></span> : <a {...linkFor(l.link, l.labels)} className="underline-offset-2 hover:underline" style={{ color: ink }}><bdi>{l.label}</bdi></a>}
-                </li>
-              ))}
-            </ul>
-          )}
-          <div className={sides ? "min-w-0 flex-[2] basis-0" : ""}>{middle}</div>
-          {sides && (
-            <ul className="hidden min-w-0 flex-1 basis-0 items-center justify-end gap-1 md:flex">
-              {sideSocial.map((x) => (
-                <li key={x.key}>
-                  <a href={x.href} {...(x.blank ? { target: "_blank", rel: "noreferrer" } : {})} aria-label={copy[lang].networks[x.key]} onClick={design ? (e) => e.preventDefault() : undefined} className="grid h-7 w-7 place-items-center transition hover:opacity-70 [&_svg]:h-4 [&_svg]:w-4" style={{ color: ink }}>{x.icon}</a>
-                </li>
-              ))}
-            </ul>
-          )}
-        </div>
-      </div>
-    );
-  };
-  /* no message in this language, only his links or accounts: those show on a computer only, so on a phone there is no
-     bar at all (never an empty coloured strip) */
-  if (!list.length) return frame(a.messages[0] ?? { color: "#1f0433", textColor: "" }, <div className="py-2">&nbsp;</div>, { className: `${wrap} hidden md:block` });
-
-  /* A ticker: every message slides across, over and over, and stops while the mouse is over it */
-  if (a.motion === "ticker" && !reduceMotion) {
-    const chars = list.reduce((n, m) => n + m.label.length + m.bold.length, 0);
-    /* one bar: every message in the colors of the first one (the free delivery offer too) */
-    const bar = { color: list[0].color, textColor: list[0].textColor };
-    const pace = { slow: 1.6, normal: 1, fast: 0.6 }[a.speed ?? "normal"];
-    return frame(bar, (
-      <Marquee base={3} seconds={Math.round(Math.max(20, chars * 0.9 * 3 / 2) * pace)} rtl={lang === "ar"} className="py-2">
-        {(r, k) => list.map((m, n) => (
-          <span key={n} className="flex items-center">
-            {item({ ...m, ...bar }, `${k}${r}${n}`, "px-8")}
-            <span aria-hidden className="opacity-50" style={{ color: inkOn(bar) }}>•</span>
-          </span>
-        ))}
-      </Marquee>
-    ));
-  }
-
-  const at = (((rotate || a.arrows ? i : 0) % list.length) + list.length) % list.length;
-  const m = list[at];
-  /* ‹ › to the last and the next message (one at a time, two messages or more, when he turned them on) */
-  const arrows = !!a.arrows && a.motion === "fade" && list.length > 1;
-  const arrow = (step: 1 | -1) => (
-    <button
-      type="button"
-      onClick={(e) => { e.stopPropagation(); setI(at + step); }}
-      aria-label={step > 0 ? (lang === "ar" ? "الرسالة التالية" : "Next message") : (lang === "ar" ? "الرسالة السابقة" : "Previous message")}
-      className="grid h-7 w-7 shrink-0 place-items-center rounded-full transition hover:bg-black/10"
-      style={{ color: inkOn(m) }}
-    >
-      <svg aria-hidden viewBox="0 0 24 24" className="h-4 w-4" style={(step > 0) === (lang === "ar") ? undefined : { transform: "rotate(180deg)" }} fill="none" stroke="currentColor" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round"><path d="M15 6l-6 6 6 6" /></svg>
-    </button>
-  );
-  return frame(m, (
-    <div className={`flex items-center justify-center gap-2 py-2 text-center ${sides ? "" : "px-4"}`}>
-      {arrows && arrow(-1)}
-      <div key={rotate || arrows ? at : 0} className={`min-w-0 ${rotate || arrows ? "dk-ann-in" : ""}`}>{item(m, "m")}</div>
-      {arrows && arrow(1)}
-    </div>
-  ), { onMouseEnter: () => setPaused(true), onMouseLeave: () => setPaused(false) });
-}
-
-/* Visa's blue (public/logos/visa.png), the lightest of the logos' letters */
-const VISA_BLUE = "#1434cb";
-
-const barNetworks: Network[] = ["instagram", "facebook", "x", "youtube", "snapchat", "tiktok"];
-
 /** A line of the designer's sample cart for this product: one of it in a size and colour it has in stock (as a shopper
     would have added it), so the cart's stock note says nothing untrue ("Only 0 available"); none when nothing is left */
 function sampleLine(p: StoreProduct): { p: StoreProduct; qty: number; size?: string; colour?: string }[] {
@@ -2633,423 +2450,6 @@ function sampleLine(p: StoreProduct): { p: StoreProduct; qty: number; size?: str
     }
   }
   return [];
-}
-
-/** Whether a link leads to a category or a product the store no longer has (renamed, deleted or hidden), or to a part
-    of the home page the design no longer has: the menus, the header, the footer and the sidebar leave such a link out
-    (menu test #5, #12; the designer marks it in red) */
-function linkGoneIn(l: string | undefined, data: { categories: string[]; catList?: CategoryItem[]; products: { id: number }[] }, sections?: { id: string }[]): boolean {
-  /* a part of the home page this design does not have (another theme was put on since: menu test #12) */
-  if (sections && resolveLink(l ?? "")?.kind === "section") {
-    const id = (l ?? "").trim();
-    return id !== "footer" && !sections.some((s) => s.id === id);
-  }
-  const named = categoryOfLink(l);
-  if (named !== null) return !matchCategory(named, data.categories, data.catList);
-  const pid = productOfLink(l);
-  return pid !== null && !data.products.some((p) => p.id === pid);
-}
-
-/* Where a link the merchant wrote leads: a page of the store ("page:5", "dead" when that page is gone), a part of the page, or an address.
-   mailto:, tel:, sms: and whatsapp: stay as written (in the same tab); a bare email or phone number becomes one; "@name" in a social
-   field becomes that network's profile; javascript:/data: and loose words (spaces, no dot) are not links. */
-type Resolved = { kind: "page"; id: number } | { kind: "section"; id: string } | { kind: "cat"; name: string } | { kind: "product"; id: number } | { kind: "url"; href: string; blank: boolean } | { kind: "dead" } | null;
-type Network = "instagram" | "facebook" | "x" | "youtube" | "snapchat" | "tiktok";
-const profileOf: Record<Network, string> = { instagram: "https://instagram.com/", facebook: "https://facebook.com/", x: "https://x.com/", youtube: "https://youtube.com/@", snapchat: "https://snapchat.com/add/", tiktok: "https://tiktok.com/@" };
-function resolveLink(raw: string, opts: { pages?: number[]; sections?: string[]; social?: Network } = {}): Resolved {
-  const l = (raw ?? "").trim();
-  if (!l) return null;
-  const pg = /^page:(\d+)$/.exec(l);
-  if (pg) return !opts.pages || opts.pages.includes(Number(pg[1])) ? { kind: "page", id: Number(pg[1]) } : { kind: "dead" };
-  /* a category of the store ("cat:Women", categoryLinks.ts) */
-  const named = categoryOfLink(l);
-  if (named !== null) return { kind: "cat", name: named };
-  /* a product of the store ("product:12"): its page, or all the products once it is gone (linkProps in sections.tsx) */
-  const pid = productOfLink(l);
-  if (pid !== null) return { kind: "product", id: pid };
-  if (/^(javascript|data|vbscript|file):/i.test(l)) return null;
-  if (/^(mailto|tel|sms|whatsapp):/i.test(l)) return { kind: "url", href: l, blank: false };
-  /* any other kind of link (javascript:, data:, vbscript:, …) is never one, only "shop.com:8080" (a port) */
-  if (/^[a-z][a-z0-9+.-]*:/i.test(l) && !/^https?:/i.test(l) && !/^[a-z0-9.-]+:\d+(\/|$)/i.test(l)) return null;
-  if (/^https?:\/\//i.test(l)) return /\s/.test(l) ? null : { kind: "url", href: l, blank: true };
-  if (opts.social && /^@?[\w.-]+$/.test(l) && (l.startsWith("@") || !l.includes("."))) return { kind: "url", href: profileOf[opts.social] + l.replace(/^@/, ""), blank: true };
-  if (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(l)) return { kind: "url", href: `mailto:${l}`, blank: false };
-  if (isPhoneLink(l)) return { kind: "url", href: `tel:${l.startsWith("+") ? "+" : ""}${l.replace(/\D/g, "")}`, blank: false };
-  if (/\s/.test(l)) return null;
-  if (!l.includes(".")) return !opts.sections || opts.sections.includes(l) ? { kind: "section", id: l } : null;
-  return { kind: "url", href: `https://${l}`, blank: true };
-}
-
-/* The contact lines as links: WhatsApp and Telegram open the chat (a local 07… number gets Jordan's 962).
-   A Jordan number is read the way the designer accepts it (jordanNumber): "+962 079…", "00962 79…", "٠٧٩…" all give
-   962 and the number without its 0, never "9620791…", which WhatsApp and phones don't know. */
-const digitsOf = (s: string) => latin(s).replace(/\D/g, "");
-const whatsappHref = (s: string) => {
-  const v = s.trim();
-  if (/^(https?:\/\/)?(wa\.me|api\.whatsapp\.com|chat\.whatsapp\.com)\//i.test(v)) return /^https?:/i.test(v) ? v : `https://${v}`;
-  const jo = jordanNumber(v);
-  if (jo) return `https://wa.me/962${jo}`;
-  let d = digitsOf(v);
-  if (d.startsWith("00")) d = d.slice(2);
-  else if (d.startsWith("0")) d = `962${d.slice(1)}`;
-  return d.length >= 8 ? `https://wa.me/${d}` : "";
-};
-const telegramHref = (s: string) => {
-  const v = s.trim();
-  if (/^(https?:\/\/)?(t|telegram)\.me\//i.test(v)) return /^https?:/i.test(v) ? v : `https://${v}`;
-  if (/^\+?[\d\s-]+$/.test(latin(v)) && digitsOf(v).length >= 7) return `https://t.me/+${jordanNumber(v) ? `962${jordanNumber(v)}` : digitsOf(v)}`;
-  const h = v.replace(/^@/, "");
-  return /^\w{3,}$/.test(h) ? `https://t.me/${h}` : "";
-};
-
-function Footer({ config, data, compact, lang, shop, design, logo, namePlace, onPage, pageHref, onSection, toCategory, toProduct, partShows, reportSlug = "", onReturns, signup, pays = [], langSwitch = null }: { /* whether a link to a block of the home page shows (partLinkShows: the header's and side menu's one rule) */ partShows?: (link: string, labels: (string | undefined)[]) => boolean; /* the ways to pay whose marks the bottom row shows (footer.showPays: the checkout's own, sellsOf) */ pays?: Payment[]; /* the button that switches the language (footer.showLanguage) */ langSwitch?: React.ReactNode; /* the sign-ups he put inside the footer (sections.tsx footerSignups), at its top */ signup?: React.ReactNode; config: StorefrontConfig; data: ReturnType<typeof useStoreData>; compact: boolean; lang: "en" | "ar"; design?: Design; logo: LogoConfig; /* the designer's empty place for the store name (none: the name) */ namePlace?: React.ReactNode; onPage: (id: number) => void; /* a page's own address (?page=), so its link opens in a new tab or is copied (pages test #9, #22) */ pageHref?: (id: number) => string | undefined; onSection: (id: string) => void; /* a link that names a category of the store leads to its page (the menu's rule): which category, its address, opening it */ toCategory?: { of: (labels: (string | undefined)[], to?: string) => string | null; href: (name: string) => string | undefined; open: (name: string) => void }; /* a link to a product: its address and click (linkProps) */ toProduct?: (id: number) => { href: string; onClick?: (e: React.MouseEvent) => void; target?: string; rel?: string }; /* the store link "Report this store" is about (none: the link is not shown) */ reportSlug?: string; /* opens the return page: a store that takes return requests */ onReturns?: () => void; /* where a link to a category that is gone leads: the products customers see (shopTarget) */ shop: string }) {
-  const c = copy[lang];
-  const f = config.footer;
-  const simple = f.style === "simple";
-  /* A text in the page's language only: an empty one shows nothing (sections.tsx inLang) */
-  const bi = (v?: { en: string; ar: string }) => inLang(v, lang).trim();
-  /* The sizes of the footer's texts, in px */
-  const sizeTitle = f.sizes?.title ?? 14;
-  const sizeText = f.sizes?.text ?? 14;
-  const sizeName = footerNameSize(config, f.style);
-  /* A title of a column: the merchant's word, or the default one */
-  const word = (k: "pages" | "contact" | "follow" | "licenses") => bi(f.labels?.[k]) || c[k];
-  /* The colors drawn (footerColors, the same the designer shows): the text reads on the background whatever the merchant picks.
-     It is also the footer's `color`, so dimmed lines follow it; they stay readable (footerDim). */
-  const fc = footerColors(config, data.color);
-  const dim = (pct: number) => footerDim(fc, pct);
-  /* the ways to pay's logos in their own colours (Visa's blue, black letters) don't read on this footer */
-  const payTile = fc.dark || !fc.stops.every((s) => readsOn(VISA_BLUE, s));
-  const ownVars = {
-    "--sf-text": fc.text,
-    "--sf-title": fc.title,
-    "--sf-primary": fc.primary,
-    "--sf-accent": fc.primary,
-    "--sf-on": fc.onPrimary,
-    color: fc.text,
-    ...(fc.shadow ? { textShadow: fc.dark ? "0 1px 2px rgba(0,0,0,.55)" : "0 1px 2px rgba(255,255,255,.7)" } : {}),
-  } as React.CSSProperties;
-  /* In the designer a click on a text opens its field in the side panel */
-  const edit = (field?: string) => (design ? (e: React.MouseEvent) => { e.stopPropagation(); design.select(field === "name" ? "identity" : "footer", field === "name" ? undefined : field); } : undefined);
-  const hot = design ? "cursor-pointer rounded-md outline-2 outline-offset-4 outline-transparent transition hover:outline-dashed hover:outline-primary" : "";
-  /* the same, for pieces with corners of their own (icons, the badge) */
-  const hotShape = hot.replace("rounded-md ", "");
-  const newTab = <span className="sr-only"> ({c.newTab})</span>;
-
-  /* The links: a page that is gone is left out for visitors (the designer shows it struck through) */
-  const pageIds = data.pages.map((p) => p.id);
-  const sectionIds = [...config.sections.map((s) => s.id), "footer"];
-  type Item = { key: string; title: string; to: Resolved; cat?: string | null };
-  const items = (list: { id: string; label: { en: string; ar: string }; link: string; visible: boolean }[] | undefined): Item[] =>
-    (list ?? [])
-      /* for customers, never a link to a part of the page they don't see (it would do nothing): the header's and the side
-         menu's one rule (partShows), so one whose words name a category still goes to its page. The designer keeps it,
-         and its link list says so. */
-      .filter((x) => x.visible && bi(x.label) && !linkGoneIn(x.link, data, config.sections) && (design || !partShows || partShows(x.link, [x.label.en, x.label.ar])))
-      .map((x) => ({ key: x.id, title: bi(x.label), to: resolveLink(x.link, { pages: pageIds, sections: sectionIds }), cat: toCategory?.of([x.label.en, x.label.ar], x.link) }))
-      .filter((x) => design || x.to?.kind !== "dead");
-  /* The pages column: the pages of the store, then the merchant's own links. Its switch hides all of it. */
-  const pageItems: Item[] = f.showLinks ? [...data.links.map((l) => ({ key: `p${l.id}`, title: l.title, to: { kind: "page", id: l.id } as Resolved })), ...items(f.tabs)] : [];
-  const aProps = (to: Resolved, cat?: string | null): React.AnchorHTMLAttributes<HTMLAnchorElement> | null => {
-    if (!to || to.kind === "dead") return null;
-    if (design) return { href: "#", onClick: (e) => e.preventDefault() };
-    if (cat && toCategory) {
-      const href = toCategory.href(cat);
-      return { href: href ?? "#", onClick: (e) => { if (href && (e.ctrlKey || e.metaKey || e.shiftKey || e.button > 0)) return; e.preventDefault(); toCategory.open(cat); } };
-    }
-    if (to.kind === "page") {
-      /* its own address (a new tab or a copied link opens the page); a plain click opens it in place */
-      const href = pageHref?.(to.id);
-      return { href: href ?? "#", onClick: (e) => { if (href && (e.ctrlKey || e.metaKey || e.shiftKey || e.button > 0)) return; e.preventDefault(); onPage(to.id); } };
-    }
-    if (to.kind === "product") return toProduct ? toProduct(to.id) : null;
-    if (to.kind === "section") return { href: `#${to.id}`, onClick: (e) => { e.preventDefault(); onSection(to.id); } };
-    /* a category the store no longer has (renamed or removed): all the products */
-    if (to.kind === "cat") {
-      const sh = shop;
-      return { href: sh ? `#${sh}` : "#", onClick: (e) => { e.preventDefault(); if (sh) onSection(sh); } };
-    }
-    return to.blank ? { href: to.href, target: "_blank", rel: "noreferrer" } : { href: to.href };
-  };
-
-  const networks: Network[] = ["instagram", "facebook", "x", "youtube", "snapchat", "tiktok"];
-  const socials = networks.flatMap((key, i) => {
-    const to = resolveLink(f.social[key] ?? "", { social: key });
-    return to?.kind === "url" ? [{ key, href: to.href, blank: to.blank, icon: icons.social[i] }] : [];
-  });
-  type Line = { key: string; icon: React.ReactNode; text: string; ltr: boolean; href: string; blank?: boolean };
-  /* a Jordan number calls +962 and the number without its 0 (a "+962 079…" would call nowhere) */
-  const tel = jordanNumber(data.phone) ? ({ kind: "url", href: `tel:+962${jordanNumber(data.phone)}`, blank: false } as const) : resolveLink(data.phone);
-  const mail = resolveLink(f.email);
-  /* the design's own WhatsApp, or the one given in setup */
-  const whatsapp = f.whatsapp?.trim() || data.whatsapp;
-  const address = bi(f.address);
-  const contactLines: Line[] = ([
-    data.phone && { key: "phone", icon: icons.phone, text: data.phone, ltr: true, href: tel?.kind === "url" && tel.href.startsWith("tel:") ? tel.href : "" },
-    whatsapp && { key: "whatsapp", icon: icons.whatsapp, text: whatsapp, ltr: true, href: whatsappHref(whatsapp), blank: true },
-    f.telegram?.trim() && { key: "telegram", icon: icons.telegram, text: f.telegram, ltr: true, href: telegramHref(f.telegram), blank: true },
-    f.email?.trim() && { key: "email", icon: icons.mail, text: f.email, ltr: true, href: mail?.kind === "url" && mail.href.startsWith("mailto:") ? mail.href : "" },
-    address && { key: "address", icon: icons.pin, text: address, ltr: false, href: "" },
-  ] as (Line | false | "" | undefined)[]).filter((x): x is Line => !!x);
-  /* The about text: the footer's own words when it has some, otherwise the store's description (Store identity) */
-  const aboutText = (f.about == null ? "" : bi(f.about)) || data.description;
-
-  /* His licenses: the first (certificate) and the others he added (moreCertificates, up to MAX_LICENSES in all), each its
-     own badge; one with nothing in it is not shown */
-  const certs = [f.certificate, ...(f.moreCertificates ?? [])].flatMap((cert) => {
-    const number = cert?.number?.trim() ?? "";
-    const other = cert?.kind === "other" ? cert.label?.trim() ?? "" : "";
-    if (!cert || !(number || cert.logo || other)) return [];
-    /* The words of the badge show with a number or a name of his own; a logo alone is named for screen readers */
-    const text = number || other ? other || c.certificate[cert.kind] || c.certificate.commercial : "";
-    const link = resolveLink(cert.url);
-    return [{ number, other, text, logo: cert.logo, url: link?.kind === "url" ? link : null }];
-  });
-  const hasCertificate = certs.length > 0;
-
-  /* The links of each link column. A page is listed once in the whole footer: the first column (in his order) that shows it keeps
-     it, and the others leave it out. A theme's link column can lead to his page (Founders' «Exchanges» goes to his return policy,
-     see mergeFooter in themes.ts) while his pages column lists all his pages, so his Returns page showed twice. Done here, when
-     the footer is drawn, so stores saved before this are right too. A hidden column (or the pages column with its switch off,
-     whose list is then empty) keeps nothing, so the page still shows where the customer can see it. */
-  const listed = new Set<number>();
-  const firstTime = (x: Item) => {
-    /* a link that opens a category goes there, not to the page */
-    if (x.to?.kind !== "page" || (x.cat && toCategory)) return true;
-    if (listed.has(x.to.id)) return false;
-    listed.add(x.to.id);
-    return true;
-  };
-  const colItems = new Map<string, Item[]>();
-  for (const col of footerColumns(f)) {
-    if (col.visible === false || (col.kind !== "pages" && col.kind !== "custom")) continue;
-    colItems.set(col.id, (col.kind === "pages" ? pageItems : items(col.links)).filter(firstTime));
-  }
-  const linksOf = (col: ReturnType<typeof footerColumns>[number]) => colItems.get(col.id) ?? [];
-  /* The columns, in the order the merchant chose. Visitors only see a column with something in it; the designer also shows empty ones. */
-  const isOn = (col: ReturnType<typeof footerColumns>[number]) => {
-    if (col.visible === false) return false;
-    if (col.kind === "about") return !!(f.showLogo || aboutText);
-    if (col.kind === "pages") return f.showLinks && (linksOf(col).length > 0 || !!design);
-    if (col.kind === "contact") return f.showContact && (contactLines.length > 0 || !!design);
-    if (col.kind === "social") return f.showSocial && (socials.length > 0 || !!design);
-    if (col.kind === "licenses") return hasCertificate;
-    return linksOf(col).length > 0 || !!design;
-  };
-  /* the designer's settings of a column that does not show (hidden, or nothing in it yet) are open: it gets a dashed place */
-  const spots = useSpots();
-  const spotted = (col: ReturnType<typeof footerColumns>[number]) => !!design && spots.some((s) => s.key === `footer:${col.kind}`);
-  const shown = footerColumns(f).filter((col) => isOn(col) || spotted(col));
-
-  /* The parts both styles share */
-  /* a long title breaks between words; inside a word only when one word alone is wider than the column */
-  const heading = (text: string) => text && <h2 className={`${simple ? "mb-2" : "mb-3"} font-extrabold [overflow-wrap:break-word] [word-break:normal]`} style={{ fontSize: sizeTitle, color: "var(--sf-title)" }}><bdi>{text}</bdi></h2>;
-  const brand = f.showLogo && (
-    <div onClick={edit("name")} className={`inline-flex min-w-0 max-w-full items-center gap-2.5 font-extrabold ${hot}`} style={{ fontFamily: config.identity.nameFont ? heroTitleFamily(config.identity.nameFont) : "var(--sf-heading)", fontSize: sizeName, color: fc.name || undefined }}>
-      {config.identity.showLogo && <LogoMark logo={logo} name={data.name} tile />}
-      <span className="min-w-0">{namePlace ?? <bdi>{data.name}</bdi>}</span>
-    </div>
-  );
-  const textSize = simple ? undefined : sizeText;
-  const linkList = (label: string, list: Item[]) => (
-    <nav aria-label={label || c.pages}>
-      <ul className={simple ? "flex flex-wrap items-center gap-x-6 gap-y-2 font-medium" : "space-y-2"} style={{ color: dim(simple ? 75 : 70), fontSize: textSize }}>
-        {/* an empty column: customers never see it; the designer says so and where to fill it */}
-        {design && list.length === 0 && <li className="rounded-md border border-dashed border-current px-2 py-1 text-xs opacity-60">{lang === "ar" ? "لا روابط هنا بعد، فلا يراه العملاء. أضف روابطه من إعدادات التذييل" : "No links here yet, so customers don't see it. Add links in the footer settings"}</li>}
-        {list.map((l) => {
-          const p = aProps(l.to, l.cat);
-          return (
-            <li key={l.key}>
-              {p ? (
-                <a {...p} className="transition hover:text-[var(--sf-primary)]"><bdi>{l.title}</bdi>{p.target && newTab}</a>
-              ) : l.to?.kind === "dead" ? (
-                <span className="line-through opacity-50" title={c.missingPage}><bdi>{l.title}</bdi></span>
-              ) : (
-                <span><bdi>{l.title}</bdi></span>
-              )}
-            </li>
-          );
-        })}
-      </ul>
-    </nav>
-  );
-  const contactList = (
-    <ul className={simple ? "space-y-2.5" : "space-y-2"} style={{ color: dim(simple ? 75 : 70), fontSize: textSize }}>
-      {design && contactLines.length === 0 && <li className="rounded-md border border-dashed border-current px-2 py-1 text-xs opacity-60">{lang === "ar" ? "لا بيانات تواصل بعد، فلا يراه العملاء" : "No contact details yet, so customers don't see it"}</li>}
-      {contactLines.map((x) => {
-        const body = (
-          <>
-            <span className="shrink-0">{x.icon}</span>
-            <span dir={x.ltr ? "ltr" : undefined} className="min-w-0">{x.ltr ? x.text : <bdi>{x.text}</bdi>}</span>
-          </>
-        );
-        return (
-          <li key={x.key} data-spot={`footer:${x.key}`} onClick={edit(x.key)} className={`flex min-w-0 items-center gap-2 ${hot}`}>
-            {x.href && !design ? (
-              <a href={x.href} {...(x.blank ? { target: "_blank", rel: "noreferrer" } : {})} className="flex min-w-0 items-center gap-2 transition hover:text-[var(--sf-primary)]">{body}{x.blank && newTab}</a>
-            ) : body}
-          </li>
-        );
-      })}
-    </ul>
-  );
-  const chip = simple
-    ? "grid h-9 w-9 place-items-center rounded-full border-2 border-[var(--sf-text)] text-[var(--sf-text)]"
-    : `grid h-10 w-10 place-items-center rounded-full text-[var(--sf-primary)] ring-1 ${fc.dark ? "bg-white/10 ring-white/15" : "bg-white ring-black/[0.08]"}`;
-  const socialList =
-    socials.length === 0 ? (
-      /* no accounts yet: the networks, dimmed, in the designer only */
-      <ul aria-hidden className="flex flex-wrap gap-2 opacity-40">
-        {icons.social.map((icon, k) => <li key={k} onClick={edit(`social-${networks[k]}`)} className={`${chip} ${hotShape}`}>{icon}</li>)}
-      </ul>
-    ) : (
-      <ul className="flex flex-wrap gap-2">
-        {socials.map((x) => (
-          <li key={x.key}>
-            <a href={x.href} {...(x.blank ? { target: "_blank", rel: "noreferrer" } : {})} aria-label={x.blank ? `${c.networks[x.key]} (${c.newTab})` : c.networks[x.key]} onClick={design ? (e) => { e.preventDefault(); edit(`social-${x.key}`)?.(e); } : undefined} className={`${chip} ${hotShape} transition hover:-translate-y-0.5`}>
-              {x.icon}
-            </a>
-          </li>
-        ))}
-      </ul>
-    );
-  const certBody = (cert: (typeof certs)[number]) => (
-    <>
-      {cert.logo ? (
-        // eslint-disable-next-line @next/next/no-img-element
-        <img src={cert.logo} alt={cert.text ? "" : cert.other || c.licenses} className={simple ? "h-8 w-auto max-w-[5rem] object-contain" : "h-9 w-auto max-w-[5.5rem] object-contain"} />
-      ) : (
-        <span className="shrink-0 text-[var(--sf-primary)]">{icons.shield}</span>
-      )}
-      {cert.text && (
-        <span className="min-w-[7rem] flex-1">
-          {cert.text}
-          {cert.number && <> <span dir="ltr">{cert.number}</span></>}
-        </span>
-      )}
-    </>
-  );
-  /* the badge's words follow «النصوص والروابط» / "Texts and links" (a little smaller, as at the first size: 12 px at 14); in a
-     narrow column they go under the logo instead of being squeezed into a thin strip beside it */
-  const certCls = simple ? "flex max-w-full flex-wrap items-center gap-2 font-semibold" : `inline-flex max-w-full flex-wrap items-center gap-3 rounded-2xl px-3.5 py-2.5 font-semibold ring-1 ${fc.dark ? "bg-white/10 ring-white/15" : "bg-white ring-black/[0.08]"}`;
-  const certSize = { fontSize: Math.round((sizeText * 6) / 7) };
-  const certBadge = (cert: (typeof certs)[number], i: number) => cert.url ? (
-    <a key={i} href={cert.url.href} {...(cert.url.blank ? { target: "_blank", rel: "noreferrer" } : {})} onClick={design ? (e) => { e.preventDefault(); edit("licenses")?.(e); } : undefined} className={`${certCls} ${hotShape} transition hover:-translate-y-0.5`} style={simple ? { ...certSize, color: dim(75) } : certSize}>{certBody(cert)}{cert.url.blank && newTab}</a>
-  ) : (
-    <div key={i} onClick={edit("licenses")} className={`${certCls} ${hotShape}`} style={simple ? { ...certSize, color: dim(75) } : certSize}>{certBody(cert)}</div>
-  );
-
-  /* One column: its title and its content */
-  const column = (col: (typeof shown)[number]) => {
-    const cls = "min-w-0 [overflow-wrap:anywhere]";
-    /* each column says which part of the designer's footer settings fills it (see spotSignal) */
-    const spot = `footer:${col.kind}`;
-    if (!isOn(col)) {
-      const hw = holeWords[lang];
-      const title = col.kind === "about" ? "" : col.kind === "pages" ? word("pages") : col.kind === "contact" ? word("contact") : col.kind === "social" ? word("follow") : col.kind === "licenses" ? word("licenses") : bi(col.title);
-      return (
-        <div key={col.id} className={cls}>
-          {heading(title)}
-          <SpotHole spot={spot} text={col.visible === false ? hw.column : col.kind === "licenses" ? hw.license : col.kind === "about" ? hw.about : hw.column} />
-        </div>
-      );
-    }
-    if (col.kind === "about")
-      return (
-        <div key={col.id} data-spot={spot} className={`${cls} ${simple ? "max-w-xs" : ""}`} style={!simple && !compact ? { gridColumn: "span 2" } : undefined}>
-          {brand}
-          {aboutText && <p data-spot="footer:about" onClick={edit("about")} className={`${simple ? "mt-2" : "mt-3 max-w-sm"} block whitespace-pre-line leading-relaxed ${hot}`} style={{ color: dim(simple ? 70 : 65), fontSize: textSize }}><bdi>{aboutText}</bdi></p>}
-          {!aboutText && design && spots.some((s) => s.key === "footer:about") && <SpotHole spot="footer:about" text={holeWords[lang].about} className="mt-3" />}
-        </div>
-      );
-    if (col.kind === "pages" || col.kind === "custom") {
-      const title = col.kind === "pages" ? word("pages") : bi(col.title);
-      return (
-        <div key={col.id} data-spot={spot} className={cls}>
-          {heading(title)}
-          {linkList(title, linksOf(col))}
-        </div>
-      );
-    }
-    if (col.kind === "contact")
-      return (
-        <div key={col.id} data-spot={spot} className={cls}>
-          {heading(word("contact"))}
-          {contactList}
-        </div>
-      );
-    if (col.kind === "social")
-      return (
-        <div key={col.id} data-spot={spot} className={cls}>
-          {heading(word("follow"))}
-          {socialList}
-        </div>
-      );
-    return (
-      <div key={col.id} data-spot={spot} onClick={edit("licenses")} className={cls}>
-        {heading(word("licenses"))}
-        {certs.length > 1 ? <div className="flex flex-col items-start gap-2">{certs.map(certBadge)}</div> : certs.map(certBadge)}
-      </div>
-    );
-  };
-
-  const ring = design && <span aria-hidden className={`pointer-events-none absolute inset-1 rounded-xl ring-2 ring-primary transition ${design.selected === "footer" ? "opacity-100" : "opacity-0 group-hover/sel:opacity-100"}`} />;
-  /* The copyright line and "Made with Bastah" are fixed. The merchant can neither change nor remove them, nor the
-     "Report this store" link beside it (ReportStore.tsx) that customers of a live store get. */
-  const bottom = (
-    <div className={`flex flex-wrap items-center justify-between gap-2 border-t text-xs ${simple ? "border-sf-text/10" : fc.dark ? "border-white/10" : "border-black/[0.06]"} ${compact ? "px-4 py-4" : "px-8 py-5"}`} style={{ color: dim(55) }}>
-      <span>© {jordanParts(Date.now()).y} <bdi>{data.name}</bdi>. {c.rights}</span>
-      {(pays.length > 0 || langSwitch) && (
-        <span className="flex flex-wrap items-center gap-2">
-          {/* the marks of the ways to pay the store takes now: bare on a light footer; on a dark or coloured one each on a
-              white tile, where the logos' dark letters could not be read */}
-          {pays.length > 0 && (
-            <ul className={`flex flex-wrap items-center ${payTile ? "gap-1.5" : "gap-x-4 gap-y-1.5"}`} aria-label={lang === "ar" ? "طرق الدفع" : "Ways to pay"}>
-              {pays.map((k) => (
-                <li key={k} className={`inline-flex h-8 items-center text-[11px] font-semibold ${payTile ? "rounded-md bg-white px-2 text-[#1f0433]" : ""}`}>
-                  <PaymentMark method={k} name={PAY_WORDS[k][lang]} />
-                </li>
-              ))}
-            </ul>
-          )}
-          {langSwitch}
-        </span>
-      )}
-      <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
-        <span>{c.made}</span>
-        {onReturns && (
-          <button type="button" onClick={onReturns} className="underline-offset-2 hover:underline">
-            {lang === "ar" ? "طلب إرجاع" : "Request a return"}
-          </button>
-        )}
-        {reportSlug && <ReportStore slug={reportSlug} lang={lang} />}
-      </span>
-    </div>
-  );
-
-  /* The simple footer: the columns in one row that wraps, then the copyright line */
-  if (simple)
-    return (
-      <footer data-sf="footer" onClick={() => design?.select("footer")} className={`group/sel relative ${config.theme.hairlines ? "mt-24 border-t border-[color-mix(in_srgb,var(--sf-primary)_60%,transparent)]" : "mt-6"} ${design ? "cursor-pointer" : ""}`} style={{ background: fc.autoBg ? "transparent" : fc.bg, ...ownVars, paddingInline: COLUMN_PAD }}>
-        {signup && <div onClick={(e) => design && e.stopPropagation()} className="border-b" style={{ borderColor: "color-mix(in srgb, currentColor 12%, transparent)" }}>{signup}</div>}
-        <div className={`flex flex-wrap items-start justify-between gap-x-10 gap-y-5 ${compact ? "px-4 py-6" : "px-8 py-8"}`} style={{ fontSize: sizeText }}>
-          {shown.map(column)}
-        </div>
-        {ring}
-        {bottom}
-      </footer>
-    );
-  /* The full footer: columns that wrap onto more rows (the about column twice as wide), one under the other on a phone */
-  return (
-    <footer data-sf="footer" onClick={() => design?.select("footer")} className={`group/sel relative mt-6 ${config.theme.hairlines ? "border-t border-[color-mix(in_srgb,var(--sf-primary)_60%,transparent)]" : ""} ${design ? "cursor-pointer" : ""}`} style={{ background: fc.bg, ...ownVars, paddingInline: COLUMN_PAD }}>
-      {signup && <div onClick={(e) => design && e.stopPropagation()} className="border-b" style={{ borderColor: "color-mix(in srgb, currentColor 12%, transparent)" }}>{signup}</div>}
-      <div className={`grid gap-8 ${compact ? "grid-cols-1 px-4 py-9" : "px-8 py-12"}`} style={compact ? undefined : { gridTemplateColumns: "repeat(auto-fit, minmax(140px, 1fr))" }}>
-        {shown.map(column)}
-      </div>
-      {ring}
-      {bottom}
-    </footer>
-  );
 }
 
 /* the tab's title on the public store (pageTitle.ts keeps it when Next puts its own <title> back) */
