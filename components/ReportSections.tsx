@@ -107,7 +107,7 @@ function List({ rows, empty, max = 6 }: { rows: { label: string; value: number; 
         <li key={`${r.label}-${i}`}>
           <div className="rp-best-row">
             <span dir="auto">{r.label}</span>
-            <b dir="ltr">{r.shown}</b>
+            <b>{r.shown}</b>
           </div>
           {r.sub && <small>{r.sub}</small>}
           <div className="rp-meter">

@@ -645,9 +645,10 @@ function ListView({ w, lang, rows, ready, tab, setTab, features, onCreate, onOpe
     );
   const shown = rows.filter((c) => tab === "all" || statusOf(c) === tab);
   const tabs: Tab[] = ["all", "on", "sch", "exp", "off"];
-  /* on the smallest phones five columns do not fit (the status was written over the count): the type goes under the name */
-  const grid = "grid grid-cols-[minmax(0,1.6fr)_minmax(0,1.3fr)_minmax(0,.8fr)_minmax(0,.6fr)_60px] items-center gap-3 max-[380px]:grid-cols-[minmax(0,1fr)_3.75rem_2.25rem_38px] max-[380px]:gap-2";
-  const wide = "max-[380px]:hidden";
+  /* on phones five columns do not fit (the status was written over the type and the count): the type goes under the name.
+     The status column holds the longest status in both languages, «استُخدم بالكامل» */
+  const grid = "grid grid-cols-[minmax(0,1.6fr)_minmax(0,1.3fr)_minmax(5.75rem,.8fr)_minmax(0,.6fr)_60px] items-center gap-3 max-[600px]:grid-cols-[minmax(0,1fr)_5.75rem_2.25rem_38px] max-[600px]:gap-2";
+  const wide = "max-[600px]:hidden";
   return (
     <>
       <Head lang={lang} eyebrow={w.eyebrow} h1={w.h1} sub={w.sub} right={create} />
@@ -693,8 +694,8 @@ function ListView({ w, lang, rows, ready, tab, setTab, features, onCreate, onOpe
                   className={`${grid} cursor-pointer border-t ${tone.line} py-[13px] transition-colors hover:bg-dk-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40`}
                 >
                   <span className="min-w-0">
-                    <b className="block truncate text-sm font-semibold" dir={c.method === "auto" ? undefined : "ltr"}>{name}</b>
-                    <small className={`hidden text-[11.5px] max-[380px]:block ${tone.muted}`}>{kind} · {c.method === "auto" ? w.autoShort : w.codeShort}{blocked && ` · ${w.pausedByBastah}`}</small>
+                    <b className={`block truncate text-sm font-semibold ${c.method === "auto" ? "" : "rtl:text-right"}`} dir={c.method === "auto" ? undefined : "ltr"}>{name}</b>
+                    <small className={`hidden text-[11.5px] max-[600px]:block ${tone.muted}`}>{kind} · {c.method === "auto" ? w.autoShort : w.codeShort}{blocked && ` · ${w.pausedByBastah}`}</small>
                     <small className={`block text-[11.5px] ${tone.muted}`}>{details(toDraft(c), w, lang).slice(1, 3).join(" · ")}</small>
                   </span>
                   <span className={`grid grid-cols-[auto_1fr] items-center gap-x-2.5 text-[13px] ${wide}`}>
@@ -707,9 +708,11 @@ function ListView({ w, lang, rows, ready, tab, setTab, features, onCreate, onOpe
                   <span>
                     <span className={`inline-block whitespace-nowrap rounded-full px-[9px] py-0.5 text-[11px] font-semibold ${PILL[st]}`}>{st === "exp" && c.limit > 0 && c.used >= c.limit && couponDates(c) !== "ended" ? w.usedUp : w.status[st]}</span>
                   </span>
-                  <span dir="ltr" className="text-start text-[13px] font-semibold">
-                    {c.used}
-                    {c.limit > 0 ? ` / ${c.limit}` : ""}
+                  <span className="text-[13px] font-semibold">
+                    <bdi dir="ltr">
+                      {c.used}
+                      {c.limit > 0 ? ` / ${c.limit}` : ""}
+                    </bdi>
                   </span>
                   <span className="flex justify-end">
                     {/* PARITY: use GlassSwitch */}

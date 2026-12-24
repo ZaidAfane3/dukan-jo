@@ -1,17 +1,12 @@
-# On launch: what to do when Bastah moves to its real domain
+# On launch: what is left before Bastah opens to everyone
 
-Bastah is not launched yet: the demo runs at dukkan-demo.afaneh.dev, which is not the final address. Everything below is
-ready in the code but waits for launch, or needs someone with access to the server, Cloudflare or the domain.
-Keep this list up to date: add an item whenever something is left "for launch".
+Bastah is not launched yet. The site already runs at https://bastah.co (closed to search engines until launch). Below is
+only what is still to do: finished items were checked and removed on 24 Dec 2026.
+Keep this list up to date: add an item whenever something is left "for launch", and delete it once it is done.
 
 ## 1. Domain and server (whoever runs the server / Cloudflare)
 
-- [x] **Settle the name**: Bastah («بسطة») (owner, 16 Dec 2026), which also ends the clash with dukkanjo.com.
-- [x] **The domain**: Bastah's domain is **bastah.co**, already ours (owner, 20 Dec 2026; not bastah.store). The site
-      and its texts say bastah.co and hello@bastah.co.
-- [ ] **Set up bastah.co**: point it at the server (Cloudflare) so it opens the site. The dukkan.store notes below are
-      from before the rename.
-- [ ] **A working mailbox** on the final domain with SPF, DKIM and DMARC records, so Bastah's emails (Amazon SES, see below) aren't marked
+- [ ] **A working mailbox** on bastah.co (hello@bastah.co, already shown on the site; checked 24 Dec 2026: no mail records yet) with SPF, DKIM and DMARC records, so Bastah's emails (Amazon SES, see below) aren't marked
       as spam and the support address really receives mail.
 - [ ] **Send emails with Amazon SES instead of Resend** (owner, 18 Dec 2026). Today every email (codes, orders, receipts,
       campaigns, reminders) goes out through Resend (`RESEND_API_KEY`, server/email.ts). Before launch: open Amazon SES
@@ -23,25 +18,13 @@ Keep this list up to date: add an item whenever something is left "for launch".
       (`List-Unsubscribe` and `List-Unsubscribe-Post`, server/campaigns.ts `unsubHeaders`, server/merchantCampaigns.ts
       `marketingUnsubHeaders`) when switching: they give Gmail's and Yahoo's one-click "Unsubscribe", which they ask of
       bulk senders, and DKIM must sign them. Needs Zaid (server and DNS).
-- [ ] **Move n8n off the main domain** (it answers on dukkan.store today, see below).
 
-- [ ] **Set the site address**: `NEXT_PUBLIC_SITE_HOST=<final domain>` at build time (components/siteAddress.ts). It feeds
-      metadataBase (canonical tags, share cards), robots.txt's Sitemap line, sitemap.xml, the JSON-LD and the store
-      addresses shown to merchants.
-- [ ] **Allow search engines**: `SEARCH_INDEXING=on` in the production environment only (app/robots.ts). Without it every
-      copy of the site answers `Disallow: /`, which is what the demo does today. Never set it on the demo or a test server.
-- [ ] **301 every demo address to its new home**: in Cloudflare, a Redirect Rule (or Bulk Redirect) from
-      `dukkan-demo.afaneh.dev/*` to `https://<final domain>/${1}`, keeping the path and query, status 301. Then store
-      links, product links (?p=) and shared cards keep working.
-- [ ] **Always Use HTTPS**: Cloudflare > SSL/TLS > Edge Certificates > "Always Use HTTPS". Checked 3 Dec 2026:
-      `http://dukkan-demo.afaneh.dev/` answers 200 over plain http, no redirect (the HSTS header only helps after a first
-      https visit).
-- [ ] **dukkan.store is broken**: checked 3 Dec 2026, http redirects to https, but the name points straight at a server
-      (157.230.237.95, nginx) instead of through Cloudflare. That server shows a Cloudflare Origin certificate, which
-      browsers don't trust, and serves an **n8n login page**. Fix: turn on the orange cloud (proxy) for dukkan.store in
-      Cloudflare DNS, or give that nginx a real certificate and a server block for dukkan.store; and make sure n8n is not
-      the default site of that nginx. The support email (hello@dukkan.store) uses this domain too.
-- [ ] **favicon / manifest / share card** need nothing: they use relative addresses.
+- [ ] **Allow search engines** at launch: `SEARCH_INDEXING=on` in the server's `.env` (app/robots.ts). Until then
+      https://bastah.co answers `Disallow: /`. It must also be added to docker-compose.yml's app `environment` first
+      (Zaid): without that the value in `.env` never reaches the app. Never set it on a test server.
+- [ ] **Always Use HTTPS**: Cloudflare > SSL/TLS > Edge Certificates > "Always Use HTTPS". Checked 24 Dec 2026:
+      `http://bastah.co/` answers 200 over plain http, no redirect (the HSTS header only helps after a first https
+      visit).
 
 - [ ] **2-step codes by WhatsApp** (owner, 15 Dec 2026; server/whatsapp.ts). Until all three are set, WhatsApp is not
       offered and codes go by email:
@@ -59,16 +42,15 @@ Keep this list up to date: add an item whenever something is left "for launch".
 ## The production `.env` in one list (owner, 16 Dec 2026)
 
 Values are never written in this file, in chat or in git: the owner or Zaid types them on the server only.
+A new setting must also be named under the app's `environment` in docker-compose.yml (Zaid), or it never reaches the app.
+None of `SEARCH_INDEXING`, `META_*`, `WHATSAPP_*` and `CUSTOM_DOMAIN_*` is there yet (checked 24 Dec 2026).
 
 - [ ] **Already there, keep as they are:** `DATABASE_URL`, `DUKKAN_DATA_KEY`, `DIWAN_SETUP_KEY`, `RESEND_API_KEY`,
       `EMAIL_FROM`. Never rename or change `DUKKAN_DATA_KEY` for the Bastah name: it unlocks the customer details already
       saved, and a new name or value locks them for good.
-      `EMAIL_FROM` keeps its address; its name part is what every inbox shows as the sender (the code has no fallback).
-      Done 20 Dec 2026: the server's name part changed from Dukkan to Bastah (address unchanged, `.env` backed up first),
-      and the example in docker-compose.yml says Bastah.
+      `EMAIL_FROM` keeps its address until the move to Amazon SES; its name part is what every inbox shows as the sender.
 - [ ] **Connect with Instagram:** `META_APP_ID`, `META_APP_SECRET`, `META_LOGIN_CONFIG_ID` (the read-only configuration
       that asks for `instagram_basic` only). Details in "Instagram import" below.
-- [ ] **Bastah's address:** `NEXT_PUBLIC_SITE_HOST` (`bastah.co`) once the domain opens the site.
 - [ ] **Own domains:** `CUSTOM_DOMAIN_TARGET`, the address merchants point their www (or sub-name) CNAME at;
       `CUSTOM_DOMAIN_IP`, Bastah's public IPv4 address that a merchant's root domain's A record names (one, or several
       comma-separated); optional `CUSTOM_DOMAIN_IPV6` for an AAAA record. Details in "Custom domains".
@@ -77,17 +59,12 @@ Values are never written in this file, in chat or in git: the owner or Zaid type
       Authentication template's name, in `ar` and `en`). All three, or WhatsApp stays off and codes go by email. Then
       turn on Diwan > Settings > "2-step codes by WhatsApp". Full steps under section 1, "2-step codes by WhatsApp".
 - [ ] **Never on the real server:** `DIWAN_DEV_LOGIN` (a shortcut for testing on a PC only).
-- [ ] Restart the app after changing the `.env`: it is read only at start.
+- [ ] After changing the `.env`, run `docker compose up -d` (it makes the app's container again): a plain restart keeps
+      the old values.
 
-## 2. Files with the demo address written in them
+## 2. Search engines (the owner's accounts)
 
-- [x] public/llms.txt: the key links name bastah.co (owner, 20 Dec 2026).
-- [x] The site-address fallback in the code (used when `NEXT_PUBLIC_SITE_HOST` is not set) is bastah.co (Zaid, #49).
-- [x] public/opengraph-image.png: the card shows bastah.co (Zaid, #50).
-
-## 3. Search engines (the owner's accounts)
-
-- [ ] Google Search Console: add the final domain (DNS check), submit `https://<domain>/sitemap.xml`.
+- [ ] Google Search Console: add bastah.co (DNS check), submit `https://bastah.co/sitemap.xml`.
 - [ ] Bing Webmaster Tools: import from Search Console, or add the site and submit the sitemap.
 - [ ] Check the Rich Results test on the home page (Organization, FAQPage) and on one product address (`/<store>?p=<id>`).
 - [ ] After a week: look at "Pages" in Search Console for 404s and "Duplicate without canonical".
@@ -96,11 +73,8 @@ Values are never written in this file, in chat or in git: the owner or Zaid type
 - [ ] Free link and listing work (QA report section 07: directories, listings, profiles), then re-test what AI assistants
       answer about Bastah about a month after launch.
 
-## 4. Content that waits for the owner
+## 3. Content that waits for the owner
 
-- [ ] Testimonials: the six reviews use the same first names as the sample orders (عمر ك.، ليلى أ.، سارة م.). Replace
-      with real merchants (name, store, link) or remove the section before launch.
-- [ ] Demo store name: the demo store is called متجر عطور (perfume store) but its theme shows clothing.
 - [ ] Privacy policy and terms (/privacy, /terms) are a starting version: have them checked by a lawyer before launch.
       Open points in the privacy policy, for the owner and the lawyer to decide (components/legalContent.ts):
       - It says staff access is limited by role. Diwan has no roles today: every staff member can see and do
@@ -127,17 +101,14 @@ Values are never written in this file, in chat or in git: the owner or Zaid type
       data deletion (the site's privacy page / a deletion instructions page) and Category. Rename the business portfolio
       from "Bastah Test" to the company's legal name too: business verification shows it.
 
-- [x] Replace "paste an access token" with a "Connect with Instagram" button (Meta app with Instagram login, the server's
-      app keys from whoever runs the server). It must ask the merchant for `instagram_basic` ONLY (profile and posts):
-      never messages, comments, publishing or ads, so Bastah can never read a merchant's chats. A pasted token can carry
-      more than that (Meta's template asks for messages too), another reason to drop pasting.
 - [ ] "Connect with Instagram" is built (16 Dec 2026: `app/api/instagram/connect` and `/callback`,
       `server/instagramLogin.ts`, Unified login / Facebook Login for Business). For the live server (Zaid):
+      - in Meta, check the configuration asks for `instagram_basic` ONLY (profile and posts): never messages, comments,
+        publishing or ads, so Bastah can never read a merchant's chats.
       - set the server's environment variables `META_APP_ID`, `META_APP_SECRET` (secret: never in git or a log) and
-        `META_LOGIN_CONFIG_ID` (the configuration with `instagram_basic` only); `META_REDIRECT_BASE=https://<real domain>`
-        only if the server can't be reached at `https://<NEXT_PUBLIC_SITE_HOST>` (without it the live server uses
-        `https://<SITE_HOST>`). Missing any of the first three: the button shows switched off («غير متاح الآن»).
-      - register `https://<real domain>/api/instagram/callback` (exactly that, https) in the Meta app's redirect URLs
+        `META_LOGIN_CONFIG_ID` (the configuration with `instagram_basic` only).
+        Missing any of the first three: the button shows switched off («غير متاح الآن»).
+      - register `https://bastah.co/api/instagram/callback` (exactly that, https) in the Meta app's redirect URLs
         (Facebook Login for Business > Settings > Valid OAuth Redirect URIs, and the Instagram API setup's "Redirect URL"),
         and remove the `http://localhost:3001/...` test address there before launch.
 - [ ] Meta business verification of Bastah's business portfolio, then App Review for `instagram_basic` (advanced access),
@@ -205,19 +176,14 @@ www.example.com open the store: **the root is served and www.example.com is sent
       it. A per-store TXT record (`_bastah.<domain>` = a token) or Cloudflare's own hostname validation would close that.
 - [ ] Later: buy a domain inside Bastah through Name.com (reseller account; owner, 15 Dec 2026).
 
-- [ ] **Decide: the real plans.** /pricing shows sample plans and prices (9.99, 19.99 and 39.99 JOD a month, `components/site/pricingContent.ts`),
-      made up on 22 Dec 2026. Set the real ones, build what limits a store by its plan, and make the FAQ page's cost answer match.
+## 4. Later improvements (not needed for launch)
 
-## 5. Later improvements (not needed for launch)
+- [ ] Pages still missing from the QA launch checklist: help pages, one honest comparison page, and a public page per
+      theme (today a theme is only a preview at /store?theme=, which robots.txt keeps closed).
 
-- [ ] Pages still missing from the QA launch checklist: help pages, one page per industry, one page per feature, one honest
-      comparison page, and a public page per theme (today a theme is only a preview at /store?theme=, which robots.txt
-      keeps closed). The pricing page exists since 22 Dec 2026 (below).
-
-- [ ] English pages are rendered in the browser: /en is its own address with hreflang, but the server's first HTML is
-      still drawn in Arabic and switched before the first paint. Drawing English on the server would help search engines
-      that don't run JavaScript. Same for an English /en/signup.
-- [ ] Store pages in a second language, and readable product addresses (/store/product-name instead of ?p=).
+- [ ] An English /en/signup drawn on the server (today it answers 404 and /signup arrives in Arabic), and `lang="en"
+      dir="ltr"` on the `<html>` tag of the /en pages (their content already arrives in English).
+- [ ] Readable product addresses (/store/product-name instead of ?p=), with the products in the sitemap.
 
 - [ ] Later, decided 17 Dec 2026 (owner): a "Messages" page in the dashboard for contact-form messages (they go to the bell
       and his email until then); a full cart page as one more "Cart design" choice; uploading video files (links only until
@@ -231,12 +197,9 @@ The privacy policy (components/legalContent.ts, "How long we keep it") now promi
 check the periods with a lawyer under Jordan's Personal Data Protection Law (2023) and the tax rules for keeping records.
 
 - [ ] **No order is deleted automatically.** The archive only hides delivered orders from the board.
-- [ ] **Merchants can delete only cancelled or test orders that were never a sale by hand**, with a warning that it can't
-      be undone. Delivered or paid orders, and any order that was ever a sale (even one cancelled later), can only be
-      cancelled or archived, so a store's sales records and closed periods stay complete. Done on the Orders page: an
-      order he added himself that was ever a sale has Delete switched off with «هذا الطلب دخل في مبيعاتك؛ ألغِه بدلًا من
-      حذفه» (components/orderDeleteRule.ts everSale). Still to do: the server refusing a save of his orders that drops
-      such an order (today only the page checks).
+- [ ] **The server must refuse a save that drops an order that was ever a sale** (even one cancelled later), so a store's
+      sales records and closed periods stay complete. Today only the Orders page checks it
+      (components/orderDeleteRule.ts everSale).
 - [ ] **Erase customers' personal details 3 years after the order** (name, phone, address), and sooner when a customer
       asks. Keep the order's items, amounts and date so reports still add up.
 - [ ] **Closing a store:** the merchant can download all their orders in one file first. We keep the data 90 days in case
@@ -250,10 +213,10 @@ check the periods with a lawyer under Jordan's Personal Data Protection Law (202
       test merchant and test store. Never the live site or anything on Railway without Zaid's OK: those servers are his.
 
 ## Subscription instead of a commission (owner, 22 Dec 2026)
-- [ ] **Bastah takes no commission; merchants pay a fixed subscription.** The commission, its statement, its payments and
-      the «اعترض» objection were removed. The old code is kept in the branch `archive-commission-2026-12-22`. A new database
-      has none of its tables; one made before 22 Dec 2026 still holds them, unused, until it is reset. Still to decide and build: the price, how merchants pay it, any free
-      time, and what happens when it isn't paid. Nothing charges merchants until then.
+- [ ] **How merchants pay their plan.** The plans (9.99, 19.99 and 39.99 JOD a month), their limits, the free start and
+      what happens when a plan isn't paid are built. Today a merchant asks through a support ticket and staff record the
+      payment in Diwan. Decide: stay by hand, or online payment.
+- [ ] A database made before 22 Dec 2026 still holds the old commission tables, unused, until it is reset.
 - [ ] **The terms say nothing about what Bastah charges.** The commission sections were taken out; the subscription needs
       its own section (price, renewal, non-payment, cancelling, refunds), checked by a lawyer.
 - [ ] **Sales tax on the subscription and a Bastah tax invoice for each payment:** decide with the accountant.
@@ -288,21 +251,6 @@ check the periods with a lawyer under Jordan's Personal Data Protection Law (202
       was sold at, so set them right before stores start selling.
 
 ## Closed months for reports (owner, 20 Dec 2026)
-- [x] **Each month is worked out once and saved, then never worked out again.** On the 1st of a month the server saves
-      the month that just ended: every Summary figure (sales, refunds, costs, profit, sales tax) and every
-      report file's rows. Reports and the files read a closed month from what was saved, so a
-      month already sent to an accountant or paid on can never move, even if a calculation later turns out wrong.
-      Anything that happens afterwards (a refund, a cancel)
-      goes into the month it happens in. The current month stays live and says it isn't closed yet.
-- [x] **Report files by whole periods only:** a month, a quarter or a year (quarters and years are the saved months added
-      together). Drop "last 7 days", "last 30 days" and custom ranges from the files; the dashboard keeps its live recent
-      days. Chosen instead of a full money ledger: it removes the replaying of old months that every round of the money
-      checks kept finding problems in (19-20 Dec 2026).
-      Built 20 Dec 2026 (branch closed-months-2026-12-20): table `closed_months` (sealed), closed lazily the first time
-      a request needs the month (no timer), `components/closedMonths.ts` + `server/closedMonths.ts`; the tour closes its
-      months in the browser with the same function. Fix round 5 (20 Dec 2026): a month closes only 30 minutes after it
-      ends; a change the closing did not see (saved after it, whatever its time) goes into a later month, never lost and
-      never twice (each closed month saves what it saw: `closed_months.marks`).
 - [ ] **Closed months: still open.** The first request after a long time can be
       slow (it closes every month back to the store's first); a quarter's or year's "same days last time" badges come
       from saved whole months, the open month's from live figures.
