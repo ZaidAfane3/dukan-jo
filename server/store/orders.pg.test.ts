@@ -219,6 +219,24 @@ describe.skipIf(!ok)("his own orders on a local Postgres", () => {
     expect(await order(s, 1001)).toMatchObject({ fulfil: "delivery", city: "Amman" });
   });
 
+  it("Diwan's tax rates and its colours switch count as they are now", async () => {
+    const colours = [{ id: "a", ar: "أحمر", en: "Red", hex: "#FF0000", quantity: 4 }];
+    const s = await store({ "seen-invoice": { taxOn: true, taxNumber: "12345678" }, "seen-products": [PRODUCTS[0], { id: 7, name: "Bag", price: 3, quantity: 4, kind: "standard", colours }] });
+    expect(await numbered(add(s))).toBe(1001);
+    expect(await order(s, 1001)).toMatchObject({ taxNumber: "12345678", items: [{ vatBp: 1600 }] });
+    await diwan("product_colours", { on: false });
+    expect(await numbered(preview(s, { value: { lines: [{ id: 7, qty: 2 }] }, expect: 6 }))).toBe(1002);
+    expect((await move(s, 1002, "pending", "processing")).status).toBe(200);
+    expect((await saved(s, "seen-products"))[1]).toMatchObject({ quantity: 4, colours });
+  });
+
+  it("a customer's order with a number higher than any he has moves his next one past it", async () => {
+    const s = await store();
+    const o = await customerOrder(s);
+    await pool.query(`UPDATE store_orders SET number = 1700 WHERE id = $1`, [o.id]);
+    expect([await numbered(add(s)), await numbered(preview(s))]).toEqual([1701, 1702]);
+  });
+
   it("no number is ever given twice: his orders, his preview's and his customers' at the same moment", async () => {
     for (let k = 0; k < 6; k++) {
       const s = await store();
@@ -522,10 +540,13 @@ describe.skipIf(!ok)("his own orders on a local Postgres", () => {
       const s = await store();
       const id = await numbered(add(s));
       await move(s, id, "pending", "delivered");
+      const at = await rev(s);
       const [done, moved] = await Promise.all([back(s, id), move(s, id, "delivered", "cancelled"), customerOrder(s)]);
       expect([done, moved.status === 200].filter(Boolean)).toHaveLength(1);
       expect((await order(s, id)).status).toBe(done ? "refunded" : "cancelled");
       expect((await refunds(s)).length).toBe(done ? 1 : 0);
+      /* his other pages hear of it */
+      expect(await rev(s)).toBeGreaterThan(at);
       await sound(s);
     }
     const s = await store();
