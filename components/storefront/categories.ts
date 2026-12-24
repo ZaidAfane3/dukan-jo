@@ -122,7 +122,7 @@ export const categoryKey = (c: CategoryItem) => c.ar || c.en;
     only a product had ("n:<name>") is not: the store lists it only while a product on show is in it (storeCategories). */
 export const madeCategory = (c: CategoryItem) => c.made === true;
 /** Whether a category of the list has to be kept in the saved list: he made it (in the window, or in the box under a
-    product's categories: an id of its own, productFields.tsx newCategoryId, so the next product can pick it too), or it
+    product's categories: an id of its own, store/item.ts tempId, so the next product can pick it too), or it
     holds more than one product name could (its second name, a main category, categories under it). Any other is read
     again from the products. */
 export const keptInList = (c: CategoryItem, list: CategoryItem[]) => madeCategory(c) || !c.id.startsWith("n:") || (!!c.ar && !!c.en) || !!c.main || list.some((o) => o.main === c.id);
