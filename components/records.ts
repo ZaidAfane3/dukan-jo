@@ -703,6 +703,8 @@ const cityList = (v: unknown): string[] => (Array.isArray(v) ? KNOWN_CITIES.en.f
 const hhmm = (v: unknown): string => (typeof v === "string" && /^([01]\d|2[0-3]):[0-5]\d$/.test(v) ? v : "");
 
 export function cleanCoupon(x: Record<string, unknown>): Coupon | null {
+  /* a deleted one, which can still come back (store/kinds.ts Row): none for every reader */
+  if (typeof x.removed === "number") return null;
   const auto = x.method === "auto";
   const code = typeof x.code === "string" ? x.code.toUpperCase() : "";
   /* a code discount needs its code; an automatic one needs the name customers see instead */

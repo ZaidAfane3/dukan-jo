@@ -26,10 +26,10 @@
 import { DISCOUNT_FEATURES, type DiscountFeatures } from "./diwan/platformSettings";
 import { percentOf, roundFils } from "./moneyText";
 import { fromFils, splitFils, toFils } from "./storeNumbers";
-import { cleanCoupon, COUPON_CODE, couponDates, count, discountType, type Coupon, type CouponRefusal, type DiscountType } from "./records";
+import { cleanCoupon, COUPON_CODE, countCouponUse, couponDates, count, discountType, type Coupon, type CouponRefusal, type DiscountType, type Order } from "./records";
 import { KNOWN_CITIES } from "./safeOrder";
 import { latin } from "./digits";
-import { anyCategoryOf, type CategoryItem } from "./storefront/categories";
+import { anyCategoryOf, renamedCategories, type CategoryItem, type CategoryRenames } from "./storefront/categories";
 import { storeToday, storeTime } from "./jordanTime";
 
 /** The three kinds a discount combines with (amount off products and buy X get Y are both product discounts) */
@@ -62,6 +62,10 @@ export function discountAllowed(c: Coupon, f: DiscountFeatures): boolean {
   if (c.minQty && f.minQty === false) return false;
   return true;
 }
+
+/** The longest prefix of a next-order coupon: 6 letters or digits are added to it for each customer's code
+    (server/nextOrderCodes.ts) */
+export const NEXT_PREFIX_MAX = 14;
 
 /** A next-order coupon's terms as every code made from it works (server/nextOrderCodes.ts usableNextCode) and as it is
     allowed by Bastah (nextCouponOn): who the coupon is for (new or returning customers) and once per customer are left
@@ -546,6 +550,35 @@ export function countDiscountUses(list: unknown[], ids: string[], o: { online?: 
     const { usedOnline: _was, ...rest } = x;
     return online > 0 ? { ...rest, used, usedOnline: online } : { ...rest, used };
   });
+}
+
+/** Uses to count: of these discounts, or of the one with this code; `by` -1 gives them back */
+export type UseMove = { ids?: string[]; code?: string; by: 1 | -1 };
+/** The saved discounts with these uses counted */
+export const usesCounted = (list: unknown[], moves: readonly UseMove[], o: { online?: boolean } = {}): unknown[] =>
+  moves.reduce((l, { ids, code, by }) => (ids ? countDiscountUses(l, ids, { ...o, by }) : countCouponUse(l, code ?? "", { ...o, by })), list);
+
+/** What a save of his own orders does to the uses of his discounts. An order from his store preview counts one of each
+    discount it got while it is on (not cancelled or refunded). One that is only gone from the list gives nothing: a
+    deleted order is a cancelled one first. */
+export function usesMoved(before: readonly Order[], after: readonly Order[]): UseMove[] {
+  const had = new Map(before.map((o) => [o.id, o]));
+  const counts = (o: Order | undefined) => !!o && o.channel === 1 && o.status !== "cancelled" && o.status !== "refunded";
+  return after.flatMap((o): UseMove[] => {
+    const was = had.get(o.id);
+    if (counts(o) === counts(was)) return [];
+    const by = counts(o) ? 1 : -1;
+    /* an order from before discounts were kept has its code */
+    return o.discounts ? (o.discounts.length ? [{ ids: o.discounts, by }] : []) : o.coupon ? [{ code: o.coupon.code, by }] : [];
+  });
+}
+
+/** A saved discount with its categories renamed, a deleted one left out; the same object when none changed */
+export function renamedCats(c: unknown, r: CategoryRenames): unknown {
+  const cats = c && typeof c === "object" ? (c as { cats?: unknown }).cats : null;
+  if (!Array.isArray(cats) || !cats.every((x) => typeof x === "string")) return c;
+  const now = renamedCategories(cats as string[], r);
+  return now === cats ? c : { ...(c as object), cats: now };
 }
 
 /** The "free delivery above N" line of the store's bar and cart: the old offer, or the lowest amount of an automatic

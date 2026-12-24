@@ -1,8 +1,8 @@
 import type { PoolClient, QueryResultRow } from "pg";
 import { STATUS_KEYS, type StatusKey } from "@/components/ordersContent";
 import { SHIP_LEVELS, type Bi, type ShipLevel } from "@/components/diwan/platformSettings";
-import { checkCoupon, cleanCoupon, cleanInvoice, cleanProductWords, countCouponUse, taxNumber as cleanTaxNumber, mergeUsedOnline, orderMatches, parseList, productCategories, PRODUCT_MAX, type Coupon, type CouponRefusal } from "@/components/records";
-import { countDiscountUses, discountAllowed, discountTerms, freeDeliveryShown, LEGACY_FD_ID, legacyFreeDelivery, priceDiscounts, runningNextCoupon, type AppliedDiscount, type DiscountCustomer } from "@/components/discounts";
+import { checkCoupon, cleanCoupon, cleanInvoice, cleanProductWords, taxNumber as cleanTaxNumber, mergeUsedOnline, orderMatches, parseList, productCategories, PRODUCT_MAX, type Coupon, type CouponRefusal } from "@/components/records";
+import { discountAllowed, discountTerms, freeDeliveryShown, legacyFreeDelivery, priceDiscounts, runningNextCoupon, type AppliedDiscount, type DiscountCustomer } from "@/components/discounts";
 import { cleanLine, cutText, safeStoredImage, shownName, SLUG_RULE } from "@/components/safe";
 import { storeClock } from "@/components/publicStore";
 import { latin } from "@/components/digits";
@@ -72,7 +72,8 @@ import type { OrderFacts } from "@/components/orderFacts";
 import { ordersPaused, planHas, planOf } from "./plans";
 import { freeUsedNotice, noteFreeUsed, type FreeNotice } from "./freeStart";
 import { storeToday } from "@/components/jordanTime";
-import { changeValue, putValue, savedValue, savedValues } from "./store/values";
+import { bumpRev, changeValue, putValue, savedValue, savedValues } from "./store/values";
+import { countUses } from "./store/uses";
 import { isPaid } from "@/components/storeNumbers";
 
 /* Orders customers place on a store's public page (app/[slug], POST /api/public/store/<slug>/orders), kept in
@@ -603,11 +604,7 @@ export async function placeStoreOrder(slug: unknown, body: Record<string, unknow
 
     /* each discount it got counts one more use, by its id, in this same transaction (an online use too, see above); the
        stock is taken only once the order is confirmed */
-    const usedIds = applied.map((a) => a.id).filter((x) => x !== LEGACY_FD_ID);
-    if (usedIds.length) {
-      const list = parse(data.get("seen-coupons"));
-      if (Array.isArray(list)) await changeValue(c, id, "seen-coupons", JSON.stringify(countDiscountUses(list, usedIds, { online: true })));
-    }
+    const counted = await countUses(c, id, applied.length ? [{ ids: applied.map((a) => a.id), by: 1 }] : []);
 
     await putValue(c, id, ORDER_NUMBER_KEY, String(number));
 
@@ -638,6 +635,8 @@ export async function placeStoreOrder(slug: unknown, body: Record<string, unknow
        switches for it, once per order) */
     const orderId = inserted.rows[0]?.id;
     if (v.email && orderId) after.received = () => orderReceivedSoon(id, orderId);
+    /* his discounts changed: the number of it last, as every other change of the store waits for it */
+    if (counted) await bumpRev(c, id);
 
     return { status: 200, body: { result: "ok", order: { number, items: priced.items, subtotal: priced.subtotal, discount, delivery, total, coupon: couponUsed, ...(applied.length ? { discounts: applied } : {}), fulfil, pay: v.pay, feeOpen, ...(shipBy === "dukkan" && speed ? { speed: speed.level } : {}), ...(ownOption ? { speed: ownOption.id, speedName: ownOption.name } : {}), ...(nextFrom ? { nextLater: true } : {}) } } };
   });
@@ -1146,10 +1145,12 @@ export async function setStoreOrderStatus(accountId: string, serverId: string, s
   /* the products this confirmation took down to their low-stock number or to none: emailed once it is committed */
   const alerts: StockAlert[] = [];
   /* the status the order had: a step's email goes to the customer only when the status really changed */
-  const was = { status: "" };
+  const was: StatusWas = { status: "" };
   const done = await inTransaction(undefined, async (c): Promise<StatusResult> => {
     await shopLock(c, accountId);
-    return changeStatusIn(c, accountId, serverId, status as StatusKey, { from, alerts, was });
+    const r = await changeStatusIn(c, accountId, serverId, status as StatusKey, { from, alerts, was });
+    if (was.uses) await bumpRev(c, accountId);
+    return r;
   });
   if (done.result === "ok") {
     emailStockNotices(accountId, alerts);
@@ -1162,9 +1163,12 @@ export async function setStoreOrderStatus(accountId: string, serverId: string, s
   return done;
 }
 
+/** The status the order had. `uses`: its discounts' uses were counted, so the caller gives the change its number, last of
+    all (store/values.ts bumpRev). */
+export type StatusWas = { status: string; uses?: boolean };
 /** The change itself, in the caller's transaction, under shopLock (setStoreOrderStatus; server/returns.ts when the last
     piece of an order came back, `byReturn`). The caller sends the emails after its COMMIT. */
-export async function changeStatusIn(c: PoolClient, accountId: string, serverId: string, status: StatusKey, x: { from?: unknown; alerts: StockAlert[]; was: { status: string }; byReturn?: boolean }): Promise<StatusResult> {
+export async function changeStatusIn(c: PoolClient, accountId: string, serverId: string, status: StatusKey, x: { from?: unknown; alerts: StockAlert[]; was: StatusWas; byReturn?: boolean }): Promise<StatusResult> {
     const { from, alerts } = x;
     const cur = await c.query(`SELECT number, status, items, coupon, discounts, total, payment_method, payment_status, stock_taken FROM store_orders WHERE id = $1 AND account_id = $2 FOR UPDATE`, [serverId, accountId]);
     const o = cur.rows[0] as { number: number; status: string; items: unknown; coupon: string | null; discounts: unknown; total: string; payment_method: string; payment_status: string; stock_taken: boolean } | undefined;
@@ -1191,12 +1195,8 @@ export async function changeStatusIn(c: PoolClient, accountId: string, serverId:
     }
     /* the coupon's use goes with the order being on or off (it was counted when the order was placed): each discount
        the order kept (by its id), or the coupon code of an order from before discounts were kept */
-    const ids = Array.isArray(o.discounts) ? o.discounts.flatMap((d) => (d && typeof d === "object" && typeof (d as { id?: unknown }).id === "string" && (d as { id: string }).id !== LEGACY_FD_ID ? [(d as { id: string }).id] : [])) : null;
-    if ((ids ? ids.length > 0 : !!o.coupon) && holdsStock(o.status) !== holdsStock(status)) {
-      const list = parse(await savedValue(c, accountId, "seen-coupons", "hold"));
-      const by = holdsStock(status) ? 1 : -1;
-      if (Array.isArray(list)) await changeValue(c, accountId, "seen-coupons", JSON.stringify(ids ? countDiscountUses(list, ids, { online: true, by }) : countCouponUse(list, o.coupon ?? "", { online: true, by })));
-    }
+    const ids = Array.isArray(o.discounts) ? o.discounts.flatMap((d) => (d && typeof d === "object" && typeof (d as { id?: unknown }).id === "string" ? [(d as { id: string }).id] : [])) : null;
+    if ((ids ? ids.length > 0 : !!o.coupon) && holdsStock(o.status) !== holdsStock(status)) x.was.uses = await countUses(c, accountId, [{ ...(ids ? { ids } : { code: o.coupon ?? "" }), by: holdsStock(status) ? 1 : -1 }]);
     /* the next-order code it used goes with it too (server/nextOrderCodes.ts): given back or spent again (the code it came
        with works only while it is delivered, read from the order itself) */
     if (holdsStock(o.status) !== holdsStock(status)) await nextCodesFollowOrder(c, accountId, Number(o.number), o.coupon, holdsStock(status));
