@@ -5,13 +5,9 @@ import { answer } from "@/server/auth";
 import { aboutShopSql, describeActivity } from "@/server/activityDetail";
 import { db } from "@/server/db";
 import { staffRoute } from "@/server/staff";
-import { jordanMoment } from "@/server/jordanSql";
+import { addDays, ID, PAGE, shopName } from "../logFilters";
 
 export const dynamic = "force-dynamic";
-
-const PAGE = 50;
-const DAY = /^\d{4}-\d{2}-\d{2}$/;
-const ID = /^\d{1,18}$/;
 
 /* The activity log (Diwan's staff only: their sign-ins and what they changed), newest first, 50 at a time. "Load more"
    asks for the lines before the last id shown (?before=), so lines written meanwhile never show twice. Filters: ?staff=
@@ -31,16 +27,7 @@ export const GET = staffRoute("audit.read", async (req: NextRequest) => {
   const action = cleanLine(q.get("action") ?? "", 80);
   if (q.get("kind") === "signin") add("a.action = ANY(?)", SIGN_IN_ACTIONS);
   else if (action) add("a.action = ?", action);
-  /* a day that exists (from 1970): "2026-02-31" has the right shape but no such day (the database would refuse it, a
-     503), so it is answered 400 before any query; an empty value is no filter */
-  const realDay = (v: string) =>
-    DAY.test(v) && v >= "1970-01-01" && !isNaN(Date.parse(`${v}T00:00:00Z`)) && new Date(`${v}T00:00:00Z`).toISOString().slice(0, 10) === v;
-  const from = q.get("from") ?? "";
-  const to = q.get("to") ?? "";
-  if ((from && !realDay(from)) || (to && !realDay(to))) return answer({ result: "invalid" }, 400);
-  /* days in Jordan time (Diwan's dates are Amman's), not the database's own time zone */
-  if (from) add(`a.at >= ${jordanMoment("?::date")}`, from);
-  if (to) add(`a.at < ${jordanMoment("?::date + 1")}`, to);
+  if (!addDays(q, "a.at", add)) return answer({ result: "invalid" }, 400);
   /* one store's lines only: the store itself, its tickets, the reports about it and its documents (?shop=, its page's
      "See all") */
   const shop = q.get("shop") ?? "";
@@ -60,7 +47,7 @@ export const GET = staffRoute("audit.read", async (req: NextRequest) => {
     params,
   );
   /* the choices of the filters, from what the log holds */
-  const [people, actions, lines, shopRow] = await Promise.all([
+  const [people, actions, lines, store] = await Promise.all([
     pool.query(`SELECT id, name, active FROM staff ORDER BY lower(name)`),
     /* the actions the log holds, one step through its action index per action (a DISTINCT would read the whole log) */
     pool.query(
@@ -72,7 +59,7 @@ export const GET = staffRoute("audit.read", async (req: NextRequest) => {
     ),
     /* each line in words: what changed, from what to what, and the store it is about (server/activityDetail.ts) */
     describeActivity(pool, rows.slice(0, PAGE)),
-    ID.test(shop) ? pool.query(`SELECT COALESCE(NULLIF(s.name, ''), a.name) AS name FROM accounts a LEFT JOIN shops s ON s.account_id = a.id WHERE a.id = $1`, [shop]) : null,
+    shopName(shop),
   ]);
   const page = rows.slice(0, PAGE);
   return answer({
@@ -80,6 +67,6 @@ export const GET = staffRoute("audit.read", async (req: NextRequest) => {
     next: rows.length > PAGE ? String(page[page.length - 1].id) : null,
     staff: people.rows.map((p) => ({ id: String(p.id), name: p.name, active: p.active })),
     actions: actions.rows.map((a) => a.action),
-    shopName: shopRow?.rows[0]?.name ?? null,
+    shopName: store,
   });
 });

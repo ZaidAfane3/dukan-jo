@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import type { ActivityRow, Change, DocumentFacts } from "@/server/activityDetail";
 import { arCount } from "../arCount";
 import { isPlanId, PLAN_NAMES } from "../plans";
 import { REASON_WORDS, type ReportReason } from "../storeReports";
@@ -17,34 +18,6 @@ import { SHIP_STATE_WORDS } from "../orderWords";
    #002"). The facts come from the
    server (server/activityDetail.ts), which sends only safe ones; this file only puts them into words, with the same
    names for statuses and priorities as the pages they belong to. Shared by the activity page and a store's page. */
-
-export type Change = { field: string; from: string | null; to: string | null };
-/* the document a review was about: its kind, its number among its store's documents of that kind, and whether the
-   merchant has removed it since; publicId is its address, as its card on the Documents page is named (#doc-<publicId>) */
-export type DocumentFacts = { kind: string; seq: number | null; removed: boolean; publicId?: string };
-export type Detail = {
-  changes?: Change[]; title?: string; amount?: string; method?: string; member?: string; count?: number; changedFields?: string[];
-  /* a Diwan page's title in both languages: the line shows the staff's language, else the other */
-  titles?: { en: string; ar: string };
-  /* a document review: the status it left (said even when only the note changed) and the document, when it is still known */
-  status?: string; document?: DocumentFacts;
-  /* a staff sign-in: with the emailed code, or the password alone on a remembered browser */
-  via?: "email" | "remembered";
-  /* a Bastah Ship mark: the store's order number (its delivery state is the "shipState" change) */
-  order?: string;
-};
-export type ActivityRow = {
-  id: string;
-  at: string;
-  staffId: string | null;
-  staffName: string | null;
-  action: string;
-  targetType: string | null;
-  targetId: string | null;
-  reason: string | null;
-  shop: { id: string; name: string } | null;
-  detail: Detail | null;
-};
 
 type T = (en: string, ar: string) => string;
 

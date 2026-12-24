@@ -8,13 +8,13 @@ import { SALE_MOVES_SQL } from "@/server/orderSql";
 
 export const dynamic = "force-dynamic";
 
-/* Diwan's first page (the redesign mock-up's dhome, html:1315-1318). All live, counts and totals only (Diwan never looks at
+/* Diwan's first page (the redesign mock-up's dhome). All live, counts and totals only (Diwan never looks at
    a merchant's products, orders or customers):
    - the three "waiting" tiles: courier proofs to review, open tickets and new store reports, and (for the figures kept from before) bug reports and ideas and documents;
    - the main numbers (stores, new this week, active, published: opened to customers at least once);
    - sales across all stores in the period (7 or 30 days: one bar a day; all: the last 12 months, one bar a month), the
      total over the same days or months as the bars. Each sale is on the day it became one and each refund on the day it
-     was given, as in the merchant's own figures (server/shops.ts SALE_MOVES_SQL), so a past day never changes;
+     was given, as in the merchant's own figures (server/orderSql.ts SALE_MOVES_SQL), so a past day never changes;
    - the newest stores with their theme and setup steps, the three latest tickets, and the latest internal store note.
    period: 7 (default), 30 or all; it picks the sales and the new stores (the funnel card asks /api/diwan/funnel). */
 export const GET = staffRoute("shops.read", async (req) => {

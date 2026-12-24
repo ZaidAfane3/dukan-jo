@@ -7,6 +7,7 @@ import { plainParams } from "@/server/crypto";
 import { adoptPlatformMedia } from "@/server/media";
 import { sameValue } from "@/server/sameSetting";
 import { inTransaction } from "@/server/tickets";
+import { sentDesign } from "../../sentDesign";
 
 export const dynamic = "force-dynamic";
 
@@ -25,9 +26,8 @@ export const GET = staffRoute("settings", async () => {
     nothing is saved: 409 "changed" with that one (`design`, `version`). */
 export const PUT = staffRoute("settings", async (req: NextRequest, me) => {
   const body = await readJson(req, MAX);
-  if (!body || typeof body.config !== "object" || body.config === null || Array.isArray(body.config)) return answer({ result: "invalid" }, 400);
-  const config = sanitizeDesign(body.config);
-  if (!Array.isArray(config.sections)) return answer({ result: "invalid" }, 400);
+  const config = sentDesign(body);
+  if (!body || !config) return answer({ result: "invalid" }, 400);
   const text = JSON.stringify(config);
   const done = await inTransaction(async (c) => {
     /* waits for another first save going on now, so it is seen below (a row not made yet can't be locked) */

@@ -9,14 +9,13 @@ import { useAskUnsaved, useUnsaved } from "@/components/diwan/useUnsaved";
 import { saveFail, saveFailWords } from "@/components/diwan/saveFail";
 import { ChangedMeanwhile } from "@/components/diwan/ChangedMeanwhile";
 import { MarketplaceSkeleton } from "@/components/diwan/skeletons";
+import { NEXT, type DevStatus, type ItemStatus } from "@/components/diwan/marketSteps";
 import { STAFF_TEXT, EMAIL_MAX } from "@/components/limits";
 
 /* The theme and app marketplace: outside developers, what they sent in and where each item is on its way to the store
    (sent → checking → approved or rejected → live → removed). There is no developer portal yet, so staff enter the
    developers and their items here. Bastah's own theme store is run from /diwan/themes. */
 
-type DevStatus = "waiting" | "approved" | "blocked";
-type ItemStatus = "sent" | "checking" | "approved" | "rejected" | "live" | "removed";
 type Dev = { id: string; name: string; email: string; company: string; status: DevStatus; sharePct: number; createdAt: string; items: number };
 type Item = {
   id: string; kind: "theme" | "app"; key: string; name: string; description: string; price: number; version: string; status: ItemStatus;
@@ -24,11 +23,7 @@ type Item = {
 };
 type Data = { developers: Dev[]; items: Item[] };
 
-/* the same steps the server allows (app/api/diwan/marketplace/shape.ts) */
-const NEXT: Record<ItemStatus, ItemStatus[]> = {
-  sent: ["checking", "rejected"], checking: ["approved", "rejected"], approved: ["live", "rejected"], rejected: ["checking"], live: ["removed"], removed: ["live"],
-};
-/* the mock-up's pills (html:1336): pale yellow while it waits for review, pale green once live */
+/* the mock-up's pills: pale yellow while it waits for review, pale green once live */
 const itemTone: Record<ItemStatus, Tone> = { sent: "amber", checking: "amber", approved: "primary", rejected: "red", live: "green", removed: "grey" };
 const devTone: Record<DevStatus, Tone> = { waiting: "amber", approved: "green", blocked: "red" };
 
@@ -46,7 +41,7 @@ export default function MarketplacePage() {
   const s = useApi<Data>("/api/diwan/marketplace");
   return (
     <div>
-      {/* the mock-up's heading (html:1336): «أعمال المطورين», no line under it */}
+      {/* the mock-up's heading: «أعمال المطورين», no line under it */}
       <PageHead
         title={t("Developers", "المطورون")}
         headline={
@@ -111,7 +106,7 @@ function Items({ data, reload }: { data: Data; reload: () => void }) {
       {form !== null && <ItemForm key={form === "new" ? "new" : form.id} item={form === "new" ? null : form} devs={data.developers} onDone={() => { setForm(null); reload(); }} />}
       {err && <p role="alert" className="mb-3 text-sm text-red-600">{err}</p>}
       <DataTable
-        /* the mock-up's three columns first, «المطور / العمل / الحالة» (html:1336); price, the reviewer's note and the
+        /* the mock-up's three columns first, «المطور / العمل / الحالة»; price, the reviewer's note and the
            steps after them */
         head={[t("Developer", "المطور"), t("Work", "العمل"), t("Status", "الحالة"), t("Price", "السعر"), t("Reviewer note", "ملاحظة المراجع"), ""]}
         empty={data.items.length ? false : t("No items sent in yet.", "لم يُرسل أي عنصر بعد.")}

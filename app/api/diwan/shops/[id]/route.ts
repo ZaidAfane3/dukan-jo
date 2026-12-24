@@ -64,7 +64,7 @@ const HISTORY = 8;
    deleted orders and the activity log's lines about it. A part comes only to staff whose role may open its own page
    (payments: billing, tickets: tickets, and so on); for the others it is null and the page leaves it out.
    Never its products, orders or customers: only their counts and totals. Never a document's file: only what it is. */
-export const GET = staffRoute("shops.read", async (req, staff, ctx) => {
+export const GET = staffRoute("shops.read", async (_req, staff, ctx) => {
   await prepareShops();
   let id = await shopId(ctx);
   const pool = await db();

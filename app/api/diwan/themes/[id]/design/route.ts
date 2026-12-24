@@ -7,6 +7,7 @@ import { plainParams } from "@/server/crypto";
 import { adoptPlatformMedia } from "@/server/media";
 import { sameValue } from "@/server/sameSetting";
 import { inTransaction } from "@/server/tickets";
+import { sentDesign } from "../../../sentDesign";
 
 export const dynamic = "force-dynamic";
 
@@ -27,9 +28,8 @@ export const GET = staffRoute("marketplace", async (_req: NextRequest, _me, { pa
     saved: 409 "changed" with that one (`design`, `version`). */
 export const PUT = staffRoute("marketplace", async (req: NextRequest, me, { params }) => {
   const body = await readJson(req, MAX);
-  if (!body || typeof body.config !== "object" || body.config === null || Array.isArray(body.config)) return answer({ result: "invalid" }, 400);
-  const config = sanitizeDesign(body.config);
-  if (!Array.isArray(config.sections)) return answer({ result: "invalid" }, 400);
+  const config = sentDesign(body);
+  if (!body || !config) return answer({ result: "invalid" }, 400);
   const text = JSON.stringify(config);
   const done = await inTransaction(async (c) => {
     const now = (await c.query(`SELECT design, COALESCE(md5(design::text), '') AS version FROM catalog_themes WHERE id = $1 AND source = 'design' FOR UPDATE`, [params.id])).rows[0];

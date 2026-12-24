@@ -10,7 +10,7 @@ export const dynamic = "force-dynamic";
 
 /** One ticket with the whole conversation (internal notes too), the shop it came from and the staff list. The view is
     written to the activity log. */
-export const GET = staffRoute("tickets", async (req, staff, ctx) => {
+export const GET = staffRoute("tickets", async (_req, staff, ctx) => {
   const number = ticketNumber(ctx.params.number);
   if (!number) return answer({ result: "none" }, 404);
   const pool = await db();

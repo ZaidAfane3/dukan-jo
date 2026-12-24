@@ -7,8 +7,7 @@ import { STAFF_TEXT } from "@/components/limits";
 
 export const dynamic = "force-dynamic";
 
-/* The team's internal notes about a store (shop_notes): the yellow sticky notes on its Diwan page (the redesign mock-up,
-   html:1423, «ملاحظات داخلية»), newest first, each with who wrote it. The merchant never sees them. A note is written
+/* The team's internal notes about a store (shop_notes): the yellow sticky notes on its Diwan page («ملاحظات داخلية»), newest first, each with who wrote it. The merchant never sees them. A note is written
    once and stays (no editing, like a ticket's internal note); adding one is written in the Staff log.
    GET gives them 50 at a time: «عرض المزيد» / "Load more" asks for the ones before the last shown (?before=, its id), so
    a note added meanwhile never shows twice; `next` is the id to ask with, or null when there are no more. */

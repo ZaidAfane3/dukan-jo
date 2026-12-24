@@ -3,7 +3,8 @@
 import Link from "next/link";
 import { saveFail, saveFailWords } from "@/components/diwan/saveFail";
 import { useRef, useState, use } from "react";
-import { ActivityText, type ActivityRow } from "@/components/diwan/ActivityLine";
+import type { ActivityRow } from "@/server/activityDetail";
+import { ActivityText } from "@/components/diwan/ActivityLine";
 import { MerchantLineText, type MerchantLine } from "@/components/diwan/merchantLogWords";
 import { usePrefs } from "@/components/Prefs";
 import { askShopContacts, ContactCell, ContactDialog, type ContactInfo } from "@/components/diwan/Contact";
@@ -189,7 +190,7 @@ export default function ShopPage(props: { params: Promise<{ id: string }> }) {
               <DkIcon name="store" size={15} />
               <span aria-hidden className="inline-block rtl:-scale-x-100">←</span> {t("Stores", "المتاجر")}
             </Link>
-            {/* the head of the mock-up's store panel (html:1422): the store's initial on a dark tile, its name, its address
+            {/* the head of the mock-up's store panel: the store's initial on a dark tile, its name, its address
                 and its state on the far side. The app keeps a whole page for a store (its history, payments, documents
                 and actions don't fit a side panel), so the head opens the page. */}
             <header className="mb-[18px] mt-2.5 flex items-center gap-3 border-b border-dk-line pb-4">
@@ -213,7 +214,7 @@ export default function ShopPage(props: { params: Promise<{ id: string }> }) {
               </span>
             </header>
 
-            {/* three soft tiles (html:1422): orders (through the store page, the figure Bastah counts itself), products and
+            {/* three soft tiles: orders (through the store page, the figure Bastah counts itself), products and
                 setup steps */}
             <div className="mb-5 grid grid-cols-3 gap-2.5">
               {[
@@ -228,7 +229,7 @@ export default function ShopPage(props: { params: Promise<{ id: string }> }) {
               ))}
             </div>
 
-            {/* the contact (html:1423): the mobile hidden, a click shows and copies it after the staff member's own
+            {/* the contact: the mobile hidden, a click shows and copies it after the staff member's own
                 password (security F08 stays: the owner decides about the mock-up's open number) */}
             <section aria-labelledby="shop-contact" className="mb-5">
               <h3 id="shop-contact" className="mb-2 text-[14px] font-semibold">
@@ -240,10 +241,10 @@ export default function ShopPage(props: { params: Promise<{ id: string }> }) {
               </div>
             </section>
 
-            {/* the team's internal notes about the store: yellow sticky notes (html:1423) */}
+            {/* the team's internal notes about the store: yellow sticky notes */}
             <ShopNotes shopId={id} />
 
-            {/* «السجل» (html:1423): one short timeline of what happened, the merchant's own steps and the team's, newest
+            {/* «السجل»: one short timeline of what happened, the merchant's own steps and the team's, newest
                 first. The full logs stay further down. */}
             <History merchant={d.merchantLog?.rows ?? []} staff={d.activity?.rows ?? []} />
 
@@ -680,7 +681,7 @@ export default function ShopPage(props: { params: Promise<{ id: string }> }) {
   );
 }
 
-/** The store's short history (the mock-up's «السجل», html:1423, and its .logline, html:412-413): a line each, its time,
+/** The store's short history (the mock-up's «السجل», and its .logline): a line each, its time,
     a small Lavender diamond, then what happened. What the merchant did and what the team did are put together, newest
     first, the team's lines starting with who did it. The time is the hour today, «أمس» yesterday, else the date. */
 function History({ merchant, staff }: { merchant: MerchantLine[]; staff: ActivityRow[] }) {
@@ -778,7 +779,7 @@ function ActionCard({ icon, title, line, onClick, danger = false }: { icon: stri
     <button
       type="button"
       onClick={onClick}
-      /* the mock-up's card (html:118-119): white, a thin Silver line, 18px corners, lifting 3px under the pointer; the
+      /* the mock-up's card: white, a thin Silver line, 18px corners, lifting 3px under the pointer; the
          suspend card in the soft red of the mock-up's «إيقاف المتجر» button (.btn--bad) */
       className={`group flex min-h-[5.5rem] items-start gap-3.5 rounded-[18px] border bg-white p-4 text-start transition-[transform,box-shadow,border-color] duration-[350ms] [transition-timing-function:var(--dk-ease)] hover:-translate-y-[3px] hover:shadow-[var(--dk-shadow)] focus-visible:outline-none focus-visible:ring-2 motion-reduce:hover:translate-y-0 ${
         danger ? "border-dk-bad/30 hover:border-dk-bad/60 focus-visible:ring-dk-bad" : "border-dk-line hover:border-brand/50 focus-visible:ring-primary"

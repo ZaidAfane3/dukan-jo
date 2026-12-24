@@ -1,21 +1,10 @@
 import { plainAmount } from "@/components/digits";
 import { STAFF_TEXT } from "@/components/limits";
+import type { DevStatus } from "@/components/diwan/marketSteps";
 import { cleanLine, cleanMoney, emailOf, visibleLength } from "@/components/safe";
 
 /* The theme and app marketplace: outside developers and what they send in. Checked the same way when made and changed. */
 
-export type DevStatus = "waiting" | "approved" | "blocked";
-export type ItemStatus = "sent" | "checking" | "approved" | "rejected" | "live" | "removed";
-
-/* Where an item can go from each step: sent → checking → approved or rejected → live → removed (and back when it makes sense) */
-export const NEXT: Record<ItemStatus, ItemStatus[]> = {
-  sent: ["checking", "rejected"],
-  checking: ["approved", "rejected"],
-  approved: ["live", "rejected"],
-  rejected: ["checking"],
-  live: ["removed"],
-  removed: ["live"],
-};
 export const ITEM_KEY = /^[a-z][a-z0-9-]{1,39}$/;
 
 export function cleanDeveloper(b: Record<string, unknown> | null) {

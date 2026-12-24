@@ -4,6 +4,7 @@ import { cleanPopup } from "@/server/popups";
 import { audit, staffRoute } from "@/server/staff";
 import { plainParams } from "@/server/crypto";
 import { stillThere } from "@/server/onceKey";
+import { chosenShops } from "../chosenShops";
 import { onePopup, POPUP_PAST, popupRow, popupRowsSql } from "./rows";
 
 export const dynamic = "force-dynamic";
@@ -29,13 +30,9 @@ export const GET = staffRoute("announce", async (req) => {
       : `${popupRowsSql(`WHERE NOT ${POPUP_PAST}`)} ORDER BY a.created_at DESC LIMIT 200`,
   );
   const total = past ? (await pool.query(`SELECT count(*)::int AS n FROM popups a WHERE ${POPUP_PAST}`)).rows[0].n : list.rows.length;
-  const ids = Array.from(new Set(list.rows.flatMap((r) => (Array.isArray(r.audience?.accounts) ? r.audience.accounts : []).map(String))));
-  const shops = ids.length
-    ? (await pool.query(`SELECT a.id, COALESCE(NULLIF(s.name, ''), a.name) AS name, s.slug FROM accounts a LEFT JOIN shops s ON s.account_id = a.id WHERE a.id = ANY($1::bigint[])`, [ids])).rows
-    : [];
   return answer({
     result: "ok",
-    shops: Object.fromEntries(shops.map((s) => [String(s.id), { name: s.name, slug: s.slug ?? null }])),
+    shops: await chosenShops(list.rows),
     /* the past list grows with "Load more" (rows, page, pages); the current one is all in one */
     ...(past ? { rows: list.rows.map(popupRow), page, pages: Math.max(1, Math.ceil(total / PAST_PAGE)) } : { popups: list.rows.map(popupRow) }),
   });
