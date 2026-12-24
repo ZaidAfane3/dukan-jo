@@ -28,7 +28,7 @@ export function pictureSrcSet(src: string | null | undefined): string | undefine
   if (!url) return undefined;
   const own = PICTURE_WIDTHS[url];
   if (own) {
-    const stem = url.replace(/\.(jpe?g|webp)$/i, "");
+    const stem = url.replace(/\.(jpe?g|webp|png)$/i, "");
     return own.map((w) => `${stem}.w${w}.webp ${w}w`).join(", ");
   }
   if (MEDIA.test(url)) return [...MEDIA_WIDTHS.map((w) => `${url}?w=${w} ${w}w`), `${url} ${MEDIA_FILE_WIDTH}w`].join(", ");
@@ -49,6 +49,8 @@ export const PIC_SIZES = {
   zoom: "(min-width: 768px) 944px, 100vw",
   /** a small round picture or thumbnail */
   small: "160px",
+  /** a dashboard list's tiny picture (30 to 60px): with "small" the sharpest phones took the 640 copy for a 48px box */
+  thumb: "60px",
 } as const;
 
 /** How wide a product card is in a row of `cols` (sections.tsx Grid, cardRows): the merchant picks 2, 3 or 4 columns, and

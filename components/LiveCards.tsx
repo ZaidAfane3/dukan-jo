@@ -551,7 +551,7 @@ export function BuyingPhone({ lang, alt }: { lang: Lang; alt: string }) {
   const [wa, setWa] = useState(false);
   const [still, setStill] = useState(false);
   const t = BUY[lang];
-  const F = useCallback((k: string) => `/landing/products/flow/${k}-${lang}.jpg`, [lang]);
+  const F = useCallback((k: string) => `/landing/products/flow/${k}-${lang}.webp`, [lang]);
 
   /* the frame's inner edge, which the screen lines up to (--pp) */
   useEffect(() => {
@@ -868,9 +868,6 @@ export function BuyingPhone({ lang, alt }: { lang: Lang; alt: string }) {
       if (seen) play();
       else again = true;
     };
-    /* the first screen, before it plays */
-    cur = screen("list");
-    cm.insertBefore(cur, tp);
     go(0);
     let loaded: Promise<unknown> | null = null;
     const load = () => (loaded ??= Promise.all(SCREENS.map((k) => img(k).decode().catch(() => {}))));
@@ -920,7 +917,7 @@ export function BuyingPhone({ lang, alt }: { lang: Lang; alt: string }) {
     <div ref={pad} className="media-pad arch">
       <div ref={phone} className="phone buy" data-buy={lang}>
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src={still ? F("cart") : F("c1")} alt={alt} loading="lazy" decoding="async" width={520} height={1063} />
+        <img src={still ? F("cart") : F("list")} alt={alt} loading="lazy" decoding="async" width={520} height={1063} />
         {!still && (
           <div ref={scr} className="buy__scr" aria-hidden="true">
             <div ref={cam} className="buy__cam">

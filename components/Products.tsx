@@ -42,6 +42,7 @@ import { RudeNote } from "./RudeNote";
 import { StockChoice } from "./StockChoice";
 import { CardPreview } from "./CardPeek";
 import { KIND_ICONS } from "./kindIcons";
+import { PIC_SIZES } from "./picture";
 import { noPhotoHue, ProductPhoto } from "./storefront/NoPhoto";
 import { categoryOfLink, designLinksTo, productOfLink } from "./storefront/categoryLinks";
 import { categoryItemOf, categoryRenames, categorySearchNames, matchCategory, renamedCategory, shownCategory, storeCategories, withCategoryNames, type CategoryItem, type CategoryRenames } from "./storefront/categories";
@@ -1433,7 +1434,7 @@ export function Products() {
                       {selecting && <input type="checkbox" className="pp-ck" checked={picked.includes(x.id)} onClick={(e) => e.stopPropagation()} onChange={() => togglePick(x.id)} aria-label={x.name} />}
                       <button type="button" className="pp-ropen" onClick={(e) => { e.stopPropagation(); rowPress(x); }}>
                         {/* the store's own placeholder when there is no photo, so the product looks the same here as in the store */}
-                        <ProductPhoto src={x.images?.[0]} hue={noPhotoHue(x.id)} className="pp-th" imgStyle={x.focus ? { objectPosition: `${x.focus.x}% ${x.focus.y}%` } : undefined} />
+                        <ProductPhoto src={x.images?.[0]} hue={noPhotoHue(x.id)} className="pp-th" sizes={PIC_SIZES.thumb} imgStyle={x.focus ? { objectPosition: `${x.focus.x}% ${x.focus.y}%` } : undefined} />
                         <span className="pp-rm">
                           <span className="pp-rn">
                             <span dir="auto">{x.name}</span>
@@ -1472,7 +1473,7 @@ export function Products() {
               <>
                 {back}
                 <div className="pp-card pp-delcard">
-                  <ProductPhoto src={deletedItem.images?.[0]} hue={noPhotoHue(deletedItem.id)} className="pp-delpic" />
+                  <ProductPhoto src={deletedItem.images?.[0]} hue={noPhotoHue(deletedItem.id)} className="pp-delpic" sizes={PIC_SIZES.small} />
                   <div>
                     <h2 dir="auto">{deletedItem.name || p.untitled}</h2>
                     <p className="pp-hint">{p.deletedNote}</p>

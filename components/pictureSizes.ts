@@ -59,6 +59,7 @@ export const PICTURE_WIDTHS: Readonly<Record<string, readonly number[]>> = {
   "/demo/mada/trend-2.jpg": [480, 960, 1200],
   "/demo/mada/trend-3.jpg": [480, 960, 1200],
   "/demo/mada/trend-4.jpg": [480, 960, 1200],
+  "/demo/perfume/logo.png": [480, 512],
   "/demo/perfume/p1.jpg": [480, 800],
   "/demo/perfume/p10.jpg": [480, 800],
   "/demo/perfume/p11.jpg": [480, 960, 1050],

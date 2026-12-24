@@ -18,6 +18,7 @@ import { useLeaveGuard } from "./leaveGuard";
 import { StatefulButton } from "./StatefulButton";
 import { useSaid, useSending } from "./useSending";
 import { whyRefused } from "./whyRefused";
+import { PIC_SIZES } from "./picture";
 import { noPhotoHue, ProductPhoto } from "./storefront/NoPhoto";
 import type { LineColour } from "./safeOrder";
 import { colourName } from "./safeOrder";
@@ -127,7 +128,7 @@ export function OrderReturnOpen({ lang, source, number, onOpened }: { lang: "ar"
                       const set = (n: number) => setPick((p) => ({ ...p, [l.i]: Math.max(0, Math.min(l.left, n)) }));
                       return (
                         <li key={l.i} className={`ret-line${q ? " on" : ""}`}>
-                          <ProductPhoto src={l.image} hue={noPhotoHue(l.i)} className="h-12 w-12 shrink-0 rounded-[12px]" />
+                          <ProductPhoto src={l.image} hue={noPhotoHue(l.i)} className="h-12 w-12 shrink-0 rounded-[12px]" sizes={PIC_SIZES.thumb} />
                           <span className="min-w-0 flex-1">
                             <b className="block truncate"><bdi className="cut-end">{l.name}</bdi></b>
                             <small>{[l.size, l.colour && colourName(l.colour, lang), c.of(q, l.left)].filter(Boolean).join(" · ")}</small>

@@ -42,6 +42,7 @@ import { StatefulButton } from "./StatefulButton";
 import { useSaid, useSending } from "./useSending";
 import { useSaveHold } from "./saveHold";
 import { whyRefused } from "./whyRefused";
+import { PIC_SIZES } from "./picture";
 import { noPhotoHue, ProductPhoto } from "./storefront/NoPhoto";
 import { returnSettingsNow } from "./storeReturnsNow";
 import { changedOutside, reload as reloadKinds } from "./store/memory";
@@ -206,7 +207,7 @@ export function OrderReturns() {
                           <small>{RETURN_REASON_WORDS[x.ret.reason][lang]}</small>
                         </span>
                         <span className="pics" aria-hidden>
-                          {(x.items ?? []).slice(0, 3).map((it, k) => <ProductPhoto key={k} src={it.image} hue={noPhotoHue(it.id)} className="h-14 w-14 rounded-[14px]" />)}
+                          {(x.items ?? []).slice(0, 3).map((it, k) => <ProductPhoto key={k} src={it.image} hue={noPhotoHue(it.id)} className="h-14 w-14 rounded-[14px]" sizes={PIC_SIZES.thumb} />)}
                         </span>
                       </span>
                       <Track r={x.ret} c={c} />
@@ -359,7 +360,7 @@ function ReturnPanel({ r, lang, onClose, onChange, reload, toast }: { r: Merchan
         <ul className="grid gap-2">
           {r.lines.map((l, k) => (
             <li key={l.i} className="ret-line">
-              <ProductPhoto src={l.image} hue={noPhotoHue(l.id)} className="h-14 w-14 shrink-0 rounded-[14px]" />
+              <ProductPhoto src={l.image} hue={noPhotoHue(l.id)} className="h-14 w-14 shrink-0 rounded-[14px]" sizes={PIC_SIZES.thumb} />
               <span className="min-w-0 flex-1">
                 <b className="block truncate"><bdi className="cut-end">{l.name}</bdi></b>
                 <small>{[l.size, l.colour && colourName(l.colour, lang), c.of(l.q, l.qty)].filter(Boolean).join(" · ")}</small>
@@ -556,7 +557,7 @@ function ReturnSettings({ lang, settings, onSaved, onClose }: { lang: Lang; sett
               <div className="ret-except">
                 {shown.slice(0, 60).map((p) => (
                   <button key={p.id} type="button" aria-pressed={out.has(p.id)} onClick={() => toggle(p.id)}>
-                    <ProductPhoto src={p.image} hue={noPhotoHue(p.id)} className="h-14 w-14 rounded-[14px]" />
+                    <ProductPhoto src={p.image} hue={noPhotoHue(p.id)} className="h-14 w-14 rounded-[14px]" sizes={PIC_SIZES.thumb} />
                     <span dir="auto">{p.name}</span>
                   </button>
                 ))}

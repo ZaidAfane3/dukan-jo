@@ -11,7 +11,19 @@ import { MARKETING } from "./marketingContent";
    Their styles are the landing page's (components/home.css .msd, .ui, .hero-art). Each one shows its first picture
    without script, and stays still when the visitor asks for less motion. */
 
+/* The designer's pictures come in two sizes, for a designer 1200 or 2160 pixels wide (it is drawn 1080 wide at most): the
+   small one is sharp on a phone and on a normal computer screen */
 const DIR = "/landing/pages/solutions-b/designer";
+const SMALL = "(max-width: 480px), (max-resolution: 1.1dppx)";
+const BLANK = "data:image/gif;base64,R0lGODlhAQABAAAAACw=";
+function Still({ at, className, style }: { at: (size: 1200 | 2160) => string; className?: string; style?: React.CSSProperties }) {
+  return (
+    <picture>
+      <source media={SMALL} srcSet={at(1200)} />
+      <img className={className} src={at(2160)} alt="" style={style} />
+    </picture>
+  );
+}
 const reduced = () => typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
 const pct = (v: number, of: number) => `${(v / of) * 100}%`;
 
@@ -20,12 +32,12 @@ const pct = (v: number, of: number) => `${(v / of) * 100}%`;
 /** The designer with the Bastah Founders theme, working on its own: the cursor clicks something in the store, the side
     panel opens that part's settings, the text is typed in the panel while the store changes with it, then back to the
     list of sections. Four edits down the page, then it starts again (only while it is on screen). Every picture is a
-    capture of the real designer (components/site/designerDemo.ts). */
+    capture of the real designer (components/site/designerDemo.ts); the page brings the designer and the store under it, and
+    the script the rest, once the box comes near the screen. */
 export function DesignerDemo({ lang, label }: { lang: Lang; label: string }) {
   const X = DESIGNER_DEMO[lang];
   const { s: M, d: D, p: Q } = X;
-  const SD = `${DIR}/store/`, DD = `${DIR}/panel/`;
-  const designer = `/landing/themes/mada-designer/designer-${lang}.jpg`;
+  const designer = (size: number) => `/landing/themes/mada-designer/designer-${lang}-${size}.webp`;
   const box = useRef<HTMLDivElement>(null);
   const place = (r: { x: number; y: number; w: number }) => ({ left: pct(r.x, D.W), top: pct(r.y, D.H), width: pct(r.w, D.W) });
   const tb = D.toolbar;
@@ -33,41 +45,33 @@ export function DesignerDemo({ lang, label }: { lang: Lang; label: string }) {
   useEffect(() => {
     const el = box.current;
     if (!el || reduced()) return;
-    return runDesigner(el, X, lang, SD, DD);
-  }, [X, lang, SD, DD]);
+    return runDesigner(el, X, lang);
+  }, [X, lang]);
 
   return (
     <div className="msd" role="img" aria-label={label} ref={box}>
-      {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img className="msd__des" src={designer} alt="" />
+      <Still className="msd__des" at={designer} />
       <div className="msd__store" style={{ ...place(D.store), bottom: 0 }}>
         <div className="msd__page">
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img className="msd__base" src={SD + M.base} alt="" />
+          <Still className="msd__base" at={(size) => `${DIR}/${size}/store/${M.base}`} />
           {M.edits.map((ed, i) => (
             <span key={i} className="msd__edit" style={{ left: pct(ed.clip.x, M.baseW), top: pct(ed.clip.y, M.baseH), width: pct(ed.clip.width, M.baseW) }}>
               {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={SD + ed.frames[0]} alt="" />
+              <img src={BLANK} alt="" />
               {/* eslint-disable-next-line @next/next/no-img-element */}
-              {ed.kind === "image" && <img className="msd__new" src={SD + ed.frames[1]} alt="" />}
+              {ed.kind === "image" && <img className="msd__new" src={BLANK} alt="" />}
             </span>
           ))}
         </div>
       </div>
-      <span
-        className="msd__tb"
-        style={{
-          ...place(tb),
-          height: pct(tb.h, D.H),
-          backgroundImage: `url(${designer})`,
-          backgroundSize: `${pct(D.W, tb.w)} auto`,
-          backgroundPosition: `${pct(tb.x, D.W - tb.w)} ${pct(tb.y, D.H - tb.h)}`,
-        }}
-      />
+      {/* the designer's own toolbar again, over the store */}
+      <span className="msd__tb" style={{ ...place(tb), height: pct(tb.h, D.H) }}>
+        <Still at={designer} style={{ position: "absolute", left: pct(-tb.x, tb.w), top: pct(-tb.y, tb.h), width: pct(D.W, tb.w), height: pct(D.H, tb.h), maxWidth: "none" }} />
+      </span>
       {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img className="msd__panel" src={`${DD}list-${lang}-0.jpg`} alt="" style={place(Q.panel)} />
+      <img className="msd__panel" src={BLANK} alt="" style={place(Q.panel)} />
       {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img className="msd__field" alt="" src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" />
+      <img className="msd__field" alt="" src={BLANK} />
       <span className="msd__cur" aria-hidden="true">
         <svg viewBox="0 0 24 24">
           <path d="M4 2.5l15 9.2-6.6 1.3 3.9 7.4-2.9 1.5-3.9-7.5L4 19z" className="fill-fg" stroke="#fff" strokeWidth="1.4" strokeLinejoin="round" />
@@ -78,16 +82,26 @@ export function DesignerDemo({ lang, label }: { lang: Lang; label: string }) {
 }
 
 /** The designer's show, on the drawn box: runs while the box is on screen; gives back what stops it */
-function runDesigner(box: HTMLDivElement, X: DesignerDemoData, lang: Lang, SD: string, DD: string): () => void {
+function runDesigner(box: HTMLDivElement, X: DesignerDemoData, lang: Lang): () => void {
   const { s: M, d: D, p: Q } = X;
+  const dir = `${DIR}/${matchMedia(SMALL).matches ? 1200 : 2160}`, SD = `${dir}/store/`, DD = `${dir}/panel/`;
   const ar = lang === "ar";
   const q = <T extends Element>(sel: string) => box.querySelector(sel) as T;
   const store = q<HTMLElement>(".msd__store"), page = q<HTMLElement>(".msd__page"), panel = q<HTMLImageElement>(".msd__panel");
   const field = q<HTMLImageElement>(".msd__field"), cur = q<HTMLElement>(".msd__cur");
   const spans = Array.from(box.querySelectorAll<HTMLElement>(".msd__edit"));
-  const pre = (f: string) => { new Image().src = f; };
-  M.edits.forEach((ed) => ed.frames.forEach((f) => pre(SD + f)));
-  Q.edits.forEach((ed) => [ed.open, ed.list, ed.swapped, ...ed.frames].forEach((f) => f && pre(DD + f)));
+  /* an edit's pictures are fetched while the one before it plays, and held here so each loop does not ask for them again */
+  const held = new Map<string, HTMLImageElement>();
+  const fetchEdit = (i: number) => {
+    const ed = M.edits[i], qe = Q.edits[i];
+    if (!ed) return;
+    for (const f of [...ed.frames.map((x) => SD + x), ...[qe.open, qe.list, qe.swapped, ...qe.frames].flatMap((x) => (x ? DD + x : []))]) {
+      if (held.has(f)) continue;
+      const pic = new Image();
+      pic.src = f;
+      held.set(f, pic);
+    }
+  };
 
   let timers: ReturnType<typeof setTimeout>[] = [], running = false, T = 0;
   const at = (ms: number, fn: () => void) => { timers.push(setTimeout(fn, ms)); };
@@ -116,15 +130,28 @@ function runDesigner(box: HTMLDivElement, X: DesignerDemoData, lang: Lang, SD: s
   const reset = () => {
     scrollTo(0, 0);
     spans.forEach((s, i) => { s.classList.remove("on", "swapped"); (s.firstChild as HTMLImageElement).src = SD + M.edits[i].frames[0]; });
-    panel.src = `${DD}list-${lang}-0.jpg`;
+    panel.src = `${DD}list-${lang}-0.webp`;
     field.style.display = "none";
   };
+  /* near the screen: the first pictures over the designer, and those of the first edit */
+  const near = new IntersectionObserver(
+    (es) => {
+      if (!es[0].isIntersecting) return;
+      near.disconnect();
+      reset();
+      spans.forEach((s, i) => { if (M.edits[i].kind === "image") (s.lastChild as HTMLImageElement).src = SD + M.edits[i].frames[1]; });
+      fetchEdit(0);
+    },
+    { rootMargin: "600px 0px" },
+  );
+  near.observe(box);
   const cycle = () => {
     reset();
     T = 0;
     toEl(store, ar ? 0.35 : 0.65, 0.3);
     M.edits.forEach((ed, i) => {
       const span = spans[i], qe = Q.edits[i];
+      at(T, () => fetchEdit(i + 1));
       if (i > 0) {
         at(T, () => toEl(store, 0.5, 0.5));
         at(T + 300, () => { wheel(4); scrollTo(ed.clip.y - viewH() * 0.3, 1500); });
@@ -170,7 +197,7 @@ function runDesigner(box: HTMLDivElement, X: DesignerDemoData, lang: Lang, SD: s
     { threshold: 0.25 },
   );
   io.observe(box);
-  return () => { io.disconnect(); stop(); };
+  return () => { near.disconnect(); io.disconnect(); stop(); };
 }
 
 /* ---------------- the coupons card ---------------- */

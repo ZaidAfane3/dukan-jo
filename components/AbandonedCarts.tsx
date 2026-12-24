@@ -557,7 +557,7 @@ function CartsList({ lang, carts, counts, ago, pieces, hoursOf, footer }: {
                     <span className="cl-thumbs">
                       {pics.map((src, k) => (
                         // eslint-disable-next-line @next/next/no-img-element
-                        <img key={k} className="cl-thumb" alt="" {...pictureProps(src, PIC_SIZES.small)} loading="lazy" decoding="async" onError={(e) => { e.currentTarget.style.display = "none"; }} />
+                        <img key={k} className="cl-thumb" alt="" {...pictureProps(src, PIC_SIZES.thumb)} loading="lazy" decoding="async" onError={(e) => { e.currentTarget.style.display = "none"; }} />
                       ))}
                     </span>
                   )}

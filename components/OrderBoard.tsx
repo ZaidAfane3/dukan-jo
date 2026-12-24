@@ -20,6 +20,7 @@ import type { StoreOrderRow } from "./useStoreOrders";
 import { feeIsOpen, feeOpenWords } from "./feeOpen";
 import { useChanged, useLeaveGuard } from "./leaveGuard";
 import { merchantMoney, roundFils } from "./moneyText";
+import { PIC_SIZES } from "./picture";
 import { noPhotoHue, ProductPhoto } from "./storefront/NoPhoto";
 import { CopyButton } from "./CopyButton";
 import { PaymentMark } from "./PaymentMethodIcon";
@@ -461,7 +462,7 @@ export function OrderPanel({
         <h3 className="ob-h3" style={{ marginTop: 18 }}>{b.items}</h3>
         {items.map((it, n) => (
           <div key={n} className="mb-2.5 flex items-center gap-3 text-[13px]">
-            <ProductPhoto src={it.image} hue={noPhotoHue(it.id)} className="h-11 w-11 shrink-0 rounded-[10px]" />
+            <ProductPhoto src={it.image} hue={noPhotoHue(it.id)} className="h-11 w-11 shrink-0 rounded-[10px]" sizes={PIC_SIZES.thumb} />
             <span dir="auto" className="min-w-0 flex-1">
               {it.name} <span dir="ltr">× {it.qty}</span>
               {/* the colour chosen: its swatch (the merchant's own colour) and its name */}

@@ -11,6 +11,7 @@ import { merchantCall } from "./merchantApi";
 import Link from "next/link";
 import { brandName } from "./content";
 import { jordanDaysAgo, dateText } from "./jordanTime";
+import { PIC_SIZES } from "./picture";
 import { noPhotoHue, ProductPhoto } from "./storefront/NoPhoto";
 import { DashboardBar } from "./DashboardBar";
 import { usePrefs } from "./Prefs";
@@ -287,7 +288,7 @@ export function OrdersArchive() {
                         </div>
                         {/* what was in it: up to three pictures, fanned out a little when the card is pointed at */}
                         <span className="pics" aria-hidden>
-                          {(x.items ?? []).slice(0, 3).map((it, k) => <ProductPhoto key={k} src={it.image} hue={noPhotoHue(it.id)} className="h-12 w-12 rounded-[12px]" />)}
+                          {(x.items ?? []).slice(0, 3).map((it, k) => <ProductPhoto key={k} src={it.image} hue={noPhotoHue(it.id)} className="h-12 w-12 rounded-[12px]" sizes={PIC_SIZES.thumb} />)}
                         </span>
                       </div>
                       {x.deletedWhy && <p dir="auto" className="ob-why" title={o.deletedWhy}>{x.deletedWhy}</p>}

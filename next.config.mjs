@@ -68,13 +68,13 @@ const nextConfig = {
           },
         ],
       },
-      /* Bastah's own pictures (theme screenshots, the demo stores' photos, payment logos, maps) were sent with
+      /* Bastah's own pictures (theme screenshots, the demo stores' photos, payment logos, maps, the website's pictures) were sent with
          max-age=0, so every page view asked for each again. Browsers keep them a day now and may use a copy up to a week
          old while they check for a newer one. Not "immutable": saved store designs point at /demo/... without a version,
          so a file changed in place must still reach visitors. Files only (a name with an extension): /themes, /themes/mine
          and /demo are pages too, and "/themes/:path*" gave them this day-long caching as well, so a browser could keep
          showing a page from before an update that asks for files the update removed ("This page couldn't load"). */
-      ...["themes", "demo", "logos", "maps"].map((dir) => ({
+      ...["themes", "demo", "logos", "maps", "landing"].map((dir) => ({
         source: `/${dir}/:file(.+\\.\\w+)`,
         headers: [{ key: "Cache-Control", value: "public, max-age=86400, stale-while-revalidate=604800" }],
       })),
