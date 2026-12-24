@@ -64,11 +64,12 @@ export function dropUnsent(item: string): void {
   if (gone) write(rest);
 }
 
-/** Asked before his work is sent; to be run once it is kept there. Work written here after that stays: it is newer. */
-export function dropOnceKept(item: string): () => void {
+/** Asked before his work is sent; to be run once it is kept there. Work written here after that stays: it is newer (another
+    tab took over while he typed on: oneTab.ts). `all`: he made nothing since, so whatever is here is older, and goes. */
+export function dropOnceKept(item: string): (all?: boolean) => void {
   const before = unsentWork(item);
-  return () => {
-    if (before && same(unsentWork(item), before)) dropUnsent(item);
+  return (all) => {
+    if (all || (before && same(unsentWork(item), before))) dropUnsent(item);
   };
 }
 

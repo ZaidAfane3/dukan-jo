@@ -5,6 +5,7 @@ import type { InfoPage } from "../InfoPages";
 import { pageChanges } from "../pageChanges";
 import { defaultConfig, type StorefrontConfig } from "../storefront/config";
 import { designFrom } from "../storefront/designFrom";
+import { withSetupFill } from "../designer/setupFill";
 import { categoryRenames } from "../storefront/categories";
 import { cleanSetup } from "../safeAccount";
 import { themes as codeThemes, lookOf, type CustomTheme, type ThemeLook } from "../themes";
@@ -173,6 +174,16 @@ describe("publish", () => {
     expect(value("setup")).toMatchObject({ name: "Other", description: "new words", color: "#445566" });
   });
 
+  it("a WhatsApp changed in the setup since the footer was filled is never put back without a word", async () => {
+    put("setup", { ...SETUP, whatsapp: "+962792222222" });
+    const op = (o: object) => publish({ config: design("next", { wa: "+962 791111111" }), ...o });
+    await refused(op({ setupWhatsapp: "+962791111111" }), "changed", { kinds: ["setup"] });
+    /* his own choice over the one he saw, and one he has in the footer too */
+    await did(op({ setupWhatsapp: "+962792222222" }));
+    expect(value("setup").whatsapp).toBe("+962791111111");
+    await did(publish({ config: design("again", { wa: "0791111111" }), setupWhatsapp: "+962790000000" }));
+  });
+
   it("a name too short, a colour or a number that is none, no way to reach the store: not kept", async () => {
     for (const set of [{ name: "a" }, { color: "red" }, { phone: "123" }, { phone: "" }]) {
       const was = Object.fromEntries(Object.keys(set).map((f) => [f, SETUP[f as "name"]]));
@@ -321,6 +332,15 @@ describe("the draft", () => {
   const work = (body: object = {}, seen = v("draft"), made = v("design")) => ({ op: "work", kind: "draft", id: "work", v: seen, on: made, body: { config: WORK, ...body } }) as DesignOp;
   /* what he changed in the store's identity, from the setup as he saw it */
   const his = (set: Partial<Identity>, saw = value("setup")) => ({ was: Object.fromEntries(Object.keys(set).map((x) => [x, saw[x as "name"] ?? null])), set });
+
+  it("a WhatsApp changed in the setup since: a kept draft is refused, and unsaved work says which one it was made on", async () => {
+    put("setup", { ...SETUP, whatsapp: "+962792222222" });
+    const body = { config: design("draft", { wa: "+962 791111111" }), setupWhatsapp: "+962791111111" };
+    await refused(keep({}, body), "changed", { kinds: ["setup"] });
+    await did(work(body), ["draft"]);
+    /* so the designer opens on the setup's (setupFill.ts) */
+    expect(withSetupFill(unsaved().config, value("setup"), unsaved().setupWhatsapp).footer.whatsapp).toBe("+962 792222222");
+  });
 
   it("kept: his work goes, and the setup takes what passes; the rest waits in the draft", async () => {
     put("draft", { kept: null, work: { config: WORK }, language: "en" });
@@ -669,7 +689,7 @@ describe("what is no op", () => {
     ["a design taken away", () => ({ ...base(), config: null })],
     ["a setup field that is not the identity's", () => ({ ...base(), identity: { was: { slug: "a" }, set: { slug: "b" } } })],
     ["a field without what he saw", () => ({ ...base(), identity: { was: {}, set: { name: "Olive" } } })],
-    ["the draft's own marks", () => ({ op: "work", kind: "draft", id: "work", v: "", on: "", body: { config: WORK, setupWhatsapp: "" } })],
+    ["the draft's own marks", () => ({ op: "work", kind: "draft", id: "work", v: "", on: "", body: { config: WORK, setupWhatsapp: 5 } })],
     ["the setup's values in his identity", () => ({ op: "work", kind: "draft", id: "work", v: "", on: "", body: { config: WORK, identity: { ...shown, base: shown } } })],
     ["unsaved work that does not say on which design", () => ({ op: "work", kind: "draft", id: "work", v: "", body: { config: WORK } })],
     ["the time of a theme", () => ({ op: "add", kind: "themes", id: NEW, name: "a", look: lookOf(NEXT), at: 1 })],

@@ -520,7 +520,7 @@ export function Designer() {
   const [settled, setSettled] = useState(0);
   /* /design?catalog=<id>: staff edit the design of a theme made in Diwan (the theme store's list). It works like the
      starter template (templateMode), but it is saved to that theme on the server. */
-  const [catalogTheme, setCatalogTheme] = useState<{ id: string; name: string } | null>(null);
+  const [catalogTheme, setCatalogTheme] = useState<{ id: string; name: { en: string; ar: string } } | null>(null);
   const [exiting, setExiting] = useState(false);
   /* the Save on its way */
   const sending = useRef<Promise<boolean> | null>(null);
@@ -652,7 +652,7 @@ export function Designer() {
             if (!j || j.result !== "ok") return window.location.replace("/diwan/themes");
             d.config = j.design ? designFrom(j.design) : defaultConfig;
             staffVersion.current = j.version;
-            setCatalogTheme({ id: catalog, name: (lang === "ar" ? j.name?.ar : j.name?.en) || j.name?.en || j.name?.ar || catalog });
+            setCatalogTheme({ id: catalog, name: { en: j.name?.en || j.name?.ar || catalog, ar: j.name?.ar || j.name?.en || catalog } });
           } else {
             if (!me.staff.settings) return window.location.replace("/diwan");
             const now = await openTemplate();
@@ -902,7 +902,7 @@ export function Designer() {
   const work = (d: Draft): Parameters<typeof workBody>[0] => ({ draft: trying ? { ...d, theme: trying.id } : d, saw: madeFrom.current.setup, ...(d.pages ? { pages: changesOf(d.pages) } : {}) });
   const keepHere = (d: Draft): boolean => {
     const { identity: _identity, ...body } = workBody(work(d));
-    const value: DraftBody = { ...body, identity: identityKeptHere(madeFrom.current.setup, d.identity), setupWhatsapp: madeFrom.current.setup?.whatsapp ?? "" };
+    const value: DraftBody = { ...body, identity: identityKeptHere(madeFrom.current.setup, d.identity) };
     return keepUnsent(HERE, madeFrom.current.draft, value);
   };
   const his = !!draft && !templateMode && !readOnly;
@@ -1635,8 +1635,7 @@ export function Designer() {
       await notSaved(r);
       return false;
     }
-    here();
-    dropUnsent(HERE);
+    here(draftRef.current === d);
     nowOnNewest();
     tellNote("design-saved", { since });
     /* typed on while it went: that stays his unsaved work */
@@ -1901,7 +1900,7 @@ export function Designer() {
         <span className="min-w-[4rem] max-w-[12rem] truncate text-sm font-extrabold">{activeTheme || t.themeName}</span>
         {templateMode ? (
           <span className="inline-flex min-w-0 items-center gap-1.5 rounded-full bg-lavender-wash px-3 py-1 text-xs font-bold text-primary">
-            <span className="truncate">{catalogTheme ? `${t.catalogBadge}: ${catalogTheme.name}` : t.templateBadge}</span>
+            <span className="truncate">{catalogTheme ? `${t.catalogBadge}: ${catalogTheme.name[lang]}` : t.templateBadge}</span>
           </span>
         ) : readOnly ? (
           <span className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full bg-lavender-wash px-3 py-1 text-xs font-bold text-primary">

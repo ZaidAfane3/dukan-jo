@@ -30,7 +30,7 @@ const goes = (op: { kind: string; op: string }) => expect(opRule(op.kind as "des
 describe("what a Save sends", () => {
   it("the design alone when nothing beside it changed", () => {
     const op = publishOp({ draft: { config, identity: shown }, v: "v1", saw });
-    expect(op).toEqual({ op: "publish", kind: "design", id: "main", v: "v1", config });
+    expect(op).toEqual({ op: "publish", kind: "design", id: "main", v: "v1", config, setupWhatsapp: "" });
     goes(op);
   });
   it("only the identity fields he changed, his page changes and the theme it is put on with", () => {
@@ -41,10 +41,14 @@ describe("what a Save sends", () => {
     goes(op);
     const kept = keepOp({ draft, v: "", saw, pages });
     expect(kept).toMatchObject({ op: "keep", kind: "draft", id: "kept", pages, theme: "mada" });
-    expect(Object.keys((kept as unknown as { body: object }).body).sort()).toEqual(["config", "identity"]);
+    expect(Object.keys((kept as unknown as { body: object }).body).sort()).toEqual(["config", "identity", "setupWhatsapp"]);
     goes(kept);
     /* no page changed: none is named */
     expect(publishOp({ draft: { config, identity: shown }, v: "", saw, pages: { put: [], gone: [] } })).not.toHaveProperty("pages");
+  });
+  it("the setup's WhatsApp as the designer saw it goes with each", () => {
+    const work = { draft: { config, identity: shown }, v: "", saw: { ...saw, whatsapp: "+962791111111" } };
+    expect([publishOp(work), workBody(work), (keepOp(work) as unknown as { body: object }).body]).toEqual(Array(3).fill(expect.objectContaining({ setupWhatsapp: "+962791111111" })));
   });
   it("a phone number not finished goes in a draft as he typed it", () => {
     expect(workBody({ draft: { config, identity: { ...shown, phone: "791" } }, saw }).identity?.set).toEqual({ phone: "791" });

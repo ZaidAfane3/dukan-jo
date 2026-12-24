@@ -146,7 +146,7 @@ type IdentityPart = Partial<Record<IdentityField, string>>;
 /** What he changed in the store's identity, and only that: the setup's saved values as he saw them, and the ones he wants */
 export type IdentityChange = { was: Partial<Record<IdentityField, string | null>>; set: IdentityPart };
 /** A draft as it is sent: what ties it to the setup is the server's */
-export type SentBody = Pick<DraftBody, "config" | "theme" | "pages"> & { identity?: IdentityChange };
+export type SentBody = Pick<DraftBody, "config" | "theme" | "pages" | "setupWhatsapp"> & { identity?: IdentityChange };
 /** Parts of a page: a title by its language, a text with its formatted text by its language, every other field alone. A
     null takes the part away. */
 export type PageDiff = { was: Row; set: Row };
@@ -156,8 +156,9 @@ type Seen = "design" | "draft" | "themes";
     and a repeat be another change. */
 export type DesignOp =
   /** Save: the design, what he changed in the store's identity (as the setup saves it) and in his pages, and the theme it
-      was put on with, in one. His first one is the setup's last step, and leaves the store closed until he opens it. */
-  | { op: "publish"; kind: "design"; id: "main"; v: string; config: StorefrontConfig; identity?: IdentityChange; pages?: PageChanges; theme?: string }
+      was put on with, in one. His first one is the setup's last step, and leaves the store closed until he opens it.
+      `setupWhatsapp`: the setup's as he saw it, which the footer's takes the place of. */
+  | { op: "publish"; kind: "design"; id: "main"; v: string; config: StorefrontConfig; setupWhatsapp?: string; identity?: IdentityChange; pages?: PageChanges; theme?: string }
   | { op: "language"; kind: "design"; id: "main"; was: StoreLanguage; set: StoreLanguage }
   /** the setup's WhatsApp, sent after the change of it: a live store shows the one in its footer. A draft takes it as the
       designer opens it (designer/setupFill.ts). */
@@ -279,6 +280,9 @@ function withIdentity(s: SetupPart, id: IdentityPart): SetupPart {
   return { ...next, ...(descriptionEn ? { descriptionEn } : {}) };
 }
 
+/* the setup got another WhatsApp since he saw it, and not the one in his footer */
+const whatsappMoved = (s: SetupPart, saw: string | undefined, footers: string) => saw !== undefined && (s.whatsapp ?? "") !== saw && (s.whatsapp ?? "") !== footers;
+
 const asSeen = (s: SetupPart, was: IdentityChange["was"], x: IdentityField) => (s[x] ?? "") === (was[x] ?? "");
 /* The setup with what he changed of the identity. `waits`: what it can't take. `moved`: a field is neither as he saw it nor
    as he wants it. */
@@ -296,7 +300,7 @@ function takeIdentity(s: SetupPart, change: IdentityChange | undefined, whatsapp
 function bodyOf(sent: SentBody, s: SetupPart, his: IdentityPart, config?: StorefrontConfig): DraftBody {
   const base = shownIdentity(s);
   const phone = his.phone === undefined ? {} : { phone: shownMobile(his.phone) };
-  return { ...(cleanBody({ ...sent, identity: null }) as DraftBody), ...(config ? { config } : {}), ...(Object.keys(his).length ? { identity: { ...base, ...his, ...phone, base } } : {}), setupWhatsapp: s.whatsapp ?? "" };
+  return { ...(cleanBody({ ...sent, identity: null }) as DraftBody), ...(config ? { config } : {}), ...(Object.keys(his).length ? { identity: { ...base, ...his, ...phone, base } } : {}), setupWhatsapp: sent.setupWhatsapp ?? s.whatsapp ?? "" };
 }
 
 /* ---------------- the themes ---------------- */
@@ -439,7 +443,7 @@ const isOwnTheme = (v: Row) => isThemeId(v.id);
 const isPageId = (v: unknown) => text(v) && /^[1-9]\d{0,11}$/.test(v) && !themePage(Number(v));
 const isIds = (v: unknown): v is number[] => Array.isArray(v) && v.every((x) => Number.isInteger(x)) && new Set(v).size === v.length;
 const isBody = (v: unknown) =>
-  isObject(v) && hasExactly(v, ["config"], ["identity", "theme", "pages"]) && isObject(v.config) && maybe(v, "identity", isIdentityChange) && maybe(v, "theme", isThemeId) && maybe(v, "pages", isPageChanges);
+  isObject(v) && hasExactly(v, ["config"], ["identity", "theme", "pages", "setupWhatsapp"]) && isObject(v.config) && maybe(v, "setupWhatsapp", text) && maybe(v, "identity", isIdentityChange) && maybe(v, "theme", isThemeId) && maybe(v, "pages", isPageChanges);
 const isIdentityChange = (v: unknown) => {
   if (!isObject(v) || !hasExactly(v, ["was", "set"]) || !isObject(v.was) || !isObject(v.set)) return false;
   const [was, set] = [v.was, v.set];
@@ -455,7 +459,7 @@ const PAGED = () => ["pages"] as const;
 const RULES: Readonly<Record<DesignOp["kind"], Readonly<Record<string, Rule>>>> = {
   design: {
     publish: rule<Of<"design", "publish">>({
-      read: (v) => hasExactly(v, ["op", "kind", "id", "v", "config"], ["identity", "pages", "theme"]) && v.id === "main" && text(v.v) && isObject(v.config) && maybe(v, "identity", isIdentityChange) && maybe(v, "pages", isPageChanges) && maybe(v, "theme", isThemeId),
+      read: (v) => hasExactly(v, ["op", "kind", "id", "v", "config"], ["identity", "pages", "theme", "setupWhatsapp"]) && v.id === "main" && text(v.v) && isObject(v.config) && maybe(v, "setupWhatsapp", text) && maybe(v, "identity", isIdentityChange) && maybe(v, "pages", isPageChanges) && maybe(v, "theme", isThemeId),
       needs: (op) => ["design", "draft", "themes", "setup", "pause", ...(op.pages ? (["pages"] as const) : [])],
       seen: designSeen,
       run(now, op, f) {
@@ -469,7 +473,7 @@ const RULES: Readonly<Record<DesignOp["kind"], Readonly<Record<string, Rule>>>> 
         const whatsapp = savedPhone(config.footer.whatsapp ?? "");
         const { setup, waits, moved } = takeIdentity(now.setup, op.identity, whatsapp);
         if (Object.keys(waits).length) return invalid;
-        if (moved) return changed("setup");
+        if (moved || whatsappMoved(now.setup, op.setupWhatsapp, whatsapp)) return changed("setup");
         return {
           design: { config },
           themes: wornLook(themes, op.theme, config),
@@ -519,7 +523,7 @@ const RULES: Readonly<Record<DesignOp["kind"], Readonly<Record<string, Rule>>>> 
         const config = f.fit(designFrom(op.body.config), true);
         /* what the setup can't take waits in the draft */
         const { setup, waits, moved } = takeIdentity(now.setup, op.body.identity, now.setup.whatsapp ?? "");
-        if (moved) return changed("setup");
+        if (moved || whatsappMoved(now.setup, op.body.setupWhatsapp, savedPhone(config.footer.whatsapp ?? ""))) return changed("setup");
         return { draft: { kept: bodyOf(op.body, setup, waits, config), work: null, language: null }, setup, themes: op.trying ? themes : wornLook(themes, op.theme, config), ...pages };
       },
     }),

@@ -14,18 +14,20 @@ import type { Draft } from "./panels";
 type Work = { draft: Draft; v: string; saw: Kinds["setup"] | null; pages?: PageChanges };
 
 const changedPages = (c: PageChanges | undefined) => (c && (c.put.length || c.gone.length) ? { pages: c } : {});
+/* the WhatsApp the footer was filled from (setupFill.ts) */
+const sawWhatsapp = (saw: Work["saw"]) => (saw ? { setupWhatsapp: saw.whatsapp ?? "" } : {});
 const withTheme = (theme: string | undefined) => (theme ? { theme } : {});
 
 /** Save on a store that can open: the design goes to his customers */
 export function publishOp({ draft, v, saw, pages }: Work): DesignOp {
   const identity = identityChange(saw, draft.identity, true);
-  return { op: "publish", kind: "design", id: "main", v, config: designFrom(draft.config), ...(identity ? { identity } : {}), ...changedPages(pages), ...withTheme(draft.theme) };
+  return { op: "publish", kind: "design", id: "main", v, config: designFrom(draft.config), ...sawWhatsapp(saw), ...(identity ? { identity } : {}), ...changedPages(pages), ...withTheme(draft.theme) };
 }
 
 /** His work as a draft carries it */
 export function workBody({ draft, saw, pages }: Omit<Work, "v">): SentBody {
   const identity = identityChange(saw, draft.identity);
-  return { config: designFrom(draft.config), ...(identity ? { identity } : {}), ...changedPages(pages), ...withTheme(draft.theme) };
+  return { config: designFrom(draft.config), ...sawWhatsapp(saw), ...(identity ? { identity } : {}), ...changedPages(pages), ...withTheme(draft.theme) };
 }
 /** Save while the store can't open: his pages are saved, the theme is in use, and the design waits in the draft */
 export function keepOp({ draft, v, saw, pages }: Work): DesignOp {
