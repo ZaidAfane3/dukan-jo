@@ -13,9 +13,10 @@ PostgreSQL.
   the default) and English (`/en/...`).
   The landing page is a story the visitor fills in (`components/story/`): he names his store, says what he sells, and gives
   it a link, products, a colour and ways to pay, then sees it live, its orders landing on the Orders page, and orders from
-  across Jordan. It is kept in his browser (`bastah-story`, 14 days) and put into his new store when he signs up
-  (`carryDraft.ts`): setup, products, and what he sells as his categories. The dashboard pages in it are real screenshots
-  (`public/landing/shots/story-*`) with his rows drawn over them: when the Products or Orders page changes its look, take
+  across Jordan. It is kept in his browser (`bastah-story`) and put into his new store when he signs up (`carryDraft.ts`):
+  setup, products, and what he sells as his categories. Refreshing or reopening the landing page starts it over; coming
+  back to it from sign-up does not. The dashboard pages in it are real screenshots (`public/landing/shots/story-*`) with
+  his rows drawn over them: when the Products or Orders page changes its look, take
   them again and measure them again (`dashShots.ts`).
 - **Sign-up and setup:** account (email or phone, optional 2-step code), store setup and onboarding.
 - **Merchant dashboard:** orders (board, archive, invoices), products, wallet (commission and the «اعترض» objection),

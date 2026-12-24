@@ -4,13 +4,22 @@ import { useCallback, useMemo, useSyncExternalStore } from "react";
 import type { Lang } from "../content";
 import type { Payment } from "../safeOrder";
 import { cleanMoney } from "../safe";
-import { DEFAULT_COLOR, DRAFT_EVENT, DRAFT_KEY, EMPTY_DRAFT, readDraft, writeDraft, type StoryDraft } from "./storyDraft";
+import { clearDraft, DEFAULT_COLOR, DRAFT_EVENT, DRAFT_KEY, EMPTY_DRAFT, readDraft, startsOver, writeDraft, type StoryDraft } from "./storyDraft";
 import { KINDS, sampleOf, samplesFor, STORY } from "./storyContent";
 
 /* One draft for every part of the page (and the sign-up page): what is typed in one place shows in all of them at once. */
 
 let now: StoryDraft | null = null;
-const current = () => (now ??= readDraft());
+/* asked once for each page load, by the first part that needs the draft; the address is the one the page was loaded at */
+let asked = false;
+function current(): StoryDraft {
+  if (!asked) {
+    asked = true;
+    const load = performance.getEntriesByType("navigation")[0] as PerformanceNavigationTiming | undefined;
+    if (load && startsOver({ path: new URL(load.name).pathname, type: load.type, referrer: document.referrer, origin: location.origin })) clearDraft();
+  }
+  return (now ??= readDraft());
+}
 
 function subscribe(tell: () => void) {
   const other = (e: StorageEvent) => {

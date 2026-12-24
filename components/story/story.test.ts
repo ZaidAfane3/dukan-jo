@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { SavedSetup } from "../setup";
 import { KINDS, sampleOf, samplesFor } from "./storyContent";
-import { cleanDraft, draftIntoSetup, DRAFT_KEY, EMPTY_DRAFT, hasDraft, KIND_IDS, productReady, readDraft, writeDraft, type StoryDraft } from "./storyDraft";
+import { cleanDraft, draftIntoSetup, DRAFT_KEY, EMPTY_DRAFT, hasDraft, KIND_IDS, productReady, readDraft, startsOver, writeDraft, type StoryDraft } from "./storyDraft";
 import { kindOf } from "./useStory";
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -37,6 +37,18 @@ describe("the story's draft", () => {
     kept.set(DRAFT_KEY, JSON.stringify({ at: Date.now() - 15 * DAY, draft: full }));
     expect(readDraft()).toEqual(EMPTY_DRAFT);
     expect(kept.has(DRAFT_KEY)).toBe(false);
+  });
+  it("starts over when the landing page is refreshed or opened anew, not when he comes back to it", () => {
+    const origin = "https://bastah.co";
+    const load = (path: string, type: string, referrer = "") => startsOver({ path, type, referrer, origin });
+    expect(load("/", "reload", `${origin}/signup`)).toBe(true);
+    expect(load("/en", "reload")).toBe(true);
+    expect(load("/", "navigate")).toBe(true);
+    expect(load("/", "navigate", "https://www.google.com/")).toBe(true);
+    expect(load("/", "navigate", `${origin}/signup`)).toBe(false);
+    expect(load("/", "back_forward")).toBe(false);
+    expect(load("/signup", "reload")).toBe(false);
+    expect(load("/enamel", "reload")).toBe(false);
   });
   it("reads a draft from before what he sells was asked", () => {
     const { kinds: _k, sells: _s, ...old } = full;

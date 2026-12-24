@@ -91,6 +91,20 @@ export function writeDraft(d: StoryDraft): boolean {
   }
 }
 
+/** Whether this page load starts the story over (owner, 24 Dec 2026: a refresh resets it): the landing page refreshed, or
+    opened anew. Coming back to it from our own pages (the sign-up page, the other language) or with the browser's back
+    button keeps what he entered, and any other page (the sign-up page refreshed) never touches it. */
+export function startsOver(load: { path: string; type: string; referrer: string; origin: string }): boolean {
+  if (!/^\/(en\/?)?$/.test(load.path)) return false;
+  if (load.type === "reload") return true;
+  if (load.type === "back_forward") return false;
+  try {
+    return new URL(load.referrer).origin !== load.origin;
+  } catch {
+    return true; /* no page before it */
+  }
+}
+
 export function clearDraft() {
   try {
     localStorage.removeItem(DRAFT_KEY);
