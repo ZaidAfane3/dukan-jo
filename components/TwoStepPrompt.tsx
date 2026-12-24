@@ -51,7 +51,7 @@ const words = {
     /* one short line in place of the long paragraph (owner, 16 Dec 2026) */
     why: "An extra code that keeps your account safe, even if someone knows your password.",
     stepsTitle: "It takes less than a minute:",
-    /* the owner's two short steps in place of the three long ones (Bastah-two-step-prompt.md, 16 Dec 2026) */
+    /* the owner's two short steps in place of the three long ones (16 Dec 2026) */
     steps: ["Choose the way", "Type the code you get the way you chose"],
     how: "Get the code by",
     email: "Email",
@@ -162,7 +162,7 @@ function BigShield() {
   );
 }
 
-/* the spec's motion (Bastah-two-step-prompt.md section 6, ported): the entrance once as the page shows (is-waiting, then
+/* the owner's motion, ported: the entrance once as the page shows (is-waiting, then
    is-playing for 2.4 s), and the message with its code arriving again when the way changes (is-swapping, 1.3 s). Only
    transform and opacity move; with reduced motion nothing does */
 function useTvMotion(root: RefObject<HTMLElement | null>, by: string) {
@@ -433,7 +433,7 @@ export function TwoStepPrompt() {
   );
 }
 
-/* the page itself: the owner's markup (Bastah-two-step-prompt.md section 4, twoStep.css), attribute names converted, with
+/* the page itself: the owner's markup (twoStep.css), attribute names converted, with
    today's logic: the way to get the code is a choice only while the phone can be chosen (otherwise it is email, as the
    drop-down was), its two values are the drop-down's ("email", "phone"), "Turn on" is the link to the settings page,
    "Not now" closes it */

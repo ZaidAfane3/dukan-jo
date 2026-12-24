@@ -316,7 +316,7 @@ export function CartAutoReminders() {
       <DashboardBar active="marketing" subtabs={m.tabs} subHrefs={["/marketing/abandoned-carts", "/marketing/reminders"]} activeSub={1} />
 
       <main data-lang-fade className="mx-auto max-w-[1720px] px-5 py-8 md:px-10">
-        {/* the heading, as the other marketing pages draw it (PARITY: use PageHead) */}
+        {/* the heading, as the other marketing pages draw it */}
         <span className="inline-flex items-center gap-2 rounded-full bg-dk-tint px-3.5 py-[7px] text-[12.5px] font-semibold leading-none text-dk-brand-ink">
           <Icon2 i={BELL} size={15} />
           {t.eyebrow}

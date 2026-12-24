@@ -1,7 +1,7 @@
 "use client";
 
 /* The dashboard's own date picker (owner's pick, 13 Dec 2026), replacing the browser's <input type="date"> box.
-   Rebuilt from the redesign mock-up (Downloads/Dukkan-QA/redesign/wip/date-picker.js), whose motion is adapted from
+   Rebuilt from the redesign mock-up, whose motion is adapted from
    easyui's Date Picker (https://easyui.site/components/date-picker), MIT License, Copyright (c) 2026 Suraj Maurya; the
    full licence text is in licenses/easyui-LICENSE.txt. The same motion as the original, played with framer-motion:
    - the popover pops from the field's edge: opacity 0 → 1, scale .96 → 1 on a 520/38/0.7 spring; it opens above the field

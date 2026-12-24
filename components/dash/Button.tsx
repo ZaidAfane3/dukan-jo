@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { forwardRef } from "react";
 
-/** The dashboard's one button style (mock-up html:91-98, app/globals.css .dk-btn): a round pill in Readex Pro that lifts
+/** The dashboard's one button style (app/globals.css .dk-btn): a round pill in Readex Pro that lifts
     1px on hover and shrinks a little while pressed (components/PressFeel.tsx).
     - ink: the Dark main button («+ تذكرة جديدة», «إنشاء التذكرة», «فتح»)
     - ghost: white with a thin line («إلغاء»)
@@ -30,7 +30,7 @@ export const Button = forwardRef<HTMLButtonElement, Common & Omit<React.ButtonHT
   },
 );
 
-/** The text link with the growing underline and the sliding arrow (mock-up html:99-105) */
+/** The text link with the growing underline and the sliding arrow */
 export function TextLink({ href, onClick, children, className = "" }: { href?: string; onClick?: () => void; children: React.ReactNode; className?: string }) {
   const inner = (
     <>

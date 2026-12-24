@@ -52,10 +52,10 @@ const field =
   "w-full rounded-xl border border-control bg-white px-[14px] text-sm text-dk-ink outline-none transition placeholder:text-dk-muted focus:border-primary focus:ring-[3px] focus:ring-[rgb(var(--primary)/0.18)]";
 /* a field's name over it (mock-up .mpf .l: 13px, semibold, in the titles' face) */
 const label = "mb-[7px] flex items-center gap-2 font-display text-[13px] font-semibold leading-snug text-dk-ink";
-/* bug or idea, and «رد جديد»: small round badges beside the subject (mock-up mps.js .mp-kb) */
+/* bug or idea, and «رد جديد»: small round badges beside the subject */
 const kindBadge = (kind: "bug" | "idea" | "new") =>
   `rounded-full px-2 font-display text-[10.5px] font-bold leading-[1.7] ${kind === "bug" ? "bg-dk-bad-tint text-dk-bad" : kind === "idea" ? "bg-dk-info-tint text-dk-info" : "bg-[rgb(var(--brand))] text-onink"}`;
-/* the status as a solid tag with 7px corners and no dot (owner's «Option D», 10 Dec; mock-up mps.js:462-463) */
+/* the status as a solid tag with 7px corners and no dot (owner's «Option D», 10 Dec) */
 const statusTag: Record<MerchantStatus, string> = {
   open: "dk-tag bg-[#F6B27A] text-[#4A2206]",
   reply: "dk-tag bg-[#F0CE5E] text-[#3F3000]",
@@ -65,7 +65,7 @@ const statusTag: Record<MerchantStatus, string> = {
 /* how long a changed row stays Lavender wash (the flash itself is 2.4s, .dk-flash) */
 const FLASH_MS = 2600;
 
-/** «اليوم · 5:53 م» / "Today · 5:53 PM" for today, «11 ديسمبر · 6:33 م» for other days (mock-up mps.js:1482-1487,
+/** «اليوم · 5:53 م» / "Today · 5:53 PM" for today, «11 ديسمبر · 6:33 م» for other days (
     owner 10 Dec) */
 function ticketWhen(ts: number, lang: Lang) {
   const time = dateText(ts, lang, "time");
@@ -73,7 +73,7 @@ function ticketWhen(ts: number, lang: Lang) {
   return `${day} · ${time}`;
 }
 
-/* Bastah's own replies carry Bastah's B (mock-up mps.js:1597): an avatar is a square spot, so the B alone
+/* Bastah's own replies carry Bastah's B: an avatar is a square spot, so the B alone
    (components/BastahLogo.tsx), Purple on the white chat */
 function BastahAvatar({ label }: { label: string }) {
   return (
@@ -266,7 +266,7 @@ export function Support() {
     const t = window.setTimeout(() => setThreadNo(null), 500);
     return () => window.clearTimeout(t);
   }, [openNo]);
-  /* the row just created, closed or reopened turns Lavender wash and fades back (mock-up mps.js:1587, :1620): a server
+  /* the row just created, closed or reopened turns Lavender wash and fades back: a server
      ticket by its number, a browser one by its "#id" */
   const [flash, setFlash] = useState<number | string | null>(null);
   const flashRow = (key: number | string) => {
@@ -738,7 +738,7 @@ export function Support() {
       />
 
       <main data-lang-fade className="mx-auto max-w-[1720px] px-5 py-8 md:px-10">
-        {/* the page header (mock-up mps.js:1515-1519): eyebrow «الدعم», «تذاكر الدعم» with the accent word, the note as the
+        {/* the page header: eyebrow «الدعم», «تذاكر الدعم» with the accent word, the note as the
             line under it, «+ تذكرة جديدة» on the far side */}
         <PageHead
           icon="support"
@@ -901,7 +901,7 @@ export function Support() {
       </main>
 
       {holding && <HeldSendBar text={heldWords[lang].ticket} undo={heldWords[lang].undo} onUndo={undoSend} />}
-      {/* the new ticket in the side drawer (mock-up mps.js:1527-1540): the ticket icon, «تذكرة جديدة» and the note, the
+      {/* the new ticket in the side drawer: the ticket icon, «تذكرة جديدة» and the note, the
           fields, and the footer with «إنشاء التذكرة» (Dark) and «إلغاء» («حفظ كمسودة» is the app's own) */}
       <Drawer
         open={creating}
@@ -930,7 +930,7 @@ export function Support() {
           </div>
           <div>
             <span id="t-category-l" className={label}>{s.category}</span>
-            {/* the gooey dropdown (components/dash/Select.tsx, mock-up gooey.js) */}
+            {/* the gooey dropdown (components/dash/Select.tsx) */}
             <Select aria-labelledby="t-category-l" id="t-category" value={String(category)} onChange={(v) => setCategory(Number(v))} options={s.categories.map((c, i) => ({ value: String(i), label: c }))} className="w-full" />
           </div>
           <div>
@@ -1267,7 +1267,7 @@ function ThreadView({ number, open, onClose, onChanged }: { number: number; open
     else tryClose();
   };
 
-  /* the conversation in the side drawer (mock-up mps.js:1592-1618): the ticket's number, category, subject, status tag
+  /* the conversation in the side drawer: the ticket's number, category, subject, status tag
      and close/reopen at the top; the messages; the reply box at the bottom */
   return (
     <>
@@ -1325,7 +1325,7 @@ function ThreadView({ number, open, onClose, onChanged }: { number: number; open
                   <span dir="ltr" className="tabular-nums text-dk-muted">{pics.length}/{TICKET_PICTURES}</span>
                 </button>
                 <input ref={fileRef} type="file" accept="image/png,image/jpeg,image/webp" multiple hidden onChange={(e) => { void add(e.target.files); e.target.value = ""; }} />
-                {/* the paper plane before «إرسال الرد» (mock-up mps.js:1610) */}
+                {/* the paper plane before «إرسال الرد» */}
                 <button type="submit" disabled={busy || held.holding || (visibleLength(text) < 1 && !pics.length)} className={dkBtn("ink", "md", "ms-auto h-10")}>
                   <DkIcon name="send" size={15} plain />
                   {busy ? sv.sending : sv.sendReply}

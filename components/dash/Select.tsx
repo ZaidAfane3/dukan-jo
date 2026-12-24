@@ -3,7 +3,7 @@
 /* The dashboard's dropdown: the gooey menu (owner, 10 Dec 2026: every dropdown in the dashboard and Diwan, and the account
    menu at the top). A beige pill that drops a liquid panel, the two joined by an SVG "metaball" filter, rows sliding in one
    after another, a Lavender dot on the chosen row, the chevron turning. Rebuilt in React from the redesign mock-up
-   (redesign/wip/gooey.js), with the original's spring numbers.
+  , with the original's spring numbers.
 
    Based on easyui Gooey Menu (https://easyui.site/components/gooey-menu, src/components/ui/GooeyMenu.tsx) — MIT License,
    Copyright (c) 2026 Suraj Maurya. Full text: licenses/gooey-menu-LICENSE.txt. */
@@ -13,7 +13,7 @@ import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from
 import { placeIn, refit, type Rect } from "./gooeyPlace";
 import { createPortal } from "react-dom";
 
-/* ---------- the original's springs, turned into CSS linear() curves (gooey.js:24-31) ---------- */
+/* ---------- the original's springs, turned into CSS linear() curves ---------- */
 /* A spring is simulated once (stiffness k, damping c, mass m) and sampled into a linear() easing, so the browser plays
    the same motion framer-motion would, without a JavaScript animation loop. */
 function spring(k: number, c: number, m = 1) {
@@ -196,7 +196,7 @@ export function GooeyMenu({
     return () => ro.disconnect();
   }, [geo, open, height, maxHeight, anchor, align]);
 
-  /* a press outside, the window changing size, or the page scrolling under it closes it (gooey.js:212-214) */
+  /* a press outside, the window changing size, or the page scrolling under it closes it */
   useEffect(() => {
     if (!mounted || !open) return;
     const layer = () => box.current?.closest(".dk-gx-layer");
@@ -382,7 +382,7 @@ export function GooeyMenu({
 export type SelectOption = { value: string; label: React.ReactNode; disabled?: boolean };
 
 /**
- * The drop-in for a native <select> (gooey.js:113-207): the beige pill shows the chosen option's words (or the
+ * The drop-in for a native <select>: the beige pill shows the chosen option's words (or the
  * placeholder, muted), and opens the liquid list. Keyboard: Enter, Space or the arrows open it; in the list the arrows,
  * Home and End move, Enter or Space choose, Escape closes, Tab leaves. With `name` a hidden input carries the value, so a
  * <form> still sends it.
@@ -433,7 +433,7 @@ export function Select({
   };
   const close = (refocus: boolean) => {
     setOpen(false);
-    /* after the fold starts, the keyboard goes back to the pill (gooey.js:186) */
+    /* after the fold starts, the keyboard goes back to the pill */
     if (refocus) window.setTimeout(() => trig.current?.focus({ preventScroll: true }), reduced() ? 0 : 90);
   };
   const choose = (i: number) => {

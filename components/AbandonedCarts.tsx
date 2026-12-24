@@ -27,7 +27,7 @@ import { ArtLeft, ArtReminded, ArtReturned, Arrow, Cog, Tick } from "./cartsFram
 import { InfoNote, marketingNotes } from "./dash/InfoNote";
 import { Jod } from "./Jod";
 
-/* Marketing > Abandoned carts, as the owner's mock-up of 8 Dec 2026 draws it (redesign/wip/carts-redesign.js), with the
+/* Marketing > Abandoned carts, as the owner's mock-up of 8 Dec 2026 draws it, with the
    owner's top card of 16 Dec 2026 ("three frames", components/cartsFrames.css): the money waiting in carts on a Dark side,
    and the road a cart takes (left → reminded → came back) as three framed pictures with their counts; then the owner's
    list of carts of 18 Dec 2026 (components/cartsList.css): a filter by stage, and one row per cart with its customer,
@@ -243,7 +243,7 @@ const P = {
   wheels: "M10.5 20.5C10.5 21.3284 9.8284 22 9 22C8.1716 22 7.5 21.3284 7.5 20.5C7.5 19.6716 8.1716 19 9 19C9.8284 19 10.5 19.6716 10.5 20.5ZM18.5 20.5C18.5 21.3284 17.8284 22 17 22C16.1716 22 15.5 21.3284 15.5 20.5C15.5 19.6716 16.1716 19 17 19C17.8284 19 18.5 19.6716 18.5 20.5Z",
 };
 
-/* the list's icons, the owner's (Bastah-carts-list-prompt.md): the three steps (a cart, an envelope, a tick), and the
+/* the list's icons, the owner's: the three steps (a cart, an envelope, a tick), and the
    person in the circle of a customer with no name */
 const StepCart = () => (
   <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -784,12 +784,9 @@ export function AbandonedCarts() {
 
   return (
     <div className="dash min-h-screen bg-page">
-      {/* PARITY: use <Pill> (the mock-up puts «السلات المتروكة / التذكيرات التلقائية» in the page, above the heading, as a
-          gliding pill shared with the reminders page; until it lands they stay the top bar's tabs) */}
       <DashboardBar active="marketing" subtabs={m.tabs} subHrefs={["/marketing/abandoned-carts", "/marketing/reminders"]} activeSub={0} />
 
       <main data-lang-fade className="cz mx-auto max-w-[1720px] px-5 py-8 md:px-10">
-        {/* PARITY: use <PageHead> (eyebrow with the page's icon, the title with its accent words, the line under it) */}
         <div className="cz-head">
           <div>
             <span className="cz-eyebrow">
@@ -804,7 +801,7 @@ export function AbandonedCarts() {
             </h1>
             <p>{t.sub}</p>
           </div>
-          {/* the period (PARITY: use <Pill>) */}
+          {/* the period */}
           <div className="cz-seg cz-range" role="radiogroup" aria-label={t.period}>
             {r.ranges.map((name, i) => (
               <button key={name} type="button" role="radio" aria-checked={range === i} onClick={() => setRange(i)}>

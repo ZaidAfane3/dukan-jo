@@ -10,7 +10,7 @@ import { usePageTitle } from "./pageTitle";
 import { usePrefs } from "./Prefs";
 import { STORE_PREFIX } from "./siteAddress";
 
-/* The Store design page of the dashboard (mock-up wip/themes-account.js W.design, section 27, 13 Dec 2026): the store
+/* The Store design page of the dashboard (owner, 13 Dec 2026): the store
    designer itself (app/(merchant)/design, components/designer) is not drawn inside the dashboard. This page says what it holds and
    opens it in a new tab, so the dashboard stays where it was (openDesigner.ts), with My themes and the Theme store under
    it. The sidebar's «تصميم المتجر» opens the designer straight away; Bastah's search and the home page's setup step lead
@@ -74,8 +74,6 @@ export function StoreDesign() {
 
   /* a blocked new tab: the designer opens here instead, as it did before */
   const open = () => {
-    /* PARITY: use <Toast> — «فُتح مصمّم المتجر في تبويب جديد» / "The store designer opened in a new tab", with the
-       designer's address and ↗ (mock-up themes-account.js:28) */
     if (!openDesigner()) router.push(DESIGNER_PATH);
   };
 
@@ -84,8 +82,8 @@ export function StoreDesign() {
       <DashboardBar active="store" subtabs={[w.chip]} activeSub={0} />
 
       <main data-lang-fade className="mx-auto max-w-[1280px] px-5 pb-[60px] pt-[26px] md:px-7">
-        {/* PARITY: use <PageHead> — the eyebrow chip with the page's icon, the title with its last words in the purple
-            script, and the line under it (mock-up themes-account.js:282) */}
+        {/* the eyebrow chip with the page's icon, the title with its last words in the purple
+            script, and the line under it */}
         <span className="inline-flex items-center gap-2 rounded-full bg-dk-tint px-3.5 py-[7px] text-[12.5px] font-semibold leading-none text-dk-brand-ink">
           {brushIcon}
           {w.chip}
@@ -167,7 +165,6 @@ export function StoreDesign() {
         </section>
 
         <div className="mt-[18px] flex animate-[sp-up_.7s_cubic-bezier(.22,1,.36,1)_.08s_both] flex-wrap gap-2.5">
-          {/* PARITY: use <Button variant="ghost"> */}
           <Link href="/themes/mine" className="inline-flex items-center rounded-full border border-dk-line bg-white px-[18px] py-2.5 text-[13px] font-semibold transition hover:bg-dk-soft">
             {w.mine}
           </Link>

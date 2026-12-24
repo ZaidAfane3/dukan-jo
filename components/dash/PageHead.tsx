@@ -1,6 +1,6 @@
 import { DkIcon, type DkIconName } from "./Icon";
 
-/** The header every merchant page opens with (mock-up head(), html:108-114 and :1132; e.g. mps.js:1515-1519):
+/** The header every merchant page opens with:
     a Lavender-wash eyebrow pill with the page's own two-tone icon and its group name, then the 32px title whose last word is
     the accent word (Aref Ruqaa in Arabic, Amiri italic in English, brand purple), a muted line under it, and the page's
     main button on the far side. Both rows rise in when the page opens (.dk-reveal).

@@ -23,7 +23,7 @@ const PER_GROUP: Record<Group, number> = { 0: 5, 1: 5, 2: 4, 3: 4, 4: 6 };
 
 type Result = { id: string; group: Group; label: string; sub?: string; href: string; icon?: DkIconName };
 
-/* Pages of the dashboard, in the side menu's order (mock-up palItems, html:1458): these are listed as soon as the search is
+/* Pages of the dashboard, in the side menu's order: these are listed as soon as the search is
    focused. The ones after `menu: false` are the app's own extra pages (not in the menu), found only by typing.
    Keywords let "pay", "invoice" or "shipping" find the right place. `icon`: the page's own two-tone icon (mock-up RI). */
 const pages: { href: string; en: string; ar: string; kw: string; icon: DkIconName; menu?: false }[] = [
@@ -186,7 +186,7 @@ export function GlobalSearch() {
   }, [number, store.status, store.orders]);
 
   const results = useMemo<Result[]>(() => {
-    /* focused, before typing: every page of the menu (mock-up html:1821-1824) */
+    /* focused, before typing: every page of the menu */
     if (!t) return pages.filter((p) => p.menu !== false).map((p) => ({ id: p.href, group: 4 as Group, label: lang === "ar" ? p.ar : p.en, href: p.href, icon: p.icon }));
     const out: Result[] = [];
     const sym = t.startsWith("#") ? t.slice(1) : t;
@@ -239,7 +239,7 @@ export function GlobalSearch() {
   useEffect(() => {
     const onDown = (e: MouseEvent) => !box.current?.contains(e.target as Node) && setOpen(false);
     const onKey = (e: KeyboardEvent) => {
-      /* Ctrl/⌘ K anywhere, and «/» when not typing somewhere else (mock-up html:1460), focus the search */
+      /* Ctrl/⌘ K anywhere, and «/» when not typing somewhere else, focus the search */
       const typing = e.target instanceof HTMLElement && (e.target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName));
       if (((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") || (e.key === "/" && !typing && !e.ctrlKey && !e.metaKey && !e.altKey)) {
         e.preventDefault();
@@ -305,7 +305,7 @@ export function GlobalSearch() {
           : c.noResults;
 
   /* The pill: 260px at rest; focused, it springs open up to 420px (what the bar has room for), and back when it is left
-     empty; on a phone it has a row of its own (globals.css .dk-isb), from the first paint on (mock-up html:1806-1830, easyui IOSSearchBar's spring: stiffness 200, damping 28, mass 0.85) */
+     empty; on a phone it has a row of its own (globals.css .dk-isb), from the first paint on (easyui IOSSearchBar's spring: stiffness 200, damping 28, mass 0.85) */
   const reduce = useReducedMotion();
   const width = useMotionValue(260);
   const wide = open || typed;
@@ -359,7 +359,7 @@ export function GlobalSearch() {
       style={{ width }}
       className={`dk-isb relative ms-auto${open ? " on" : ""}${typed ? " has" : ""}`}
     >
-      {/* the whole pill is the target (mock-up html:1836) */}
+      {/* the whole pill is the target */}
       <div data-nav-item className="dk-isb-pill" onClick={(e) => e.target === e.currentTarget && input.current?.focus()}>
         <span className="dk-isb-ic" aria-hidden onClick={() => input.current?.focus()}>
           <DkIcon name="search" size={20} />

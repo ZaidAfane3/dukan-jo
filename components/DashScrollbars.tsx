@@ -8,8 +8,7 @@
    Scrolling stays native (wheel, keys, touch); the bar only follows it. Boxes that scroll sideways keep their native bar.
    A box covered by something else (a dialog, a drawer) has its bar hidden, and a bar is cut where its box is (under the
    sticky header, or a panel it scrolls inside). Mounted once by DashboardBar, so it lives only on dashboard pages.
-   Ported from the mock-up's gradient-scroll.js.
-   A box marked data-dsb-gap (the order board's columns, components/Orders.tsx; the mock-up's wip/board-scroll.js) gets
+   A box marked data-dsb-gap (the order board's columns, components/Orders.tsx) gets
    its bar OUTSIDE it instead: centred in the gap on its right side (the grid's gap), beside its cards only (under its
    sticky title, its first child), with 8px free at the top and bottom. */
 
@@ -278,8 +277,7 @@ export function DashScrollbars() {
 /* Boxes that scroll sideways (and the few that scroll both ways) keep their native bar, but it stays see-through until it
    is needed (owner, 10 Dec: "by default hidden unless the cursor is close"): it shows while the pointer is within NEAR px
    of where the box draws it, while the box scrolls, and for HOLD ms after. A data attribute marks a shown box (not a class:
-   the watcher above rescans on every class change). The colours are in globals.css ([data-dsr]). Ported from the mock-up's
-   scroll-reveal.js. */
+   the watcher above rescans on every class change). The colours are in globals.css ([data-dsr]). */
 const NEAR = 48;
 const HOLD = 900;
 

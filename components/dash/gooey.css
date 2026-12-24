@@ -1,5 +1,5 @@
 /* The gooey dropdown (components/dash/Select.tsx, GooeyMenu): a Silver pill that drops a liquid panel, the two joined by
-   an SVG "metaball" filter, rows sliding in one after another, a Lavender dot on the chosen row. Mock-up wip/gooey.js,
+   an SVG "metaball" filter, rows sliding in one after another, a Lavender dot on the chosen row. From the mock-up,
    based on easyui Gooey Menu (MIT, Copyright (c) 2026 Suraj Maurya, licenses/gooey-menu-LICENSE.txt). The spring curves
    come in from the component as CSS variables (--gx-drop, --gx-snap, --gx-row, --gx-chev), since they are worked out from
    the original's spring numbers. Light only. */
@@ -15,7 +15,7 @@
   --gx-shadow: drop-shadow(0 10px 24px rgb(var(--dark) / .14)) drop-shadow(0 2px 6px rgb(var(--dark) / .08));
 }
 
-/* the pill that stands in for a <select> (gooey.js:41-45) */
+/* the pill that stands in for a <select> */
 .dk-gx-trig { display: inline-flex; align-items: center; justify-content: space-between; gap: 10px; min-width: 0; height: var(--gx-h, 44px); padding: 0 18px; border: 0; border-radius: 999px; background: var(--gx-bg); color: var(--gx-fg); font: 500 14px/1.2 var(--font-plex), var(--font-sans), system-ui, sans-serif; letter-spacing: .1px; cursor: pointer; text-align: start; vertical-align: middle; transition: box-shadow .2s; }
 .dk-gx-trig.dk-gx-sm { --gx-h: 36px; padding: 0 14px; font-size: 13px; }
 .dk-gx-trig > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; padding-block: 0.2em; margin-block: -0.2em; }
@@ -44,7 +44,7 @@
 .dk-gx-box::-webkit-scrollbar { display: none; }
 .dk-gx-list { margin: 0; padding: 10px 0; list-style: none; outline: none; }
 
-/* rows (gooey.js:55-59): they wait above, see-through, and slide in one after another (120 ms, then 35 ms apart);
+/* rows: they wait above, see-through, and slide in one after another (120 ms, then 35 ms apart);
    closing, they leave the other way, last row first, 15 ms apart */
 .dk-gx-row, .dk-gx-stag > * { opacity: 0; translate: 0 -10px; transition: background-color .2s ease-out, color .2s ease-out, opacity var(--gx-snap, .3s ease), translate var(--gx-snap, .3s ease); transition-delay: 0ms, 0ms, calc((var(--n, 4) - 1 - var(--i, 0)) * 15ms), calc((var(--n, 4) - 1 - var(--i, 0)) * 15ms); }
 .dk-gx-layer.is-open .dk-gx-row, .dk-gx-layer.is-open .dk-gx-stag > * { opacity: 1; translate: 0 0; transition: background-color .2s ease-out, color .2s ease-out, opacity var(--gx-row, .3s ease), translate var(--gx-row, .3s ease); transition-delay: 0ms, 0ms, calc(120ms + var(--i, 0) * 35ms), calc(120ms + var(--i, 0) * 35ms); }

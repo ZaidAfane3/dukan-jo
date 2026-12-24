@@ -10,8 +10,7 @@ import { KindFailed, notKept } from "./store/words";
 import { storeUrl, STORE_PREFIX } from "./siteAddress";
 import { asDataUrl, QR_COLORS, saveFile, storeQrCode, storeQrPath, storeQrPlate, storeQrPng, storeQrSide, storeQrSvg, type QrColor, type StoreQrPrefs } from "./storeQr";
 
-/* The store's QR code card on the Store link page (mock-up work-in-progress-dashboard-diwan.html:1295, 1572-1576 and the
-   download pill 1681-1731, 1854-1901): the code as it prints (with «امسح للتسوق», the store's name and its address), his
+/* The store's QR code card on the Store link page : the code as it prints (with «امسح للتسوق», the store's name and its address), his
    logo in the middle or not, black or purple, and Download, which opens PNG / SVG, fills a bar while the file is made,
    and ends on a tick. The choices are kept with the store (storeQr.ts STORE_QR_KEY). Diwan can switch the whole card off
    (platform setting store_qr): StoreLink.tsx then leaves it out. */
@@ -218,7 +217,6 @@ export function StoreQrCard({ slug, name, logo, lang, className = "" }: { slug: 
               {w.logo}
               <small className="mt-0.5 block text-xs text-muted">{w.logoHint}</small>
             </div>
-            {/* PARITY: use <Switch> (the shared switch) */}
             <button
               type="button"
               role="switch"
@@ -235,7 +233,6 @@ export function StoreQrCard({ slug, name, logo, lang, className = "" }: { slug: 
 
           <div>
             <span id="qr-color" className="mb-1.5 block text-[12.5px] text-muted">{w.color}</span>
-            {/* PARITY: use <GlidingPill> (the shared segmented control) */}
             <div role="radiogroup" aria-labelledby="qr-color" className="inline-flex flex-wrap gap-0.5 rounded-full bg-dk-soft p-[3px]">
               {(["ink", "brand"] as const).map((k) => (
                 <button

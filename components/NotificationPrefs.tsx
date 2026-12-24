@@ -12,7 +12,7 @@ import { bounceIfSuspended } from "./suspended";
 import { usePageTitle } from "./pageTitle";
 import { SET_ICONS, SettingsTop, TwoTone } from "./Settings";
 
-/* each event's two-tone icon at the start of its row (mock-up themes-account.js:733-734): new orders, the store, a star,
+/* each event's two-tone icon at the start of its row: new orders, the store, a star,
    the truck, a question, the alert badge, the empty box */
 const rowIcons: Record<NotifyEvent, keyof typeof SET_ICONS> = {
   newOrder: "orders",
@@ -39,7 +39,7 @@ const channelIcons: Record<NotifyChannel, React.ReactNode> = {
     </svg>
   ),
 };
-/* the switch columns: 120px and 140px, 62px each on a phone (mock-up themes-account.js:603, 613) */
+/* the switch columns: 120px and 140px, 62px each on a phone */
 const colW: Record<NotifyChannel, string> = { whatsapp: "w-[62px] sm:w-[120px]", email: "w-[62px] sm:w-[140px]" };
 
 /* Which events should reach him by email (and, later, by WhatsApp: each one has its own switch).
@@ -229,7 +229,7 @@ export function NotificationPrefs() {
       <main data-lang-fade className="mx-auto max-w-[860px] px-5 py-8 md:px-10">
         <SettingsTop page="notif" />
 
-        {/* the mock-up's table card (themes-account.js:599-613): 28px corners, a thin line, rising in as the page opens */}
+        {/* the mock-up's table card: 28px corners, a thin line, rising in as the page opens */}
         <section className="overflow-hidden rounded-[28px] border border-fg/10 bg-card animate-[fadeIn_0.5s_cubic-bezier(.22,1,.36,1)_both]">
           <div className="flex flex-wrap items-center justify-between gap-2.5 px-3.5 py-4 sm:px-[22px] sm:py-5">
             <p className="text-[13px] text-muted">{c.hint}</p>
@@ -273,7 +273,7 @@ export function NotificationPrefs() {
           ) : (
             <ul aria-busy={phase === "loading"}>
               {phase === "loading" && <li className="sr-only" role="status">{c.loading}</li>}
-              {/* the delivery company rating row was removed on the owner's word (16 Dec 2026); its id stays in NOTIFY_EVENTS
+              {/* the delivery company rating has no row (owner, 16 Dec 2026); its id stays in NOTIFY_EVENTS
                   because saved choices use it */}
               {NOTIFY_EVENTS.filter((e) => e !== "shippingRating").map((event, i) => (
                 /* rows fade in one after another, 0.04s apart, and shade on hover */
@@ -303,9 +303,7 @@ export function NotificationPrefs() {
                         </span>
                       </span>
                     ) : (
-                      /* the mock-up's switch: Lavender when on (its Liquid Glass switch, wip/glass-switch.js), 42 by 24, the knob
-                         springs across.
-                         PARITY: use <Switch> (the shared glass switch, build-shared-2026-12-13) once merged. */
+                      /* the mock-up's switch: Lavender when on, 42 by 24, the knob springs across */
                       <label key={ch} className={`grid ${colW[ch]} cursor-pointer place-items-center`}>
                         <input type="checkbox" role="switch" checked={prefs[event][ch]} onChange={() => toggle(event, ch)} className="peer sr-only" aria-label={`${labels[event]}: ${c[ch]}`} />
                         <span aria-hidden className="relative h-6 w-[42px] rounded-full bg-dk-line transition-colors duration-300 peer-checked:bg-ink peer-focus-visible:shadow-[0_0_0_3px_rgb(var(--primary)/.3)] peer-checked:[&>span]:translate-x-[18px] rtl:peer-checked:[&>span]:-translate-x-[18px]">

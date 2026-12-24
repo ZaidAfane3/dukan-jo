@@ -24,9 +24,7 @@ const LISTS = { abandoned: "reminders", repurchase: "repurchase" } as const;
 const field =
   "w-full rounded-xl border border-control bg-card px-4 text-sm outline-none transition placeholder:text-muted/70 focus:border-primary focus:ring-2 focus:ring-primary/25";
 
-/* The mock-up's colours for this page (redesign/work-in-progress-dashboard-diwan.html :root): the line, the soft fill, the
-   muted text and the brand's tints. Kept in one place so the shared espresso tokens can replace them in one go.
-   PARITY: use the shared espresso colour tokens once build-shared lands. */
+/* This page's colours: the line, the soft fill, the muted text and the brand's tints, kept in one place */
 const tone = {
   line: "border-dk-line",
   soft: "bg-dk-soft",
@@ -35,7 +33,7 @@ const tone = {
 };
 
 /* The page's icons, drawn like every Bastah icon: a Dark outline over one pale Lavender tint shape (the mock-up's two-tone
-   icons, wip/marketing-pages-support.js P + TT). `tint` is that pale shape; an icon with none is a plain outline. */
+   icons). `tint` is that pale shape; an icon with none is a plain outline. */
 const ICONS = {
   /* the repurchase page's own menu icon (an alarm clock), shown in the heading's eyebrow */
   alarm: { tint: <circle cx="12" cy="13" r="8" />, d: "M12 5C16.4183 5 20 8.5817 20 13C20 17.4183 16.4183 21 12 21C7.5817 21 4 17.4183 4 13C4 8.5817 7.5817 5 12 5ZM12 9L12 13L16 13M3 5.0627C4.1606 3.7467 5.5957 2.7013 7.2042 2M21 5.0627C19.8394 3.7467 18.4043 2.7013 16.7958 2M8 19.9282L6.8038 22M16 19.9282L17.1962 22" },
@@ -199,7 +197,7 @@ export function Reminders({ kind = "abandoned" }: { kind?: "abandoned" | "repurc
   const [discount, setDiscount] = useState("0");
   const [errors, setErrors] = useState<{ name?: string; amount?: string; discount?: string }>({});
   const nameRef = useRef<HTMLInputElement>(null);
-  /* the row just added or switched on/off: it flashes orange for 2.4 s so his eye finds it (the mock-up's mp-flash).
+  /* the row just added or switched on/off: it flashes Lavender for 2.4 s so his eye finds it.
      `n` changes on every flash, so the same row flashes again when he switches it twice. */
   const [flash, setFlash] = useState<{ id: number; n: number } | null>(null);
   const tbodyRef = useRef<HTMLTableSectionElement>(null);
@@ -323,7 +321,7 @@ export function Reminders({ kind = "abandoned" }: { kind?: "abandoned" | "repurc
   return (
     <div className="dash min-h-screen bg-page">
       {/* The repurchase page has no tab row in the mock-up (it is in the side menu). The automatic reminders page keeps its
-          two tabs (carts, reminders) in the bar for now. PARITY: use Pill (the gliding pill tabs above the heading). */}
+          two tabs (carts, reminders) in the bar for now. */}
       <DashboardBar
         active="marketing"
         subtabs={kind === "repurchase" ? [] : m.tabs}
@@ -333,8 +331,7 @@ export function Reminders({ kind = "abandoned" }: { kind?: "abandoned" | "repurc
 
       <main data-lang-fade className="mx-auto max-w-[1720px] px-5 py-8 md:px-10">
         {/* The heading sits on the page, above the card: the eyebrow with the page's menu icon, the title with its last
-            words in the accent colour, the line under it, and the "New reminder" button on the other side.
-            PARITY: use PageHead */}
+            words in the accent colour, the line under it, and the "New reminder" button on the other side. */}
         <span className="inline-flex items-center gap-2 rounded-full bg-dk-tint px-3.5 py-[7px] text-[12.5px] font-semibold leading-none text-dk-brand-ink">
           <Icon2 name={kind === "repurchase" ? "alarm" : "link"} size={15} />
           {c.eyebrow}
@@ -422,19 +419,19 @@ export function Reminders({ kind = "abandoned" }: { kind?: "abandoned" | "repurc
                       </td>
                       <td className={td}>
                         {confirm === r.id ? (
-                          <div className="flex flex-wrap items-center gap-2 text-[12.5px] text-[#c0362c]">
+                          <div className="flex flex-wrap items-center gap-2 text-[12.5px] text-dk-bad">
                             <span>{c.deleteAsk}</span>
-                            <button type="button" onClick={() => remove(r)} className="h-8 rounded-full bg-[#c0362c] px-3 text-xs font-semibold text-white">{c.deleteYes}</button>
+                            <button type="button" onClick={() => remove(r)} className="h-8 rounded-full bg-dk-bad px-3 text-xs font-semibold text-white">{c.deleteYes}</button>
                             <button type="button" ref={askNoRef} onClick={() => setConfirm(null)} className={`h-8 rounded-full border ${tone.line} px-3 text-xs font-semibold text-fg`}>{c.cancel}</button>
                           </div>
                         ) : (
                           <div className="flex items-center gap-1.5">
-                            {/* a round orange-outlined pause/turn-on button with its glyph, and a round trash button */}
+                            {/* a round purple-outlined pause/turn-on button with its glyph, and a round trash button */}
                             <button type="button" onClick={() => toggle(r)} className="inline-flex h-[34px] items-center gap-1.5 whitespace-nowrap rounded-full border border-primary/55 px-3 text-[12.5px] font-semibold text-primary transition duration-200 hover:bg-ink hover:text-onink dk-press">
                               <Glyph d={r.active ? GLYPH.pause : GLYPH.play} size={14} width={2} />
                               {r.active ? c.pause : c.resume}
                             </button>
-                            <button type="button" onClick={() => setConfirm(r.id)} aria-label={c.delete} title={c.delete} className={`grid h-[34px] w-[34px] place-items-center rounded-full border ${tone.line} bg-white text-[#c0362c] transition duration-200 hover:border-transparent hover:bg-[#fbe6e4] hover:text-[#c0362c]`}>
+                            <button type="button" onClick={() => setConfirm(r.id)} aria-label={c.delete} title={c.delete} className={`grid h-[34px] w-[34px] place-items-center rounded-full border ${tone.line} bg-white text-dk-bad transition duration-200 hover:border-transparent hover:bg-dk-bad-tint hover:text-dk-bad`}>
                               <Glyph d={GLYPH.trash} size={16} />
                             </button>
                           </div>

@@ -8,7 +8,7 @@ export type View = { rtl: boolean; width: number; height: number };
 export const GAP = 12;
 
 /** Where the panel goes: under the pill (or over it when there is no room below), lined up with the pill's start edge
-    (its right edge in Arabic), kept 8px inside the window (gooey.js:107-112). Never taller than the room on that side:
+    (its right edge in Arabic), kept 8px inside the window. Never taller than the room on that side:
     the rest scrolls inside it (.dk-gx-box overflow-y: auto). A taller panel ran off the bottom of a short window, and
     the page scrolling closes it, so its last rows could not be reached (owner, 19 Dec 2026: the store menu «متجر عطور») */
 export function placeIn(r: Pick<DOMRect, "left" | "right" | "top" | "bottom">, w: number, h: number, align: "start" | "end", view: View): Rect {

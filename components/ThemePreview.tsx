@@ -19,8 +19,8 @@ const SPEED = 28; /* px a second, while it scrolls by itself */
     leaves it.
     With `scroll` the picture is a plain scrolling area (the preview window). */
 /* With `sample` the theme is always shown on its own made-up store, never on the store of whoever is looking (Diwan). */
-/* With `still` it is the merchant pages' picture (My themes, the theme store, the payment window: the redesign mock-up,
-   themes-account.js .ta-pic): no browser frame, 18px corners, the top of the page standing still; on hover the page slides
+/* With `still` it is the merchant pages' picture (My themes, the theme store, the payment window: the redesign
+   mock-up): no browser frame, 18px corners, the top of the page standing still; on hover the page slides
    down slowly (7 seconds) and, with `onOpen`, a dark «معاينة» label with an eye fades in at the corner. Pressing it opens
    the preview window. */
 export function ThemePreview({

@@ -1,31 +1,22 @@
-/* Marketing > Abandoned carts (components/AbandonedCarts.tsx): the owner's mock-up of 8 Dec 2026
-   (redesign/wip/carts-redesign.js), on the mock-up's own colours (the espresso palette). Everything is under .cz, so
+/* Marketing > Abandoned carts (components/AbandonedCarts.tsx): the owner's mock-up of 8 Dec 2026. Everything is under .cz, so
    nothing here reaches another page; class names keep the mock-up's cz- start (never a bare Tailwind name like "ring"). */
 
-/* The colours the dashboard's tokens (app/globals.css) already have come from them; the rest are the mock-up's own
-   light values, which the tokens don't have yet (PARITY: use the shared colour tokens from build-shared once merged). */
+/* the dashboard's colours (app/globals.css) */
 .cz {
   --cz-ink: rgb(var(--dark));
   --cz-muted: rgb(var(--muted-text));
   --cz-line: rgb(var(--silver));
   --cz-soft: rgb(var(--neutral));
   --cz-white: rgb(var(--card));
-  --cz-page: rgb(var(--page));
-  --cz-brand: rgb(var(--brand));
-  --cz-brand-deep: rgb(var(--brand-deep));
   --cz-brand-ink: rgb(var(--purple-text));
   --cz-brand-tint: rgb(var(--lavender-wash));
-  --cz-good: rgb(var(--success));
-  --cz-warn: #8a6100;
-  --cz-warn-tint: #fff4d6;
-  --cz-ease: cubic-bezier(0.22, 1, 0.36, 1);
   color: var(--cz-ink);
 }
-/* two-tone icons (the icon rule: espresso line, one cream-orange shape) */
+/* two-tone icons (the icon rule: Dark line, one Lavender-tint shape) */
 .cz-tt .tn { fill: rgb(var(--lavender-tint)); stroke: none; }
 .cz-tt .ln { fill: none; stroke: currentColor; }
 
-/* ---------- the head (PARITY: the shared PageHead replaces .cz-head's eyebrow, title and line) ---------- */
+/* ---------- the head ---------- */
 .cz-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; margin: 4px 0 22px; flex-wrap: wrap; }
 .cz-eyebrow { display: inline-flex; align-items: center; gap: 8px; background: var(--cz-brand-tint); color: var(--cz-brand-ink); border-radius: 999px; padding: 7px 14px; font-size: 12.5px; line-height: 1; font-weight: 600; margin-bottom: 14px; }
 .cz-head h1 { margin: 0; font-size: 32px; font-weight: 700; line-height: 1.2; letter-spacing: -0.01em; }
@@ -45,68 +36,24 @@ html[lang="ar"] .cz-head h1 em { font-style: normal; font-size: 1.12em; font-fam
 @media (prefers-reduced-motion: reduce) { .cz-helpbox { animation: none; } }
 .cz-head p { margin: 6px 0 0; color: var(--cz-muted); max-width: 620px; font-size: 14px; }
 
-/* the period, the chips' row and the sort: pill switches (PARITY: the shared gliding Pill) */
+/* the period: a pill switch */
 .cz-seg { display: inline-flex; background: var(--cz-soft); border-radius: 999px; padding: 3px; gap: 2px; flex-wrap: wrap; }
 .cz-seg button { padding: 5px 13px; border-radius: 999px; font-size: 12.5px; color: var(--cz-muted); background: none; border: 0; cursor: pointer; transition: background 0.25s, color 0.25s; }
 .cz-seg button[aria-checked="true"] { background: var(--cz-white); color: var(--cz-ink); box-shadow: 0 1px 2px rgb(var(--dark) / 0.1); }
 .cz-range button { padding: 8px 15px; font-size: 13px; }
 
-/* ---------- the box: tools, then the carts ---------- */
+/* ---------- the box: the export button, then the carts ---------- */
 .cz-box { padding: 20px 22px; border: 1px solid var(--cz-line); border-radius: 18px; background: var(--cz-white); }
-.cz-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-bottom: 16px; }
-.cz-q { position: relative; flex: 1 1 220px; display: flex; align-items: center; }
-.cz-q svg { position: absolute; inset-inline-start: 14px; color: var(--cz-muted); pointer-events: none; }
-.cz-q input { width: 100%; height: 40px; padding-inline: 40px 14px; margin: 0; border-radius: 999px; border: 1px solid rgb(var(--control)); background: var(--cz-white); font-size: 14px; color: var(--cz-ink); outline: none; transition: border-color 0.2s; }
-.cz-q input::placeholder { color: var(--cz-muted); opacity: 0.8; }
-.cz-q input:focus { border-color: var(--cz-brand-ink); }
-.cz-chips { display: flex; flex-wrap: wrap; gap: 6px; }
-.cz-chip { display: inline-flex; align-items: center; gap: 6px; height: 36px; padding: 0 14px; border-radius: 999px; border: 1px solid var(--cz-line); background: var(--cz-white); color: var(--cz-ink); font-size: 12.5px; font-weight: 600; cursor: pointer; transition: border-color 0.2s, background 0.2s; }
-.cz-chip i { font-style: normal; min-width: 20px; height: 20px; padding: 0 6px; border-radius: 999px; display: grid; place-items: center; background: var(--cz-soft); color: var(--cz-muted); font-size: 11px; }
-.cz-chip:hover { border-color: var(--cz-ink); }
-.cz-chip[aria-checked="true"] { background: var(--cz-ink); color: var(--cz-page); border-color: var(--cz-ink); }
-.cz-chip[aria-checked="true"] i { background: #ffffff2e; color: var(--cz-page); }
-.cz-sort button { height: 30px; padding: 0 12px; font-size: 12px; font-weight: 600; }
 .cz-exp { display: inline-flex; align-items: center; gap: 6px; height: 36px; padding: 0 14px; border-radius: 999px; border: 1px solid var(--cz-line); background: var(--cz-white); color: var(--cz-ink); font-size: 13px; font-weight: 600; cursor: pointer; transition: border-color 0.2s; }
 .cz-exp:hover:not(:disabled) { border-color: var(--cz-ink); }
 .cz-exp:disabled { opacity: 0.5; cursor: not-allowed; }
 .cz-box :focus-visible { outline: 2px solid var(--cz-brand-ink); outline-offset: 2px; }
 
-/* the carts: cards that rise in one after another and lift on hover */
-.cz-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 12px; }
-.cz-card { min-width: 0; display: grid; gap: 14px; padding: 16px; border: 1px solid var(--cz-line); border-radius: 18px; background: var(--cz-white); transition: border-color 0.25s, box-shadow 0.25s, transform 0.25s var(--cz-ease); animation: czIn 0.5s var(--cz-ease) both; }
-.cz-card:hover { border-color: color-mix(in srgb, var(--cz-brand) 45%, var(--cz-line)); box-shadow: 0 14px 30px -22px rgb(var(--dark) / 0.45); transform: translateY(-2px); }
-@keyframes czIn { from { opacity: 0; transform: translateY(10px); } }
-.cz-card header { display: flex; align-items: center; gap: 10px; }
-.cz-card header > div { flex: 1; min-width: 0; }
-.cz-card header b { display: block; font-size: 14.5px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding-block: 0.2em; margin-block: -0.2em; }
-.cz-card header small { color: var(--cz-muted); font-size: 12px; }
-.cz-av { width: 38px; height: 38px; border-radius: 50%; display: grid; place-items: center; flex: none; background: var(--cz-soft); font-size: 14px; font-weight: 700; }
-.cz-heat { display: inline-flex; align-items: center; gap: 4px; height: 24px; padding: 0 10px; border-radius: 999px; font-size: 11.5px; font-weight: 600; white-space: nowrap; cursor: default; }
-.cz-heat.hot { background: var(--cz-brand-tint); color: var(--cz-brand-ink); }
-.cz-heat.warm { background: var(--cz-warn-tint); color: var(--cz-warn); }
-.cz-heat.cold { background: var(--cz-soft); color: var(--cz-muted); }
-.cz-prods { display: flex; align-items: center; gap: 12px; padding: 10px; border-radius: 14px; background: var(--cz-soft); min-width: 0; }
-.cz-stack { display: flex; flex: none; }
-.cz-thumb { position: relative; width: 42px; height: 42px; border-radius: 12px; overflow: hidden; box-shadow: 0 0 0 2px var(--cz-soft); }
-.cz-stack > * + * { margin-inline-start: -12px; }
-.cz-more { width: 42px; height: 42px; border-radius: 12px; display: grid; place-items: center; background: var(--cz-ink); color: var(--cz-page); font-size: 12px; font-weight: 700; box-shadow: 0 0 0 2px var(--cz-soft); position: relative; }
-.cz-pn { min-width: 0; }
-.cz-pn span { display: block; font-size: 13px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding-block: 0.2em; margin-block: -0.2em; }
-.cz-pn small { color: var(--cz-muted); font-size: 12px; }
-.cz-card footer { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
-.cz-tot { font-size: 19px; font-weight: 700; white-space: nowrap; }
-.cz-tot small { font-size: 12px; color: var(--cz-muted); font-weight: 600; }
-.cz-sent { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; color: var(--cz-good); font-weight: 600; white-space: nowrap; }
-/* what a cart's automatic reminders do next (no button: they go by themselves); bell and Purple text while one is coming */
-.cz-auto { margin-inline-start: auto; display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; color: var(--cz-muted); text-align: end; }
-.cz-auto.going { color: var(--cz-brand-ink); }
-.cz-back { margin-inline-start: auto; display: inline-flex; align-items: center; gap: 4px; font-size: 12px; font-weight: 600; color: var(--cz-good); white-space: nowrap; }
 .cz-empty { display: grid; justify-items: center; gap: 6px; padding: 40px 10px; text-align: center; color: var(--cz-muted); }
 .cz-empty p { margin: 0; font-size: 13px; }
 .cz-sk { border-radius: 18px; background: var(--cz-soft); animation: czPulse 1.4s ease-in-out infinite; }
 @keyframes czPulse { 50% { opacity: 0.55; } }
 
 @media (prefers-reduced-motion: reduce) {
-  .cz-card, .cz-sk { animation: none !important; }
-  .cz-card, .cz-card:hover { transform: none !important; }
+  .cz-sk { animation: none !important; }
 }

@@ -407,7 +407,7 @@ export type Content = {
   };
   support: {
     title: string;
-    /* the page header (mock-up mps.js:1424): the eyebrow's group name and the title, its last word the accent word */
+    /* the page header: the eyebrow's group name and the title, its last word the accent word */
     eyebrow: string;
     h1: [string, string];
     /* a date of today in the list and the conversation: «اليوم · 5:53 م» (owner, 10 Dec) */

@@ -1,16 +1,14 @@
-/* The look My themes and the theme store share (the redesign mock-up, redesign/wip/themes-account.js and the main file's
-   .btn / .ta-pill / .ta-ib): pill buttons that lift a pixel on hover and press in a little, small rounded labels, round
-   icon buttons, thin Silver lines and the soft shadow. Colours the dashboard has no token for yet are the mock-up's own:
-   line dk-line, the pale purple dk-tint with its words dk-brand-ink, green dk-good on dk-good-tint, red #c0362c on #fbe6e4. */
+/* The look My themes and the theme store share (from the redesign mock-up): pill buttons that lift a pixel on hover and press in a little, small rounded labels, round
+   icon buttons, thin Silver lines and the soft shadow. Colours: line dk-line,
+   the pale purple dk-tint with its words dk-brand-ink, green dk-good on dk-good-tint, red dk-bad on dk-bad-tint. */
 
 import { TwoTone, type KLName } from "./themeIcons";
 
-/* PARITY: use the shared dark button (build-shared-2026-12-13): the dark pill. Until it lands the main button keeps the
-   dashboard's `ink` colour (Lavender), in the mock-up's pill shape. */
+/* the main button has the dashboard's `ink` colour (Lavender), in the mock-up's pill shape */
 const btn = "inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-full font-semibold transition duration-200 hover:-translate-y-px dk-press disabled:pointer-events-none disabled:opacity-60";
 export const btnInk = `${btn} bg-ink text-onink hover:bg-deep`;
 export const btnGhost = `${btn} border border-dk-line bg-card text-fg hover:bg-soft`;
-export const btnBad = `${btn} bg-[#c0362c] text-white hover:brightness-110`;
+export const btnBad = `${btn} bg-dk-bad text-white hover:brightness-110`;
 
 /* the round 32px icon buttons beside a theme's name (rename, preview) and the windows' × */
 export const roundBtn = "grid h-8 w-8 shrink-0 place-items-center rounded-full border border-dk-line bg-card text-muted transition hover:bg-soft hover:text-fg";
@@ -47,9 +45,8 @@ export const fadeUp = (delay = 0, duration = 0.45) => ({
   transition: { duration, delay, ease: EASE },
 });
 
-/** The head both pages open with (mock-up html:1132 head()): an eyebrow chip with the page's own sidebar icon (owner, 12 Dec), a big title
-    whose last words are in the brand's script style, a short line, and the page's own button on the right.
-    PARITY: use <PageHead> (build-shared-2026-12-13): the dashboard-wide head replaces this one when it lands. */
+/** The head both pages open with : an eyebrow chip with the page's own sidebar icon (owner, 12 Dec), a big title
+    whose last words are in the brand's script style, a short line, and the page's own button on the right. */
 export function ThemesHead({ icon, chip, title, sub, lang, children }: { icon: KLName; chip: string; title: readonly string[]; sub?: string; lang: "en" | "ar"; children?: React.ReactNode }) {
   return (
     <header>

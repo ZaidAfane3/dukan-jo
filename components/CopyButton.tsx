@@ -4,8 +4,7 @@
    Built on Arc's Copy button, the one shown on https://uiarc.dev/components/button ("Feedback and states"); source:
    https://uiarc.dev/components/copy-button (registry: https://uiarc.dev/r/copy-button.json). MIT License,
    Copyright (c) 2026 Elia Kuratli (licenses/uiarc-LICENSE.txt). Rebuilt here with framer-motion (Arc uses "motion",
-   the same library under its new name), Tailwind, our two-tone icon colours and Arabic + English words. The original
-   files and the licence are kept in Downloads/Dukkan-QA/animations/copy-button.
+   the same library under its new name), Tailwind, our two-tone icon colours and Arabic + English words.
 
    Two sizes, as the owner asked: "icon", a small icon-only button for tight places (beside a value, in a table row, a
    menu), and "big", the icon with a word ("Copy" rolls to "Copied") where there is room. Rows that are themselves the

@@ -2,7 +2,7 @@
 
 /* The dashboard's one-of-many groups (owner, 10 Dec 2026: "apply this for any pills we have"): tabs, segmented switches
    and filter chips share one pill that glides from the old option to the new one, options press like every button
-   (components/PressFeel.tsx), and labels brighten on hover. Rebuilt in React from the redesign mock-up (redesign/wip/pill-nav.js), with the
+   (components/PressFeel.tsx), and labels brighten on hover. Rebuilt in React from the redesign mock-up, with the
    original's springs: springMorph {220, 32, 1} moves the pill.
 
    Based on easyui Pill Navigation (https://easyui.site/components/pill-navigation, src/components/ui/PillNavigation.tsx
@@ -20,8 +20,8 @@ export type PillOption = { value: string; label: React.ReactNode; count?: number
 /**
  * A row of options with one gliding pill under the chosen one.
  * - variant "tabs": a soft track with a white pill (the mock-up's .tabs); "segment": the same, options of equal width;
- *   "chips": separate chips, the chosen one Dark (the Support filter, mps.js .mp-chip); add face="outline" for the
- *   white outlined chips (html .chip).
+ *   "chips": separate chips, the chosen one Dark (the Support filter); add face="outline" for the
+ *   white outlined chips.
  * - role: "tablist" (tabs) or "radiogroup" (chips and segments) by default; the options are tabs / radios to match.
  *   The arrow keys move the choice (the right way in Arabic and English), Home and End jump to the ends.
  * - count: a quieter number after the words («الكل 12»). lead: a word before the row («عرض»).

@@ -1,6 +1,6 @@
 /* The "your store is ready" card at the end of the setup (components/StoreReadyCard.tsx): white, with the two ends of a cut
-   satin ribbon at its sides (openRibbon.ts) and the words in the gap. Owner's design, 22 Dec 2026
-   (Bastah-store-open-light-prompt.md). The card reacts to its own width, not the window's. */
+   satin ribbon at its sides (openRibbon.ts) and the words in the gap. Owner's design, 22 Dec 2026.
+   The card reacts to its own width, not the window's. */
 .rb {
   --rb-dark: rgb(var(--dark));
   /* the plum and the outline are this card's own colours (owner's art) */

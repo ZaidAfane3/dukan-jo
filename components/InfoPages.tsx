@@ -98,8 +98,7 @@ export const TITLE_SIGNS_WORDS = {
   ar: "لا يمكن أن يحتوي العنوان على العلامتين < و >، لذلك تُحذفان عند الحفظ.",
 };
 
-/* The info pages, as the mock-up draws them (work-in-progress-dashboard-diwan.html + wip/marketing-pages-support.js
-   «22 · info pages»): two screens, «السياسات» (Bastah's return, terms and privacy policies, then his own) and «الصفحات»
+/* The info pages, as the mock-up draws them: two screens, «السياسات» (Bastah's return, terms and privacy policies, then his own) and «الصفحات»
    (his other pages), each opening a full-page editor with a formatting bar and a side panel.
 
    Policies start empty (owner, 9 Dec): a store has no return, terms or privacy page until he turns on «استخدم السياسة
@@ -110,7 +109,6 @@ export const TITLE_SIGNS_WORDS = {
 /* the mock-up's colours (the purple palette): its ink, lines, soft fills and muted words */
 const field =
   "w-full rounded-xl border border-control bg-white px-3.5 text-sm text-fg outline-none transition placeholder:text-muted/80 focus:border-fg focus:shadow-[0_0_0_3px_rgb(var(--dark)/.1)]";
-/* PARITY: use the shared dark button (dark «ink» button and the ghost one; the shared buttons are built on build-shared-2026-12-13) */
 const btnInk = `inline-flex items-center justify-center gap-2 rounded-full bg-btn-ink px-4 text-[13px] font-semibold text-white transition hover:-translate-y-px hover:bg-btn-ink-hover dk-press`;
 const btnGhost = "inline-flex items-center justify-center gap-2 rounded-full border border-dk-line bg-white px-4 text-[13px] font-semibold text-fg transition hover:-translate-y-px dk-press";
 
@@ -511,8 +509,7 @@ const s18 = { width: 18, height: 18, viewBox: "0 0 24 24", fill: "none", stroke:
 
 /* ---------------------------------------------------------------- the page head */
 
-/* PARITY: use <PageHead> (eyebrow pill with the page's icon, 32px title with its accent word, line, main button; built on
-   build-shared-2026-12-13). Drawn here with the page's own words until then. */
+/* eyebrow pill with the page's icon, 32px title with its accent word, line, main button */
 function Head({ eyebrow, title, lead, right }: { eyebrow: string; title: [string, string]; lead?: string; right?: React.ReactNode }) {
   return (
     <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}>
@@ -984,8 +981,8 @@ export function InfoPages({ screen }: { screen: "policies" | "pages" }) {
   const sameName = (p: InfoPage) => sameNamePage(mine, p.id, tl, p.title[tl] ?? "");
   return (
     <Shell screen={screen}>
-      {/* PARITY: the mock-up's ghost «تخصيص» (gear) button opens «تخصيص الصفحات» (shared.md §18), a screen the app does not
-          have yet: left out until that screen is built, so it never leads nowhere */}
+      {/* the mock-up's «تخصيص» (gear) button opens «تخصيص الصفحات», a screen the app does not have yet:
+          left out until that screen is built, so it never leads nowhere */}
       <Head eyebrow={c.group} title={[c.yours, ""]} lead={c.yoursLead} right={ready && mine.length === 0 ? undefined : <button type="button" onClick={() => openNew(false)} className={`${btnInk} h-10 px-4`}>+ {c.newPage}</button>} />
       {kept.state === "failed" ? (
         <KindFailed lang={lang} kinds={["pages"]} />
@@ -1006,7 +1003,6 @@ export function InfoPages({ screen }: { screen: "policies" | "pages" }) {
               </svg>
               <input type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder={c.searchPh} aria-label={c.searchPh} autoComplete="off" className={`${field} h-10 ps-[42px]`} />
             </label>
-            {/* PARITY: use <GooeyDropdown> (the mock-up's sort list; built on build-shared-2026-12-13) */}
             <select value={sort} onChange={(e) => setSort(Number(e.target.value))} aria-label={c.sort} className={`${field.replace("w-full ", "")} h-10 w-auto shrink-0 cursor-pointer px-3 text-[13px]`}>
               {c.sorts.map((s, i) => <option key={s} value={i}>{s}</option>)}
             </select>
@@ -1184,8 +1180,6 @@ function Editor({
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [draft.id, draft.published, asking, lang],
   );
-  /* PARITY: use <Toast> («تم حفظ الصفحة» + title on save, «عاد نص قالب بسطة» / «يمكنك تعديل النص الآن» on the switch;
-     built on build-shared-2026-12-13). Until then the switch says it in its own hint line below. */
   const saving = useSending();
   /* what he had when it opened (or last saved): the side panel's choices and the text as the box reads it back */
   const startDraft = useRef(JSON.stringify(draft));
@@ -1593,8 +1587,6 @@ function Editor({
         </button>
         <span className="text-muted">{policy ? c.pathPol : c.pathPages}</span>
       </div>
-      {/* PARITY: use the shared top bar's crumb (build-shared-2026-12-13): the mock-up puts the policy's title there while
-          its editor is open (mps.js pgEditor); the app's top bar has no crumb yet */}
       <Head
         eyebrow={policy ? c.policies : c.pagesTab}
         title={heading}
@@ -1623,7 +1615,6 @@ function Editor({
                 <b id="pe-auto-l" className="block text-[15px] font-semibold">{c.autoUse}</b>
                 <small className="mt-[3px] block text-[12.5px] leading-relaxed text-muted">{lock ? c.autoOn : hasText ? c.autoOff : c.autoEmpty}</small>
               </div>
-              {/* PARITY: use <GlassSwitch> (built on build-shared-2026-12-13) */}
               <label className="relative shrink-0 cursor-pointer">
                 <input type="checkbox" role="switch" checked={lock} onChange={toggleAuto} aria-labelledby="pe-auto-l" className="peer sr-only" />
                 <span aria-hidden dir="ltr" className="relative block h-6 w-11 rounded-full bg-dk-line transition-colors peer-checked:bg-ink peer-focus-visible:shadow-[0_0_0_3px_rgb(var(--primary)/.35)] peer-checked:[&>span]:left-[22px]">
@@ -1654,7 +1645,7 @@ function Editor({
             <div>
               <label htmlFor="pg-title" className="mb-1.5 flex items-center gap-1 text-[13px] font-semibold">
                 {c.titleL}
-                <span aria-hidden className="text-[#c0362c]">*</span>
+                <span aria-hidden className="text-dk-bad">*</span>
                 {/* how much room is left, like the content's count beside it (pages test: a long title stopped with no sign) */}
                 {!lock && <span dir="ltr" className={`ms-auto text-xs tabular-nums ${draft.title.length >= PAGE_TITLE_MAX ? "font-semibold text-amber-800" : "font-medium text-muted"}`}>{`${draft.title.length} / ${PAGE_TITLE_MAX}`}</span>}
               </label>
@@ -1679,9 +1670,9 @@ function Editor({
                 autoComplete="off"
                 aria-required
                 aria-invalid={!!errors.title}
-                className={`${field} h-[46px] text-sm ${lock ? "!bg-dk-cream text-dk-ink-2" : ""} ${errors.title ? "!border-[#c0362c] shadow-[0_0_0_3px_rgba(192,54,44,.18)]" : ""}`}
+                className={`${field} h-[46px] text-sm ${lock ? "!bg-dk-cream text-dk-ink-2" : ""} ${errors.title ? "!border-dk-bad shadow-[0_0_0_3px_rgba(192,54,44,.18)]" : ""}`}
               />
-              <AnimatePresence>{errors.title && <motion.p key="t" initial={{ x: -3 }} animate={{ x: [3, -3, 0] }} className="mt-1.5 text-xs text-[#c0362c]" role="alert">{errors.title}</motion.p>}</AnimatePresence>
+              <AnimatePresence>{errors.title && <motion.p key="t" initial={{ x: -3 }} animate={{ x: [3, -3, 0] }} className="mt-1.5 text-xs text-dk-bad" role="alert">{errors.title}</motion.p>}</AnimatePresence>
               {!errors.title && !lock && sameNamePage(pagesNow.current, draft.id, tl, draft.title) && <p role="status" className="mt-1.5 text-xs font-semibold text-amber-800">{SAME_NAME_WORDS[lang]}</p>}
               {!lock && titleHasDroppedSigns(draft.title) && <p role="status" className="mt-1.5 text-xs font-semibold text-amber-800">{TITLE_SIGNS_WORDS[lang]}</p>}
               {!lock && (titleCut || draft.title.length >= PAGE_TITLE_MAX) && <p aria-live="polite" className="mt-1.5 text-xs font-semibold text-amber-800">{titleCut ? c.titleCut : c.titleFull}</p>}
@@ -1690,10 +1681,10 @@ function Editor({
             <div>
               <span id="pg-content-l" className="mb-1.5 flex items-center gap-1 text-[13px] font-semibold">
                 {c.contentL}
-                <span aria-hidden className="text-[#c0362c]">*</span>
+                <span aria-hidden className="text-dk-bad">*</span>
                 <span dir="ltr" className="ms-auto text-xs font-medium text-muted">{`${countNum(len)} / ${countNum(RICH_MAX)}`}</span>
               </span>
-              <div className={`overflow-hidden rounded-[14px] border bg-white transition focus-within:border-fg focus-within:shadow-[0_0_0_3px_rgb(var(--dark)/.1)] ${errors.content ? "border-[#c0362c]" : "border-control"} ${lock ? "!bg-dk-cream" : ""}`}>
+              <div className={`overflow-hidden rounded-[14px] border bg-white transition focus-within:border-fg focus-within:shadow-[0_0_0_3px_rgb(var(--dark)/.1)] ${errors.content ? "border-dk-bad" : "border-control"} ${lock ? "!bg-dk-cream" : ""}`}>
                 {rich && (
                   <>
                     <div className="border-b border-dk-line bg-dk-cream p-2">
@@ -1701,8 +1692,6 @@ function Editor({
                         label={c.tools}
                         disabled={lock}
                         lead={
-                          /* PARITY: use <GooeyDropdown> for «نوع النص» (built on build-shared-2026-12-13): in the mock-up it is a
-                             full-width pill on its own row above the buttons */
                           <select disabled={lock} value={marks.block} aria-label={c.blockType} onChange={(e) => run("formatBlock", e.target.value)} className="dk-tg-select">
                             <option value="p">{c.para}</option>
                             <option value="h2">{c.h2}</option>
@@ -1755,7 +1744,7 @@ function Editor({
                         />
                         <button type="button" onClick={addLink} className={`${btnInk} h-8 px-3 text-xs`}>{c.linkAdd}</button>
                         <button type="button" onClick={cancelLink} className={`${btnGhost} h-8 px-3 text-xs`}>{c.cancel}</button>
-                        {errors.url && <p role="alert" className="m-0 basis-full text-xs text-[#c0362c]">{errors.url}</p>}
+                        {errors.url && <p role="alert" className="m-0 basis-full text-xs text-dk-bad">{errors.url}</p>}
                       </div>
                     )}
                   </>
@@ -1796,7 +1785,7 @@ function Editor({
                   className={`pe-ed relative max-h-[560px] min-h-[260px] overflow-auto px-4 py-3.5 text-[14.5px] leading-[1.8] outline-none ${lock ? "cursor-default text-dk-ink-2" : ""} before:pointer-events-none before:absolute before:start-4 before:top-3.5 before:text-muted before:content-[attr(data-ph)] [&_a]:text-dk-brand-ink [&_a]:underline [&_h2]:mb-2.5 [&_h2]:mt-1.5 [&_h2]:text-xl [&_h2]:font-bold [&_h3]:mb-2 [&_h3]:mt-1 [&_h3]:text-[16.5px] [&_h3]:font-semibold [&_ol]:mb-2.5 [&_ol]:list-decimal [&_ol]:ps-[22px] [&_p]:mb-2.5 [&_ul]:mb-2.5 [&_ul]:list-disc [&_ul]:ps-[22px]`}
                 />
               </div>
-              <AnimatePresence>{errors.content && <motion.p key="c" initial={{ x: -3 }} animate={{ x: [3, -3, 0] }} className="mt-1.5 text-xs text-[#c0362c]" role="alert">{errors.content}</motion.p>}</AnimatePresence>
+              <AnimatePresence>{errors.content && <motion.p key="c" initial={{ x: -3 }} animate={{ x: [3, -3, 0] }} className="mt-1.5 text-xs text-dk-bad" role="alert">{errors.content}</motion.p>}</AnimatePresence>
             </div>
 
             {/* under the boxes, so nothing moves while he types */}
@@ -1857,7 +1846,7 @@ function Editor({
                 spellCheck={false}
                 aria-invalid={!!errors.address}
                 aria-describedby="pg-address-h"
-                className={`${field} h-[42px] text-sm ${errors.address ? "!border-[#c0362c] shadow-[0_0_0_3px_rgba(192,54,44,.18)]" : ""}`}
+                className={`${field} h-[42px] text-sm ${errors.address ? "!border-dk-bad shadow-[0_0_0_3px_rgba(192,54,44,.18)]" : ""}`}
               />
               {liveSlug && (
                 <p dir="ltr" className="mt-1.5 truncate text-start text-xs text-muted">{`${storeUrl(liveSlug)}?page=${keptPageAddress(draft.address) || (typeof draft.id === "number" ? draft.id : "…")}`}</p>
@@ -1865,12 +1854,11 @@ function Editor({
               <small id="pg-address-h" className="mt-1 block text-xs leading-relaxed text-muted">{c.addressHint}</small>
               {/* a new address: the old one keeps opening the page (pages test #6) */}
               {page?.address && keptPageAddress(draft.address) !== page.address && <p role="status" className="mt-1.5 text-xs font-semibold leading-relaxed text-amber-800">{c.addressMoved(page.address)}</p>}
-              {errors.address && <p role="alert" className="mt-1.5 text-xs text-[#c0362c]">{errors.address}</p>}
+              {errors.address && <p role="alert" className="mt-1.5 text-xs text-dk-bad">{errors.address}</p>}
             </section>
             {/* the footer link only means something for a visible page (owner, 9 Dec) */}
             {draft.published && (
               <section className="border-b border-dk-line py-4">
-                {/* PARITY: use <GlassCheckbox> (built on build-shared-2026-12-13) */}
                 <label className="relative flex cursor-pointer items-start gap-3">
                   <input type="checkbox" checked={draft.footer} onChange={(e) => setDraft({ ...draft, footer: e.target.checked })} className="peer sr-only" />
                   <span className="mt-px grid h-[22px] w-[22px] shrink-0 place-items-center rounded-[7px] border-[1.5px] border-control text-transparent transition peer-checked:border-ink peer-checked:bg-ink peer-checked:text-onink peer-focus-visible:shadow-[0_0_0_3px_rgb(var(--primary)/.3)]">
@@ -1889,15 +1877,15 @@ function Editor({
               <AnimatePresence mode="wait" initial={false}>
                 {!isNew &&
                   (asking ? (
-                    <motion.div key="ask" initial={{ opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} transition={{ duration: 0.3 }} className="mt-1.5 flex basis-full flex-wrap items-center gap-2 text-[12.5px] text-[#c0362c]">
+                    <motion.div key="ask" initial={{ opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} transition={{ duration: 0.3 }} className="mt-1.5 flex basis-full flex-wrap items-center gap-2 text-[12.5px] text-dk-bad">
                       <span>{c.deleteAsk}</span>
                       {/* the links of his store that lead here: he is told before it goes */}
                       {linksHere.count > 0 && <span className="basis-full rounded-lg bg-amber-50 px-3 py-2 text-[12.5px] font-semibold text-amber-800">{c.linksHere(linksHere.names, linksHere.count)}</span>}
-                      <button type="button" onClick={() => void remove()} disabled={removing.busy} className="h-8 rounded-full bg-[#c0362c] px-3 text-xs font-semibold text-white">{c.deleteYes}</button>
+                      <button type="button" onClick={() => void remove()} disabled={removing.busy} className="h-8 rounded-full bg-dk-bad px-3 text-xs font-semibold text-white">{c.deleteYes}</button>
                       <button type="button" autoFocus onClick={() => setAsking(false)} className="h-8 rounded-full border border-dk-line px-3 text-xs font-semibold text-fg">{c.cancel}</button>
                     </motion.div>
                   ) : (
-                    <motion.button key="del" type="button" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={() => setAsking(true)} className="mt-1.5 h-10 basis-full rounded-full border border-[#c0362c]/45 px-4 text-[12.5px] font-semibold text-[#c0362c] transition hover:bg-[#fbe6e4]">
+                    <motion.button key="del" type="button" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={() => setAsking(true)} className="mt-1.5 h-10 basis-full rounded-full border border-dk-bad/45 px-4 text-[12.5px] font-semibold text-dk-bad transition hover:bg-dk-bad-tint">
                       {c.delete}
                     </motion.button>
                   ))}
@@ -1945,7 +1933,7 @@ function Editor({
               </button>
               <div className="mt-2 grid grid-cols-2 gap-2">
                 <button type="button" autoFocus onClick={() => setLeaveThen(null)} className="h-11 whitespace-nowrap rounded-xl border border-fg/15 px-3 text-sm font-semibold transition hover:bg-dk-soft">{c.leaveStay}</button>
-                <button type="button" onClick={() => leaveThen()} className="h-11 whitespace-nowrap rounded-xl px-3 text-sm font-semibold text-[#c0362c] transition hover:bg-[#fbe6e4]">{c.leaveGo}</button>
+                <button type="button" onClick={() => leaveThen()} className="h-11 whitespace-nowrap rounded-xl px-3 text-sm font-semibold text-dk-bad transition hover:bg-dk-bad-tint">{c.leaveGo}</button>
               </div>
             </motion.div>
           </motion.div>

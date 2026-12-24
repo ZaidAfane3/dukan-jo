@@ -1,6 +1,6 @@
 "use client";
 
-/* The dashboard's on/off switch, rebuilt from the redesign mock-up (wip/glass-switch.js). Look and motion adapted from
+/* The dashboard's on/off switch, rebuilt from the redesign mock-up. Look and motion adapted from
    Liquid Glass UI's Switch (https://liquidglass.onemorethink.dev/docs/switch), MIT License, Copyright (c) 2026 Bilal
    Abdullah Gürşen: full text in licenses/liquidglass-LICENSE.txt.
    At rest it is pure CSS (components/dash/glass.css): a 46 × 22 track and a white pill knob. While it is pressed or moving

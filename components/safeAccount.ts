@@ -150,7 +150,7 @@ export const reservedSlugError = { en: "This link is reserved by Bastah, you can
 
 /* ---------------- support tickets ---------------- */
 
-/* pictures: up to 5 screenshots he attached (small data URLs in this prototype; the backend will keep them as uploaded files) */
+/* pictures: up to 5 screenshots he attached, as small data URLs (a sent ticket's are read from Bastah's server: ticketsApi.ts) */
 /* kind: what the designer's "Bug or idea?" button sent (none: a ticket written in Support, or an older report) */
 export type Ticket = { id: string; subject: string; category: number; message: string; status: 0 | 1; created: number; pictures?: string[]; kind?: "bug" | "idea" };
 

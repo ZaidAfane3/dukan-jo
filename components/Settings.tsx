@@ -44,7 +44,7 @@ const live = {
     takenEmail: "Another account already uses this email.",
     takenPhone: "Another account already uses this number.",
     wrongCurrent: "This isn't your current password.",
-    /* the password box that opens under Phone and Email when either changes (mock-up themes-account.js:594-595) */
+    /* the password box that opens under Phone and Email when either changes */
     contactPw: "Your password",
     contactPwHint: "A new email or mobile number needs your password.",
     contactPwWrong: "Type your current password to change your email or mobile number.",
@@ -108,7 +108,7 @@ const live = {
   },
 };
 
-/* The head both settings pages share (mock-up themes-account.js:658, 755): the chip «الإعدادات», a title whose last
+/* The head both settings pages share: the chip «الإعدادات», a title whose last
    words are in the purple script, and the two tabs. */
 const heads: Record<Lang, { account: [string, string]; notif: [string, string] }> = {
   en: { account: ["Your account, ", "your way"], notif: ["What reaches you, ", "and how"] },
@@ -117,8 +117,8 @@ const heads: Record<Lang, { account: [string, string]; notif: [string, string] }
 
 /* ---------------- two-tone icons ----------------
    The owner's icon rule: a Dark outline over one Lavender-tint shape, with no tile behind. The paths are the
-   mock-up's Keyline icons (themes-account.js:35-72, html:1115-1127); `t` is the shape that takes the tint, `dot` a small
-   part filled in Dark. PARITY: use <Icon> (components/dash/Icon.tsx, build-shared-2026-12-13) once it is merged. */
+   mock-up's Keyline icons; `t` is the shape that takes the tint, `dot` a small
+   part filled in Dark. */
 type TwoToneIcon = { d: string; t?: string; circle?: [number, number, number]; dot?: string };
 export const SET_ICONS = {
   user: { d: "M11 13H13C16.3137 13 19 15.6863 19 19V20C19 20.5523 18.5523 21 18 21H6C5.44772 21 5 20.5523 5 20V19C5 15.6863 7.68629 13 11 13ZM12 3C13.6569 3 15 4.34315 15 6C15 7.65685 13.6569 9 12 9C10.3431 9 9 7.65685 9 6C9 4.34315 10.3431 3 12 3Z", t: "M11 13H13C16.3137 13 19 15.6863 19 19V20C19 20.5523 18.5523 21 18 21H6C5.44772 21 5 20.5523 5 20V19C5 15.6863 7.68629 13 11 13Z" },
@@ -148,8 +148,7 @@ export function TwoTone({ name, size = 22 }: { name: keyof typeof SET_ICONS; siz
   );
 }
 
-/* The head of both settings pages: the chip, the title with its script words, and the tab bar (mock-up
-   themes-account.js:644, 658, 755). The tab of the open page is the dark pill. */
+/* The head of both settings pages: the chip, the title with its script words, and the tab bar. The tab of the open page is the dark pill. */
 export function SettingsTop({ page }: { page: "account" | "notif" }) {
   const { lang } = usePrefs();
   const s = content[lang].settings;
@@ -165,7 +164,6 @@ export function SettingsTop({ page }: { page: "account" | "notif" }) {
           15 Dec: the person and the bell read as the cards' own icons, not as settings), drawn by the shared two-tone icon
           at the eyebrow's 15px, centred on the words. */}
       <PageHead icon="cog" eyebrow={s.group} title={plain} accent={accent} />
-      {/* PARITY: use <Tabs> from the shared pieces once merged (the mock-up's .ta-tabs: white pills, the open one Dark) */}
       <nav role="tablist" aria-label={s.group} className="mb-[18px] flex animate-[fadeIn_0.5s_cubic-bezier(.22,1,.36,1)_both] flex-wrap gap-2">
         {tabs.map(([label, href, on]) => (
           <Link
@@ -216,13 +214,12 @@ function takeEmail(from: string, email: string) {
   signInAs(email, { renamed: true });
   renameKept(from, email);
 }
-/* The mock-up's card (themes-account.js:575): white, a thin line, 28px corners, 24px inside; it rises in as the page opens */
+/* The mock-up's card: white, a thin line, 28px corners, 24px inside; it rises in as the page opens */
 const card = "rounded-[28px] border border-fg/10 bg-card p-6 animate-[fadeIn_0.5s_cubic-bezier(.22,1,.36,1)_both]";
 /* the mock-up's field (46px, 12px corners); focus draws a dark line and a faint dark ring, as its phone box does */
 const field =
   "h-[46px] w-full rounded-xl border border-control bg-card px-3 text-sm outline-none transition placeholder:text-muted/70 focus:border-fg focus:ring-[3px] focus:ring-fg/10";
-/* the mock-up's dropdowns: a soft pill with its own chevron (html select rules). PARITY: use <Dropdown> (the shared gooey
-   dropdown, build-shared-2026-12-13) once merged. */
+/* the mock-up's dropdowns: a soft pill with its own chevron */
 const selectBox = "h-[46px] w-full appearance-none rounded-full border border-transparent bg-soft pe-10 ps-[18px] text-sm outline-none transition focus:border-fg focus:ring-[3px] focus:ring-fg/10";
 function SelectWrap({ children }: { children: ReactNode }) {
   return (
@@ -251,7 +248,7 @@ function loadProfile(): Profile {
   }
 }
 
-/* A field's mistake: it shakes in each time it appears or changes (mock-up taShake, themes-account.js:171, 228) */
+/* A field's mistake: it shakes in each time it appears or changes */
 function FieldError({ id, children }: { id: string; children: string }) {
   const ref = useRef<HTMLParagraphElement>(null);
   useEffect(() => {
@@ -278,8 +275,7 @@ function Field({ label, children, error, id, required = false }: { label: string
   );
 }
 
-/* A password box with the eye that shows or hides what was typed; the eye turns purple while it shows (mock-up
-   themes-account.js:592-593, 653) */
+/* A password box with the eye that shows or hides what was typed; the eye turns purple while it shows */
 function PasswordInput({ id, value, onChange, placeholder, autoComplete, invalid, lang }: { id: string; value: string; onChange: (v: string) => void; placeholder: string; autoComplete: string; invalid: boolean; lang: Lang }) {
   const [show, setShow] = useState(false);
   const w = live[lang];
@@ -350,7 +346,7 @@ export function Settings() {
   const today = storeToday();
   const dirty = JSON.stringify(p) !== kept || current !== "" || next !== "" || confirm !== "" || contactPw !== "";
   /* a new email or mobile (what the account signs in with): the server keeps it only with his password, so the box for it
-     slides open under the two fields (mock-up themes-account.js:721). Signed out or in the tour nothing is checked. */
+     slides open under the two fields. Signed out or in the tour nothing is checked. */
   const wasP = JSON.parse(kept) as Profile;
   const contactChanged = server && (emailOf(p.email) !== emailOf(wasP.email) || savedMobile(p.phone) !== savedMobile(wasP.phone));
 
@@ -399,7 +395,7 @@ export function Settings() {
   /* Leaving the page with unsaved changes asks first */
   useLeaveGuard(dirty);
 
-  /* typing in a field clears its own mistake at once (mock-up themes-account.js:720); Phone and Email also clear the
+  /* typing in a field clears its own mistake at once; Phone and Email also clear the
      password box's */
   const clearError = (...keys: string[]) => setErrors((x) => (keys.some((k) => x[k]) ? { ...x, ...Object.fromEntries(keys.map((k) => [k, ""])) } : x));
   const set = <K extends keyof Profile>(key: K, value: Profile[K]) => {
@@ -421,7 +417,7 @@ export function Settings() {
     /* Signed out or in the tour, passwords are only checked, never stored. Signed in, the server changes it. */
     /* a new email or mobile (what the account signs in with) is kept by the server only with the current password */
     const identity = contactChanged;
-    /* anything typed in the Password card is a change of password (mock-up themes-account.js:697) */
+    /* anything typed in the Password card is a change of password */
     const changing = current !== "" || next !== "" || confirm !== "";
     /* a new email or mobile needs his password: the box under them, or the current password of a password change made
        in the same save */
@@ -550,9 +546,7 @@ export function Settings() {
       return;
     }
     if (refused) return flash(withPw(refused === "locked" ? l.emailLocked : l.emailSlow), 9000);
-    /* every save ends with the note «تم حفظ الإعدادات.», or the longer one when the password changed too (mock-up
-       themes-account.js:711). PARITY: use <Toast> (the shared toasts, build-shared-2026-12-13) once merged: the note at
-       the bottom of the page stands in for it. */
+    /* every save ends with the note «تم حفظ الإعدادات.», or the longer one when the password changed too */
     flash(changing && server ? l.savedPassword : s.saved, changing && server ? 5000 : 3000, true);
   };
 
@@ -639,7 +633,7 @@ export function Settings() {
         {/* his plan, what is paid and what he used of it (owner, 22 Dec 2026) */}
         <PlanCard lang={lang} className={`${card} mb-[18px]`} />
 
-        {/* a form, so Enter in any field saves (mock-up themes-account.js:724-727) */}
+        {/* a form, so Enter in any field saves */}
         <form
           noValidate
           onSubmit={(e) => {
@@ -707,8 +701,7 @@ export function Settings() {
                   </Field>
                   <div className="grid min-w-0 grid-cols-1 gap-[7px]">
                     <span id="set-gender" className="text-[13px] font-semibold">{s.account.gender}</span>
-                    {/* two buttons on a soft track, the chosen one a raised white chip (mock-up themes-account.js:588-590).
-                        PARITY: use <GlidingPill> (build-shared-2026-12-13) once merged. */}
+                    {/* two buttons on a soft track, the chosen one a raised white chip */}
                     <div role="radiogroup" aria-labelledby="set-gender" className="grid grid-cols-2 gap-1 rounded-[14px] bg-soft p-1">
                       {(["male", "female"] as const).map((g) => (
                         <button
@@ -783,8 +776,7 @@ export function Settings() {
             </section>
           </div>
 
-          {/* Save under both cards, at the end (mock-up themes-account.js:672).
-              PARITY: use <Button variant="ink"> (the dark pill) once merged; it stays a StatefulButton. */}
+          {/* Save under both cards, at the end */}
           <div className="mt-[18px] flex animate-[fadeIn_0.5s_cubic-bezier(.22,1,.36,1)_both] justify-end">
             <StatefulButton type="submit" state={saving.state} className="min-w-[132px] justify-center rounded-full bg-btn-ink px-[26px] py-3 text-sm font-semibold text-white transition hover:-translate-y-px enabled:hover:bg-btn-ink-hover disabled:opacity-60">
               {s.save}

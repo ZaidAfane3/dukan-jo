@@ -1,5 +1,5 @@
 /* "Continue without an account" (the sign-in page's guest button, SignupForm.tsx): the team's way in for testing. A guest
-   gets the dashboard with an empty store kept in this browser only, as the prototype had it; nothing of it is on the
+   gets the dashboard with an empty store kept in this browser only; nothing of it is on the
    server, and the server never treats a guest as anyone (every dashboard API still answers 401 without a real session).
 
    middleware.ts sends a visitor with no session to sign in before a dashboard page is sent, and it can see only

@@ -49,7 +49,7 @@ import { Jod } from "./Jod";
 const TOTAL_TASKS = 6;
 
 /* the mock-up's cards: white with a hairline, the abandoned carts on a soft one (no border). Each rises in on the page's
-   first draw, one after another. PARITY: use the shared entrance animation (rise .7s) once it is merged. */
+   first draw, one after another. */
 const card = "min-w-0 rounded-[18px] border border-fg/10 bg-card p-5";
 const rise = "dh-rise";
 const head = "mb-3.5 flex items-center justify-between gap-2.5";
@@ -433,7 +433,6 @@ export function Dashboard() {
 
   return (
     <div className="dash dh min-h-screen bg-page">
-      {/* PARITY: the shared top bar shows the path «بسطة / الرئيسية» once it is merged */}
       <DashboardBar active="home" subtabs={[h.summaryTab]} activeSub={0} />
 
       <main data-lang-fade className="mx-auto max-w-[1720px] space-y-6 px-5 py-8 md:px-10">
@@ -522,8 +521,7 @@ export function Dashboard() {
           </p>
         )}
 
-        {/* Greeting: today's date in a pill, the store's name in the script font, and the Monthly / Daily switch.
-            PARITY: use <PageHead eyebrow={todayText} icon="home" title={…} accent={name} sub={h.welcomeSub} right={…} /> */}
+        {/* Greeting: today's date in a pill, the store's name in the script font, and the Monthly / Daily switch. */}
         <div {...room.greet} className={rise}>
           <span className="inline-flex items-center gap-2 rounded-full bg-brand-mist px-3.5 py-[7px] text-[12.5px] font-semibold text-brand-deep">
             <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className="dh-ic">
@@ -547,7 +545,6 @@ export function Dashboard() {
               </h1>
               <p className="mt-1.5 text-muted">{h.welcomeSub}</p>
             </div>
-            {/* PARITY: use <Pill> (the gliding pill tabs) */}
             <div role="group" aria-label={h.summaryTitle.replace("{month}", monthYear)} className="inline-flex gap-0.5 rounded-full bg-soft p-[3px]">
               {(["monthly", "daily"] as const).map((m) => (
                 <button key={m} type="button" aria-pressed={mode === m} onClick={() => { setMode(m); setTip(null); }} className={`rounded-full px-[13px] py-[5px] text-[12.5px] transition ${mode === m ? "bg-card text-fg shadow-sm" : "text-muted hover:text-fg"}`}>
@@ -596,8 +593,6 @@ export function Dashboard() {
               <h2 className="text-base font-semibold">{h.summaryTitle.replace("{month}", monthYear)}</h2>
               <div className="flex items-center gap-2.5">
                 <span className="text-xs text-muted">{h.monthNote}</span>
-                {/* PARITY: the mock-up's refresh is a grey icon in a round outlined button (shared with Reports: reportBits
-                    RefreshButton), restyled with the shared widgets */}
                 <RefreshButton busy={!!busy.summary} onClick={() => refresh("summary")} label={r.refresh} title={refreshTitle("summary")} />
               </div>
             </div>
@@ -744,7 +739,7 @@ export function Dashboard() {
                       <input id="goal" aria-invalid={goalOver} aria-describedby={goalOver || goalWhy ? "goal-e" : undefined} autoFocus value={goalText} readOnly={goalSaving.busy} onChange={(e) => setGoalText(typedMoney(e.target.value))} inputMode="decimal" autoComplete="off" placeholder={cur} className="h-10 w-full rounded-xl border border-control bg-card pe-11 ps-3.5 text-sm outline-none focus:border-primary focus:ring-[3px] focus:ring-primary/20" />
                       <span className="pointer-events-none absolute end-3 top-1/2 -translate-y-1/2 text-xs font-semibold text-muted">{cur}</span>
                     </div>
-                    {/* the bar is always Bastah's colours: the colour option was removed (owner, 16 Dec 2026) */}
+                    {/* the bar is always Bastah's colours (owner, 16 Dec 2026) */}
                     <StatefulButton type="submit" state={goalSaving.state} disabled={!(goalTyped > 0)} className="dh-ink rounded-full px-3 py-1.5 text-xs font-semibold transition disabled:cursor-not-allowed disabled:opacity-45">{h.goalSave}</StatefulButton>
                     {/* changing a saved goal can be given up: the old one stays */}
                     {goal > 0 && (
@@ -865,7 +860,6 @@ export function Dashboard() {
                     <span className="text-[13px] text-muted">{h.cartsWaiting}</span>
                     <b className="tabular-nums"><Jod n={carts.sums?.openValue ?? 0} lang={lang} fixed curAs="span" /></b>
                   </div>
-                  {/* PARITY: the shared dark ink button once merged (dashHome.css .dh-ink until then) */}
                   <a href="/marketing/abandoned-carts" className="dh-ink inline-flex items-center rounded-full px-4 py-[9px] text-[13px] font-semibold transition hover:-translate-y-px">{h.cartsRemind}</a>
                 </div>
               )}

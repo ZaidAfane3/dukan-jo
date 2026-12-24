@@ -54,7 +54,7 @@ const text = {
   },
 };
 
-/* The store's first letter on Dark (mock-up hpr.js:764 AV): 30px round in the chip, a 52px rounded square in the menu */
+/* The store's first letter on Dark: 30px round in the chip, a 52px rounded square in the menu */
 /* the store's own logo (the designer's, or the one from setup) when it has a picture; else its first letter */
 function Avatar({ name, logo, big = false }: { name: string; logo: string; big?: boolean }) {
   if (logo)
@@ -81,7 +81,7 @@ function storeLogo(setupLogo: string): string {
   }
 }
 
-/** The account chip in the top bar and its menu (mock-up hpr.js section 3 + gooey.js:243-259): the chip is a beige pill
+/** The account chip in the top bar and its menu: the chip is a beige pill
     with the store's first letter, its name and a chevron; the menu drops out of it as one liquid shape (the shared
     GooeyMenu), its parts sliding in one after another: the store, its address, «زيارة المتجر» and «نسخ رابط المتجر», then
     the rows (From Bastah, Technical support, the language) and the red «تسجيل الخروج» row on a soft strip.

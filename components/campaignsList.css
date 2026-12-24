@@ -1,14 +1,12 @@
-/* Marketing > Campaigns: everything under the page's title and «+ حملة جديدة» (components/Campaigns.tsx, CampaignsBody):
+/* Marketing > Campaigns: everything under the page's title and «+ حملة جديدة» (components/Campaigns.tsx):
    the three totals with a strip of their own colour, one card per campaign with a coloured edge for its status (a funnel
    for a sent one, a progress bar while it sends), and who stopped the store's emails with the reasons as bars. The
-   owner's spec of 19 Dec 2026 ("a coloured edge": Downloads/Bastah-campaigns-prompt.md and its demo
-   Bastah-campaigns-demo.html).
+   owner's spec of 19 Dec 2026 ("a coloured edge").
    The rules below are the owner's, byte for byte, with one change: the font, "Readex Pro" in the spec, is the app's own
    Readex Pro from next/font (app/layout.tsx --font-sans), as components/cartsList.css does. The hex colours are the
    owner's art and stay as they are (CLAUDE.md: a hard-coded hex needs a comment; this is it). Everything is under .cm,
    so nothing reaches another page. Every size is 7/8 of the spec's (owner, 19 Dec 2026: "everything is perfect but it's so zoomed, a bit smaller"); lines of 1-2 px and the width breakpoints are kept. The dashboard page is white, so .cm keeps its Neutral panel, corners and padding.
-   Left out (owner, 19 Dec 2026): the spec's «صفحة إلغاء الاشتراك» / "Unsubscribe page" form (.cm-unsub, .cm-fields,
-   .cm-field, .cm-save) was removed from the app, so its rules are not here either. The blocks at the end (not in the
+   The blocks at the end (not in the
    spec) are the app's: the stopped-emails panel alone on the lower row, the draft's Edit / Delete beside "View", the
    card's look while loading, and the right-to-left strips. */
 
@@ -60,7 +58,7 @@
 .cm-progress-note b { color: #1F0433; }
 .cm-view { grid-area: view; display: inline-flex; align-items: center; height: 35px; padding: 0 18px; border-radius: 18px; background: #FFFFFF; box-shadow: inset 0 0 0 1.5px #E8E4EB; color: #1F0433; font-size: 12px; font-weight: 700; text-decoration: none; white-space: nowrap; }
 .cm-view:hover { box-shadow: inset 0 0 0 1.5px #1F0433; }
-.cm-view:focus-visible, .cm-save:focus-visible { outline: 2px solid #6D33D6; outline-offset: 2px; }
+.cm-view:focus-visible { outline: 2px solid #6D33D6; outline-offset: 2px; }
 
 /* the two lower panels */
 .cm-lower { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); gap: 12px; align-items: start; }

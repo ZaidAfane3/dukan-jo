@@ -187,7 +187,6 @@ export function MyThemes() {
   /* The store designer opens in a new tab, so My themes stays where he was (the mock-up's TA.openDesigner); this tab
      steps aside first so the new one is not met by "Bastah is open in another tab" (openDesigner.ts). A browser that
      blocks the new tab gets the designer in this one instead. */
-  /* PARITY: use <Toast> (build-shared-2026-12-13): the mock-up also shows «فُتح مصمّم المتجر في تبويب جديد» here */
   const openDesigner = (once?: Promise<boolean>) => {
     if (!openDesignerTab(once)) void (once ?? Promise.resolve(true)).then((ok) => ok && router.push(DESIGNER_PATH));
   };
@@ -324,7 +323,7 @@ export function MyThemes() {
         )}
 
         {note && (
-          <motion.div key={note} {...(reduced ? {} : fadeUp())} role="status" className={`mb-[18px] flex flex-wrap items-center justify-between gap-2.5 rounded-[14px] px-4 py-3 text-[13px] font-semibold leading-normal ${good ? "bg-dk-good-tint text-dk-good" : "bg-[#fbe6e4] text-[#c0362c]"}`}>
+          <motion.div key={note} {...(reduced ? {} : fadeUp())} role="status" className={`mb-[18px] flex flex-wrap items-center justify-between gap-2.5 rounded-[14px] px-4 py-3 text-[13px] font-semibold leading-normal ${good ? "bg-dk-good-tint text-dk-good" : "bg-dk-bad-tint text-dk-bad"}`}>
             <span>{noteText[note]}</span>
             {/* the designer opens in a new tab, so My themes stays on screen */}
             {(note === "applied" || note === "appliedDraft") && (
@@ -342,8 +341,7 @@ export function MyThemes() {
           </motion.div>
         )}
 
-        {/* the small filter above the cards: the free designs, the themes he bought (and his copies of them), his own designs.
-            PARITY: use <GlidingPill> (build-shared-2026-12-13) if the shared tabs land; the mock-up's own tabs don't glide. */}
+        {/* the small filter above the cards: the free designs, the themes he bought (and his copies of them), his own designs */}
         {(() => {
           const count = (g: "default" | "bought" | "mine") => all.filter((x) => group(x.kind) === g).length;
           return (
@@ -429,7 +427,7 @@ export function MyThemes() {
                       </p>
 
                       {ask ? (
-                        <motion.div {...(reduced ? {} : fadeUp(0, 0.4))} role="alertdialog" className={`mt-4 rounded-[18px] p-4 text-[13px] leading-[1.65] ${ask === "use" ? "bg-dk-tint" : "bg-[#fbe6e4]"}`}>
+                        <motion.div {...(reduced ? {} : fadeUp(0, 0.4))} role="alertdialog" className={`mt-4 rounded-[18px] p-4 text-[13px] leading-[1.65] ${ask === "use" ? "bg-dk-tint" : "bg-dk-bad-tint"}`}>
                           <p>{ask === "use" ? w.applyAsk : ask === "reset" ? w.resetAsk : active ? w.deleteActiveAsk(defaultName) : kind === "dup" ? w.deleteCopyAsk : w.deleteAsk}</p>
                           {ask === "use" && (
                             <>
@@ -480,7 +478,7 @@ export function MyThemes() {
                               </button>
                             )}
                             {(kind === "saved" || kind === "dup") && (
-                              <button type="button" onClick={() => { setNote(""); setAsking({ id: t.id, kind: "delete" }); }} className={`${smallAct} !text-[#c0362c] hover:!bg-[#fbe6e4]`}>
+                              <button type="button" onClick={() => { setNote(""); setAsking({ id: t.id, kind: "delete" }); }} className={`${smallAct} !text-dk-bad hover:!bg-dk-bad-tint`}>
                                 <TwoTone name="trash" size={20} />
                                 {w.delete}
                               </button>
@@ -597,10 +595,10 @@ function RenameForm({ name, taken, onSave, onCancel, leaveRef }: { name: string;
         aria-invalid={!!err}
         aria-describedby={`${id}-help`}
         autoComplete="off"
-        className={`${input} h-[46px] !px-3.5 !text-[14px] ${err ? "!border-[#c0362c] !shadow-[0_0_0_3px_rgba(192,54,44,.18)]" : ""}`}
+        className={`${input} h-[46px] !px-3.5 !text-[14px] ${err ? "!border-dk-bad !shadow-[0_0_0_3px_rgba(192,54,44,.18)]" : ""}`}
       />
       {err && (
-        <motion.p key={tries} role="alert" className="text-xs text-[#c0362c]" animate={reduced ? undefined : { x: [0, -3, 3, 0] }} transition={{ duration: 0.35 }}>
+        <motion.p key={tries} role="alert" className="text-xs text-dk-bad" animate={reduced ? undefined : { x: [0, -3, 3, 0] }} transition={{ duration: 0.35 }}>
           {err === "empty" ? w.nameEmpty : w.nameTaken}
         </motion.p>
       )}

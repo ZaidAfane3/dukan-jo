@@ -441,7 +441,6 @@ export function CustomerEmails() {
     <div className="dash min-h-screen bg-page">
       <DashboardBar active="marketing" subtabs={[c.title]} activeSub={0} />
       <main data-lang-fade className="mx-auto max-w-[1720px] space-y-5 px-5 py-8 md:px-10">
-        {/* PARITY: use PageHead (the shared page head being built on build-shared-2026-12-13); the head drawn here for now */}
         <header className="motion-safe:animate-[rise_.7s_cubic-bezier(.22,1,.36,1)_both]">
           <span className="inline-flex items-center gap-2 rounded-full bg-dk-tint px-3.5 py-[7px] text-[12.5px] font-semibold leading-none text-dk-brand-ink">
             {mailIcon}
@@ -505,8 +504,7 @@ export function CustomerEmails() {
 
 /* ---------------- the head's pieces ---------------- */
 
-/* the purple script words at the end of a page title (the mock-up's .accent): Aref Ruqaa in Arabic, Amiri italic in English.
-   PARITY: use PageHead, which carries this */
+/* the purple script words at the end of a page title (the mock-up's .accent): Aref Ruqaa in Arabic, Amiri italic in English */
 const accent = (lang: Lang) =>
   lang === "ar" ? "font-[family-name:var(--font-ruqaa)] text-[1.12em] font-bold text-primary" : "font-[family-name:var(--font-lp-calli)] font-bold italic text-primary";
 
@@ -683,8 +681,6 @@ function OrderNotices({ lang, live }: { lang: Lang; live: boolean | null }) {
                 <span>{c.edit}</span>
                 <span aria-hidden className="inline-block transition-transform duration-300 ease-[cubic-bezier(.22,1,.36,1)] group-hover:translate-x-1 rtl:-scale-x-100 rtl:group-hover:-translate-x-1">→</span>
               </button>
-              {/* PARITY: use GlassSwitch (the shared switch being built on build-shared-2026-12-13); the dashboard's
-                  current switch for now, in the Lavender, size and pill knob the mock-up shows (its glass switch: 46×22) */}
               <label className={`relative inline-flex ${live ? "cursor-pointer" : "cursor-not-allowed opacity-60"}`} title={live ? undefined : demoOffText(lang)}>
                 <input
                   type="checkbox"
@@ -703,7 +699,6 @@ function OrderNotices({ lang, live }: { lang: Lang; live: boolean | null }) {
           </article>
         ))}
       </div>
-      {/* PARITY: use Toast (the shared toasts being built on build-shared-2026-12-13) */}
       {problem && <p role="alert" className="mt-3 text-sm text-rose-600">{problem}</p>}
       {editing && (
         <NoticeEditor

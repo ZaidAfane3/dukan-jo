@@ -29,7 +29,7 @@ import { CustomDomainCard } from "./CustomDomainCard";
 const undoLink: Record<Lang, (s: string) => string> = { en: (s) => `Store link changed to ${s}`, ar: (s) => `تغيّر رابط المتجر إلى ${s}` };
 
 /* The store link: every store lives at Bastah's address followed by its own link name (components/siteAddress.ts, e.g.
-   bastah.co/olive), as the mock-up draws it (work-in-progress-dashboard-diwan.html V.link, 6 Dec 2026):
+   bastah.co/olive), as the mock-up draws it (6 Dec 2026):
    the link card, always open for typing, says at each key whether the link can be his, and Save shows inside the box
    once it changed; the QR code card beside it (StoreQrCard.tsx) is the store's printable code.
    Under the free address, «اربط نطاقك الخاص» / "Connect your own domain" (owner, 16 Dec 2026; CustomDomainCard.tsx):
@@ -237,8 +237,7 @@ export function StoreLink() {
     setDropped(false);
     /* the step newly done: the same "you completed" note the setup page leaves (Onboarding finish) */
     if (!stepWas) pushNotification("taskDone", { task: String(STEP.link) });
-    /* PARITY: use <Toast> — the mock-up says «تم الحفظ» / "Saved" with the new address in a toast (html:1571); until the
-       shared toasts land, the undo note below is the page's sign that it was saved */
+    /* the undo note below is the page's sign that it was saved */
     /* an Undo gives the store its link before back, unless the link changed again since or another store took the old one */
     if (!was || was === v) return true;
     offerUndo({
@@ -263,8 +262,8 @@ export function StoreLink() {
       <DashboardBar active="store" subtabs={[c.title]} activeSub={0} />
 
       <main data-lang-fade className="mx-auto max-w-[1280px] px-5 pb-[60px] pt-[26px] md:px-7">
-        {/* PARITY: use <PageHead> — the eyebrow chip with the page's icon, the title with its last words in the purple
-            script, and the line under it (mock-up html:1293) */}
+        {/* the eyebrow chip with the page's icon, the title with its last words in the purple
+            script, and the line under it */}
         <span className="inline-flex items-center gap-2 rounded-full bg-dk-tint px-3.5 py-[7px] text-[12.5px] font-semibold leading-none text-dk-brand-ink">
           {linkIcon}
           {c.title}
@@ -301,7 +300,7 @@ export function StoreLink() {
                       void saveSlug(!!confirming);
                     }}
                     dir="ltr"
-                    className={`flex items-center overflow-hidden rounded-[14px] border transition ${tour ? "bg-dk-soft" : "bg-card"} focus-within:shadow-[0_0_0_3px_rgb(var(--primary)/.15)] ${status.ok === false && changed ? "border-[#c0362c]/60" : "border-control focus-within:border-primary"}`}
+                    className={`flex items-center overflow-hidden rounded-[14px] border transition ${tour ? "bg-dk-soft" : "bg-card"} focus-within:shadow-[0_0_0_3px_rgb(var(--primary)/.15)] ${status.ok === false && changed ? "border-dk-bad/60" : "border-control focus-within:border-primary"}`}
                   >
                     <span className="flex-none bg-dk-soft px-3.5 py-3 text-sm text-muted">{PREFIX}</span>
                     <input
@@ -331,14 +330,13 @@ export function StoreLink() {
                     {(changed || slug) && (
                       <span
                         aria-hidden="true"
-                        className={`me-2.5 ms-3 inline-block flex-none rounded-full px-[9px] py-0.5 text-[11px] font-semibold ${status.ok === null ? "bg-dk-soft text-muted" : status.ok ? "bg-dk-good-tint text-dk-good" : "bg-[#fbe6e4] text-[#c0362c]"}`}
+                        className={`me-2.5 ms-3 inline-block flex-none rounded-full px-[9px] py-0.5 text-[11px] font-semibold ${status.ok === null ? "bg-dk-soft text-muted" : status.ok ? "bg-dk-good-tint text-dk-good" : "bg-dk-bad-tint text-dk-bad"}`}
                       >
                         {status.ok === null ? "…" : status.ok ? "✓" : "✕"}
                       </span>
                     )}
                     {/* «حفظ» shows only once the link is changed, and works only when the new link is acceptable (owner, 8 Dec) */}
                     {(changed || tour) && !confirming && (
-                      /* PARITY: use <Button variant="ink" size="sm"> (the dark pill) */
                       <StatefulButton
                         type="submit"
                         state={saving.state}
@@ -350,7 +348,7 @@ export function StoreLink() {
                       </StatefulButton>
                     )}
                   </form>
-                  <p id="slug-msg" role="status" className={changed && !saveError ? (status.ok === true ? "mt-2 text-[13.5px] font-bold text-dk-good" : status.ok === false ? "mt-2 text-[13.5px] font-bold text-[#c0362c]" : "mt-2 text-[12.5px] text-muted") : saveError ? "mt-2 text-[13.5px] font-bold text-[#c0362c]" : "mt-2 text-[12.5px] text-muted"}>
+                  <p id="slug-msg" role="status" className={changed && !saveError ? (status.ok === true ? "mt-2 text-[13.5px] font-bold text-dk-good" : status.ok === false ? "mt-2 text-[13.5px] font-bold text-dk-bad" : "mt-2 text-[12.5px] text-muted") : saveError ? "mt-2 text-[13.5px] font-bold text-dk-bad" : "mt-2 text-[12.5px] text-muted"}>
                     {saveError || status.text}
                   </p>
                   {tour && <p className="mt-1 text-[12.5px] text-muted">{demoOffText(lang)}</p>}
@@ -364,9 +362,7 @@ export function StoreLink() {
                         {c.warn(`${PREFIX}${slug}`, `${PREFIX}${confirming}`)}
                       </p>
                       <div className="mt-4 flex flex-wrap gap-3">
-                        {/* PARITY: use <Button variant="ink"> */}
                         <StatefulButton type="button" autoFocus state={saving.state} onClick={() => saveSlug(true)} className="h-10 rounded-full bg-btn-ink px-5 text-[13px] font-semibold text-white transition enabled:hover:bg-btn-ink-hover">{c.warnYes}</StatefulButton>
-                        {/* PARITY: use <Button variant="ghost"> */}
                         <button type="button" onClick={() => setConfirming("")} className="h-10 rounded-full border border-dk-line bg-white px-5 text-[13px] font-semibold transition hover:bg-dk-soft">{c.cancel}</button>
                       </div>
                     </div>

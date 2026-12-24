@@ -215,7 +215,6 @@ export function ImageCropper({
     return (
       <div className="min-w-0 max-w-full" data-cropper>
         <p className="mt-1 text-[12.5px] leading-relaxed text-muted">{hint}</p>
-        {/* PARITY: use Pill (the gliding pill between the shapes) */}
         <div role="radiogroup" aria-label={w.shape} className="mt-3 inline-flex flex-wrap gap-0.5 rounded-full bg-dk-soft p-[3px]">
           {shapes.map((s) => (
             <button key={s} type="button" role="radio" aria-checked={s === shape} onClick={() => { setShape(s); setCrop({ x: 0, y: 0, zoom: 1 }); }} className={`rounded-full px-[13px] py-1.5 text-[12.5px] transition-colors duration-200 ${s === shape ? "bg-white font-semibold text-fg shadow-[0_1px_2px_rgb(var(--dark)/.12)]" : "text-muted"}`}>
@@ -243,7 +242,6 @@ export function ImageCropper({
         </div>
         <div className="mt-4 flex flex-wrap justify-end gap-2">
           <button type="button" onClick={cancel} className="rounded-full border border-dk-line bg-white px-4 py-[9px] text-[13px] font-semibold transition hover:border-dk-ink-2">{w.cancel}</button>
-          {/* PARITY: use the shared ink button */}
           <button type="button" disabled={busy} onClick={() => void use()} className="rounded-full bg-btn-ink px-4 py-[9px] text-[13px] font-semibold text-white transition enabled:hover:bg-btn-ink-hover disabled:opacity-50">{busy ? "…" : w.done}</button>
         </div>
       </div>

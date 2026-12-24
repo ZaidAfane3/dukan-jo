@@ -612,7 +612,7 @@ export function Campaigns() {
   const stats = info?.stats;
   const shown = live === false || (live && !loading && !failed);
 
-  /* The owner's entrance (cmPlay / cmWatch, Bastah-campaigns-prompt.md section 6): once the campaigns are in, the page
+  /* The owner's entrance (19 Dec 2026): once the campaigns are in, the page
      waits hidden (is-waiting) until it is on screen, then plays once (is-playing for 2.2 s): the totals rise in and draw
      their strips, the cards rise in one after another, each funnel flows in from "Sent to", the bars fill. The owner's
      script did it with classList; here the same classes are React state, so a render never wipes them. With less motion
@@ -673,7 +673,7 @@ export function Campaigns() {
       <DashboardBar active="marketing" subtabs={[c.title]} activeSub={0} />
       <main data-lang-fade className="mx-auto max-w-[1720px] space-y-5 px-5 py-8 md:px-10">
         {/* The mock-up's head: the chip with the page's icon, the title with its purple words, the line, and the dark
-            «+ حملة جديدة» at its end. PARITY: use PageHead (the shared page head being built on build-shared-2026-12-13) */}
+            «+ حملة جديدة» at its end */}
         <header className="flex flex-wrap items-end justify-between gap-4 motion-safe:animate-[rise_.7s_cubic-bezier(.22,1,.36,1)_both]">
           <div className="min-w-0">
             <span className="inline-flex items-center gap-2 rounded-full bg-dk-tint px-3.5 py-[7px] text-[12.5px] font-semibold leading-none text-dk-brand-ink">
@@ -687,8 +687,7 @@ export function Campaigns() {
             </h1>
             <p className="mt-1.5 max-w-[620px] text-muted">{c.head.sub}</p>
           </div>
-          {/* PARITY: use the shared dark pill button once build-shared-2026-12-13 is merged. With no campaign at all
-              it is in the empty card instead (as Discounts) */}
+          {/* with no campaign at all it is in the empty card instead (as Discounts) */}
           {!(live !== null && !(live && (loading || failed)) && rows.length === 0) && (
           <button
             type="button"
@@ -794,7 +793,7 @@ export function Campaigns() {
             )}
           </section>
 
-          {/* who stopped his emails: alone on the lower row since the unsubscribe page's form was removed (owner, 19 Dec 2026) */}
+          {/* who stopped his emails: alone on the lower row (owner, 19 Dec 2026) */}
           {shown && stats && (!!stats.unsubscribed || !!stats.paused || UNSUB_REASONS.some((x) => stats.reasons?.[x])) && (
             <div className="cm-lower is-single">
               <LeftCard stats={stats} c={c} lang={lang} />
@@ -872,11 +871,11 @@ function LeftCard({ stats, c, lang }: { stats: Stats; c: Copy; lang: Lang }) {
 /* The status's words (and its pill's tones, for the details window): sent green, sending amber, a draft soft, failed or
    stopped red. On the list's cards only the words are used. */
 function statusOf(x: Row, c: Copy): { text: string; tone: string } {
-  const bad = "bg-[#fbe6e4] text-[#c0362c]";
+  const bad = "bg-dk-bad-tint text-dk-bad";
   if (x.status === "stopped") return { text: x.note === "dukkan" ? c.stoppedBastah : x.note === "suspended" ? c.stoppedSuspended : c.status.stopped, tone: bad };
   const tone: Record<Status, string> = {
     draft: "bg-dk-soft text-dk-muted",
-    sending: "bg-[#fff4d6] text-[#8a6100]",
+    sending: "bg-dk-warn-tint text-dk-warn",
     sent: "bg-dk-good-tint text-dk-good",
     failed: bad,
     stopped: bad,
@@ -977,8 +976,7 @@ function CampaignCard({ x, i, c, lang, tracking, busy, asking, deleting, delFail
 }
 /* ---------------- the head's pieces ---------------- */
 
-/* the purple script words at the end of the title (the mock-up's .accent): Aref Ruqaa in Arabic, Amiri italic in English.
-   PARITY: use PageHead, which carries this */
+/* the purple script words at the end of the title (the mock-up's .accent): Aref Ruqaa in Arabic, Amiri italic in English */
 const accent = (lang: Lang) =>
   lang === "ar" ? "font-[family-name:var(--font-ruqaa)] text-[1.12em] font-bold text-primary" : "font-[family-name:var(--font-lp-calli)] font-bold italic text-primary";
 

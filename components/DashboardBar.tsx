@@ -178,7 +178,7 @@ function ProofMark() {
 /** One line of the bell's list, as the panel draws it */
 export type BellItem = { id: string; kind: AppNotification["kind"]; read: boolean; text: string; body?: string; when: string; action?: string };
 
-/* each notification shows what it is about with its own two-tone icon (mock-up hpr.js:683-694, owner 9 Dec): an order
+/* each notification shows what it is about with its own two-tone icon (owner, 9 Dec): an order
    bag, a cross for something refused, a wallet for money, a cart, a reply bubble, a truck, a tick, a coupon; Bastah's
    news has the megaphone */
 const KIND_ICON: Record<AppNotification["kind"], DkIconName> = {
@@ -193,7 +193,7 @@ const KIND_ICON: Record<AppNotification["kind"], DkIconName> = {
   announcement: "mega",
 };
 
-/** The bell's open panel (mock-up hpr.js section 1): its title, "mark all as read", the tabs on the gliding pill and the
+/** The bell's open panel: its title, "mark all as read", the tabs on the gliding pill and the
     list, rows rising in one after another. Drawn by the bell, and by Diwan's preview of an announcement
     (components/diwan/MerchantPreview.tsx), so both show the same thing. */
 export function BellPanel({
@@ -247,7 +247,7 @@ export function BellPanel({
           ))}
         </ul>
       ) : (
-        /* the empty state: a 48px two-tone bell above the words (hpr.js:714) */
+        /* the empty state: a 48px two-tone bell above the words */
         <p className="m-0 grid justify-items-center gap-2.5 px-5 py-11 text-[13px] text-dk-muted">
           <DkIcon name="bell" size={48} />
           <span>{n.empty}</span>
@@ -441,7 +441,7 @@ function NotificationBell({ seenAt }: { seenAt: number | null }) {
         onClick={() => setOpen((o) => !o)}
         title={n.title}
         aria-haspopup="dialog"
-        /* the mock-up's round bell (html:81-90): a 38px white circle that rings when the cursor comes over it */
+        /* the mock-up's round bell: a 38px white circle that rings when the cursor comes over it */
         className="dk-ibtn dk-bell"
       >
         <DkIcon name="bell" size={20} />
@@ -504,7 +504,7 @@ function NotificationBell({ seenAt }: { seenAt: number | null }) {
  * Only pages that exist are links, the rest are shown but inactive.
  */
 
-/* the open sidebar's width and the folded rail's (mock-up html:43, sidebar-fold.js: 268px and 76px) are in globals.css */
+/* the open sidebar's width and the folded rail's (268px and 76px) are in globals.css */
 
 /** A link to another page of the dashboard: its page is fetched ahead once he points at it, touches it or tabs to it. The
     menu is on every page, so left to itself it fetched every page it names each time one opened. */
@@ -514,7 +514,7 @@ function MenuLink(props: React.ComponentProps<typeof Link>) {
   return <Link {...props} prefetch={near ? null : false} onMouseEnter={come} onTouchStart={come} onFocus={come} />;
 }
 
-/** The logo at the top of the sidebar (mock-up html:46-49, :1186): Bastah's full logo on the white sidebar
+/** The logo at the top of the sidebar: Bastah's full logo on the white sidebar
     (components/BastahLogo.tsx, on light); folded, the B alone in Purple (globals.css .dk-logo). A link to the dashboard
     named "Bastah"; the drawings are hidden so it is read once. No slide-in or sheen: the brand kit allows no effect or
     animation on the logo. */
@@ -574,11 +574,11 @@ export function DashboardBar({
 
   const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
-  /* the menu holding the open page starts open (mock-up renderSide: «fold open on») */
+  /* the menu holding the open page starts open  */
   const [openKey, setOpenKey] = useState<string | null>(parentOf ?? (["orders", "products", "marketing", "store", "pages"].includes(active) ? active : null));
 
-  /* Folding lasts only until the next visit: every page load starts with the sidebar open (owner, 10 Dec; mock-up
-     sidebar-fold.js:58-60). The page padding follows it through html[data-side]. The old remembered value is removed. */
+  /* Folding lasts only until the next visit: every page load starts with the sidebar open (owner, 10 Dec).
+     The page padding follows it through html[data-side]. A value an older visit left behind is cleared. */
   useEffect(() => {
     try {
       localStorage.removeItem("seen-sidebar");
@@ -608,7 +608,7 @@ export function DashboardBar({
 
   const narrow = collapsed; /* icon-only on large screens */
 
-  /* the trail in the top bar: «بسطة / <the open page>» (mock-up renderTop, hpr.js:805-807). The menu's own name for the
+  /* the trail in the top bar: «بسطة / <the open page>». The menu's own name for the
      page, else the page's own name (Support, From Bastah, Store setup, Account settings…) */
   const crumb =
     entries.flatMap((e) => e.sub ?? []).find(subOn)?.label ??
@@ -632,7 +632,7 @@ export function DashboardBar({
   return (
     <>
       <KeptRoomScript />
-      {/* Sidebar (mock-up renderSide + sidebar-fold.js) */}
+      {/* Sidebar */}
       <aside
         aria-label={sb.main}
         data-dash-side
@@ -655,7 +655,7 @@ export function DashboardBar({
                     aria-expanded={open}
                     title={e.label}
                     onClick={() => {
-                      /* folded: the sidebar opens first, with this menu open (sidebar-fold.js:76-80) */
+                      /* folded: the sidebar opens first, with this menu open */
                       if (narrow) {
                         setCollapsed(false);
                         setOpenKey(e.key);
@@ -678,7 +678,7 @@ export function DashboardBar({
                 )}
 
                 {hasSub && (
-                  /* the sub-pages slide open and shut (.35s height, mock-up html:61-65) */
+                  /* the sub-pages slide open and shut (.35s height) */
                   <div className={`dk-subs${open ? " open" : ""}`} inert={!open || undefined}>
                     <ul>
                       {e.sub!.map((s) => {
@@ -694,8 +694,6 @@ export function DashboardBar({
                                 /* a new tab that takes this tab's place (openDesigner.ts); a blocked one opens here instead */
                                 if (s.newTab && !ev.metaKey && !ev.ctrlKey && !ev.shiftKey && ev.button === 0) {
                                   ev.preventDefault();
-                                  /* PARITY: use <Toast> — «فُتح مصمّم المتجر في تبويب جديد» / "The store designer opened in a new
-                                     tab", with the designer's address and ↗ (mock-up themes-account.js:28) */
                                   leaveFirst(() => {
                                     if (!openDesigner()) router.push(s.href!);
                                   });
@@ -731,7 +729,7 @@ export function DashboardBar({
           })}
         </nav>
 
-        {/* The bottom (mock-up html:1188, sidebar-fold.js:32-40): Help (Support tickets) above Settings, a line, then the
+        {/* The bottom: Help (Support tickets) above Settings, a line, then the
             fold button on the far side of its own row (closing the drawer on a phone) */}
         <div className="dk-side-foot">
           {menuFoot(lang).map((e) => (
@@ -763,7 +761,7 @@ export function DashboardBar({
       {/* Dark backdrop behind the drawer on small screens: over the header (z-35), under the drawer (z-40) */}
       {mobileOpen && <button type="button" aria-label={sb.close} onClick={() => setMobileOpen(false)} className="fixed inset-0 z-[38] bg-black/50 lg:hidden" />}
 
-      {/* The top bar (mock-up renderTop, html:75): the trail, the search pill, then the round buttons and the account chip.
+      {/* The top bar: the trail, the search pill, then the round buttons and the account chip.
           z-35: above anything in the page (tooltips and menus there go up to z-30), so the search's list and the bar's
           menus are never covered; under the sidebar (z-40), which opens over it on a phone, and under dialogs (z-50). */}
       <header data-dash-header className="dk-top sticky top-0 z-[35]">
@@ -782,8 +780,7 @@ export function DashboardBar({
           <GlobalSearch />
 
           <div className="flex shrink-0 items-center gap-2.5">
-            {/* the courier-proof mark and the support tickets button are the app's own (owner's choice); the setup chip
-                («إعداد متجرك: باقي …%») was removed on the owner's word, 16 Dec 2026 */}
+            {/* the courier-proof mark and the support tickets button are the app's own (owner's choice) */}
             {action}
             <ProofMark />
             <MenuLink

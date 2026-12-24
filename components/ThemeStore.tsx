@@ -522,7 +522,7 @@ function FilterOption({ label, count, checked, onChange }: { label: string; coun
 }
 
 /** The payment window: a 520px panel that slides in from the side away from the sidebar over a dimmed, softly blurred page
-    (the mock-up's drawer, html:216-221). Esc, the × or a click on the dimmed page closes it, except while paying. */
+    (the mock-up's drawer). Esc, the × or a click on the dimmed page closes it, except while paying. */
 function SidePanel({ children, onClose, label }: { children: React.ReactNode; onClose: () => void; label: string }) {
   const { lang } = usePrefs();
   const reduced = useReducedMotion() ?? false;
@@ -653,7 +653,7 @@ function Checkout({ theme, onClose, onDone }: { theme: ThemeInfo; onClose: () =>
             ) : (
               <>
                 <span id="theme-pay-label" className="mb-2.5 mt-[22px] block text-[13px] font-semibold">{w.checkout.method}</span>
-                {!offered.length && <p role="alert" className="text-sm text-[#c0362c]">{w.checkout.noMethod}</p>}
+                {!offered.length && <p role="alert" className="text-sm text-dk-bad">{w.checkout.noMethod}</p>}
                 <div className="grid grid-cols-2 gap-2.5" role="radiogroup" aria-labelledby="theme-pay-label">
                   {offered.map((m) => (
                     <button key={m} type="button" role="radio" aria-checked={method === m} disabled={step === "paying"} onClick={() => (setMethod(m), setRefused((x) => (x === "price-changed" ? x : null)))} className={`flex items-center gap-2.5 rounded-[18px] border bg-card p-3.5 text-start text-sm font-semibold transition duration-300 hover:bg-soft ${method === m ? "border-dk-ink shadow-[0_0_0_1px_rgb(var(--dark))]" : "border-dk-line"}`}>
@@ -666,7 +666,7 @@ function Checkout({ theme, onClose, onDone }: { theme: ThemeInfo; onClose: () =>
                 {method && payNote(platform, method, lang) && <p dir="auto" className="mt-2 text-xs text-muted">{payNote(platform, method, lang)}</p>}
               </>
             )}
-            {refused && <p role="alert" className="mt-3 text-sm text-[#c0362c]">{refused === "method-off" ? w.checkout.methodOff : refused === "price-changed" ? w.checkout.priceChanged : refused === "gone" ? w.checkout.gone : whyRefused(lang, refused.said) || w.checkout.failed}</p>}
+            {refused && <p role="alert" className="mt-3 text-sm text-dk-bad">{refused === "method-off" ? w.checkout.methodOff : refused === "price-changed" ? w.checkout.priceChanged : refused === "gone" ? w.checkout.gone : whyRefused(lang, refused.said) || w.checkout.failed}</p>}
 
             <div className="mt-[22px] flex items-center justify-between border-t border-dashed border-dk-line pt-4">
               <span className="text-[13px] text-muted">{w.checkout.total}</span>

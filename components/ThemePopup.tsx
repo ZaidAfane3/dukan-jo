@@ -27,7 +27,7 @@ const frameWords = {
 const LEAVE_MS = 320;
 
 /** A theme's store in a window over the page, to scroll through only (nothing in it can be clicked). Esc, the × or a click
-    outside closes it. As in the mock-up (themes-account.js TA.preview): at most 1080px wide and 88% of the screen tall, a
+    outside closes it. As in the mock-up: at most 1080px wide and 88% of the screen tall, a
     window bar (three dots, «معاينة الثيم» with the theme's name under it, the store's address, a round ×) over a blurred
     page; it fades in and lifts as it opens, fades out as it closes, and the × takes the focus.
     `details`: the theme's words beside the store (the theme store's cards are short, so its line, its description, what is
