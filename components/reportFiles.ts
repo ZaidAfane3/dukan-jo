@@ -22,6 +22,7 @@ import { browserSource, tourCarts } from "./tourClosedMonths";
 import { cleanFrozen, monthsStatus, periodFile, type MonthState } from "./closedMonths";
 import type { VisitStats } from "./visitStats";
 import { countNum } from "./arCount";
+import { csvCell } from "./csvCell";
 
 export { REPORT_TYPES };
 export const REPORTS_KEY = "seen-reports";
@@ -268,20 +269,12 @@ async function allCarts(range: number): Promise<{ carts: ReportCart[]; cut: bool
 
 /* ---------------- the files ---------------- */
 
-/* a cell as CSV: in quotes when it has a comma, a quote or a new line; a cell that starts like a formula (= + - @, tab,
-   return) and is not a number gets a ' first, so Excel shows it instead of running it (names are typed by visitors) */
-function csvCell(v: string): string {
-  let s = String(v);
-  if (/^[=+\-@\t\r]/.test(s) && !/^-?\d+(\.\d+)?$/.test(s)) s = `'${s}`;
-  return /[",\r\n]/.test(s) || /^\s|\s$/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
-}
-
 /** The report as CSV text: its lines, an empty line, any lines above the table, then the table */
 export function reportCsv(t: Table): string {
   const lines: string[][] = [...t.meta, []];
   if (t.top?.length) lines.push(...t.top, []);
   lines.push(...t.rows);
-  return lines.map((row) => row.map(csvCell).join(",")).join("\r\n");
+  return lines.map((row) => row.map((v) => csvCell(v)).join(",")).join("\r\n");
 }
 
 /** Downloads the CSV file (with the BOM Excel needs to read UTF-8) */
