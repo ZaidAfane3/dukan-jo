@@ -46,5 +46,12 @@ export function Boot() {
     /* (an address under the dashboard that leads nowhere sends to sign in too, as the dashboard does) */
     if (merchantHere() || pageAccess(window.location.pathname, window.location.search) === "merchant") import("./DemoBoot").catch(() => {});
   }, [path, brought]);
-  return Part && <Part />;
+  /* (the browser says which page it is: the server's "not found" is one for every address) */
+  const bastahs = useSyncExternalStore(subscribe, () => !notMerchantPage(), () => false);
+  return (
+    <>
+      {bastahs && <i hidden data-bastah-page />}
+      {Part && <Part />}
+    </>
+  );
 }

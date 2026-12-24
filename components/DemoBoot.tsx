@@ -118,6 +118,15 @@ function useTour() {
 const create = "rounded-lg bg-brand-light px-3.5 py-1.5 text-xs font-bold text-brand-dark transition hover:bg-brand-pale";
 const end = "rounded-lg border border-white/50 px-3.5 py-1.5 text-xs font-semibold text-white transition hover:bg-white/10";
 
+/* a signed-in account: check its session and bring in its store from the server (accounts.ts; once per page load) */
+const useSessionCheck = () => useEffect(() => void (notMerchantPage() || syncOnOpen()), []);
+/* Drawn before a page of his, so the check starts before the page's own code asks for anything. The part itself comes a
+   moment later: Boot.tsx draws it once the page is running. */
+function SessionCheck() {
+  useSessionCheck();
+  return null;
+}
+
 /* The merchant's part of every page he opens, drawn by Boot.tsx: his session's check, what no page can say itself, and the
    tour's bar on pages without a dashboard header */
 function DemoBoot() {
@@ -132,8 +141,7 @@ function DemoBoot() {
   const site = isSitePage(path);
   useFormLock(on && !staff && !site, lang);
   useCarryTour(on && !staff);
-  /* a signed-in account: check its session and bring in its store from the server (accounts.ts) */
-  useEffect(() => void (notMerchantPage() || syncOnOpen()), []);
+  useSessionCheck();
   /* In the store designer the bar sits higher, so it does not cover the zoom controls at the bottom of the canvas */
   const inDesigner = path.startsWith("/design");
   if (staff) return null;
@@ -189,5 +197,10 @@ export function MerchantPages({ children }: { children: React.ReactNode }) {
     if (ready && written && written !== lang) reseedDemo(lang);
     return <Fragment key={lang}>{children}</Fragment>;
   }
-  return <>{children}</>;
+  return (
+    <>
+      <SessionCheck />
+      {children}
+    </>
+  );
 }

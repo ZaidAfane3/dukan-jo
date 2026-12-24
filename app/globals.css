@@ -131,7 +131,8 @@ html[data-side="collapsed"] { --side-w: 76px; }
   }
 }
 
-html:has(.dash) {
+/* ...and so are the website and Bastah's other pages (Boot.tsx marks them); a store and Diwan keep 16px */
+html:has(.dash, .lp, [data-bastah-page]) {
   font-size: 15px;
 }
 /* The store preview inside the designer keeps the store's own weights, so it looks like the live store */
