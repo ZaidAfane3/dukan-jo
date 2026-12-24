@@ -12,7 +12,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { Lang } from "./content";
 import { signedInAs } from "./demoSandbox";
-import { leaveUnasked } from "./serverSync";
+import { leaveUnasked } from "./session";
 import { StackToast } from "./dash/Toast";
 
 /** How long it is held before it goes */
@@ -59,7 +59,7 @@ export function useHeldSend(deliver: () => Promise<void> | void) {
     return () => window.removeEventListener("pageshow", onShow);
   }, []);
   /* closing the tab in those few seconds asks first: a tab that is gone can't send it (not when the tab is left on
-     purpose, signed out by another tab or reloading itself: serverSync.ts leaveUnasked; it is sent as the page goes) */
+     purpose, signed out by another tab or reloading itself: session.ts leaveUnasked; it is sent as the page goes) */
   useEffect(() => {
     if (!holding) return;
     const onLeave = (e: BeforeUnloadEvent) => {

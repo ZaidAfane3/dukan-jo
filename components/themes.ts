@@ -4,7 +4,7 @@ import type { Lang } from "./content";
 import { demoSeed } from "./demoData";
 import { demoActive, isOwnCopy, signedInAs } from "./demoSandbox";
 import { merchantCall, onServer, type Said } from "./merchantApi";
-import { lostSession } from "./serverSync";
+import { lostSession } from "./session";
 import { FREE_THEME_IDS } from "./platformDefaults";
 import { refreshPublicSettings } from "./platformPublic";
 import { THEME_PRICES } from "./themePrices";
@@ -451,7 +451,7 @@ export async function buyTheme(t: ThemeInfo, method?: string): Promise<{ ok: tru
       /* the price changed since the page got the list (staff set it in Diwan): the checkout shows the new one */
       if (result === "price-changed" && typeof r?.data?.price === "number") return { ok: false, why: "price-changed", price: r.data.price };
       /* the browser's session is now another account's (signed in from another tab): this tab stops and leaves, as a
-         refused save does (serverSync.ts) */
+         refused change does (session.ts) */
       if (r?.status === 409 && result === "other-account") {
         lostSession();
         return { ok: false, why: "other-account", said: r };

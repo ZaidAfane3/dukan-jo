@@ -14,7 +14,7 @@ import { usePrefs } from "./Prefs";
 import { publicSettings, usePublicSettings } from "./platformPublic";
 import { LEGAL_PAGES, legalOf, legalStarter, type LegalPage } from "./diwan/platformSettings";
 import { useOwnLeave } from "./leaveGuard";
-import { leaveUnasked } from "./serverSync";
+import { leaveUnasked } from "./session";
 import { toast } from "./dash/Toast";
 import { StatefulButton } from "./StatefulButton";
 import { useSending } from "./useSending";

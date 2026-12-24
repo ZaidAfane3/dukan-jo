@@ -129,7 +129,7 @@ vi.stubGlobal("fetch", async (url: string, o: { method?: string; body?: string; 
 });
 
 const { installAccounts, signInAs } = await import("../demoSandbox");
-const { SAVE_REFUSED, whenSignedOut } = await import("../serverSync");
+const { NOTE, sendAgain, whenSignedOut } = await import("../session");
 const { addItem, change, changedOutside, changesDone, changing, kindNow, listen, onItsWay, ready, reload, removeItem, restoreItem, send, setItem, undone, useKind } = await import("./memory");
 installAccounts();
 const signedOut = vi.fn();
@@ -570,12 +570,12 @@ describe("a change", () => {
     await ready("invoice");
     const said: string[] = [];
     const hear = (e: Event) => said.push((e as CustomEvent<string>).detail);
-    win.addEventListener(SAVE_REFUSED, hear);
+    win.addEventListener(NOTE, hear);
     next = [async (c) => json(200, { ...((await (await serve(c)).json()) as object), gone: ["pic1", 7] })];
     const inv = kindNow("invoice") as Kinds["invoice"];
     expect(await change("invoice", inv, { ...inv, watermarkImage: `/media/${"b".repeat(24)}` })).toEqual({ ...KEPT, gone: ["pic1"] });
     await settle();
-    win.removeEventListener(SAVE_REFUSED, hear);
+    win.removeEventListener(NOTE, hear);
     expect(said).toEqual(["picture-gone"]);
     expect(media.forgotten).toEqual([["pic1"]]);
   });

@@ -26,7 +26,7 @@ import { pageText, useMerchant } from "./FromBastah";
 import type { MerchantPage } from "./bastahPages";
 import { replyWithin, usePublicSettings } from "./platformPublic";
 import { useLeaveGuard, useOwnLeave } from "./leaveGuard";
-import { leaveUnasked } from "./serverSync";
+import { leaveUnasked } from "./session";
 import { DRAFTS_MAX, loadDrafts, newDraftId, putDraft, removeDraft, type TicketDraft } from "./ticketDrafts";
 import { useTicketStream } from "./ticketStream";
 import { PageHead } from "./dash/PageHead";

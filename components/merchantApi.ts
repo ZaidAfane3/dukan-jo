@@ -1,7 +1,7 @@
 import { demoActive, signedInAs } from "./demoSandbox";
 import { noteNoConnection } from "./connection";
 import { sendChange } from "./sendChange";
-import { accountHeader } from "./serverSync";
+import { accountHeader } from "./session";
 import { timeoutSignal } from "./timeoutSignal";
 
 /* The calls a merchant's pages make to Bastah's server for things that must reach Bastah itself (a deleted order, a

@@ -11,6 +11,7 @@ import { usePlan } from "./planClient";
 import { planLockWords } from "./PlanLock";
 import { signInAddress } from "./safe";
 import { lastNotReady, noRoomKeys, SAVE_REFUSED, SAVE_WAITING, THEME_NOT_BOUGHT } from "./serverSync";
+import { NOTE } from "./session";
 import { notSavedText } from "./ReadyToSell";
 import { forgetNotSaved, noteShown, SAVE_PUT_RIGHT, stillNotSaved } from "./notSaved";
 import { StackToast, ToastHost } from "./dash/Toast";
@@ -187,11 +188,13 @@ export function SaveNotice() {
     };
     window.addEventListener(SAVE_PUT_RIGHT, right);
     window.addEventListener(SAVE_REFUSED, on);
+    window.addEventListener(NOTE, on);
     window.addEventListener(THEME_NOT_BOUGHT, onTheme);
     window.addEventListener(SAVE_WAITING, wait);
     return () => {
       window.removeEventListener(SAVE_PUT_RIGHT, right);
       window.removeEventListener(SAVE_REFUSED, on);
+      window.removeEventListener(NOTE, on);
       window.removeEventListener(THEME_NOT_BOUGHT, onTheme);
       window.removeEventListener(SAVE_WAITING, wait);
     };

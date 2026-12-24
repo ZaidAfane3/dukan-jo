@@ -14,7 +14,8 @@ import { sendChange } from "./sendChange";
 import { checkImage, type FileKind, type UploadProblem } from "./safe";
 import { isMovablePicture, MEDIA_SIDE, mediaRule, PICTURE_KEYS, swapInSaved, type MediaKind, type PictureLimit } from "./mediaRules";
 import { onServer } from "./merchantApi";
-import { accountHeader, lostSession, SAVE_REFUSED } from "./serverSync";
+import { SAVE_REFUSED } from "./serverSync";
+import { accountHeader, lostSession } from "./session";
 import { decode } from "./designer/image";
 import { staffStorePage } from "./staffStore";
 

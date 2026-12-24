@@ -6,7 +6,7 @@ import { publicSettings, settingsHeard, storePays } from "../platformPublic";
 import type { SellNeed } from "../safeOrder";
 import { cleanWhy, type SellWhy } from "../sellWhy";
 import { decides } from "../sendChange";
-import { lostSession } from "../serverSync";
+import { lostSession } from "../session";
 import { bounceIfSuspended } from "../suspended";
 import { noteTourMove } from "../tourMoves";
 import { isObject } from "./item";

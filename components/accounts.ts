@@ -1,7 +1,8 @@
 import { timeoutSignal } from "./timeoutSignal";
 import { sendChange } from "./sendChange";
 import { accountData, demoActive, freezeAccount, replaceAccountData, signedInAs, signInAs, storedValue } from "./demoSandbox";
-import { adoptVersions, dropSaves, flushSaves, forgetOutboxes, holdStore, leaveWithoutAsking, noteNoRoom, pauseSaves, removedHere, renameAccount, resendOldPictures, resumeSaves, sayNoRoom, sendAllWaiting, stopSaves, waitingKeys, watchChanges, whenSignedOut } from "./serverSync";
+import { adoptVersions, dropSaves, flushSaves, forgetOutboxes, holdStore, noteNoRoom, pauseSaves, removedHere, renameAccount, resendOldPictures, resumeSaves, sayNoRoom, sendAllWaiting, stopSaves, waitingKeys, watchChanges } from "./serverSync";
+import { leaveWithoutAsking, whenSignedOut } from "./session";
 import { forgetAccount, forgetHeldSince, forgetOtherAccounts, heldForNobody } from "./forgetAccount";
 import { loadDrafts } from "./ticketDrafts";
 import { keepUnsavedWork, releaseTab, tabState } from "./oneTab";
@@ -667,7 +668,7 @@ function watchSession() {
      tab left open here learns soon that the account was signed in elsewhere, also when it is only being looked at
      (a save would be refused at once anyway) */
   setInterval(() => document.visibilityState === "visible" && recheck(), 60_000);
-  /* a save or load answered "signed out" (serverSync.ts) */
+  /* a read or a change answered "signed out" (session.ts) */
   whenSignedOut(() => void checkSession(true));
   /* any other change answered "other-device" (sendChange.ts): the page says so now, not at the next look */
   window.addEventListener(OTHER_DEVICE_EVENT, () => void checkSession(true));

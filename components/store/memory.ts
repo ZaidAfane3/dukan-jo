@@ -3,7 +3,7 @@ import { onAccountChange, onTourWritten } from "../accountChange";
 import type { Lang } from "../content";
 import { storageEventIs } from "../demoSandbox";
 import { onServer } from "../merchantApi";
-import { SAVE_REFUSED } from "../serverSync";
+import { tellNote } from "../session";
 import { changed, withFields } from "./apply";
 import { backend, type Done, type Outcome, type Read, type Said } from "./backend";
 import { same } from "./item";
@@ -311,7 +311,7 @@ async function post(mine: number, ops: readonly Op[], o: Sending, seen = 0, anew
   /* kept, but a picture it names is gone from the server: said (SaveNotice.tsx), and the same file chosen again is sent */
   if (outcome.result === "ok" && outcome.gone?.length) {
     const { gone } = outcome;
-    window.dispatchEvent(new CustomEvent(SAVE_REFUSED, { detail: "picture-gone" }));
+    tellNote("picture-gone");
     void import("../media").then((m) => m.forgetSent(gone));
   }
   return { outcome, said };

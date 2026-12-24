@@ -18,7 +18,7 @@
 import { accountData, accountFrozen, accountValue, replaceAccountData, replaceAccountValue, restoreAccountValue, signedInAs, storageEventKey } from "./demoSandbox";
 import { oldName } from "./legacyNames";
 import { fitList, LIST_KEYS, listMarks, marksOf, mergeList, textMark, VALUE_MAX, VERSION_KEYS, withItemsOf, type ListMarks } from "./listMerge";
-import { bounceIfSuspended } from "./suspended";
+import { accountHeader, leaveUnasked, lostSession, renameKept, sendAgain, stopped, stopSending } from "./session";
 import { noteNoConnection } from "./connection";
 import { timeoutSignal } from "./timeoutSignal";
 import { changeNotKept } from "./undo";
@@ -77,10 +77,6 @@ const latest = new Map<string, number>();
 /* the requests on their way, by key */
 const onTheWay = new Map<string, Promise<unknown>>();
 
-/** The header naming the account a save or load is for (server/auth.ts otherAccount): the server refuses it with 409
-    "other-account" when the browser's session is now another account's (signed in from another tab) */
-export const ACCOUNT_HEADER = "X-Dukkan-Account";
-export const accountHeader = (owner: string | null = signedInAs()): Record<string, string> => (owner ? { [ACCOUNT_HEADER]: encodeURIComponent(owner) } : {});
 /* Sent with every save from this version of the page (server/auth.ts CLIENT_HEADER): such a save always names its
    account too, so the server refuses one that does not. A tab opened before this version sends neither, and is not refused. */
 const CLIENT_HEADER = "X-Dukkan-Client";
@@ -90,14 +86,6 @@ const CLIENT_HEADER = "X-Dukkan-Client";
    email belongs to the same account under its new one: `follow` gives the email it goes by now. */
 const renamed = new Map<string, string>();
 const follow = (owner: string | null): string | null => (owner ? renamed.get(owner) ?? owner : null);
-
-/* the other "bastah-<name>:<email>" keys kept beside the store (forgetAccount.ts has the whole list): the support ticket
-   drafts (ticketDrafts.ts), when this browser first saw the account (TwoStepPrompt.tsx: the 2-step reminder's clock),
-   the "Use here" message between tabs (oneTab.ts) and that his first design still waits (store/memory.ts). Left under the old email, nothing would read them again, and the next
-   sign-in would remove them as another account's. */
-const NAMED_BESIDE = ["bastah-ticket-drafts:", "bastah-2fa-first-seen:", "bastah-tab-message:", "bastah-first-design:"];
-/* this tab's sends held for Undo, "<key>:<email>", each naming its account inside too (heldSend.tsx keepDraft) */
-const HELD_SENDS = [/^seen-ticket-draft:/, /^seen-bug-draft:/, /^seen-reply-draft-\d+:/];
 
 const dropKey = (k: string) => {
   try {
@@ -140,28 +128,8 @@ export function renameAccount(from: string, to: string) {
     dropKey(basesKey(from));
     keepBases(to, bases);
   }
-  for (const name of [outboxKey, ...NAMED_BESIDE.map((p) => (owner: string) => p + owner)])
-    for (let short = 1; !moveKey(name(from), name(to)) && short <= 2; short++) keepBases(to, bases, short);
-  try {
-    const ss = window.sessionStorage;
-    const keys = Array.from({ length: ss.length }, (_, i) => ss.key(i)).filter((k): k is string => !!k && k.endsWith(`:${from}`) && HELD_SENDS.some((p) => p.test(k)));
-    for (const k of keys) {
-      const raw = ss.getItem(k);
-      if (raw === null) continue;
-      let v = raw;
-      try {
-        const d = JSON.parse(raw) as Record<string, unknown>;
-        /* it is only ever given back to the account it names */
-        if (d && typeof d === "object" && d.owner === from) v = JSON.stringify({ ...d, owner: to });
-      } catch {
-        /* not ours to read: moved as it is */
-      }
-      ss.setItem(`${k.slice(0, -from.length)}${to}`, v);
-      ss.removeItem(k);
-    }
-  } catch {
-    /* storage blocked: nothing kept to move */
-  }
+  for (const move of [() => moveKey(outboxKey(from), outboxKey(to)), () => renameKept(from, to)])
+    for (let short = 1; !move() && short <= 2; short++) keepBases(to, bases, short);
 }
 
 /* While the account's email is being changed nothing is sent: a save naming the old email would be refused as another
@@ -256,26 +224,12 @@ function putBack(owner: string | null, k: string, v: string | null) {
    closed long ago never puts its older value over what another device saved since. */
 const replay = new Set<string>();
 
-/* This tab's session is gone (signed out here or in another tab, another account signed in, the store suspended):
-   nothing more is sent from it, since the browser's cookie may now be another account's. What is still waiting stays
-   in the account's outbox, and goes once that same account signs in again (accounts.ts signedIn). */
-let halted = false;
-/** Stops this tab's saves for good (see `halted`); leaving is not held up either */
+/** Stops this tab's saves for good (session.ts stopSending). What is still waiting stays in the account's outbox, and goes
+    once that same account signs in again (accounts.ts signedIn). */
 export function stopSaves() {
-  halted = true;
+  stopSending();
   if (timer) clearTimeout(timer);
   timer = null;
-}
-/* what accounts.ts does when a save or load is answered "signed out" (it sends the tab to sign in, or to the suspended page) */
-let onLost: (() => void) | null = null;
-export const whenSignedOut = (fn: () => void) => {
-  onLost = fn;
-};
-/** A save or load of this tab was answered "signed out" or "other account" (also from media.ts) */
-export function lostSession() {
-  stopSaves();
-  if (onLost) onLost();
-  else void bounceIfSuspended();
 }
 /* Whether this tab may save the account's data: only its one active Bastah tab may (oneTab.ts). Another one sends
    nothing and keeps nothing waiting. */
@@ -283,15 +237,6 @@ let gate: () => boolean = () => true;
 export const gateSaves = (fn: () => boolean) => {
   gate = fn;
 };
-
-/* the page reloads itself on purpose (accounts.ts syncOnOpen): what is still waiting is in the outbox and goes on that load */
-let leavingOnPurpose = false;
-export const leaveWithoutAsking = () => {
-  leavingOnPurpose = true;
-};
-/** True when this tab is being left on purpose (signed out, or reloading itself): a page with work not sent keeps it
-    but does not ask the browser to hold the leave (components/Support.tsx drafts) */
-export const leaveUnasked = () => halted || leavingOnPurpose;
 
 function listen() {
   if (listening || typeof window === "undefined") return;
@@ -302,7 +247,7 @@ function listen() {
   /* leaving while a change of this tab is still waiting or on its way: the browser asks first ("leave site?"). The
      outbox would send it on the next load anyway, but only if he comes back. */
   window.addEventListener("beforeunload", (e) => {
-    if (halted || leavingOnPurpose || !marks.size || !gate()) return;
+    if (leaveUnasked() || !marks.size || !gate()) return;
     e.preventDefault();
     e.returnValue = "";
   });
@@ -372,7 +317,7 @@ export function queueSave(key: string, value: string | null) {
 let resumed: string | null = null;
 export function resumeSaves() {
   const me = signedInAs();
-  if (!me || halted || !gate() || resumed === me) return;
+  if (!me || stopped() || !gate() || resumed === me) return;
   resumed = me;
   let any = false;
   const kept = readOutbox(me);
@@ -492,7 +437,7 @@ export function waitingKeys(): Set<string> {
 export function flushSaves(o: { quick?: boolean } = {}): Promise<void> {
   if (timer) clearTimeout(timer);
   timer = null;
-  if (halted || paused || !gate()) return running ?? Promise.resolve();
+  if (stopped() || paused || !gate()) return running ?? Promise.resolve();
   const owner = signedInAs();
   /* nobody signed in here any more: nothing is sent with no account (each change is still in its own account's outbox,
      for that account's next sign-in) */
@@ -560,7 +505,7 @@ export async function sendNow(): Promise<"ok" | "refused" | "waiting"> {
        tiles reached the live store about 2 minutes after the button said saved). The same for a list merged with another
        device's, which goes again at once, and for a save sent as the tab was hidden. */
     const until = Date.now() + 90_000;
-    while (!no && !halted && !paused && gate() && Date.now() < until) {
+    while (!no && !stopped() && !paused && gate() && Date.now() < until) {
       if (going.size) {
         await Promise.allSettled([...going]);
         continue;
@@ -577,7 +522,7 @@ export async function sendNow(): Promise<"ok" | "refused" | "waiting"> {
     window.removeEventListener(SAVE_REFUSED, hear);
   }
   if (no) return "refused";
-  if (unheard || halted || pending.size) return "waiting";
+  if (unheard || stopped() || pending.size) return "waiting";
   same.forEach((k) => notePutBack(k, pressed));
   return "ok";
 }
@@ -790,7 +735,7 @@ function withOwnCopies(owner: string, k: string, base: Base, theirs: string | nu
    dropped, it stays in the account's outbox and is merged after its next sign-in here. */
 function mergeStale(who: string | null, k: string, sent: string, theirs: Stale): boolean {
   const owner = follow(who);
-  if (!owner || signedInAs() !== owner || halted) return false;
+  if (!owner || signedInAs() !== owner || stopped()) return false;
   const tries = (staleTries.get(k) ?? 0) + 1;
   if (tries > 3) {
     /* still changing under it: not kept. A reload brings the server's list (this tab takes it again) */
@@ -879,7 +824,7 @@ function sameButFiles(mine: string, theirs: string): boolean {
    saved. False as for mergeStale: it stays in the outbox. */
 function takeTheirs(who: string | null, k: string, sent: string, theirs: Stale): boolean {
   const owner = follow(who);
-  if (!owner || signedInAs() !== owner || halted) return false;
+  if (!owner || signedInAs() !== owner || stopped()) return false;
   const own = typeof theirs.value === "string" && ownText(readBases(owner)[k], theirs.value);
   writeBases(owner, { [k]: { v: theirs.v, m: {} } });
   /* the server already has exactly this copy: it is this browser's own save (sent as the tab closed, kept, its answer
@@ -921,7 +866,7 @@ function put(set: Record<string, string>, remove: string[], owner: string | null
 
 async function request(set: Record<string, string>, remove: string[], owner: string | null): Promise<Reply> {
   /* the session is gone: nothing is sent (it stays in the outbox) */
-  if (halted) return null;
+  if (stopped()) return null;
   /* the account's email now (it may have changed since the save was taken: renameAccount) */
   const me = follow(owner);
   if (!me) return null;
@@ -1068,7 +1013,7 @@ const fitted = new Map<string, string>();
 async function fitAgain(who: string | null, k: string, mine: string, keyed: boolean) {
   const there = await serverValue(k);
   const me = follow(who);
-  if (!there || halted || !me || signedInAs() !== me || pending.has(k)) return;
+  if (!there || stopped() || !me || signedInAs() !== me || pending.has(k)) return;
   const merged = mergeList(k, withOwnCopies(me, k, readBases(me)[k] ?? { v: "", m: {} }, there.value), mine, there.value) ?? mine;
   const next = fitted.get(k) === mine ? (there.value ?? "[]") : fitList(merged, there.value, keyed ? VALUE_MAX : (there.value ?? "[]").length);
   fitted.delete(k);
@@ -1094,7 +1039,7 @@ async function sendBatch(batch: Map<string, string | null>, n: number, owner: st
      Signing out is fine: its session still holds until logOut has waited for this. */
   const stillOwner = () => {
     const now = signedInAs();
-    return !halted && (now === follow(owner) || now === null);
+    return !stopped() && (now === follow(owner) || now === null);
   };
   const newer = (k: string) => pending.has(k) || (latest.get(k) ?? 0) > n;
   /* some keys were put back to wait for their pictures */
@@ -1232,11 +1177,11 @@ export async function resendOldPictures(data: Record<string, string>, { check = 
   const { picturesIn } = await import("./mediaRules");
   const me = signedInAs();
   let keys = Object.keys(data).filter((k) => !pending.has(k) && holdsPictures(k, data[k]) && picturesIn(data[k]).length > 0);
-  if (halted || signedInAs() !== me) return;
+  if (stopped() || signedInAs() !== me) return;
   if (keys.length && check) {
     try {
       const r = await fetch(`/api/store?keys=${keys.map(encodeURIComponent).join(",")}`, { credentials: "same-origin", cache: "no-store", headers: accountHeader(), signal: timeoutSignal(20_000) });
-      if (!r.ok || halted || signedInAs() !== me) return;
+      if (!r.ok || stopped() || signedInAs() !== me) return;
       const j = (await r.json()) as { data?: Record<string, unknown> };
       keys = keys.filter((k) => j.data?.[k] === data[k] && accountValue(k) === data[k]);
     } catch {
@@ -1262,7 +1207,7 @@ export async function sendAllWaiting(): Promise<boolean> {
   const me = signedInAs();
   if (!me) return true;
   /* this tab may send nothing (stopped, or not the account's active tab): what waits stays as it is */
-  if (halted || !gate()) return !waitingKeys().size;
+  if (stopped() || !gate()) return !waitingKeys().size;
   /* a list the server changed since comes back to be merged and sent again (mergeStale): a few rounds for that */
   for (let round = 0; round < 4; round++) {
     for (const [k, mark] of Object.entries(readOutbox(me))) {
@@ -1279,7 +1224,7 @@ export async function sendAllWaiting(): Promise<boolean> {
     if (signedInAs() !== me) return false;
     if (!waitingKeys().size) return true;
     /* could not be sent (put back to try later), or nothing could even be tried: asking is next */
-    if (failures > 0 || halted || paused || !gate()) return false;
+    if (failures > 0 || stopped() || paused || !gate()) return false;
   }
   return !waitingKeys().size;
 }
@@ -1301,7 +1246,7 @@ export function dropSaves(o: { keepOutbox?: boolean } = {}) {
   sameAt.clear();
   forgetNotSaved();
   unkept = null;
-  halted = false;
+  sendAgain();
   resumed = null;
   waiting(false);
   const me = signedInAs();
@@ -1313,10 +1258,10 @@ export function dropSaves(o: { keepOutbox?: boolean } = {}) {
     Instagram import). True when it took one. */
 export async function takeServerCopy(key: string): Promise<boolean> {
   const owner = signedInAs();
-  if (halted || !owner) return false;
+  if (stopped() || !owner) return false;
   try {
     const r = await fetch(`/api/store?keys=${encodeURIComponent(key)}`, { credentials: "same-origin", cache: "no-store", headers: accountHeader(owner), signal: timeoutSignal(20_000) });
-    if (!r.ok || halted || signedInAs() !== owner) return false;
+    if (!r.ok || stopped() || signedInAs() !== owner) return false;
     const j = (await r.json()) as { data?: Record<string, unknown>; versions?: Record<string, unknown> };
     const v = j.data?.[key];
     if (typeof v !== "string" || !restoreAccountValue(key, v, null)) return false;
@@ -1333,10 +1278,10 @@ async function serverValue(key: string): Promise<{ value: string | null; v: stri
   return (await serverValues([key]))?.[key];
 }
 async function serverValues(keys: string[]): Promise<Record<string, { value: string | null; v: string }> | undefined> {
-  if (halted) return undefined;
+  if (stopped()) return undefined;
   try {
     const r = await fetch(`/api/store?keys=${keys.map(encodeURIComponent).join(",")}`, { credentials: "same-origin", cache: "no-store", headers: accountHeader(), signal: timeoutSignal(20_000) });
-    if (!r.ok || halted) return undefined;
+    if (!r.ok || stopped()) return undefined;
     const j = (await r.json()) as { data?: Record<string, unknown>; versions?: Record<string, unknown> };
     if (!j.data || typeof j.data !== "object") return undefined;
     const { data, versions } = j;
