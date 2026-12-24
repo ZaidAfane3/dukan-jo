@@ -1,6 +1,6 @@
 /* The words of the merchant Reports page (components/Reports.tsx, ReportsActivity.tsx, reportFiles.ts), in the
    mock-up's own words, Arabic and English
-   in step. The older section reports (?section=) keep their words in content.ts reports and Reports.tsx. */
+   in step. The older section reports (?section=) keep their words in content.ts reports and oldReportsWords.ts. */
 
 import { hourWords, dayRangeText, monthName } from "./jordanTime";
 import type { Period } from "./storeNumbers";

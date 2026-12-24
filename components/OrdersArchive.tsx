@@ -1,9 +1,10 @@
 "use client";
 
 /* «الأرشيف»: the delivered orders the merchant is done with (/orders/archive). The owner's mock-up of 13 Dec 2026: a
-   search and «تصفية» (OrderFilter.tsx), the archived orders as cards, each opening its panel or going back to the board. Archiving only hides an order from the board: it stays a delivered order for the home page and
-   Reports. An order he deleted is kept here too, with his reason on it (components/orderArchive.ts, server/storeOrders.ts). Diwan can
-   switch the archive off (platform setting order_archive): then the page says so and the server refuses every change. */
+   search and «تصفية» (OrderFilter.tsx), the archived orders as cards, each opening its panel or going back to the board.
+   Archiving only hides an order from the board: it stays a delivered order for the home page and Reports. An order he
+   deleted is kept here too, with his reason on it (components/orderArchive.ts, server/storeOrders.ts). Diwan can switch
+   the archive off (platform setting order_archive): then the page says so and the server refuses every change. */
 
 import { useEffect, useMemo, useState } from "react";
 import { merchantCall } from "./merchantApi";

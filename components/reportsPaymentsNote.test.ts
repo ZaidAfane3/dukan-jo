@@ -7,7 +7,7 @@ import { reportsCopy } from "./reportsContent";
 const src = (f: string) => readFileSync(new URL(f, import.meta.url), "utf8");
 
 it("the Payments card shows its note, in Arabic and English", () => {
-  expect(src("./Reports.tsx")).toContain("<HelpTip info={{ title: w.payments, desc: w.paymentsNote }} />");
+  expect(src("./ReportsOverview.tsx")).toContain("<HelpTip info={{ title: w.payments, desc: w.paymentsNote }} />");
   expect(reportsCopy.en.paymentsNote).toContain("differ from the Orders card");
   expect(reportsCopy.ar.paymentsNote).toContain("«الطلبات»");
   expect(reportsCopy.en.paymentsNote + reportsCopy.ar.paymentsNote).not.toMatch(/[\u2013\u2014]/);

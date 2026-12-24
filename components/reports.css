@@ -321,5 +321,5 @@
 
 /* closed months (owner, 20 Dec 2026): the line under the heading saying whether the period's figures are saved or live */
 .rp-head p.rp-closed { margin-top: 8px; font-size: 13px; font-weight: 600; color: var(--r-brand-ink); }
-/* a card still waiting for the period's figures (Reports.tsx WaitCard) */
+/* a card still waiting for the period's figures (ReportsOverview.tsx WaitCard) */
 .rp-wait .rp-ph { display: block; height: 140px; border-radius: 12px; background: var(--r-soft); animation: rpPulse 1.4s ease-in-out infinite; }

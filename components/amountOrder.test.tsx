@@ -34,7 +34,7 @@ describe("the A4 invoice", () => {
 });
 
 it("the reports' rows never force an Arabic amount or count left to right", () => {
-  for (const name of ["Reports.tsx", "ReportSections.tsx"]) {
+  for (const name of ["reportCards.tsx", "ReportSections.tsx"]) {
     const rows = file(name).match(/<(?:b|span)[^>]*>\{(?:r|row)\.shown\b/g) ?? [];
     expect([name, rows.length]).toEqual([name, 1]);
     expect(rows[0]).not.toContain("dir=");

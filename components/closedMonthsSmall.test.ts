@@ -310,7 +310,7 @@ describe("C8 a picked month left open past its end", () => {
   it("is read again once it has settled, and never says 'not all data could be read' meanwhile (r5 #28)", () => {
     const settle = cm.SETTLE_MS as number;
     expect(settle).toBe(30 * 60_000);
-    /* the parts of useClosedFigures's key that move (Reports.tsx): this month, and the month settled by now */
+    /* the parts of useClosedFigures's key that move (ReportsOverview.tsx): this month, and the month settled by now */
     const keyAt = (x: number) => `${monthOf(x)}|${monthOf(x - settle)}`;
     const k1 = keyAt(t("2026-12-31", "23:50"));
     const k2 = keyAt(t("2027-01-01", "00:01"));
