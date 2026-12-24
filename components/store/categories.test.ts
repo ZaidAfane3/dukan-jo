@@ -3,7 +3,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import type { Product } from "../records";
 import { CATEGORY_LIST_MAX, categoryRenames, renamedCategories, type CategoryItem } from "../storefront/categories";
-import { applyRows, categoryList, categoryOps, looseCategories, LIST, productHolder, productsWithCategories, rowsToSend, withProductCategories, type CategoryHolder, type CategoryRow } from "./categories";
+import { applyRows, categoryList, categoryOps, looseCategories, LIST, productHolder, productsWithCategories, rowsToSend, savedCategories, withProductCategories, type CategoryHolder, type CategoryRow } from "./categories";
 import { draftHolder, draftList } from "./igDraft";
 import { LISTS, readKind, type Kind, type ListKind, type Row } from "./kinds";
 import { holdOver, OPS, readOp, runOps, type Op, type OpRule } from "./ops";
@@ -69,6 +69,25 @@ describe("the list", () => {
     /* an id that another name has already */
     expect(withProductCategories([cat("n:shoes", "", "Boots")], [product(1, ["Shoes"])])[1].id).toBe("n:shoes~2");
   });
+
+  it("read from its text: names alone too, without the ones taken off", () => {
+    expect(savedCategories(JSON.stringify(["Shoes", "أحذية", "Bags"]))).toEqual([cat("n:shoes", "", "Shoes"), cat("n:أحذية", "أحذية", ""), cat("n:bags", "", "Bags")]);
+    expect(savedCategories(JSON.stringify([women, { ...men, removed: 5 }, { ...kids, main: "c2" }]))).toEqual([women, kids]);
+    for (const none of [null, undefined, "", "{", "{}", "null"]) expect(savedCategories(none)).toEqual([]);
+  });
+
+  it("thousands of names are no work to speak of", async () => {
+    keep("seen-products", ...Array.from({ length: 2000 }, (_, i) => product(i + 1, Array.from({ length: 10 }, (_, k) => `Made up ${i} ${k}`))));
+    const start = performance.now();
+    expect(await ask("add", N1, { value: { ar: "", en: "Shoes" } })).toEqual({ outcomes: { [N1]: "full" } });
+    const shown = all();
+    expect(shown).toHaveLength(20_003);
+    expect(new Set(shown.map((c) => c.id)).size).toBe(20_003);
+    expect(await windowSave((rows) => rows.map((c) => (c.id === "n:made up 7 7" ? { ...c, en: "Lamps" } : c)), shown)).toEqual({ data: { renames: [["made up 7 7", "Lamps"]] } });
+    expect(rowsIn("seen-products")[7].categories).toContain("Lamps");
+    /* it was half a minute when each name went through the whole list */
+    expect(performance.now() - start).toBeLessThan(5000);
+  }, 60_000);
 
   it("the products take the new names, each once, and a deleted one leaves them", () => {
     const products = [product(1, ["Women", "Kids"]), product(2, ["نسائي", "Women"]), product(3, [])] as unknown as Product[];

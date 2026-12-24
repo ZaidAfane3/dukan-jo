@@ -24,7 +24,7 @@ import { withoutMegaMenu } from "@/components/storefront/categoryLinks";
 import { shownRatings } from "./storeRatings";
 import { returnDaysOf } from "@/components/returnsPromise";
 import { publicCategoryList } from "@/components/storefront/categories";
-import { readKind } from "@/components/store/kinds";
+import { savedCategories } from "@/components/store/categories";
 import { joinSavedKeys } from "./store/read";
 
 /* A store as anyone sees it at its address (app/[slug] and GET /api/public/store/<slug>). The shop is found by its link
@@ -351,7 +351,7 @@ export async function shapePublicStore(
 
   /* his categories list (the Products page), checked: names and ids only, and only the categories customers can see
      (made on purpose, a product on show is in it, or the main category of one kept: categories.ts publicCategoryList) */
-  const categories = publicCategoryList(readKind("categories", data.get("seen-categories") ?? null), shown);
+  const categories = publicCategoryList(savedCategories(data.get("seen-categories")), shown);
 
   return { status: "open", setup: publicSetup, design, template, products, ...(categories.length ? { categories } : {}), pages: openPages, freeDelivery, discounts, ...(onlyLang ? { onlyLang } : {}) };
 }

@@ -153,8 +153,9 @@ export function anyCategoryOf(names: string[], picked: string[] | undefined, lis
 export type CategoryRenames = Map<string, string | null>;
 export function categoryRenames(before: CategoryItem[], after: CategoryItem[]): CategoryRenames {
   const out: CategoryRenames = new Map();
+  const left = new Map(after.map((c) => [c.id, c]));
   for (const was of before) {
-    const now = after.find((c) => c.id === was.id) ?? null;
+    const now = left.get(was.id) ?? null;
     for (const lang of ["ar", "en"] as const) {
       const old = was[lang];
       if (!old) continue;
