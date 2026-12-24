@@ -149,7 +149,7 @@ export function ContactCell({ shopId, owner }: { shopId: string; owner?: string 
       type="button"
       onClick={(e) => void press(e)}
       disabled={busy}
-      title={shown ? t("Click to copy", "انقر للنسخ") : t("Full number after your password", "يظهر الرقم كاملاً بعد كلمة المرور")}
+      title={shown ? t("Click to copy", "انقر للنسخ") : t("Full number after your password", "يظهر الرقم كاملًا بعد كلمة المرور")}
       className="inline-flex items-center gap-1.5 border-b border-dashed border-dk-muted text-start [cursor:copy] disabled:opacity-60"
     >
       <span dir="ltr">{shown ?? "07••• ••••"}</span>

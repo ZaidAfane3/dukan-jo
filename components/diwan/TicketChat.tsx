@@ -675,7 +675,7 @@ function Composer({ number, canned, manage, onManage, onSent }: { number: number
       on ? "border-amber-500 bg-[#fff6c9] text-amber-900" : "border-dk-line bg-white text-dk-muted hover:border-brand hover:text-dk-ink"
     }`;
 
-  /* The mock-up's composer (html:1324, css html:333-334): one pill «اكتب رداً واضغط إرسال…» and a black «إرسال»; Enter
+  /* The mock-up's composer (html:1324, css html:333-334): one pill «اكتب ردًا واضغط إرسال…» and a black «إرسال»; Enter
      sends, Shift+Enter starts a new line. The app's extras sit before it as small round buttons: the internal-note lock
      (the field turns sticky-note yellow and the button «حفظ الملاحظة», so a note can't be mistaken for a reply), ready
      answers and pictures. */
@@ -768,7 +768,7 @@ function Composer({ number, canned, manage, onManage, onSent }: { number: number
           }}
           maxLength={STAFF_TEXT.ticketReply}
           aria-label={note ? t("Internal note", "ملاحظة داخلية") : t("Reply to merchant", "الرد على التاجر")}
-          placeholder={note ? t("Write a note for the team…", "اكتب ملاحظة للفريق…") : t("Write a reply and press Send…", "اكتب رداً واضغط إرسال…")}
+          placeholder={note ? t("Write a note for the team…", "اكتب ملاحظة للفريق…") : t("Write a reply and press Send…", "اكتب ردًا واضغط إرسال…")}
           className={`min-h-[38px] min-w-0 flex-1 resize-none border px-3.5 py-[8px] text-[14px] leading-[1.45] outline-none transition-[border-color,box-shadow,border-radius] placeholder:text-dk-muted focus:border-primary focus:shadow-[0_0_0_3px_rgb(var(--brand)/.2)] ${
             tall ? "rounded-[18px]" : "rounded-full"
           } ${note ? "border-amber-400 bg-[#fff6c9] text-[#5c4a00]" : "border-dk-line bg-white"}`}

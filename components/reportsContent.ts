@@ -117,7 +117,7 @@ function words(ar: boolean) {
     ),
     /* under the count in the ring's centre */
     ordersUnit: (n: number) => orderUnit(n, ar),
-    best: t("الأكثر مبيعاً", "Best sellers"),
+    best: t("الأكثر مبيعًا", "Best sellers"),
     noData: t("لا بيانات بعد", "No data yet"),
     loading: t("جارٍ تحميل أرقامك…", "Loading your numbers…"),
     failed: t("تعذّر تحميل طلباتك. تحقق من الاتصال وحاول مرة أخرى.", "Your orders couldn't be loaded. Check your connection and try again."),

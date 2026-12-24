@@ -87,7 +87,7 @@ export function FunnelBars({ d }: { d: Funnel }) {
   const f = useFmt();
   const steps: [string, number][] = [
     [t("New accounts", "حسابات جديدة"), d.signed_up],
-    [t("Added a product", "أضافوا منتجاً"), d.product],
+    [t("Added a product", "أضافوا منتجًا"), d.product],
     [t("Finished setup", "أكملوا التجهيز"), d.setup],
     [t("Published", "نشروا المتجر"), d.published],
     [t("First order", "أول طلب"), d.ordered],

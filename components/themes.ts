@@ -141,7 +141,7 @@ export const madaTheme: ThemeInfo = {
     bi("A tall full-width cover with the words at the bottom corner and two buttons", "غلاف طويل بعرض الصفحة، الكلام في الزاوية السفلية مع زرّين"),
     bi("Shop by category: eight round pictures in one row", "تسوّق حسب الفئة: ثماني صور دائرية في صف واحد"),
     bi("Three photo cards for your main sections", "ثلاث بطاقات صور لأقسامك الرئيسية"),
-    bi("Best sellers with category filters, and new arrivals", "الأكثر رواجاً مع فلاتر الأقسام، ووصل حديثاً"),
+    bi("Best sellers with category filters, and new arrivals", "الأكثر رواجًا مع فلاتر الأقسام، ووصل حديثًا"),
     bi("A sale banner, sale prices and badges in red", "بنر تخفيضات، وأسعار التخفيض والشارات بالأحمر"),
     bi("A trust row, a newsletter and a black footer", "صف مزايا، ونشرة بريدية، وفوتر أسود"),
   ],

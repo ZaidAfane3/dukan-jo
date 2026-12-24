@@ -1153,7 +1153,7 @@ function Payments({ p, lang }: { p: PageFigures["pay"]; lang: "ar" | "en" }) {
   );
 }
 
-/* «الأكثر مبيعاً»: the period's top 5 products by units sold (the period's figures: closedMonths.ts bestSellers), with
+/* «الأكثر مبيعًا»: the period's top 5 products by units sold (the period's figures: closedMonths.ts bestSellers), with
    the product's own picture as it is now, its count and a bar that fills in one after another */
 function BestSellers({ figures, products, lang, wide }: { figures: PageFigures; products: Product[]; lang: "ar" | "en"; wide: boolean }) {
   const w = reportsCopy[lang];

@@ -21,7 +21,7 @@ export default function FunnelPage() {
   const s = useApi<Funnel>(`/api/diwan/funnel?period=${period}`);
   const pct = (n: number, of: number) => (of ? `${ratePercent(n, of)}%` : "-");
   const periodLine =
-    period === "7" ? t("Last 7 days.", "آخر 7 أيام.") : period === "30" ? t("Last 30 days.", "آخر 30 يوماً.") : period === "90" ? t("Last 90 days.", "آخر 90 يوماً.") : t("All time.", "كل الوقت.");
+    period === "7" ? t("Last 7 days.", "آخر 7 أيام.") : period === "30" ? t("Last 30 days.", "آخر 30 يومًا.") : period === "90" ? t("Last 90 days.", "آخر 90 يومًا.") : t("All time.", "كل الوقت.");
 
   return (
     <>
@@ -55,7 +55,7 @@ export default function FunnelPage() {
           /* the same order as the bars: new accounts, added a product, finished setup, published, first order */
           const steps = [
             { n: d.signed_up, label: t("New accounts", "حسابات جديدة") },
-            { n: d.product, label: t("Added a product", "أضافوا منتجاً") },
+            { n: d.product, label: t("Added a product", "أضافوا منتجًا") },
             { n: d.setup, label: t("Finished setup", "أكملوا التجهيز") },
             { n: d.published, label: t("Published", "نشروا المتجر") },
             { n: d.ordered, label: t("First order", "أول طلب") },

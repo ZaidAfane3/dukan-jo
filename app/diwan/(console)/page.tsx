@@ -40,7 +40,7 @@ export default function OverviewPage() {
   const [period, setPeriod] = useState<Period>("7");
   const s = useApi<Overview>(`/api/diwan/overview?period=${period}`);
   const funnel = useApi<Funnel>(`/api/diwan/funnel?period=${period}`);
-  const periodWord = period === "7" ? t("7 days", "7 أيام") : period === "30" ? t("30 days", "30 يوماً") : t("All", "الكل");
+  const periodWord = period === "7" ? t("7 days", "7 أيام") : period === "30" ? t("30 days", "30 يومًا") : t("All", "الكل");
 
   return (
     <>
@@ -52,7 +52,7 @@ export default function OverviewPage() {
             onChange={setPeriod}
             options={[
               { value: "7", label: t("7 days", "7 أيام") },
-              { value: "30", label: t("30 days", "30 يوماً") },
+              { value: "30", label: t("30 days", "30 يومًا") },
               { value: "all", label: t("All", "الكل") },
             ]}
           />
