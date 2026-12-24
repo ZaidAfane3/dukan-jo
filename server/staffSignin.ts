@@ -1,4 +1,4 @@
-import { createHash, randomBytes } from "node:crypto";
+import { randomBytes } from "node:crypto";
 import type { NextRequest, NextResponse } from "next/server";
 import { secureCookies } from "./auth";
 import { emailKey, seal } from "./crypto";
@@ -6,6 +6,7 @@ import { db } from "./db";
 import { emailOn, sendEmailSoon } from "./email";
 import { CODE_MINUTES, maskEmail, sendCodeEmail, type SendResult } from "./emailVerify";
 import { staffEmailApproveEmail, staffEmailChangedEmail, staffEmailCodeEmail, staffSigninCodeEmail, wordsIn } from "./emailWords";
+import { tokenHash } from "./tokenHash";
 
 /* Diwan's 2-step sign-in, by emailed code (since 2026-11-22; the authenticator app is gone for staff, its columns stay
    unread). The codes themselves are the merchants' (server/emailVerify.ts: 10 minutes, 5 tries each, one use, a new
@@ -32,7 +33,6 @@ import { staffEmailApproveEmail, staffEmailChangedEmail, staffEmailCodeEmail, st
 export const WAIT_COOKIE = "bastah-diwan-wait";
 const WAIT_MINUTES = 15;
 const WAIT_PATH = "/api/diwan/auth";
-const tokenHash = (t: string) => createHash("sha256").update(t).digest("hex");
 const signinRef = (hash: string) => `sl:${hash}`;
 export const emailChangeRef = (staffId: string) => `sc:${staffId}`;
 export const emailApproveRef = (staffId: string) => `sco:${staffId}`;

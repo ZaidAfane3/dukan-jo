@@ -1,4 +1,4 @@
-import { createHash, createHmac, randomBytes, timingSafeEqual } from "node:crypto";
+import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import { NextResponse, type NextRequest } from "next/server";
 import { answer, guarded, sameOrigin, secureCookies, tooManyFor, visitorIp } from "./auth";
 import { seal } from "./crypto";
@@ -6,6 +6,7 @@ import { db } from "./db";
 import { onceByKey, type Still } from "./onceKey";
 import { cookieLang } from "./lang";
 import { releaseHeldProofs } from "./courierProof";
+import { tokenHash } from "./tokenHash";
 
 /* Diwan's staff: their sign-in, roles and the activity log. Staff accounts are separate from merchant accounts: their
    own table, their own cookie (bastah-diwan, SameSite=Strict), 12 hours at most and 60 minutes idle. A session is made
@@ -21,7 +22,6 @@ export const STAFF_COOKIE = "bastah-diwan";
 const HOURS = 12;
 /** minutes without use after which a staff session counts as ended (staffFromToken) */
 export const IDLE_MIN = 60;
-const tokenHash = (t: string) => createHash("sha256").update(t).digest("hex");
 export const ipOf = (req: NextRequest) => visitorIp(req);
 
 /* ---------------- sessions ---------------- */

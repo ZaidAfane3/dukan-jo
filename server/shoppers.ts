@@ -1,4 +1,4 @@
-import { createHash, randomBytes } from "node:crypto";
+import { randomBytes } from "node:crypto";
 import type { NextRequest, NextResponse } from "next/server";
 import type { Pool, PoolClient } from "pg";
 import { feeIsOpen } from "@/components/feeOpen";
@@ -9,11 +9,12 @@ import { latestBirthday } from "@/components/records";
 import { RATING_TEXT_MAX } from "@/components/storefront/ratingRules";
 import { cleanSetup } from "@/components/safeAccount";
 import { visitorEmail } from "@/components/safeOrder";
-import { secureCookies } from "./auth";
+import { cookieOptions } from "./auth";
 import { blind, seal } from "./crypto";
 import { db } from "./db";
 import { liveOrderSql, nextCodeCols, nextCodeRow, nextCodeRules, usableNextCode } from "./nextOrderCodes";
 import { SHOPPER_SCHEMA } from "./shopperSchema";
+import { tokenHash } from "./tokenHash";
 import { storeToday } from "@/components/jordanTime";
 import { joinSaved } from "./store/read";
 import { SHOPPER_NAME_MAX } from "@/components/limits";
@@ -208,8 +209,6 @@ export async function shopperByPhone(phone: string): Promise<{ id: string } | nu
    A session lasts SESSION_DAYS and is not renewed; signing out or deleting the account ends it at once. */
 export const SHOPPER_COOKIE = "bastah-shopper";
 const SESSION_DAYS = 60;
-const tokenHash = (t: string) => createHash("sha256").update(t).digest("hex");
-const cookieOptions = (req: NextRequest, maxAge: number) => ({ httpOnly: true, sameSite: "lax" as const, secure: secureCookies(req), path: "/", maxAge });
 const tokenOf = (req: NextRequest) => {
   const t = req.cookies.get(SHOPPER_COOKIE)?.value;
   return t && t.length <= 100 ? t : null;

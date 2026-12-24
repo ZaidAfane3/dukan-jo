@@ -1,8 +1,8 @@
-import { createHash } from "node:crypto";
 import type { NextRequest } from "next/server";
 import { answer, checkPassword, clearFailures, failedTooOften, noteFailure, tooMany, tooManyFor, visitorIp } from "./auth";
 import { db } from "./db";
 import { audit, STAFF_COOKIE, type Staff } from "./staff";
+import { tokenHash } from "./tokenHash";
 import { PASSWORD } from "@/components/safe";
 
 /* A staff member types his own password again before a change that reaches every new store (today: the legal pages new
@@ -16,7 +16,6 @@ import { PASSWORD } from "@/components/safe";
    exception for the dev server. */
 
 export const CONFIRM_MINUTES = 10;
-const tokenHash = (t: string) => createHash("sha256").update(t).digest("hex");
 const tokenOf = (req: NextRequest) => {
   const t = req.cookies.get(STAFF_COOKIE)?.value;
   return t && t.length <= 100 ? t : null;

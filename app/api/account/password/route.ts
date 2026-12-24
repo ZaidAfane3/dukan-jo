@@ -1,4 +1,3 @@
-import { createHash } from "node:crypto";
 import type { NextRequest } from "next/server";
 import { passwordProblem } from "@/components/safe";
 import { answer, checkPassword, currentAccount, guarded, hashPassword, lockSignIns, otherAccount, readJson, sameOrigin, signedOut, tooMany, tooManyFor } from "@/server/auth";
@@ -6,6 +5,7 @@ import { db } from "@/server/db";
 import { logMerchant } from "@/server/merchantLog";
 import { freshSignInCodes } from "@/server/emailVerify";
 import { onceByKey } from "@/server/onceKey";
+import { tokenHash } from "@/server/tokenHash";
 
 export const dynamic = "force-dynamic";
 
@@ -43,7 +43,7 @@ async function change(req: NextRequest, a: { id: string }) {
   if (!rows[0] || !(await checkPassword(current, rows[0].password_hash))) return answer({ result: "wrong" }, 400);
 
   const token = req.cookies.get("bastah-session")?.value ?? "";
-  const keep = createHash("sha256").update(token).digest("hex");
+  const keep = tokenHash(token);
   const hash = await hashPassword(next);
   const client = await pool.connect();
   try {

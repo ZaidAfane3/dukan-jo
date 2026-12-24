@@ -1,4 +1,4 @@
-import { createHash, randomBytes, randomInt, timingSafeEqual } from "node:crypto";
+import { randomBytes, randomInt } from "node:crypto";
 import type { NextRequest } from "next/server";
 import type { PoolClient } from "pg";
 import { savedMobile } from "@/components/phone";
@@ -11,6 +11,7 @@ import { canSendCode, phoneCodesByEmail, sendCode, type CodeChannel, type CodeLa
 import { logMerchant } from "./merchantLog";
 import { freshSignInCodes } from "./emailVerify";
 import { cookieLang } from "./lang";
+import { sameHex, tokenHash } from "./tokenHash";
 import { langOf, langOr } from "@/components/langs";
 import { EMAIL_MAX } from "@/components/limits";
 
@@ -71,8 +72,6 @@ const ipOf = (req: NextRequest) => visitorIp(req);
 const ipHash = (req: NextRequest) => blind(`reset-ip:${ipOf(req)}`);
 
 const codeHash = (contactKey: string, code: string) => blind(`reset-code:${contactKey}:${code}`);
-const tokenHash = (t: string) => createHash("sha256").update(t).digest("hex");
-const sameHex = (a: string, b: string) => a.length === b.length && timingSafeEqual(Buffer.from(a), Buffer.from(b));
 
 export const canSendTo = (c: Contact) => canSendCode(c.channel);
 

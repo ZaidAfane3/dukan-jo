@@ -27,6 +27,8 @@ import { everySavedValue, savedValues } from "./store/values";
    Every function takes the pool (server/db.ts db()), so db.ts can start the cleaning of old files (cleanOldFiles)
    without this file importing it back. */
 
+const sha256Of = (b: Uint8Array) => createHash("sha256").update(b).digest("hex");
+
 type Query = { query: (sql: string, params?: unknown[]) => Promise<{ rows: QueryResultRow[]; rowCount?: number | null }> };
 
 /** The part of a file asked for: bytes start to end, both included (an HTTP Range) */
@@ -192,7 +194,7 @@ export async function putMedia(pool: Pool, accountId: string | null, kind: Media
   /* a video (known from its first bytes) his plan does not have is refused before it is read through: that is the most
      work a file asks for. One he already keeps goes on, and is given back below. Asked again under the lock. */
   if (accountId !== null && isVideo(data, kind) && !planHas(await planOf(accountId, pool), "backgroundVideo")) {
-    const { rows } = await pool.query(`SELECT 1 FROM media WHERE account_id = $1 AND sha256 = $2`, [accountId, createHash("sha256").update(data).digest("hex")]);
+    const { rows } = await pool.query(`SELECT 1 FROM media WHERE account_id = $1 AND sha256 = $2`, [accountId, sha256Of(data)]);
     if (!rows.length) return { ok: false, problem: "plan" };
   }
   const sent = checkMedia(data, kind);
@@ -204,11 +206,11 @@ export async function putMedia(pool: Pool, accountId: string | null, kind: Media
   const checked = checkMedia(clean, kind);
   if ("problem" in checked) return { ok: false, problem: checked.problem };
   const bytes = Buffer.from(clean.buffer, clean.byteOffset, clean.byteLength);
-  const sha256 = createHash("sha256").update(bytes).digest("hex");
+  const sha256 = sha256Of(bytes);
   const blobs = mediaBackend();
   /* a file Diwan took down can't come back under another address: checked as kept and as sent (a file kept before
      hidden data was taken out was blocked under the hash of the bytes as sent) */
-  const sentHash = createHash("sha256").update(data).digest("hex");
+  const sentHash = sha256Of(data);
   if ((await pool.query(`SELECT 1 FROM media_blocked WHERE sha256 = ANY($1::text[])`, [[sha256, sentHash]])).rows.length) return { ok: false, problem: "invalid" };
 
   const attempt = () =>
@@ -504,7 +506,7 @@ export async function takeDownMedia(pool: Pool, id: string, staffId: string): Pr
   const kept = await readMedia(pool, file).catch(() => null);
   const kind = kindOfMime(file.mime);
   const clean = kept && kind ? stripMetadata(kept, kind) : null;
-  if (clean) hashes.add(createHash("sha256").update(clean).digest("hex"));
+  if (clean) hashes.add(sha256Of(clean));
   for (const h of hashes)
     await pool.query(`INSERT INTO media_blocked (sha256, media_id, staff_id) VALUES ($1, $2, $3) ON CONFLICT (sha256) DO NOTHING`, [h, file.id, staffId]);
   const { rows } = await pool.query(`DELETE FROM media WHERE sha256 = ANY($1::text[]) RETURNING id, backend`, [Array.from(hashes)]);
@@ -562,7 +564,6 @@ type CleanCount = { checked: number; cleaned: number; skipped: number; removed: 
 type Cleaned = "same" | "cleaned" | "skipped" | "removed";
 
 const DOCUMENT_KIND: Record<string, "jpeg" | "png" | "webp" | "pdf"> = { "image/jpeg": "jpeg", "image/png": "png", "image/webp": "webp", "application/pdf": "pdf" };
-const sha256Of = (b: Uint8Array) => createHash("sha256").update(b).digest("hex");
 const sameBytes = (a: Uint8Array, b: Uint8Array) => a.length === b.length && Buffer.compare(Buffer.from(a.buffer, a.byteOffset, a.byteLength), Buffer.from(b.buffer, b.byteOffset, b.byteLength)) === 0;
 
 /** One store file: "same", "cleaned", "skipped" (it can't be cleaned, or the account keeps its cleaned form already),

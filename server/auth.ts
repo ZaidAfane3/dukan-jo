@@ -1,4 +1,4 @@
-import { createHash, randomBytes, scrypt, timingSafeEqual } from "node:crypto";
+import { randomBytes, scrypt, timingSafeEqual } from "node:crypto";
 import { NextResponse, type NextRequest } from "next/server";
 import type { PoolClient } from "pg";
 import { SLUG_RULE } from "@/components/safe";
@@ -6,6 +6,7 @@ import { SITE_HOST } from "@/components/siteAddress";
 import { blind } from "./crypto";
 import { db } from "./db";
 import { cookieLang } from "./lang";
+import { tokenHash } from "./tokenHash";
 
 /* Passwords, sessions and the checks every account request goes through (docs/security-checklist.md, section 5). */
 
@@ -50,13 +51,13 @@ export async function checkPassword(password: string, saved: string): Promise<bo
    server/oneDevice.test.ts fails for another one. */
 const COOKIE = "bastah-session";
 const DAYS = 60;
-const tokenHash = (t: string) => createHash("sha256").update(t).digest("hex");
 
 /** Whether the session cookies are sent only over https (Secure). Always on the live server (the production build): it
     is reached by https only (http is sent on to https), so a request header, which a client could set, never decides
     it. Locally (next dev) only when the page itself is on https, so signing in over http://localhost still works. */
 export const secureCookies = (req: NextRequest) => process.env.NODE_ENV === "production" || req.nextUrl.protocol === "https:";
-const cookieOptions = (req: NextRequest, maxAge: number) => ({ httpOnly: true, sameSite: "lax" as const, secure: secureCookies(req), path: "/", maxAge });
+/** A sign-in cookie's settings, a merchant's and a shopper's */
+export const cookieOptions = (req: NextRequest, maxAge: number) => ({ httpOnly: true, sameSite: "lax" as const, secure: secureCookies(req), path: "/", maxAge });
 
 /* opts.minutes: a shorter session (waiting for a 2-step code); opts.pendingTotp: the password was right, the code is
    still to come. opts.passwordHash: the hash the password was just checked against. The session is made only while the

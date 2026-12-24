@@ -1,4 +1,4 @@
-import { randomInt, timingSafeEqual } from "node:crypto";
+import { randomInt } from "node:crypto";
 import { headers } from "next/headers";
 import type { NextRequest } from "next/server";
 import { countTry, limitReached, tooMany, visitorIp } from "./auth";
@@ -8,6 +8,7 @@ import { codeMailLimited, emailOn, freshCodeMail, noteCodeMail, sendEmail } from
 import { codeEmail } from "./emailWords";
 import { cookieLang } from "./lang";
 import { isLong, LONG_LEFT, LONG_MINUTES, newLongCode, shownLong } from "./longCodes";
+import { sameHex } from "./tokenHash";
 import { sendWhatsAppCode, whatsappOn } from "./whatsapp";
 import { langOr } from "@/components/langs";
 
@@ -115,7 +116,6 @@ const approvesOf = (purpose: string, newEmail: string | null | undefined) => (is
 /** The hash a code row must have for `code`: its ref, its address and, for an approval, the address it approves */
 const rowHash = (ref: string, row: { purpose: string; email_hash: string; new_email: string | null }, code: string) =>
   codeHash(ref, row.email_hash, code, approvesOf(row.purpose, row.new_email));
-const sameHex = (a: string, b: string) => a.length === b.length && timingSafeEqual(Buffer.from(a), Buffer.from(b));
 
 /** True while this ref had REF_TRIES wrong tries in the last hour: no checking and no new codes until it passes */
 export async function refLocked(ref: string): Promise<boolean> {

@@ -1,4 +1,4 @@
-import { createHash, randomBytes } from "node:crypto";
+import { randomBytes } from "node:crypto";
 import type { NextRequest, NextResponse } from "next/server";
 import { noteLogin, noteSigninPlace, secureCookies, startSession } from "./auth";
 import { emailKey, NAME_KEYS_VERSION, nameKeys, seal } from "./crypto";
@@ -10,6 +10,7 @@ import { syncShopLocked, touchShop } from "./shops";
 import { putValue } from "./store/values";
 import { logMerchant } from "./merchantLog";
 import { giveStoreNumber } from "./storeNumber";
+import { tokenHash } from "./tokenHash";
 
 /* A sign-up waits in signup_pending until its email code is typed (server/emailVerify.ts "s:" refs,
    app/api/auth/signup and app/api/auth/signup/code). Its browser holds a random token in the bastah-signup cookie;
@@ -18,7 +19,6 @@ import { giveStoreNumber } from "./storeNumber";
 
 export const SIGNUP_COOKIE = "bastah-signup";
 const PENDING_MINUTES = 60;
-const hashOf = (t: string) => createHash("sha256").update(t).digest("hex");
 
 export type PendingFields = { email: string; emailHash: string; name: string; phone: string; phoneHash: string; passwordHash: string };
 
@@ -29,7 +29,7 @@ export async function startPending(res: NextResponse, req: NextRequest, f: Pendi
   const { rows } = await pool.query(
     `INSERT INTO signup_pending (token_hash, email, email_hash, name, phone, phone_hash, password_hash, name_keys, name_keys_v, expires_at)
      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, now() + make_interval(mins => $10)) RETURNING id`,
-    [hashOf(token), seal(f.email), f.emailHash, seal(f.name), seal(f.phone), f.phoneHash, f.passwordHash, nameKeys(f.name), NAME_KEYS_VERSION, PENDING_MINUTES],
+    [tokenHash(token), seal(f.email), f.emailHash, seal(f.name), seal(f.phone), f.phoneHash, f.passwordHash, nameKeys(f.name), NAME_KEYS_VERSION, PENDING_MINUTES],
   );
   setPendingCookie(res, req, token);
   const id = String(rows[0].id);
@@ -61,7 +61,7 @@ export type Pending = {
 export async function currentPending(req: NextRequest): Promise<Pending | null> {
   const token = req.cookies.get(SIGNUP_COOKIE)?.value;
   if (!token || token.length > 100) return null;
-  const { rows } = await (await db()).query(`SELECT * FROM signup_pending WHERE token_hash = $1 AND expires_at > now()`, [hashOf(token)]);
+  const { rows } = await (await db()).query(`SELECT * FROM signup_pending WHERE token_hash = $1 AND expires_at > now()`, [tokenHash(token)]);
   const p = rows[0];
   return p ? { ...p, id: String(p.id), ref: `s:${p.id}`, account_id: p.account_id == null ? null : String(p.account_id) } : null;
 }
