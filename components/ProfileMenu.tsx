@@ -19,6 +19,7 @@ import { useStoreLanguagesRow } from "./StoreLanguages";
 import { copyToClipboard } from "./CopyButton";
 import { DkIcon } from "./dash/Icon";
 import { GooeyChevron, GooeyMenu } from "./dash/Select";
+import { guideTo } from "./welcomeGuideState";
 
 const text = {
   en: {
@@ -28,6 +29,7 @@ const text = {
     copied: "Link copied",
     soon: "Your storefront is not live yet",
     customer: "Technical support",
+    guide: "Welcome tour",
     fromBastah: "From Bastah: guides and news",
     notif: "Customize notifications",
     language: "Language",
@@ -42,6 +44,7 @@ const text = {
     copied: "تم نسخ الرابط",
     soon: "متجرك غير منشور بعد",
     customer: "الدعم الفني",
+    guide: "جولة تعريفية",
     fromBastah: "من بسطة: أدلة وأخبار",
     notif: "تخصيص الإشعارات",
     language: "اللغة",
@@ -253,6 +256,21 @@ export function ProfileMenu() {
           </button>
           {/* his store's own languages, beside the dashboard's */}
           {languages.row}
+          {/* the welcome guide again, from its first step (not in the demo, a tour of its own) */}
+          {!tour && (
+            <button
+              type="button"
+              role="menuitem"
+              className="dk-row"
+              onClick={() => {
+                close();
+                leaveFirst(() => guideTo(1, (href) => router.push(href)));
+              }}
+            >
+              <DkIcon name="flag" size={20} />
+              {t.guide}
+            </button>
+          )}
           {/* «من بسطة» is the last row, just above logging out (owner, 16 Dec 2026) */}
           {!tour && (
             <button type="button" role="menuitem" className="dk-row" onClick={() => go("/from-bastah")}>

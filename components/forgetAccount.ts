@@ -15,11 +15,12 @@ const withOld = (names: string[]) => [...names, ...names.flatMap((n) => oldName(
    - the "bastah-<name>:<email>" keys kept beside it: the changes not sent yet (serverSync.ts outbox), the versions the
      next save names (bases) and the store orders the copy goes on from (revs), the support ticket drafts
      (ticketDrafts.ts), the "Use here" message between tabs (oneTab.ts), when this browser first saw the account
-     (TwoStepPrompt.tsx), that "How did you hear about Bastah?" is settled for it (HeardAbout.tsx), the work he made
-     and could not send (store/unsent.ts);
+     (TwoStepPrompt.tsx), that "How did you hear about Bastah?" is settled for it (HeardAbout.tsx), that its welcome
+     guide ended (welcomeGuideState.ts), the work he made and could not send (store/unsent.ts);
    - in this tab (sessionStorage): the sends held for "Undo" ("<key>:<email>", heldSend.tsx), that this tab asks no more
-     how it heard about Bastah ("bastah-heard-checked:<email>", HeardAbout.tsx), and the tab's own notes
-     of the account below (its profile, the store being synced, the 2-step ask, the bell and ticket lists of this tab).
+     how it heard about Bastah ("bastah-heard-checked:<email>", HeardAbout.tsx), that its welcome guide is running here
+     ("bastah-guide-step:<email>"), and the tab's own notes of the account below (its profile, the store being synced,
+     the 2-step ask, the bell and ticket lists of this tab).
    The language, the theme and the other device preferences are nobody's, and stay. So do Bastah's own copies (the
    theme catalog, the platform settings, the starter design) and the tab lease's id (the lease cookies themselves go
    with the account, oneTab.ts releaseTab). */
@@ -45,11 +46,13 @@ const TAB_NOTES = withOld([
 const OUTBOX = "bastah-outbox:";
 const BASES = "bastah-base:";
 const DRAFTS = "bastah-ticket-drafts:";
+/* that he finished or skipped the welcome guide, until the server has it ("1": it has) */
+const GUIDE = "bastah-guide-done:";
 
 /* the "bastah-<name>:<email>" keys (see the list at the top) */
-const NAMED = withOld([OUTBOX, BASES, DRAFTS, "bastah-revs:", "bastah-tab-message:", "bastah-2fa-first-seen:", "bastah-heard-done:", UNSENT]);
+const NAMED = withOld([OUTBOX, BASES, DRAFTS, "bastah-revs:", "bastah-tab-message:", "bastah-2fa-first-seen:", "bastah-heard-done:", GUIDE, UNSENT]);
 /* the same in this tab (sessionStorage) */
-const TAB_NAMED = withOld(["bastah-heard-checked:"]);
+const TAB_NAMED = withOld(["bastah-heard-checked:", "bastah-guide-step:"]);
 /* the sends held for Undo (heldSend.tsx keepDraft): a new ticket, a bug report or idea, a reply on a ticket */
 const HELD = [/^seen-ticket-draft:/, /^seen-bug-draft:/, /^seen-reply-draft-\d+:/];
 
@@ -80,6 +83,7 @@ export function forgetAccount(email: string, o: { keepUnsent: boolean }) {
     if (unsent.size) keep.add(OUTBOX + email);
     keep.add(UNSENT + email);
     keep.add(DRAFTS + email);
+    if (storedValue("local", GUIDE + email) !== "1") keep.add(GUIDE + email);
     /* only the versions of the keys still waiting: the others' come back with the store at the next sign-in */
     try {
       const bases = JSON.parse(storedValue("local", BASES + email) ?? "{}") as Record<string, unknown>;
