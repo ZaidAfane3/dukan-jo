@@ -164,6 +164,18 @@ const THEMES = link("Themes", "الثيمات", "/solutions/themes");
 /* no pricing page yet: the tab leads to the FAQ on the landing page and wears the "Coming soon" badge */
 const PRICING: SiteLink = { ...link("Pricing", "الأسعار", "#faq"), soon: true };
 
+/** The landing page's announcement pop-up (components/SiteNews.tsx), or null for none. Each browser sees an `id` once:
+    give a new announcement a new id. */
+export const SITE_NEWS: { id: string; title: Bi; body: Bi; button: Bi } | null = {
+  id: "bastah-ship",
+  title: bi("Meet Bastah Ship", "تعرّف على شحن بسطة"),
+  body: bi(
+    "Our own delivery at a flat price per order. Or add the courier you already use.",
+    "توصيلنا الخاص بسعر ثابت لكل طلب. أو أضف شركة التوصيل التي تعمل معها.",
+  ),
+  button: bi("Got it", "حسنًا"),
+};
+
 /** Today's landing page, word for word. Links that pointed nowhere ("#") have an empty address, so they stay hidden until
     an address is added here. */
 export const SITE_DEFAULTS: SiteContent = {

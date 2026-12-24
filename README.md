@@ -10,7 +10,8 @@ PostgreSQL.
 ## What is in it
 
 - **Website:** the landing page, solutions, industries, FAQ, about, contact, privacy and terms, in Arabic (right to left,
-  the default) and English (`/en/...`).
+  the default) and English (`/en/...`). The landing page can show an announcement pop-up, once per browser: its words are
+  `SITE_NEWS` in `components/siteContent.ts` (`null` turns it off).
 - **Sign-up and setup:** account (email or phone, optional 2-step code), store setup and onboarding.
 - **Merchant dashboard:** orders (board, archive, invoices), products, wallet (commission and the «اعترض» objection),
   marketing (abandoned carts, discounts, campaigns, repurchase reminders, customer notifications), info pages, reports

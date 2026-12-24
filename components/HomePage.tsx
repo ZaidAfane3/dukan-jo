@@ -7,6 +7,7 @@ import { SETTING_DEFAULTS } from "@/components/diwan/platformSettings";
 import { Nav } from "@/components/Nav";
 import { Hero } from "@/components/Hero";
 import { Experience, Faq, Features, FinalCta, Footer, Industries, Payments, Reveals, Themes, Trust } from "@/components/Sections";
+import { SiteNews } from "@/components/SiteNews";
 import "@/components/home.css";
 
 /* Bastah's landing page, at / in Arabic and at /en in English (app/page.tsx, app/en/page.tsx): the redesign approved on
@@ -54,6 +55,7 @@ export async function HomePage({ lang }: { lang?: "en" }) {
         <Footer />
         <Reveals />
       </div>
+      <SiteNews />
     </SupportSeed>
   );
   return lang ? <PageLang lang={lang}>{page}</PageLang> : page;
