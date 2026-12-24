@@ -2,6 +2,7 @@
 
 import { useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
+import { holdScroll } from "../scrollLock";
 import { area, Btn, field, useT } from "./ui";
 
 /* Diwan's own dialogs, instead of the browser's confirm / prompt / alert: those look like a warning from the browser,
@@ -71,19 +72,6 @@ export function tell(o: TellOptions): Promise<void> {
 
 const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
-/* the page behind must not scroll while a dialog is open; counted, so a dialog opened from a dialog unlocks correctly */
-let locks = 0;
-let before = "";
-function lockScroll() {
-  if (locks++ === 0) {
-    before = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-  }
-}
-function unlockScroll() {
-  if (--locks === 0) document.body.style.overflow = before;
-}
-
 /** A dialog on a dim backdrop: labelled by its title and described by its text, focus moves in (to the field or
     button marked data-autofocus, else the first one; in a "danger" dialog never its submit button, so Enter on opening
     can't delete or remove anything) and goes back to what opened it, Tab stays inside, Escape and a
@@ -115,9 +103,9 @@ export function Dialog({
         : marked ?? all[0] ?? box;
     first?.focus();
     if (first instanceof HTMLInputElement) first.select();
-    lockScroll();
+    const freeScroll = holdScroll();
     return () => {
-      unlockScroll();
+      freeScroll();
       /* back to the button that opened it, if it is still on the page */
       if (opener?.isConnected) opener.focus();
     };

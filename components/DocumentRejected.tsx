@@ -7,6 +7,7 @@ import { merchantCall } from "./merchantApi";
 import { onPopupSlot, popupSlot, popupSlotChanged, watchStarted } from "./MerchantPopup";
 import { serverMode } from "./notifications";
 import { usePrefs } from "./Prefs";
+import { holdScroll } from "./scrollLock";
 
 /* When Bastah's team rejects a document the merchant sent (Diwan: Documents), the merchant is told in a pop-up the next
    time a dashboard page opens: which document, the reason the team wrote, and what to do next (send a new one, or
@@ -137,11 +138,10 @@ export function DocumentRejected() {
       }
     };
     window.addEventListener("keydown", key);
-    const overflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
+    const freeScroll = holdScroll();
     return () => {
       window.removeEventListener("keydown", key);
-      document.body.style.overflow = overflow;
+      freeScroll();
       before?.focus?.();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps

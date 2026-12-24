@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef } from "react";
+import { holdScroll } from "./scrollLock";
 
 /* The dashboard's pop-up with a title, a body that scrolls and a row of buttons at the bottom (Marketing > Campaigns' form
    and details, Customer notifications' editor). Escape, the close button or a press outside closes it; it takes the
@@ -20,11 +21,10 @@ export function DashModal({ title, onClose, children, footer, labelId, closeLabe
     box.current?.querySelector<HTMLElement>("[data-autofocus]")?.focus();
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && live.current();
     document.addEventListener("keydown", onKey);
-    const was = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
+    const freeScroll = holdScroll();
     return () => {
       document.removeEventListener("keydown", onKey);
-      document.body.style.overflow = was;
+      freeScroll();
       if (opener?.isConnected) opener.focus();
     };
   }, []);

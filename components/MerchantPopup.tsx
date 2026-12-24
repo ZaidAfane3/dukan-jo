@@ -9,6 +9,7 @@ import type { PopupView } from "./popupRules";
 import { isTemplateId, valueOf } from "./popupTemplateRules";
 import { PopupTemplate, type PopupAction } from "./popupTemplates";
 import { usePrefs } from "./Prefs";
+import { holdScroll } from "./scrollLock";
 import { PreviewWindow } from "./ThemePopup";
 import { applyTheme, findTheme, ownsLook, type ThemeInfo } from "./themes";
 
@@ -204,11 +205,10 @@ export function MerchantPopup() {
       }
     };
     window.addEventListener("keydown", key);
-    const overflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
+    const freeScroll = holdScroll();
     return () => {
       window.removeEventListener("keydown", key);
-      document.body.style.overflow = overflow;
+      freeScroll();
       before?.focus?.();
     };
   }, [popup]);

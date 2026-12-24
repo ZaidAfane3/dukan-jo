@@ -10,6 +10,7 @@ import { oneOf, useListScroll, useListState } from "@/components/diwan/useListSt
 import { ThemePreview } from "@/components/ThemePreview";
 import { latin } from "@/components/digits";
 import { defaultConfig } from "@/components/storefront/config";
+import { holdScroll } from "@/components/scrollLock";
 import { designFrom } from "@/components/storefront/storage";
 import { defaultTheme, designTheme, madaTheme, themeAddress, themes, withListing, type ThemeInfo } from "@/components/themes";
 import { LISTING_LIMITS, NEXT_STATUS, themeIdOk, type Bi, type ListingRow, type ThemeStatus } from "@/components/themeListing";
@@ -221,11 +222,10 @@ function Modal({ label, onClose, children, wide = true }: { label: string; onClo
   useEffect(() => {
     const key = (e: KeyboardEvent) => e.key === "Escape" && onClose();
     window.addEventListener("keydown", key);
-    const before = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
+    const freeScroll = holdScroll();
     return () => {
       window.removeEventListener("keydown", key);
-      document.body.style.overflow = before;
+      freeScroll();
     };
   }, [onClose]);
   return (
