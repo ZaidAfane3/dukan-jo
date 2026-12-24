@@ -117,9 +117,6 @@ export const FIXED_FEATURES = PLAN_FEATURES.filter((f): f is FixedFeature => f !
 
 const rank = (p: PlanId) => PLAN_IDS.indexOf(p);
 
-/** One of a plan's numbers */
-export const limitOf = (s: PlansSetting, plan: PlanId, key: PlanNumber): number => s.plans[plan][key];
-
 /** The room for pictures of a plan, in bytes (as components/mediaRules.ts counts: 1 MB is a million) */
 export const pictureBytes = (s: PlansSetting, plan: PlanId): number => s.plans[plan].pictureMb * 1_000_000;
 

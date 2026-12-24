@@ -18,23 +18,23 @@ import {
   columnsOf,
   defaultColumns,
   FILES,
-  jordanMidnight,
   legacyColumns,
   orderMoney,
   pickedColumns,
   reportPeriod,
-  salesSplit,
   TYPE_ORDER,
   type FileInput,
   type ReportOrder,
 } from "./reportColumns";
 import { reportCsv, reportTable, type ReportInputs, type SavedReport } from "./reportFiles";
-import { paymentsReport, RANGE_PERIODS, toFils } from "./storeNumbers";
+import { paymentsReport, RANGE_PERIODS, salesFigures, toFils } from "./storeNumbers";
 
 /* ---------- a sample store ---------- */
 
 /* Jordan is UTC+3: 19 Dec 2026, noon in Amman */
 const NOW = new Date("2026-12-19T12:00:00+03:00");
+/* the last 7 days, 13 to 19 December */
+const WEEK = reportPeriod(RANGE_PERIODS[0], NOW);
 const at = (day: string, hm: string) => new Date(`2026-12-${day}T${hm}:00+03:00`).getTime();
 
 const product = (p: Partial<Product> & Pick<Product, "id" | "name">): Product =>
@@ -100,7 +100,6 @@ describe("the period: Jordan days", () => {
     const p = reportPeriod(RANGE_PERIODS[0], NOW);
     expect([p.from, p.to, p.days.length]).toEqual(["2026-12-13", "2026-12-19", 7]);
     expect(new Date(p.span.from).toISOString()).toBe("2026-12-12T21:00:00.000Z");
-    expect(jordanMidnight("2026-12-20") - jordanMidnight("2026-12-19")).toBe(86_400_000);
     expect(reportPeriod(RANGE_PERIODS[2], NOW).from).toBe("2026-12-01");
     expect(reportPeriod(RANGE_PERIODS[1], NOW).days.length).toBe(30);
     expect(addDays("2026-12-31", 1)).toBe("2027-01-01");
@@ -368,7 +367,7 @@ describe("the sales split holds to the fils for random orders", () => {
           discount,
           delivery,
           payment: channel === 1 ? (r() < 0.5 ? "paid" : "unpaid") : undefined,
-          created: jordanMidnight(addDays("2026-12-13", Math.floor(r() * 7))) + Math.floor(r() * 86_400_000),
+          created: WEEK.span.from + Math.floor(r() * 7) * 86_400_000 + Math.floor(r() * 86_400_000),
         } as ReportOrder;
       });
       const b = buildFile(0, columnsOf(0).map((c) => c.id), RANGE_PERIODS[0], input({ orders, visits: null }));
@@ -386,7 +385,7 @@ describe("the sales split holds to the fils for random orders", () => {
         expect(days.reduce((s, row) => s + f(row[c(k)]), 0)).toBe(f(total[c(k)]));
       }
       /* the Total line is the period's own figure */
-      const p = salesSplit(orders, PRODUCTS, reportPeriod(RANGE_PERIODS[0], NOW).span);
+      const p = salesFigures(orders, PRODUCTS, WEEK.span);
       expect(f(total[c("Total charged to customers (JOD)")])).toBe(toFils(p.charged));
       expect(f(total[c("Net sales (products) (JOD)")])).toBe(toFils(p.net));
     }

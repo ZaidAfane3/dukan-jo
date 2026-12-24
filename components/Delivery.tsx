@@ -590,7 +590,6 @@ export const payWords = {
     none: "Customers can't place orders until you turn on at least one way to pay.",
     save: "Save",
     saved: "Saved",
-    undo: "Ways to pay saved",
   },
   ar: {
     title: "طرق الدفع",
@@ -600,7 +599,6 @@ export const payWords = {
     none: "لا يستطيع العملاء إتمام الطلب حتى تفعّل طريقة دفع واحدة على الأقل.",
     save: "حفظ",
     saved: "تم الحفظ",
-    undo: "حُفظت طرق الدفع",
   },
 };
 
@@ -642,7 +640,6 @@ const speedWords = {
   en: {
     title: "Delivery speeds",
     hint: "Your customer picks one of these at checkout. Bastah's team sets each speed's price, time and cities.",
-    always: "Always on",
     off: "Not offered by Bastah right now",
     co: "How your customer picks at checkout",
     coCity: "Customer's city",
@@ -653,7 +650,6 @@ const speedWords = {
   ar: {
     title: "سرعات التوصيل",
     hint: "يختار عميلك واحدة منها عند الدفع. يحدّد فريق بسطة سعر كل سرعة ومدتها ومدنها.",
-    always: "مفعّل دائمًا",
     off: "غير متاحة الآن من بسطة",
     co: "هكذا يختار عميلك عند الدفع",
     coCity: "مدينة العميل",

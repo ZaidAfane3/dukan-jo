@@ -11,7 +11,7 @@ import { firstAnswer } from "./firstAnswers";
 import { STORE_ORDERS_PAGES } from "./orderCut";
 import { reload as reloadKinds, useKind } from "./store/memory";
 
-export { handFactsOf, localRows, serverRows, tourFacts, withHandFacts, type Ship, type StoreOrderRow } from "./storeOrderRows";
+export { handFactsOf, localRows, serverRows, withHandFacts, type StoreOrderRow } from "./storeOrderRows";
 import { handFactsOf, localRows, serverRows, type StoreOrderRow } from "./storeOrderRows";
 import { readTourMoves } from "./tourMoves";
 

@@ -27,31 +27,23 @@ export const STATUS_PILL: Record<StatusKey, string> = {
 
 type OrdersCopy = {
   menu: string[];
-  sourceLabel: string;
   sources: string[];
   tabs: string[];
   newOrder: string;
-  searchPh: string;
   all: string;
   statuses: Record<StatusKey, string>;
   listEmpty: string;
   listEmptyHint: string;
   noMatch: string;
-  pickOne: string;
-  details: string;
   items: string;
   size: string;
   colour: string;
   orderNo: string;
-  date: string;
   channel: string;
   channels: string[];
   customer: string;
   phone: string;
-  /* the customer's email, for an order he placed with his email alone (owner, 15 Dec 2026: pickup or nothing delivered) */
-  email: string;
   total: string;
-  status: string;
   delete: string;
   /* opens the order's A4 invoice (components/InvoiceSheet.tsx OrderInvoice), when Diwan has invoice printing on */
   invoiceBtn: string;
@@ -69,19 +61,14 @@ type OrdersCopy = {
   deleteYes: string;
   cancel: string;
   create: string;
-  formTitle: string;
   namePh: string;
   errName: string;
-  errTotal: string;
-  paid: string;
   unpaid: string;
-  paymentHint: string;
   /* an order a customer placed on the public store: no payment is taken yet */
   testOrder: string;
   testOrderHint: string;
   /* how a store order is paid, worked out from its way to pay and its status (Orders.tsx payLine): cash is paid on
      delivery (or at pickup) and is "Paid (cash)" once delivered; card and CliQ take nothing yet */
-  cashPickup: string;
   paidCash: string;
   cashHint: string;
   cashPickupHint: string;
@@ -153,51 +140,33 @@ type OrdersCopy = {
   cancelledPay: string;
   refundedPay: string;
   changeStatus: string;
-  statusAsk: string;
-  statusYes: string;
-  statusNo: string;
-  phoneHint: string;
-  fulfil: string;
-  fulfilDelivery: string;
-  fulfilPickup: string;
   city: string;
-  cityPh: string;
   address: string;
   addressPh: string;
-  errCity: string;
   errAddress: string;
-  pickedUp: string;
-  ago: string;
   title: string;
 };
 
 export const ordersCopy: Record<Lang, OrdersCopy> = {
   en: {
     menu: ["Manage orders", "Invoice customization"],
-    sourceLabel: "Where did the order come from?",
     sources: ["WhatsApp", "Instagram", "Phone call", "In person", "Other"],
     tabs: ["Manage orders", "Invoice customization"],
     newOrder: "Manual order",
-    searchPh: "Search by order number, customer name or phone",
     all: "All orders",
     statuses: merchantStatuses("en"),
     listEmpty: "No orders yet",
     listEmptyHint: "Orders from your store show up here. You can also add an order yourself.",
     noMatch: "No orders match your search",
-    pickOne: "Select an order to see its details",
-    details: "Order details",
     items: "What was ordered",
     size: "Size",
     colour: "Colour",
     orderNo: "Order number",
-    date: "Order date",
     channel: "Order source",
     channels: ["Manual order", "Online store"],
     customer: "Customer",
     phone: "Mobile number",
-    email: "Email",
     total: "Total",
-    status: "Order status",
     delete: "Delete order",
     invoiceBtn: "Invoice",
     deleted: "Deleted",
@@ -211,16 +180,11 @@ export const ordersCopy: Record<Lang, OrdersCopy> = {
     deleteYes: "Yes, delete",
     cancel: "Cancel",
     create: "Create the order",
-    formTitle: "Manual order",
     namePh: "Customer name",
     errName: "Write the customer's name.",
-    errTotal: "Enter an amount above zero",
-    paid: "Paid",
     unpaid: "Unpaid",
-    paymentHint: "You can send the customer a payment link to complete the order.",
     testOrder: "Test order, not paid",
     testOrderHint: "Placed on your store's page while payment is not open yet. Nothing was charged.",
-    cashPickup: "Cash on pickup",
     paidCash: "Paid (cash)",
     cashHint: "The customer pays when the order arrives. Mark it Delivered once you have the cash.",
     cashPickupHint: "The customer pays at your store when collecting the order. Mark it Delivered once you have the cash.",
@@ -272,49 +236,31 @@ export const ordersCopy: Record<Lang, OrdersCopy> = {
     cancelledPay: "Cancelled, not paid",
     refundedPay: "Refunded to the customer",
     changeStatus: "Change order status",
-    statusAsk: "Change this order to \"{status}\"?",
-    statusYes: "Yes, change it",
-    statusNo: "No, keep it",
-    phoneHint: "Optional",
-    fulfil: "Delivery",
-    fulfilDelivery: "Deliver to the customer",
-    fulfilPickup: "Customer picks it up",
     city: "City",
-    cityPh: "Choose a city",
     address: "Address",
     addressPh: "Area, street, building no.",
-    errCity: "Choose the delivery city",
     errAddress: "Write the address so the order arrives.",
-    pickedUp: "Picked up from the store",
-    ago: "ago",
     title: "Orders",
   },
   ar: {
     menu: ["إدارة الطلبات", "تخصيص الفواتير"],
-    sourceLabel: "من أين جاء الطلب؟",
     sources: ["واتساب", "إنستغرام", "اتصال هاتفي", "حضوري", "أخرى"],
     tabs: ["إدارة الطلبات", "تخصيص الفواتير"],
     newOrder: "طلب يدوي",
-    searchPh: "ابحث برقم الطلب، اسم العميل، أو رقم الجوال",
     all: "كل الطلبات",
     statuses: merchantStatuses("ar"),
     listEmpty: "لا توجد طلبات بعد",
     listEmptyHint: "ستظهر هنا طلبات متجرك، ويمكنك أيضًا إضافة طلب بنفسك.",
     noMatch: "لا توجد طلبات مطابقة لبحثك",
-    pickOne: "اختر طلبًا لعرض تفاصيله",
-    details: "تفاصيل الطلب",
     items: "المنتجات المطلوبة",
     size: "المقاس",
     colour: "اللون",
     orderNo: "رقم الطلب",
-    date: "تاريخ الطلب",
     channel: "مصدر الطلب",
     channels: ["طلب يدوي", "المتجر الإلكتروني"],
     customer: "العميل",
     phone: "رقم الجوال",
-    email: "البريد الإلكتروني",
     total: "الإجمالي",
-    status: "حالة الطلب",
     delete: "حذف الطلب",
     invoiceBtn: "الفاتورة",
     deleted: "محذوف",
@@ -328,16 +274,11 @@ export const ordersCopy: Record<Lang, OrdersCopy> = {
     deleteYes: "نعم، احذف",
     cancel: "إلغاء",
     create: "إنشاء الطلب",
-    formTitle: "طلب يدوي",
     namePh: "اسم العميل",
     errName: "اكتب اسم العميل.",
-    errTotal: "أدخل مبلغًا أكبر من صفر",
-    paid: "مدفوع",
     unpaid: "غير مدفوع",
-    paymentHint: "يمكنك إرسال رابط الدفع للعميل لإكمال الطلب.",
     testOrder: "طلب تجريبي، غير مدفوع",
     testOrderHint: "وصل من صفحة متجرك قبل تفعيل الدفع. لم يُخصم أي مبلغ.",
-    cashPickup: "الدفع نقدًا عند الاستلام من المتجر",
     paidCash: "مدفوع (نقدًا)",
     cashHint: "يدفع العميل عند وصول الطلب. غيّر الحالة إلى «تم التوصيل» بعد استلام المبلغ.",
     cashPickupHint: "يدفع العميل في متجرك عند استلام الطلب. غيّر الحالة إلى «تم التوصيل» بعد استلام المبلغ.",
@@ -388,21 +329,10 @@ export const ordersCopy: Record<Lang, OrdersCopy> = {
     cancelledPay: "ملغى، لم يُدفع",
     refundedPay: "أُعيد المبلغ للعميل",
     changeStatus: "تغيير حالة الطلب",
-    statusAsk: "هل تريد تغيير حالة هذا الطلب إلى «{status}»؟",
-    statusYes: "نعم، غيّر الحالة",
-    statusNo: "لا، أبقِها كما هي",
-    phoneHint: "اختياري",
-    fulfil: "التوصيل",
-    fulfilDelivery: "توصيل للعميل",
-    fulfilPickup: "يستلمه العميل من المتجر",
     city: "المدينة",
-    cityPh: "اختر المدينة",
     address: "العنوان",
     addressPh: "الحي، الشارع، رقم البناية",
-    errCity: "اختر مدينة التوصيل",
     errAddress: "اكتب العنوان ليصل الطلب.",
-    pickedUp: "استلام من المتجر",
-    ago: "منذ",
     title: "الطلبات",
   },
 };
@@ -509,7 +439,6 @@ const boardEn = {
   ways: { dukkan: WAY_WORDS.dukkan.en, own: "Store delivery", pickup: "Pickup from the store" },
   journey: "Order journey",
   stepDone: "Done",
-  invoice: "Invoice",
   moveTo: "Move to: ",
   /* the Archive page */
   archiveTitle: "Archive",
@@ -656,7 +585,6 @@ export const boardCopy: Record<Lang, BoardCopy> = {
     ways: { dukkan: WAY_WORDS.dukkan.ar, own: "توصيل المتجر", pickup: "استلام من المتجر" },
     journey: "مسار الطلب",
     stepDone: "تم",
-    invoice: "الفاتورة",
     moveTo: "نقل إلى: ",
     archiveTitle: "الأرشيف",
     archiveSub: "الطلبات المسلَّمة التي انتهيت منها، وكل طلب ملغى أو مسترجع أو محذوف. افتح أي طلب لرؤية تفاصيله، أو أعده إلى اللوحة.",
@@ -767,7 +695,6 @@ type InvoiceCopy = {
   drop: string;
   dropHint: string;
   badImage: string;
-  remove: string;
   save: string;
   unsaved: string;
   /* an order's invoice, opened from the order (components/Orders.tsx) */
@@ -825,7 +752,6 @@ export const invoiceCopy: Record<Lang, InvoiceCopy> = {
     drop: "Drag the image here and drop it",
     dropHint: "PNG or JPG. It is printed on your invoices.",
     badImage: "Choose a PNG or JPG image.",
-    remove: "Remove",
     save: "Save",
     unsaved: "You have unsaved changes",
     orderInvoice: "Invoice for order #",
@@ -906,7 +832,6 @@ export const invoiceCopy: Record<Lang, InvoiceCopy> = {
     drop: "اسحب الصورة وأفلتها هنا",
     dropHint: "PNG أو JPG. تُطبع الصورة على فواتيرك.",
     badImage: "اختر صورة PNG أو JPG.",
-    remove: "إزالة",
     save: "حفظ",
     unsaved: "لديك تغييرات غير محفوظة",
     orderInvoice: "فاتورة الطلب #",

@@ -363,7 +363,7 @@ export function demoSeed(lang: Lang): { values: Record<string, string>; local: R
       ...(coupon ? { coupon } : {}),
       ...(channel === 1 ? { delivery, feeOpen: false } : {}),
       /* the store's free delivery over 25 (the older automatic offer, no code: records.ts FREE_DELIVERY_OFFER), which he
-         still pays the courier for (useStoreOrders.ts tourFacts) */
+         still pays the courier for (storeOrderRows.ts tourFacts) */
       ...(channel === 1 && !pickup && !express && delivery === 0 ? { shipNames: [FREE_DELIVERY_OFFER] } : {}),
       ...(ship !== "none" ? { shipBy: ship } : {}),
       ...(status === "delivered" ? { doneAt: pl.done ?? Math.min(now - HOUR, pl.at + (pickup ? 4 * HOUR : (1 + Math.floor(rnd() * 2)) * DAY)) } : {}),

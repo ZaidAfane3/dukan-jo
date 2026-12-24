@@ -12,7 +12,6 @@
 
 import { jordanDayKey } from "./jordanTime";
 import type { OrderFacts, OrderStep, PartLine, RefundFact, StateMove } from "./orderFacts";
-export type { StateMove };
 import { saleState, type CountedOrder } from "./storeNumbers";
 
 /** One change of an order (order_status_history): its status, or a store order's payment_status ('test' / 'unpaid' /

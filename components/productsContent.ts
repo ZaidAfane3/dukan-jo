@@ -98,7 +98,6 @@ type Copy = {
   /* a rate the product has that Bastah took off Diwan's list: the form moved it to the standard rate, which its orders use */
   vatGone: (rate: string, standard: string) => string;
   category: string;
-  categoryPh: string;
   catHint: string;
   costAbove: string;
   catNewPh: string;
@@ -129,7 +128,6 @@ type Copy = {
   shipping: string;
   shippingHint: string;
   stock: string;
-  quantity: string;
   quantityHint: string;
   /* the unit beside a quantity box ("pcs"), and a count of pieces: in the list ("5 pcs"), and a total ("5 pieces") */
   piece: string;
@@ -164,8 +162,6 @@ type Copy = {
   imagesUploading: string;
   imageBroken: string;
   errQuantity: string;
-  unlimited: string;
-  unlimitedHint: string;
   unlimitedShort: string;
   /* in the list (and a size row), for a product with none left */
   soldOut: string;
@@ -183,7 +179,6 @@ type Copy = {
   otherCategory: string;
   requiredNote: string;
   untitled: string;
-  inStock: string;
   noPrice: string;
   edit: string;
   restore: string;
@@ -198,7 +193,6 @@ type Copy = {
   hideAsk: (n: number) => string;
   hideAnyway: string;
   foreverYes: string;
-  unsavedPhoto: string;
   /* the note at the bottom after a change (UndoToast.tsx), in the mock-up's words */
   undoBin: (n: number) => string;
   undoRestored: (n: number) => string;
@@ -280,7 +274,6 @@ export const productsCopy: Record<Lang, Copy> = {
     vatHint: "Your prices include the tax. Each order keeps the rate it was sold at.",
     vatGone: (rate, standard) => `${rate}% is no longer offered: the standard ${standard}% is used`,
     category: "Category",
-    categoryPh: "For example: Clothing",
     catHint: "Optional. Pick one or more of your categories, or make a new one. Your store uses them in its menu and filters, and shows products without one under Other. To delete a category a product uses, open Categories.",
     costAbove: "The cost is higher than the price: you lose money on every sale",
     catNewPh: "e.g. Men, Women, Boys, Girls",
@@ -308,7 +301,6 @@ export const productsCopy: Record<Lang, Copy> = {
     shipping: "Needs shipping",
     shippingHint: "Turn off for digital products and services.",
     stock: "Quantity",
-    quantity: "Available quantity",
     quantityHint: "The number of pieces you have in stock. It goes down by itself with every order from your store.",
     piece: "pcs",
     pcs: (n) => (n === 1 ? "1 piece" : `${countNum(n)} pcs`),
@@ -339,8 +331,6 @@ export const productsCopy: Record<Lang, Copy> = {
     imagesUploading: "Wait for the photo to finish uploading, then save.",
     imageBroken: "This photo could not be loaded. Remove it and upload it again.",
     errQuantity: "Enter how many you have (up to 999), or choose Unlimited quantity.",
-    unlimited: "Unlimited quantity",
-    unlimitedHint: "For products you can always make or order again. They never sell out in your store.",
     unlimitedShort: "Unlimited",
     soldOut: "Sold out",
     deletedTag: "Deleted",
@@ -354,7 +344,6 @@ export const productsCopy: Record<Lang, Copy> = {
     otherCategory: "Other",
     requiredNote: "Fields with * must be filled",
     untitled: "Untitled product",
-    inStock: "in stock",
     noPrice: "No price",
     edit: "Edit product",
     restore: "Restore product",
@@ -367,7 +356,6 @@ export const productsCopy: Record<Lang, Copy> = {
     hideAsk: (n) => (n === 1 ? "Hide this product?" : `Hide ${countNum(n)} products?`),
     hideAnyway: "Hide anyway",
     foreverYes: "Yes, delete for good",
-    unsavedPhoto: "Photos are not saved with the product in this prototype",
     undoBin: (n) => (n === 1 ? "Product deleted" : `${countNum(n)} products deleted`),
     undoRestored: (n) => (n === 1 ? "Product restored" : `${countNum(n)} products restored`),
     showSelected: "Show",
@@ -445,7 +433,6 @@ export const productsCopy: Record<Lang, Copy> = {
     vatHint: "أسعارك شاملة الضريبة. يحفظ كل طلب النسبة التي بيع بها.",
     vatGone: (rate, standard) => `نسبة ${rate}% لم تعد متاحة، تُستخدم النسبة الأساسية ${standard}%`,
     category: "التصنيف",
-    categoryPh: "مثال: ملابس",
     catHint: "اختياري. اختر تصنيفًا أو أكثر من تصنيفاتك، أو أنشئ تصنيفًا جديدًا. يستخدمها متجرك في القائمة والفلاتر، ويعرض المنتجات التي بلا تصنيف تحت «أخرى». لحذف تصنيف يستخدمه منتج، افتح «التصنيفات».",
     costAbove: "سعر التكلفة أعلى من سعر البيع، ستخسر في كل بيعة",
     catNewPh: "مثال: رجالي، نسائي، أولاد، بنات",
@@ -473,7 +460,6 @@ export const productsCopy: Record<Lang, Copy> = {
     shipping: "يتطلب شحنًا",
     shippingHint: "أوقفه للمنتجات الرقمية والخدمات.",
     stock: "الكميات",
-    quantity: "الكمية المتوفرة",
     quantityHint: "عدد القطع الموجودة لديك في المخزون. تنقص تلقائيًا مع كل طلب من متجرك.",
     piece: "قطعة",
     pcs: (n) => arPieces(n),
@@ -504,8 +490,6 @@ export const productsCopy: Record<Lang, Copy> = {
     imagesUploading: "انتظر حتى ينتهي رفع الصورة، ثم احفظ.",
     imageBroken: "تعذّر تحميل هذه الصورة. احذفها وارفعها من جديد.",
     errQuantity: "أدخل الكمية المتوفرة لديك (حتى 999)، أو اختر «كمية غير محدودة».",
-    unlimited: "كمية غير محدودة",
-    unlimitedHint: "للمنتجات التي يمكنك دائمًا صنعها أو طلبها من جديد. لا تنفد أبدًا في متجرك.",
     unlimitedShort: "غير محدود",
     soldOut: "نفد",
     deletedTag: "محذوف",
@@ -519,7 +503,6 @@ export const productsCopy: Record<Lang, Copy> = {
     otherCategory: "أخرى",
     requiredNote: "الحقول التي عليها * مطلوبة",
     untitled: "منتج بدون اسم",
-    inStock: "متوفر",
     noPrice: "بدون سعر",
     edit: "تعديل المنتج",
     restore: "استعادة المنتج",
@@ -532,7 +515,6 @@ export const productsCopy: Record<Lang, Copy> = {
     hideAsk: (n) => (n === 1 ? "هل تريد إخفاء هذا المنتج؟" : `هل تريد إخفاء ${arProductsObject(n)}؟`),
     hideAnyway: "أخفِ على أي حال",
     foreverYes: "نعم، احذف نهائيًا",
-    unsavedPhoto: "لا تُحفظ الصور مع المنتج في هذه النسخة التجريبية",
     undoBin: (n) => (n === 1 ? "حُذف المنتج" : `${arFew(n) ? "حُذفت" : "حُذف"} ${arProducts(n)}`),
     undoRestored: (n) => (n === 1 ? "تمت استعادة المنتج" : `${arFew(n) ? "استُعيدت" : "استُعيد"} ${arProducts(n)}`),
     showSelected: "إظهار",
@@ -548,7 +530,7 @@ export const productsCopy: Record<Lang, Copy> = {
 
 /* What kind of product it is, and the sizes of clothing and shoes: the product form (Products.tsx) and the setup's
    first product (Onboarding.tsx) both read these, so the two always offer the same kinds with the same words */
-export const kindWords: Record<Lang, { kind: string; kindHint: string; names: Record<ProductKind, string>; about: Record<ProductKind, string>; chart: string; optional: string; chartHint: string; chartUpload: string; chartBusy: string; chartChange: string; chartRemove: string; chartBad: string; sizes: string; sizesHint: string; quick: string; addSize: string; sizeName: string; sizeQty: string; removeSize: string; total: string; errSizes: string; errSizesTwice: (name: string) => string; shipOff: (k: string) => string; sizesOff: (k: string) => string; stockTotal: string; stockBySize: { before: string; link: string; after: string } }> = {
+export const kindWords: Record<Lang, { kind: string; kindHint: string; names: Record<ProductKind, string>; about: Record<ProductKind, string>; chart: string; optional: string; chartHint: string; chartUpload: string; chartBad: string; sizes: string; sizesHint: string; quick: string; addSize: string; sizeName: string; sizeQty: string; removeSize: string; total: string; errSizes: string; errSizesTwice: (name: string) => string; shipOff: (k: string) => string; sizesOff: (k: string) => string; stockTotal: string; stockBySize: { before: string; link: string; after: string } }> = {
   ar: {
     kind: "نوع المنتج",
     kindHint: "يحدد ما يحتاجه المنتج: المقاسات والشحن والكمية.",
@@ -564,9 +546,6 @@ export const kindWords: Record<Lang, { kind: string; kindHint: string; names: Re
     optional: "(اختياري)",
     chartHint: "صورة لجدول مقاساتك، يفتحها العميل من صفحة المنتج بجانب المقاسات.",
     chartUpload: "ارفع صورة الجدول",
-    chartBusy: "جارٍ الرفع…",
-    chartChange: "تغيير",
-    chartRemove: "حذف",
     chartBad: "هذا الملف ليس صورة أو أكبر من 50 ميجابايت. استخدم PNG أو JPG أو WebP.",
     sizes: "المقاسات",
     sizesHint: "أضف المقاسات المتوفرة وكمية كل مقاس. المقاس الذي كميته صفر يظهر للعميل «نفد».",
@@ -601,9 +580,6 @@ export const kindWords: Record<Lang, { kind: string; kindHint: string; names: Re
     optional: "(optional)",
     chartHint: "A picture of your size chart. Customers open it from the product page, beside the sizes.",
     chartUpload: "Upload the chart picture",
-    chartBusy: "Uploading…",
-    chartChange: "Change",
-    chartRemove: "Remove",
     chartBad: "This file is not a picture, or it is bigger than 50 MB. Use PNG, JPG or WebP.",
     sizes: "Sizes",
     sizesHint: "Add the sizes you have and how many of each. A size with 0 shows to customers as sold out.",

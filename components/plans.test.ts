@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { allows, askPlanHref, cleanPlans, extendPaidUntil, planDayOf, FIXED_FEATURES, freeStart, limitOf, merchantPlan, planNow, planStateOf, planTicket, planWith, planWithMore, PLAN_IDS, PLANS_DEFAULT, renewalOf, renewalStep, reportsFrom, type PlansSetting, type StorePlanRow } from "./plans";
+import { allows, askPlanHref, cleanPlans, extendPaidUntil, planDayOf, FIXED_FEATURES, freeStart, merchantPlan, planNow, planStateOf, planTicket, planWith, planWithMore, PLAN_IDS, PLANS_DEFAULT, renewalOf, renewalStep, reportsFrom, type PlansSetting, type StorePlanRow } from "./plans";
 
 /* The plans' own rules (components/plans.ts), as the owner approved them on 22 Dec 2026 */
 
@@ -10,10 +10,10 @@ const DAY = 86_400_000;
 describe("the approved split", () => {
   it("prices and limits", () => {
     expect(PLAN_IDS.map((p) => PLANS_DEFAULT.plans[p].price)).toEqual([9.99, 19.99, 39.99]);
-    expect(PLAN_IDS.map((p) => limitOf(PLANS_DEFAULT, p, "products"))).toEqual([100, 1000, 2000]);
-    expect(PLAN_IDS.map((p) => limitOf(PLANS_DEFAULT, p, "pictureMb"))).toEqual([250, 1000, 3000]);
-    expect(PLAN_IDS.map((p) => limitOf(PLANS_DEFAULT, p, "campaignEmails"))).toEqual([0, 5000, 40000]);
-    expect(PLAN_IDS.map((p) => limitOf(PLANS_DEFAULT, p, "cartReminders"))).toEqual([0, 1, 3]);
+    expect(PLAN_IDS.map((p) => PLANS_DEFAULT.plans[p].products)).toEqual([100, 1000, 2000]);
+    expect(PLAN_IDS.map((p) => PLANS_DEFAULT.plans[p].pictureMb)).toEqual([250, 1000, 3000]);
+    expect(PLAN_IDS.map((p) => PLANS_DEFAULT.plans[p].campaignEmails)).toEqual([0, 5000, 40000]);
+    expect(PLAN_IDS.map((p) => PLANS_DEFAULT.plans[p].cartReminders)).toEqual([0, 1, 3]);
   });
   it("features: none of the extras on Basic, all but priority on Growth, all on Pro", () => {
     for (const f of FIXED_FEATURES) {

@@ -354,16 +354,10 @@ const real = {
     cartsFailed: "Your abandoned carts couldn't be loaded. Check your connection and try again.",
     cartsOpen: "Open abandoned carts",
     cartsReminders: { title: "Reminders sent", desc: "The reminder emails sent to customers about the carts they left." },
-    /* the profit counts only the sold orders whose every cost is known (sectionNumbers.ts profitIn) */
-    profitFrom: (n: number, m: number) => `${n} of the ${m} sold orders ${n === 1 ? "has" : "have"} every cost known: the profit is from ${n === 1 ? "it" : "those"} only`,
-    /* what counts as a sale (storeNumbers.ts saleState), the same rule as the home page */
-    expected: "Orders waiting for delivery: {n} · expected {amount}",
-    notCharged: "Open card or CliQ test orders, not counted (nothing was charged): {n}",
-    /* every test order placed in the period, whatever its status (ordersReport.test), apart from the open ones above */
+    /* every test order placed in the period, whatever its status (ordersReport.test) */
     testPlaced: "Test orders placed, not counted (card or CliQ, nothing charged): {n}",
     failed: "Your orders couldn't be loaded. Check your connection and try again.",
     retry: "Try again",
-    noTaxNumber: "No tax number for this store",
     orders: { title: "Orders", desc: "Every order placed in the period, whatever its status. Card or CliQ test orders (nothing was charged) are not counted, here or in any report." },
     average: { title: "Average sold order", desc: "The net sales of one sold order on average (products after discounts, without delivery fees).", formula: ["Average sold order", "=", "Net sales", "÷", "Sold orders"] },
     cancel: { title: "Cancellation rate", desc: "The share of the period's orders that were cancelled.", formula: ["Cancellation rate", "=", "Cancelled orders", "÷", "All orders", "×", "100"] },
@@ -403,14 +397,9 @@ const real = {
     cartsFailed: "تعذّر تحميل السلات المتروكة. تحقق من الاتصال وحاول مرة أخرى.",
     cartsOpen: "فتح السلات المتروكة",
     cartsReminders: { title: "تذكيرات تم إرسالها", desc: "رسائل التذكير التي أُرسلت للعملاء عن السلات التي تركوها." },
-    profitFrom: (n: number, m: number) =>
-      `${n === 1 ? "طلب واحد" : n === 2 ? "طلبان" : n} من أصل ${arCount(m, { one: "طلب مباع واحد", two: "طلبين مباعين", few: "طلبات مباعة", many: "طلبًا مباعًا" })} تُعرف تكلفة كل ${n === 1 ? "منتجاته، والربح منه وحده" : n === 2 ? "منتجاتهما، والربح منهما فقط" : "منتجاتها، والربح منها وحدها"}`,
-    expected: "طلبات بانتظار التوصيل: {n} · المتوقَّع {amount}",
-    notCharged: "طلبات تجريبية مفتوحة بالبطاقة أو كليك، لا تُحتسب (لم يُخصم أي مبلغ): {n}",
     testPlaced: "طلبات تجريبية وصلت في الفترة، لا تُحتسب (بطاقة أو كليك، لم يُخصم أي مبلغ): {n}",
     failed: "تعذّر تحميل طلباتك. تحقق من الاتصال وحاول مرة أخرى.",
     retry: "حاول مرة أخرى",
-    noTaxNumber: "لا يوجد رقم ضريبي لهذا المتجر",
     orders: { title: "الطلبات", desc: "كل الطلبات التي وصلت خلال الفترة، أيًّا كانت حالتها. لا تُحتسب الطلبات التجريبية بالبطاقة أو كليك (لم يُخصم فيها أي مبلغ)، هنا ولا في أي تقرير." },
     average: { title: "متوسط الطلب", desc: "صافي مبيعات الطلب المباع الواحد في المتوسط (المنتجات بعد الخصومات، دون رسوم التوصيل).", formula: ["متوسط الطلب", "=", "صافي المبيعات", "÷", "الطلبات المباعة"] },
     cancel: { title: "معدل الإلغاء", desc: "نسبة الطلبات الملغاة من طلبات الفترة.", formula: ["معدل الإلغاء", "=", "الطلبات الملغاة", "÷", "كل الطلبات", "×", "100"] },

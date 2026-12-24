@@ -23,10 +23,10 @@ import { cancelDate, deliveryWaived, lineCostAtSale, paidDate, partsOf, refundDa
 import { orderStatusName, ordersCopy } from "./ordersContent";
 import type { Product } from "./records";
 import { inLang, KNOWN_CITIES } from "./safeOrder";
-import { profitIn, promotionName, promotionNames, summaryFiguresSteps, wayOf } from "./sectionNumbers";
+import { promotionName, promotionNames, summaryFiguresSteps, wayOf } from "./sectionNumbers";
 import { atOnce, mapSteps, STEP_ROWS, type Steps } from "./steps";
-import { collectInPeriod, customerKey, customerTotalsSteps, divFils, freeDeliveryEntries, fromFils, inventoryReportSteps, isSale, isTestOrder, orderAt, orderSplit, ordersReportSteps, orderVat, paymentsReportSteps, periodSpans, placedOrders, ratePercent, refundsInSteps, saleEntries, salesFigures, salesFiguresSteps, saleState, soldIn, toFils, type CountedOrder, type OrdersReport, type Period, type SalesFigures, type Span } from "./storeNumbers";
-import { dayNumberOfKey, dayNumberStart, jordanDayKey, jordanDayNumber, jordanDays, keyOfDayNumber, dateText } from "./jordanTime";
+import { collectInPeriod, customerKey, customerTotalsSteps, divFils, freeDeliveryEntries, fromFils, inventoryReportSteps, isSale, isTestOrder, orderAt, orderSplit, ordersReportSteps, orderVat, paymentsReportSteps, periodSpans, placedOrders, ratePercent, refundsInSteps, saleEntries, salesFiguresSteps, saleState, soldIn, toFils, type CountedOrder, type OrdersReport, type Period, type SalesFigures, type Span } from "./storeNumbers";
+import { dayNumberOfKey, jordanDayKey, jordanDayNumber, jordanDays, keyOfDayNumber, dateText } from "./jordanTime";
 import { VISITS_DAYS_KEPT, type VisitStats } from "./visitStats";
 import { PAY_WORDS, PAY_UNKNOWN, WAY_WORDS } from "./orderWords";
 import { textIn } from "./langs";
@@ -54,9 +54,6 @@ export type ReportCart = {
 };
 
 /* ============================== the period: Jordan days ============================== */
-
-/** The moment a Jordan day (yyyy-mm-dd) starts (components/jordanTime.ts) */
-export const jordanMidnight = (day: string): number => dayNumberStart(dayNumberOfKey(day) ?? 0);
 
 /** A Jordan day `n` days after `day` */
 export const addDays = (day: string, n: number): string => keyOfDayNumber((dayNumberOfKey(day) ?? 0) + n);
@@ -202,11 +199,7 @@ export type SalesSplit = {
   vat: number | null;
 };
 
-/** The sales split of the sales in `span` (storeNumbers.ts salesFigures) */
-export function salesSplit(orders: ReportOrder[], products: Product[], span: Span): SalesSplit {
-  return splitOf(salesFigures(orders, products, span));
-}
-
+/** The sales split of a period's sales (storeNumbers.ts salesFigures) */
 function splitOf(s: SalesFigures): SalesSplit {
   return {
     sold: s.orders,
@@ -223,12 +216,6 @@ function splitOf(s: SalesFigures): SalesSplit {
     handTotalOnly: s.totalOnly,
     vat: s.vat,
   };
-}
-
-/** The profit of the sales in `span` (sectionNumbers.ts profitIn, as the Summary shows it): the orders whose every cost
-    is known; 0 when none is */
-export function salesProfit(orders: ReportOrder[], _products: Product[], span: Span): number {
-  return fromFils(profitIn(orders, span).profit);
 }
 
 export type OrderMoney = { gross: number; discount: number; net: number; delivery: number; charged: number };

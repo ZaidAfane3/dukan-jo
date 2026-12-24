@@ -90,11 +90,6 @@ export function lineDiscount(line: OrderItem): number | null {
   return good(line.off) ? line.off : null;
 }
 
-/** The SKU the line sold (its colour's, size's or product's own, as it was), or null */
-export function lineSku(line: OrderItem): string | null {
-  return typeof line.sku === "string" && line.sku ? line.sku : null;
-}
-
 /** The delivery fee a free delivery discount waived on this order, which the merchant still pays the courier: `exact`
     for Bastah Ship (its price is known), an estimate for his own courier. null: no fee was waived, or it was not saved. */
 export function deliveryWaived(order: Order & WithFacts): { fee: number; exact: boolean } | null {

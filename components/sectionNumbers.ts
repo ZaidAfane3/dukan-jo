@@ -13,7 +13,6 @@ import { atOnce, mapSteps, STEP_ROWS, type Steps } from "./steps";
 import { FREE_DELIVERY_OFFER, type Order, type Product } from "./records";
 import { backEntries, customerTotalsSteps, freeDeliveryEntries, fromFils, orderCogs, orderSplit, orderVat, placedOrders, productFinder, type refundsIn, refundsInSteps, saleEntries, salesDay, salesFiguresSteps, soldIn, toFils, wayOf, type CountedOrder, type SalesFigures, type Span, type Way } from "./storeNumbers";
 
-const inSpan = (o: Pick<CountedOrder, "created">, s: Span) => o.created > 0 && o.created >= s.from && o.created < s.to;
 const inDays = (t: number, s: Span) => t > 0 && t >= s.from && t < s.to;
 
 /** The names an order's discounts go by on the discount card and in the files: the discounts that took money off
@@ -190,43 +189,15 @@ export function* sectionNumbersSteps(orders: CountedOrder[], products: Product[]
 /** The same, all at once */
 export const sectionNumbers = (orders: CountedOrder[], products: Product[], span: Span): SectionNumbers => atOnce(sectionNumbersSteps(orders, products, span));
 
-/** One order's profit entries, each on its own day, in whole fils (owner, 19 Dec 2026, the ONE profit identity:
-    profit = net sales after refunds − total costs, where total costs are exactly the cost rows shown), or null when any
-    of its lines has no cost kept at sale (or it has only a total): such an order is left out of the profit entirely,
-    with all its later entries. The entries:
-    - its sale (storeNumbers.ts saleEntries): + its net sales − its cost of goods − the sales tax inside it, on the day it
-      became a sale; each later move out of a sale (a refund, a cancel or a move back) the same taken off on its day (the
-      goods come back, the tax is given back), and a move back into a sale put back on its day; a return of some of its
-      products takes off only those (storeNumbers.ts backEntries);
-    - its free delivery (storeNumbers.ts freeDeliveryEntries): − on the sale day, given back on the day a sale that never
-      went out was cancelled.
-    Delivery fees customers paid pass through: never a cost, never income. */
-export function profitEntries(o: CountedOrder): { at: number; fils: number }[] | null {
-  const s = orderSplit(o);
-  if (s.totalOnly) return null;
-  const c = orderCogs(o);
-  if (!c.complete) return null;
-  const margin = s.net - c.fils - (orderVat(o) ?? 0);
-  const out: { at: number; fils: number }[] = [];
-  const first = saleEntries(o)[0];
-  if (first) out.push({ at: first.at, fils: margin });
-  for (const e of backEntries(o)) out.push({ at: e.at, fils: -e.k * (e.net - e.cogs - e.vat) });
-  for (const e of freeDeliveryEntries(o)) out.push({ at: e.at, fils: -e.fils });
-  return out;
-}
-
-/** One order's profit over all time in whole fils (profitEntries added up), or null when a cost is not known */
-export function orderProfit(o: CountedOrder): number | null {
-  const es = profitEntries(o);
-  return es === null ? null : es.reduce((n, e) => n + e.fils, 0);
-}
-
 type ProfitIn = { profit: number; costs: number; cogs: number; cogsBack: number; unknown: number; costed: number; unknownSold: number; withEntries: number; estimated: boolean };
 
 /** The profit of `span` and the figures that make it, in whole fils (owner, 20 Dec 2026, R13 + R23: ONE identity
     whatever costs are known):
       net sales after refunds − sales with unknown cost − total costs = profit, exactly, on every day and any period.
-    - `profit`: the profit entries in it (profitEntries) of the orders whose every cost is known;
+    - `profit`: of the orders whose every cost is known, their entries in it, each on its own day: a sale (its net sales −
+      its cost of goods − the sales tax inside it), each later move out of a sale (the same taken off), a move back into
+      one (the same put back) or a return of some of its products (storeNumbers.ts backEntries), and its free delivery
+      (storeNumbers.ts freeDeliveryEntries); delivery fees customers paid pass through: never a cost, never income;
     - `costs`: those orders' costs only: their cost of goods (less the goods coming back), sales tax due and free
       delivery, each entry on its own day (the sales tax and free delivery of an order whose cost is not known are not in
       it: they show in their own rows, which cover every order);

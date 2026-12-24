@@ -58,7 +58,7 @@ export function newColourId(taken: { id: string }[]): string {
 export const colourWords: Record<Lang, {
   title: string; on: string; onHint: string; pics: string; picsHint: string; quick: string; add: string; name: string;
   swatch: string; custom: string; qty: string; up: string; down: string; remove: string; grid: string; gridHint: string; total: string;
-  addPic: string; picsOf: (n: string) => string; errNone: string; errName: string; errBusy: string; stockNote: string; unlimitedNote: string; unlimitedOff: string; colour: string; off: string;
+  addPic: string; picsOf: (n: string) => string; errNone: string; errName: string; errBusy: string; stockNote: string; unlimitedNote: string; unlimitedOff: string; colour: string; 
 }> = {
   ar: {
     title: "ألوان المنتج",
@@ -87,7 +87,6 @@ export const colourWords: Record<Lang, {
     unlimitedNote: "المخزون غير محدود، فلا كمية لكل لون.",
     unlimitedOff: "جعل المخزون غير محدود",
     colour: "اللون",
-    off: "الألوان متوقفة حاليًا من إعدادات بسطة.",
   },
   en: {
     title: "Product colours",
@@ -116,7 +115,6 @@ export const colourWords: Record<Lang, {
     unlimitedNote: "Stock is unlimited, so colours have no quantity.",
     unlimitedOff: "Make the stock unlimited",
     colour: "Colour",
-    off: "Colours are turned off in Bastah's settings for now.",
   },
 };
 

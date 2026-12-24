@@ -359,9 +359,6 @@ export function orderSplit(o: Pick<Order, "total" | "items" | "delivery" | "disc
   return { gross, discounts, net, delivery, total, totalOnly: false, balanced: discounts === toFils(o.discount ?? o.coupon?.discount ?? 0) };
 }
 
-/** One order's net sales in JOD (its products after discounts, without delivery) */
-export const orderNet = (o: Pick<Order, "total" | "items" | "delivery" | "discount" | "coupon">): number => fromFils(orderSplit(o).net);
-
 /** `amount` whole fils split over `weights` (whole, not below 0) so the parts add up to `amount` EXACTLY: each part its
     share rounded down, and the fils left over given one each to the largest remainders (the first line on a tie). All
     weights 0: equal weights. A negative amount mirrors it. On whole numbers (BigInt). */

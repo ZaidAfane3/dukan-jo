@@ -11,7 +11,6 @@ import {
   count,
   countCouponUse,
   couponDates,
-  couponProblems,
   money,
   nextOrderEnded,
   orderMatches,
@@ -129,19 +128,6 @@ describe("coupons", () => {
     const c = cleanCoupon({ id: "x", code: "save10", value: 250, limit: -3, used: "7", start: "2026-02-30", startT: "25:00", cities: ["Amman", "Gaza", "<b>"], picks: [1, 1, -2, 1.5, "3"], comb: { prod: "yes", order: true }, name: "<b>عيد</b>" });
     expect(c).toMatchObject({ code: "SAVE10", value: 100, limit: 0, used: 7, start: "", picks: [1], cities: ["Amman"], comb: { order: true }, name: "bعيد/b" });
     expect(c).not.toHaveProperty("startT");
-  });
-
-  it("couponProblems names every problem", () => {
-    const base = { type: 0 as const, name: "", code: "SAVE10", kind: "fixed" as const, value: 30, minOrder: 20, start: "2026-12-20", end: "2026-12-19", limit: 0, validDays: 0 };
-    expect(couponProblems(base, ["save10"], "", TODAY)).toEqual(["dup", "overMin", "dates"]);
-    expect(couponProblems({ ...base, code: "x", kind: "percent", value: 0, minOrder: 0, start: "", end: "" }, [], "", TODAY)).toEqual(["code", "value"]);
-    expect(couponProblems({ ...base, kind: "percent", value: 100.5, minOrder: 0, start: "", end: "" }, [], "", TODAY)).toEqual(["percent"]);
-    expect(couponProblems({ ...base, value: -1, minOrder: 0, start: "", end: "" }, [], "", TODAY)).toEqual(["value"]);
-    expect(couponProblems({ ...base, kind: "percent", value: 10, minOrder: 2_000_000, start: "", end: "" }, [], "", TODAY)).toEqual(["min"]);
-    expect(couponProblems({ ...base, minOrder: 0, start: "", end: "2026-12-16" }, [], "", TODAY)).toEqual(["past"]);
-    /* an expired coupon can be edited without moving its end date */
-    expect(couponProblems({ ...base, minOrder: 0, start: "", end: "2026-12-16" }, [], "2026-12-16", TODAY)).toEqual([]);
-    expect(couponProblems({ ...base, type: 3, minOrder: 0, start: "", end: "", validDays: 366 }, [], "", TODAY)).toEqual(["days"]);
   });
 
   it("checkCoupon: any case and spaces, refusals in order, never more than the subtotal", () => {

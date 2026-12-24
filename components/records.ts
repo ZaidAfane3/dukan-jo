@@ -572,31 +572,6 @@ export const cleanCouponDescription = (v: unknown) => {
   return visibleLength(s) ? s : "";
 };
 
-/* The name is optional, so it is not checked: an empty one shows the code */
-export type CouponProblem = "code" | "dup" | "value" | "percent" | "overMin" | "min" | "past" | "dates" | "days";
-
-/** What is wrong with a coupon before it is saved. `taken` are the codes of his other coupons; `keepEnd` is the end
-    date it already had (an expired coupon can be edited without moving its date). */
-export function couponProblems(c: Omit<Coupon, "id" | "used" | "active">, taken: string[], keepEnd = "", today = storeToday()): CouponProblem[] {
-  const out: CouponProblem[] = [];
-  if (!COUPON_CODE.test(c.code)) out.push("code");
-  else if (taken.some((t) => t.toUpperCase() === c.code)) out.push("dup");
-  if (c.kind !== "shipping") {
-    if (!(c.value > 0) || money(c.value) === null) out.push("value");
-    else if (c.kind === "percent" && c.value > 100) out.push("percent");
-    /* A fixed discount bigger than the smallest allowed order would make the order free */
-    else if (c.kind === "fixed" && c.minOrder > 0 && c.value > c.minOrder) out.push("overMin");
-  }
-  /* a minimum above what a store can charge would be read back as no minimum at all (money() gives null) */
-  if (c.minOrder > 0 && money(c.minOrder) === null) out.push("min");
-  if ((c.start && !cleanDate(c.start)) || (c.end && !cleanDate(c.end))) out.push("dates");
-  else if (c.end && c.end < today && c.end !== keepEnd) out.push("past");
-  /* both dates count, so a coupon may start and end on the same day */
-  else if (c.start && c.end && c.end < c.start) out.push("dates");
-  if (c.type === 3 && !(c.validDays >= 1 && c.validDays <= 365)) out.push("days");
-  return out;
-}
-
 /** Where a coupon is in its dates today, in Jordan time with both days counting: before its start day ("soon"), after
     its end day ("ended"), or inside them ("now"). The checkout (checkCoupon, here and on the server) and the merchant's
     coupons list (Coupons.tsx) both go by this. */

@@ -12,7 +12,7 @@
 
    No React and no browser APIs: plain functions over plain data, the same on the server and in the browser. */
 
-import { jordanDayKey, jordanDayStart, jordanParts } from "./jordanTime";
+import { jordanDayKey, jordanDayStart } from "./jordanTime";
 import type { Product } from "./records";
 import {
   allPayRows,
@@ -160,10 +160,6 @@ export function monthsOfPeriod(p: Period, now: number): MonthKey[] {
   }
   return out;
 }
-
-/** The period's span as the page shows it: whole months, the current one up to now (storeNumbers.ts periodSpans) */
-export const monthsSpan = (months: readonly MonthKey[], now: number): Span =>
-  months.length ? { from: monthSpan(months[0]).from, to: Math.min(monthSpan(months[months.length - 1]).to, now) } : { from: now, to: now };
 
 /** The visits of the days of `span` (Jordan dates, as the server keeps them) */
 export function visitsIn(history: readonly { day: string; visits: number }[], span: Span): number {
@@ -921,12 +917,6 @@ function* livePart(month: MonthKey, section: number, lang: Lang, m: MonthInput, 
 export const monthParts = (m: MonthKey): { year: number; month: number } => {
   const [year, month] = parts(m);
   return { year, month };
-};
-
-/** The month a moment is in, as numbers (for the period picker) */
-export const monthNow = (now: number): { year: number; month: number } => {
-  const p = jordanParts(now);
-  return { year: p.y, month: p.m };
 };
 
 /** A closed month's data as it was kept (the server's row, the tour's copy) when it is in the shape kept today; anything

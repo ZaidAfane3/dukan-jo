@@ -25,8 +25,6 @@ export const sellWords = {
     pay: "Turn on at least one way to pay",
     delivery: "Choose how customers get their orders (delivery or pickup)",
     notReady: "Not ready to sell yet. Before your store can go live:",
-    liveNotReady: "Your store is live, but customers can't complete an order:",
-    livePay: "Your store is live: keep at least one way to pay.",
     liveDelivery: "Your store is live: keep a way for customers to get their orders (delivery or pickup).",
     /* the setup steps left, by number and name (sellLines) */
     step: "Finish setup step {list}",
@@ -62,8 +60,6 @@ export const sellWords = {
     pay: "فعّل طريقة دفع واحدة على الأقل",
     delivery: "اختر كيف يستلم العملاء طلباتهم (توصيل أو استلام)",
     notReady: "متجرك غير جاهز للبيع بعد. قبل أن يُنشر متجرك:",
-    liveNotReady: "متجرك منشور، لكن العملاء لا يستطيعون إتمام الطلب:",
-    livePay: "متجرك منشور: أبقِ طريقة دفع واحدة على الأقل مفعّلة.",
     liveDelivery: "متجرك منشور: أبقِ طريقة يستلم بها العملاء طلباتهم (توصيل أو استلام).",
     step: "أكمل خطوة الإعداد {list}",
     steps: "أكمل خطوات الإعداد {list}",
