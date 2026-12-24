@@ -459,14 +459,18 @@ export function Products() {
       },
     });
   };
-  /** Does `op` to these products, shown at once, with its Undo */
-  const act = async (op: string, ids: number[], show: (x: Product) => Product | null, label: (l: Lang) => string, back: string, set?: { hidden: boolean }) => {
-    const ops = (name: string, more: object = {}) => {
-      const parts = Array.from({ length: Math.ceil(ids.length / MANY_MAX) }, (_, i) => ids.slice(i * MANY_MAX, (i + 1) * MANY_MAX));
+  /** Does `op` to these products, shown at once, with its Undo: of the ones it really changed (another device may have
+      changed some before), which `label` counts */
+  const act = async (op: string, ids: number[], show: (x: Product) => Product | null, label: (l: Lang, n: number) => string, back: string, set?: { hidden: boolean }) => {
+    const ops = (name: string, on: number[], more: object = {}) => {
+      const parts = Array.from({ length: Math.ceil(on.length / MANY_MAX) }, (_, i) => on.slice(i * MANY_MAX, (i + 1) * MANY_MAX));
       return parts.map((part): Op => ({ op: name, kind: "products", id: MANY, ids: part, ...more })) as [Op, ...Op[]];
     };
-    const r = await send(ops(op, set && { set }), { show: ((now: Product[]) => now.flatMap((x) => (ids.includes(x.id) ? show(x) ?? [] : x))) as never });
-    if (r.result === "ok") offer(label, ids, () => send(ops(back, set && { set: { hidden: !set.hidden } })));
+    const r = await send(ops(op, ids, set && { set }), { show: ((now: Product[]) => now.flatMap((x) => (ids.includes(x.id) ? show(x) ?? [] : x))) as never });
+    if (r.result === "ok") {
+      const done = ids.filter((id) => !r.outcomes?.[id]);
+      if (done.length) offer((l) => label(l, done.length), done, () => send(ops(back, done, set && { set: { hidden: !set.hidden } })));
+    }
     else if (r.result === "refused" && r.code === "plan") sayPlan();
     else notSaved(r.result);
     return r.result === "ok";
@@ -1116,7 +1120,7 @@ export function Products() {
     const hit = ids.filter((id) => list.some((x) => x.id === id && !x.deletedAt));
     if (hit.length) {
       const at = Date.now();
-      void act("bin", hit, (x) => ({ ...x, deletedAt: at }), (l) => productsCopy[l].undoBin(hit.length), "unbin");
+      void act("bin", hit, (x) => ({ ...x, deletedAt: at }), (l, n) => productsCopy[l].undoBin(n), "unbin");
     }
     setPicked((cur) => cur.filter((id) => !ids.includes(id)));
     if (typeof editing === "number" && ids.includes(editing)) setEditing(null);
@@ -1150,7 +1154,7 @@ export function Products() {
     const list = itemsNow.current;
     const hit = ids.filter((id) => list.some((x) => x.id === id && !x.deletedAt && !!x.hidden === on && !(on && x.price === null)));
     setPicked((cur) => cur.filter((id) => !ids.includes(id)));
-    if (!hit.length || !(await act("set", hit, (x) => ({ ...x, hidden: !on }), (l) => (on ? productsCopy[l].undoShown(hit.length) : productsCopy[l].undoHidden(hit.length)), "set", { hidden: !on }))) return;
+    if (!hit.length || !(await act("set", hit, (x) => ({ ...x, hidden: !on }), (l, n) => (on ? productsCopy[l].undoShown(n) : productsCopy[l].undoHidden(n)), "set", { hidden: !on }))) return;
     const now = openOne(hit);
     if (now) takeHidden(now);
   };
@@ -1160,7 +1164,7 @@ export function Products() {
     const hit = ids.filter((id) => list.some((x) => x.id === id && x.deletedAt));
     if (!roomFor(hit.length)) return;
     setPicked((cur) => cur.filter((id) => !ids.includes(id)));
-    if (!hit.length || !(await act("unbin", hit, (x) => ({ ...x, deletedAt: undefined }), (l) => productsCopy[l].undoRestored(hit.length), "bin"))) return;
+    if (!hit.length || !(await act("unbin", hit, (x) => ({ ...x, deletedAt: undefined }), (l, n) => productsCopy[l].undoRestored(n), "bin"))) return;
     /* the restored product opens with all its details (the mock-up) */
     const back = openOne(hit);
     if (back) openEdit(back);
@@ -1170,7 +1174,7 @@ export function Products() {
   const remove = (ids: number[]) => {
     const list = itemsNow.current;
     const hit = ids.filter((id) => list.some((x) => x.id === id));
-    if (hit.length) void act("remove", hit, () => null, (l) => productsCopy[l].undoForever(hit.length), "restore");
+    if (hit.length) void act("remove", hit, () => null, (l, n) => productsCopy[l].undoForever(n), "restore");
     setPicked((cur) => cur.filter((id) => !ids.includes(id)));
     if (typeof editing === "number" && ids.includes(editing)) setEditing(null);
   };

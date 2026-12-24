@@ -402,12 +402,15 @@ export function useStoreData(lang: Lang, sample = false): StoreData {
 export const productsNow = (): Record<string, unknown>[] => (staffStorePage() ? [] : (slot("products").shown as unknown as Record<string, unknown>[]));
 
 /** Asks for his products and categories, and draws the page again when they change: what reads them below is then as it is
-    now. `wait`: not known yet. `on` false: a visitor's page, which never asks. */
+    now. `wait`: not known yet; `failed`: they could not be read (asked for again by itself, so not known yet either). `on` false: a visitor's page, which never asks. */
 export function useStoreLists(on = true) {
   const mine = on && !staffStorePage();
   const products = useKind("products", mine);
   const categories = useKind("categories", mine);
-  return useMemo(() => ({ wait: mine && (products.state === "loading" || categories.state === "loading"), products, categories }), [mine, products, categories]);
+  return useMemo(() => {
+    const states = [products.state, categories.state];
+    return { wait: mine && states.some((s) => s !== "ready"), failed: mine && states.includes("failed"), products, categories };
+  }, [mine, products, categories]);
 }
 
 /** His categories list: the public store's as the server sent it, else as this page knows it */

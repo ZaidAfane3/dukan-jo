@@ -39,6 +39,7 @@ import { changedOutside, reload, send, useKind } from "./store/memory";
 import type { Op } from "./store/ops";
 import { notKept } from "./store/words";
 import { toast } from "./dash/Toast";
+import { leaveFirst, useLeaveCheck } from "./leaveGuard";
 import { merchantMoney } from "./moneyText";
 import { Skeleton } from "./Skeleton";
 import { CountUp } from "./ShipSpeed";
@@ -60,6 +61,8 @@ const IMPORT_BATCH = 5;
 const WAIT = 90_000;
 /* how long a card that became a product shows its tick before it flies up and leaves the review */
 const FLY_MS = 650;
+/* the review, among the page's forms (leaveGuard.ts) */
+const REVIEW = "ig-review";
 /* how long after his last change in the review the draft is sent */
 const KEEP_MS = 1_500;
 
@@ -387,20 +390,41 @@ function ImportBox({ lang, status, setStatus, back, onClose, onShowHidden, onSho
   /* why the last change of it was not kept */
   const [notSaved, setNotSaved] = useState<keyof (typeof notKept)["en"] | null>(null);
   const later = useRef<{ timer: ReturnType<typeof setTimeout>; quiet: boolean } | null>(null);
+  /* a change of his the server has not said it kept: it waits to be sent or answered, or it was not kept */
+  const unkept = useRef<"waits" | "failed" | null>(null);
+  /* the last sending of the draft */
+  const sending = useRef<Promise<unknown> | null>(null);
+  /* he is leaving, and what waits is sent first */
+  const trying = useRef(false);
+  useLeaveCheck(() => unkept.current === "failed" || (!!unkept.current && trying.current), false, REVIEW);
 
   /** Sends what changed in the review since the draft the server has. Gives why it was not kept: it then goes with the
-      next change. */
-  const keepDraft = async (quiet = false, leaving = false): Promise<typeof notSaved> => {
+      next change, or once more as he leaves. */
+  const keepDraft = (quiet = false, leaving = false): Promise<typeof notSaved> => {
     if (later.current) clearTimeout(later.current.timer);
     later.current = null;
-    if (!keepsDraft) return null;
+    const job = keepsDraft ? sendDraft(quiet, leaving) : Promise.resolve(null);
+    sending.current = job;
+    return job;
+  };
+  const sendDraft = async (quiet: boolean, leaving: boolean): Promise<typeof notSaved> => {
+    /* one at a time, so what the one before kept is known; a page that closes can't wait */
+    if (!leaving) await sending.current;
     const [was, now] = [kept.current, itemsNow.current];
-    if (!was) {
-      setNotSaved("offline");
-      return "offline";
-    }
+    const lost = (why: NonNullable<typeof notSaved>) => {
+      if (unkept.current) unkept.current = "failed";
+      setNotSaved(why);
+      return why;
+    };
+    if (!was) return lost("offline");
     const ops = (now.length ? draftParts(was, now) : was.length ? [{ clear: true as const }] : []).map((part): Op => ({ op: "draft", kind: "igDraft", id: DRAFT, ...part }));
-    if (!ops.length) return null;
+    const done = () => {
+      /* (not what he changed while it was on its way) */
+      if (itemsNow.current === now) unkept.current = null;
+      setNotSaved(null);
+      return null;
+    };
+    if (!ops.length) return done();
     kept.current = now;
     /* as many requests as it takes; all in one when the page closes */
     for (const [first, ...rest] of leaving ? [ops] : ops.map((op) => [op])) {
@@ -409,22 +433,20 @@ function ImportBox({ lang, status, setStatus, back, onClose, onShowHidden, onSho
       /* it may be there all the same: each of them is sent again, or taken out */
       const had = kept.current ?? [];
       kept.current = [...was, ...[...now, ...had].filter((x, i, all) => !was.some((y) => y.id === x.id) && all.findIndex((y) => y.id === x.id) === i).map((x) => ({ ...x, type: "" }))];
-      setNotSaved(r.result);
-      return r.result;
+      return lost(r.result);
     }
-    setNotSaved(null);
     if (!quiet && now.length) setSavedTick((n) => n + 1);
-    return null;
+    return done();
   };
   const keepNow = useRef(keepDraft);
   keepNow.current = keepDraft;
-  /* what waits goes as the pop-up closes, or the page */
+  /* what waits, or was not kept, goes once more as the pop-up closes, or the page */
   useEffect(() => {
-    const leaves = () => void (later.current && keepNow.current(true, true));
+    const leaves = () => void ((later.current || unkept.current) && keepNow.current(true, true));
     window.addEventListener("pagehide", leaves);
     return () => {
       window.removeEventListener("pagehide", leaves);
-      if (later.current) void keepNow.current(true);
+      if (later.current || unkept.current) void keepNow.current(true);
     };
   }, []);
 
@@ -435,6 +457,7 @@ function ImportBox({ lang, status, setStatus, back, onClose, onShowHidden, onSho
     itemsNow.current = next;
     setItems(next);
     if (!keepsDraft) return;
+    if (!quiet) unkept.current ??= "waits";
     const still = quiet && (later.current?.quiet ?? true);
     if (later.current) clearTimeout(later.current.timer);
     later.current = { quiet: still, timer: setTimeout(() => void keepNow.current(still), KEEP_MS) };
@@ -550,7 +573,7 @@ function ImportBox({ lang, status, setStatus, back, onClose, onShowHidden, onSho
   }, [askDelete]);
   const discardDraft = () => {
     setAskDelete(false);
-    updateItems(() => [], true);
+    updateItems(() => []);
     void keepDraft(true);
     setChosen(new Set(open.map((p) => p.id)));
     toPicking();
@@ -660,12 +683,26 @@ function ImportBox({ lang, status, setStatus, back, onClose, onShowHidden, onSho
     busy.current = false;
   };
 
+  /* The pop-up closes: what the server has not kept yet goes first, and is asked about when it can't be kept. Another
+     press meanwhile asks at once. */
+  const presses = useRef(0);
+  useEffect(() => () => void presses.current++, []);
+  const leave = async (then: () => void) => {
+    const press = ++presses.current;
+    if (unkept.current && !trying.current) {
+      trying.current = true;
+      await keepDraft(true);
+      trying.current = false;
+      if (press !== presses.current) return;
+    }
+    leaveFirst(then, (f) => f.place === REVIEW);
+  };
   const close = () => {
     if (howShown && howBig) return setHowBig(false);
     if (howShown) return setHowShown(false);
     if (askDelete) return setAskDelete(false);
     if (editing) return setEditing(null);
-    if (!busy.current) onClose();
+    if (!busy.current) void leave(onClose);
   };
   const fmt = merchantMoney;
   const picked = open.filter((p) => chosen.has(p.id)).length;
@@ -707,7 +744,7 @@ function ImportBox({ lang, status, setStatus, back, onClose, onShowHidden, onSho
         <button type="button" onClick={() => { setSummary(null); toPicking(); }} className={ghost}>{t.again}</button>
       )}
       {summary.added > 0 ? (
-        <button type="button" onClick={onShowImported} className={ink}>{t.seeImported}</button>
+        <button type="button" onClick={() => void leave(onShowImported)} className={ink}>{t.seeImported}</button>
       ) : (
         <button type="button" onClick={close} className={ink}>{t.close}</button>
       )}
@@ -768,7 +805,7 @@ function ImportBox({ lang, status, setStatus, back, onClose, onShowHidden, onSho
             {errorLine}
             {connectProblem && <p role="alert" className="rounded-xl bg-rose-50 px-4 py-3 text-sm text-rose-700">{cc.errors[connectProblem]}</p>}
             {summary ? (
-              <Done lang={lang} s={summary} onShowHidden={onShowHidden} />
+              <Done lang={lang} s={summary} onShowHidden={() => void leave(onShowHidden)} />
             ) : inReview ? (
               <>
                 <div className="flex flex-wrap items-end justify-between gap-2">
@@ -824,7 +861,7 @@ function ImportBox({ lang, status, setStatus, back, onClose, onShowHidden, onSho
                   <EmptyState compact icon="image" hint={t.none} />
                 ) : (
                   <>
-                    <p className="text-sm text-muted">{t.hiddenNote} <HiddenLink lang={lang} go={onShowHidden} />{more ? ` ${t.newest(posts.length)}` : ""}</p>
+                    <p className="text-sm text-muted">{t.hiddenNote} <HiddenLink lang={lang} go={() => void leave(onShowHidden)} />{more ? ` ${t.newest(posts.length)}` : ""}</p>
                     {open.length > 0 && (
                       <button type="button" onClick={() => setChosen(allOn ? new Set() : new Set(open.map((p) => p.id)))} className="text-sm font-semibold text-primary hover:underline">
                         {allOn ? t.clear : t.all}

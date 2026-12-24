@@ -5,6 +5,7 @@ import { sendChange } from "../sendChange";
 import dynamic from "next/dynamic";
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { usePrefs } from "../Prefs";
+import { KindFailed } from "../store/words";
 import { coverUnderHeader, defaultConfig, drawerShows, drawnAt, drawnWhere, firstDrawn, footerColumns, homeOrder, FREE_DELIVERY_AMOUNT, HAS_SAVED_LIST, heroTitleFamily, hideDeadPageLinks, pageIdOf, samplePageId, type LogoConfig, type NavMenu, type StorefrontConfig } from "./config";
 import { copy, icons, ProductImage, LogoMark, onColor, picFill, priceLang, priceOf, readableOn, resolveLogo, drawerHeading, freeWord } from "./parts";
 import { patterns } from "./patterns";
@@ -25,7 +26,7 @@ import { loadFreeDelivery, onDiscounts, type FreeDelivery } from "../freeDeliver
 import { pageWords } from "./config";
 import { storeLinkLang } from "./pageLanguage";
 import { lostGoesHome } from "./partWay";
-import { categoriesOf, inCategory, matchCategory, pageShows, sampleProducts, storeDataReady, useStoreData, type StoreData, type StoreProduct } from "./useStoreData";
+import { categoriesOf, inCategory, matchCategory, pageShows, sampleProducts, storeDataReady, useStoreData, useStoreLists, type StoreData, type StoreProduct } from "./useStoreData";
 import { isOther, menuCategories, nestCategories, sameCategory, type CategoryItem } from "./categories";
 import { cartQty, ORDER_LIMITS, productId, type Payment } from "../safeOrder";
 import { PaymentMark } from "../PaymentMethodIcon";
@@ -210,7 +211,14 @@ type Props = {
 /** The store's other pages the designer can show (see showView) */
 export type DesignView = "category" | "search" | "searchNone" | "notFound";
 
-export function StorefrontTheme({ config: given = defaultConfig, device = "auto", interactive = true, store, design, sample = false, owner = false, products, showPage = null, showProduct = false, showProductId = null, showCart = false, showMenu = false, showView = null, cartStep, onCartClose, onCartOpen, addressed = false, firstView, firstWidth, firstLang, onlyLang, skeleton = false }: Props) {
+export function StorefrontTheme(props: Props) {
+  /* his own store, when his products could not be read: said so, never drawn as a store that has none */
+  const { failed } = useStoreLists(!!props.owner && !props.products && !props.sample);
+  const { lang } = usePrefs();
+  return failed ? <div className="grid min-h-[50vh] place-items-center bg-white px-5 text-center"><KindFailed lang={lang} kinds={["products", "categories"]} /></div> : <Store {...props} />;
+}
+
+function Store({ config: given = defaultConfig, device = "auto", interactive = true, store, design, sample = false, owner = false, products, showPage = null, showProduct = false, showProductId = null, showCart = false, showMenu = false, showView = null, cartStep, onCartClose, onCartOpen, addressed = false, firstView, firstWidth, firstLang, onlyLang, skeleton = false }: Props) {
   /* stores are always light (lightPage.ts): a design saved with a dark page or light text is drawn with the light page and dark text */
   /* Diwan's mega menu switch off: dropdowns and links to categories are drawn as plain links (categoryLinks.ts; the public
      store gets its design that way from the server already) */
