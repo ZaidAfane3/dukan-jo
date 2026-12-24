@@ -11,7 +11,7 @@ import { askShopContacts, ContactCell, ContactDialog, type ContactInfo } from "@
 import { ShopNotes } from "@/components/diwan/ShopNotes";
 import { DkIcon } from "@/components/dash/Icon";
 import { ticketHref } from "@/components/diwan/TicketChat";
-import { MethodBadge, MethodSelect, Select, STATUS_LOOK, StatusBadge, StatusIcon, storeLink, storeLinkHref, StoreNo, type ShopStatus } from "@/components/diwan/shopBits";
+import { cityName, MethodBadge, MethodSelect, Select, STATUS_LOOK, StatusBadge, StatusIcon, storeLink, storeLinkHref, StoreNo, type ShopStatus } from "@/components/diwan/shopBits";
 import { PRIORITY, STATUS as TICKET_STATUS, KIND, type TKind, type TPriority, type TStatus } from "@/components/diwan/ticketWords";
 import { area, Badge, Btn, card, Empty, field, Loaded, send, useApi, useFmt, useT, type Tone } from "@/components/diwan/ui";
 import { THEME_CHECKOUT_CHARGES } from "@/components/diwan/platformSettings";
@@ -198,7 +198,7 @@ export default function ShopPage(props: { params: Promise<{ id: string }> }) {
                 {(sh.name || "?").trim().charAt(0).toUpperCase()}
               </span>
               <div className="min-w-0 flex-1">
-                <h1 dir="auto" className="truncate font-display text-[24px] font-bold leading-tight">
+                <h1 dir="auto" className="cut-end font-display text-[24px] font-bold leading-tight">
                   {sh.name || t("(no store name yet)", "(لا اسم للمتجر بعد)")}
                 </h1>
                 <div dir="ltr" className="truncate text-[12px] text-dk-muted rtl:text-end">
@@ -441,7 +441,7 @@ export default function ShopPage(props: { params: Promise<{ id: string }> }) {
                 />
                 {sh.ship_mode === "seen" && (
                   <>
-                    <Line k={t("Pickup city", "مدينة الاستلام")} v={sh.pickup_city || "-"} />
+                    <Line k={t("Pickup city", "مدينة الاستلام")} v={cityName(t, sh.pickup_city) || "-"} />
                     <Line k={t("Pickup address", "عنوان الاستلام")} v={sh.pickup_address || "-"} />
                   </>
                 )}

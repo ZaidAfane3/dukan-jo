@@ -86,6 +86,19 @@ describe.skipIf(!ok)("Diwan's daily lists", () => {
     expect([pay.rows.length, pay.count]).toEqual([3, 4]);
   }, 120_000);
 
+  it("a city taken off Bastah Ship's list is one line, saved in Arabic by one store and in English by another", async () => {
+    const { SETTING_DEFAULTS } = await import("@/components/diwan/platformSettings");
+    const ship = SETTING_DEFAULTS.dukkan_ship;
+    await pool.query(`INSERT INTO platform_settings (key, value) VALUES ('dukkan_ship', $1) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value`, [JSON.stringify({ ...ship, cities: ship.cities.filter((c) => c.en !== "Aqaba") })]);
+    for (const city of ["Aqaba", "العقبة"]) {
+      const id = (await pool.query(`INSERT INTO accounts (email, name, phone, password_hash) VALUES ($1, 'O', '', 'none') RETURNING id`, [`${city}${n}@example.test`])).rows[0].id;
+      await pool.query(`INSERT INTO shops (account_id, name, ship_mode, pickup_city) VALUES ($1, 'C', 'seen', $2) ON CONFLICT (account_id) DO UPDATE SET ship_mode = 'seen', pickup_city = EXCLUDED.pickup_city`, [id, city]);
+    }
+    const { goneCities } = await (await (await import("@/app/api/diwan/ship/route")).GET(req("/api/diwan/ship"), at)).json();
+    await pool.query(`DELETE FROM platform_settings WHERE key = 'dukkan_ship'`);
+    expect(goneCities).toEqual([{ city: "Aqaba", n: 2 }]);
+  });
+
   it("the merchant's last activity follows what he can see: not a note, a priority or an assignee; Diwan's list follows all of them", async () => {
     const { addMessage } = await import("./tickets");
     const make = async (subject: string) => {
@@ -107,7 +120,7 @@ describe.skipIf(!ok)("Diwan's daily lists", () => {
     const seen = async () => {
       const row = (await list()).find((t) => t.number === first)!;
       const { rows } = await pool.query(`SELECT updated_at FROM tickets WHERE number = $1`, [first]);
-      return { age: Math.round((Date.now() - row.updated) / 86_400_000), unread: row.unread, staffAge: Math.round((Date.now() - rows[0].updated_at.getTime()) / 86_400_000) };
+      return { age: Math.round((Date.now() - row.updated) / 86_400_000), unread: row.unread, staffAge: Math.abs(Math.round((Date.now() - rows[0].updated_at.getTime()) / 86_400_000)) };
     };
     const back = () => pool.query(`UPDATE tickets SET updated_at = now() - interval '9 days', status_seen_at = status_seen_at - interval '5 days' WHERE number = $1`, [first]);
     const patch = async (body: object) => {

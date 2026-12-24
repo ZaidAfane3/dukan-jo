@@ -9,10 +9,9 @@ import { ShipOrderCardsSkeleton } from "./skeletons";
 import { LEVEL_NAMES, SHIP_LEVELS, type ShipLevel } from "./platformSettings";
 import { arCount } from "../arCount";
 import { SpeedBadge } from "../ShipSpeed";
-import { inLang, KNOWN_CITIES } from "../safeOrder";
 import { useLeaveGuard } from "../leaveGuard";
 import { usePrefs } from "../Prefs";
-import { MethodBadge } from "./shopBits";
+import { cityName, MethodBadge } from "./shopBits";
 import { merchantStatuses, SHIP_STATE_WORDS } from "../orderWords";
 
 /* Bastah Ship's orders: every customer order of a store that delivers with Bastah Ship, for Bastah's staff to pick up
@@ -241,7 +240,7 @@ function OrderCard({ o, open, onToggle, onChanged, onStale }: { o: ShipOrder; op
           <div className="min-w-0">
             <p className="text-xs text-muted">{t("Pick up from", "الاستلام من")}</p>
             <Link href={`/diwan/shops/${o.store.id}`} className="font-semibold text-primary [overflow-wrap:anywhere] hover:underline"><bdi>{storeName}</bdi></Link>
-            <p className="text-xs text-muted">{o.store.pickupCity || "-"}</p>
+            <p className="text-xs text-muted">{cityName(t, o.store.pickupCity) || "-"}</p>
             {/* the merchant's note for the courier, on every pickup of his store (read-only) */}
             {o.store.courierNote && (
               <p dir="auto" className="mt-1 line-clamp-2 text-xs font-semibold text-amber-800 [overflow-wrap:anywhere]">
@@ -252,7 +251,7 @@ function OrderCard({ o, open, onToggle, onChanged, onStale }: { o: ShipOrder; op
           <div className="min-w-0">
             <p className="text-xs text-muted">{t("Deliver to", "التوصيل إلى")}</p>
             <p className="text-start font-semibold [overflow-wrap:anywhere]"><bdi>{o.customer.name || "-"}</bdi></p>
-            <p className="text-xs text-muted">{o.customer.city ? inLang(o.customer.city, KNOWN_CITIES, t("en", "ar") as "en" | "ar") : "-"}</p>
+            <p className="text-xs text-muted">{cityName(t, o.customer.city) || "-"}</p>
           </div>
           <div className="min-w-0">
             <p className="text-xs text-muted">{t(`${f.num(pieces)} ${pieces === 1 ? "piece" : "pieces"}`, arCount(pieces, { one: "قطعة واحدة", two: "قطعتان", few: "قطع", many: "قطعة" }, f.num(pieces)))}</p>
@@ -304,7 +303,7 @@ function Details({ o }: { o: ShipOrder }) {
             {o.store.slug && <code dir="ltr" className="ms-2 text-xs text-muted">/{o.store.slug}</code>}
           </Row>
           <Row label={t("Phone", "الهاتف")}>{o.store.phone ? <a dir="ltr" href={tel(o.store.phone)} className="text-primary hover:underline">{o.store.phone}</a> : dash}</Row>
-          <Row label={t("City", "المدينة")}>{o.store.pickupCity || dash}</Row>
+          <Row label={t("City", "المدينة")}>{cityName(t, o.store.pickupCity) || dash}</Row>
           <Row label={t("Address", "العنوان")}><span dir="auto">{o.store.pickupAddress || dash}</span></Row>
           {o.store.courierNote && <Row label={t("Notes for the courier", "ملاحظات لمندوب التوصيل")}><span dir="auto" className="whitespace-pre-line">{o.store.courierNote}</span></Row>}
         </dl>
@@ -315,7 +314,7 @@ function Details({ o }: { o: ShipOrder }) {
           <Row label={t("Customer", "العميل")}><span dir="auto">{o.customer.name || dash}</span></Row>
           <Row label={t("Phone", "الهاتف")}>{o.customer.phone ? <a dir="ltr" href={tel(o.customer.phone)} className="text-primary hover:underline">{o.customer.phone}</a> : dash}</Row>
           <Row label={t("Email", "البريد")}>{o.customer.email ? <a dir="ltr" href={`mailto:${o.customer.email}`} className="text-primary hover:underline">{o.customer.email}</a> : dash}</Row>
-          <Row label={t("City", "المدينة")}>{o.customer.city ? inLang(o.customer.city, KNOWN_CITIES, t("en", "ar") as "en" | "ar") : dash}</Row>
+          <Row label={t("City", "المدينة")}>{cityName(t, o.customer.city) || dash}</Row>
           <Row label={t("Address", "العنوان")}><span dir="auto">{o.customer.address || dash}</span></Row>
           {o.customer.note && <Row label={t("Customer's note", "ملاحظة العميل")}><span dir="auto" className="whitespace-pre-line">{o.customer.note}</span></Row>}
           {o.customer.deliveryNote && <Row label={t("Delivery notes", "ملاحظات التوصيل")}><span dir="auto" className="whitespace-pre-line">{o.customer.deliveryNote}</span></Row>}

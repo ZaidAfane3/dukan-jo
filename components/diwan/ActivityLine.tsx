@@ -7,7 +7,7 @@ import { isPlanId, PLAN_NAMES } from "../plans";
 import { REASON_WORDS, type ReportReason } from "../storeReports";
 import { actionWords, documentKindWords, documentNumber, settingPartWords, settingWords } from "./activityWords";
 import { can, roleName } from "./perms";
-import { methodText } from "./shopBits";
+import { methodText, themeNameOf } from "./shopBits";
 import { PRIORITY, STATUS, type TPriority, type TStatus } from "./ticketWords";
 import { useFmt, useStaff, useT } from "./ui";
 import { jodText } from "../moneyText";
@@ -276,7 +276,8 @@ export function ActivityText({ row }: { row: ActivityRow }) {
   if (d.order && /^\d+$/.test(d.order)) bits.push(`#${d.order}`);
   /* a page's title in the staff's language, else the other (server/activityDetail.ts withPageTitles) */
   if (d.titles) bits.push(`“${t(d.titles.en || d.titles.ar, d.titles.ar || d.titles.en)}”`);
-  else if (d.title) bits.push(`“${d.title}”`);
+  /* a theme whose line kept no name is told by its id: one of Bastah's own is shown by its name */
+  else if (d.title) bits.push(`“${row.action.startsWith("theme.") ? themeNameOf(t, d.title) : d.title}”`);
   if (row.action === "shop.payment" && d.amount) bits.push(`${f.jod(d.amount)}${d.method ? `${t(", ", "، ")}${methodText(t, d.method)}` : ""}`);
   if (row.action === "settings.change" && row.targetId) bits.push(settingWords(t, row.targetId));
   const said = [

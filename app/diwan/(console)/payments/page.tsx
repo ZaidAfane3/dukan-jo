@@ -388,7 +388,7 @@ export default function PaymentsPage() {
                         {r.reference || "-"}
                       </td>
                       <td className={`${td} whitespace-nowrap`}>{r.marked_by ?? (r.kind === "theme" ? t("Theme store", "متجر الثيمات") : "-")}</td>
-                      <td className={`${td} min-w-[10rem] max-w-[18rem] break-words`} dir="auto">{r.note || "-"}</td>
+                      <td className={`${td} min-w-[10rem] max-w-[18rem] break-words ltr:text-left rtl:text-right`} dir="auto">{r.note || "-"}</td>
                       <td className={`${td} text-end`}>
                         {r.kind === "payment" && (
                           <Btn kind="ghost" className="h-8 px-3 text-xs" onClick={() => setEditing(r.id)}>

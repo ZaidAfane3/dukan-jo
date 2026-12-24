@@ -13,7 +13,7 @@ import { Dialog } from "@/components/diwan/dialogs";
 import { Empty, area, Badge, Btn, SaveBtn, card, DataTable, field, Loaded, LoadMore, PageHead, send, td, useApi, useFmt, useMore, useT } from "@/components/diwan/ui";
 import { useSaveState, type SaveState } from "@/components/saveState";
 import { ShipSkeleton } from "@/components/diwan/skeletons";
-import { useUrlParam } from "@/components/diwan/shopBits";
+import { cityName, useUrlParam } from "@/components/diwan/shopBits";
 import { ShipOrders } from "@/components/diwan/ShipOrders";
 import { typedText, useListScroll, useListState } from "@/components/diwan/useListState";
 import { latin } from "@/components/digits";
@@ -469,7 +469,7 @@ function Cities({ d, onSaved }: { d: Data; onSaved: () => void }) {
           <ul className="mt-2 flex flex-wrap gap-2">
             {d.goneCities.map((g) => (
               <li key={g.city} className="rounded-full bg-card px-3 py-1 font-medium ring-1 ring-amber-500/30">
-                <bdi>{g.city}</bdi>{" "}
+                <bdi>{cityName(t, g.city)}</bdi>{" "}
                 <span className="ms-0.5 text-xs font-normal tabular-nums text-muted">{`· ${f.count(g.n, ["store", "stores"], { one: "متجر واحد", two: "متجران", few: "متاجر", many: "متجرًا" })}`}</span>
               </li>
             ))}
@@ -973,7 +973,7 @@ function Stores({ total }: { total: number }) {
                 </td>
                 <td className={td}>{r.slug ? <code dir="ltr" className="text-xs">/{r.slug}</code> : <span className="text-muted">-</span>}</td>
                 <td className={td}>
-                  {r.city ? <bdi>{r.city}</bdi> : <span className="text-muted">-</span>}
+                  {r.city ? <bdi>{cityName(t, r.city)}</bdi> : <span className="text-muted">-</span>}
                   {/* its saved pickup city was taken off Bastah Ship's list: no courier collects from there now */}
                   {r.served === false && <p className="mt-0.5"><Badge tone="amber">{t("Pickup city no longer served", "مدينة الاستلام لم تعد مخدومة")}</Badge></p>}
                 </td>

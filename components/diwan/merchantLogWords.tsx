@@ -3,6 +3,7 @@
 import { arCount } from "@/components/arCount";
 import { content } from "@/components/content";
 import { jodText } from "@/components/moneyText";
+import { themeNameOf } from "./shopBits";
 
 /* The merchant log's lines in words (app/api/diwan/merchant-log, server/merchantLog.ts), in the staff member's
    language. Only what the server sent: what happened and, for some lines, from what to what. */
@@ -65,7 +66,8 @@ export function MerchantLineText({ row, t, lang }: { row: MerchantLine; t: T; la
   const head = merchantActionWords(t, row.action);
   const theme = (id: unknown) => {
     const k = str(id);
-    return k ? (row.themes?.[k]?.[lang] ?? k) : "";
+    /* Bastah's own themes have a name in the theme store's list only once Diwan renamed them */
+    return k ? (row.themes?.[k]?.[lang] ?? themeNameOf(t, k)) : "";
   };
   const delivery = (v: unknown) => (v === "seen" ? t("Bastah Ship", "شحن بسطة") : v === "own" ? t("own courier", "مندوب خاص") : str(v));
   const fromTo = (from: string, to: string) =>

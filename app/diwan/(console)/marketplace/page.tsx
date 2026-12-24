@@ -113,18 +113,18 @@ function Items({ data, reload }: { data: Data; reload: () => void }) {
       >
         {data.items.map((it) => (
           <tr key={it.id}>
-            <td className={`${td} font-semibold`}>{it.developerName ?? t("Bastah", "بسطة")}</td>
+            <td className={`${td} font-semibold`}><bdi>{it.developerName ?? t("Bastah", "بسطة")}</bdi></td>
             <td className={td}>
-              <p className="font-semibold">{it.kind === "theme" ? t(`“${it.name}” theme`, `ثيم «${it.name}»`) : t(`“${it.name}” app`, `تطبيق «${it.name}»`)} <span className="text-xs font-normal text-muted">v{it.version}</span></p>
+              <p className="font-semibold">{t("“", it.kind === "theme" ? "ثيم «" : "تطبيق «")}<bdi>{it.name}</bdi>{t(it.kind === "theme" ? "” theme" : "” app", "»")} <span className="text-xs font-normal text-muted">v{it.version}</span></p>
               <p className="text-xs text-muted"><code dir="ltr">{it.key}</code></p>
               {it.description && <p dir="auto" className="mt-1 max-w-sm text-xs text-muted ltr:text-left rtl:text-right">{it.description}</p>}
             </td>
             <td className={td}>
               <Badge tone={itemTone[it.status]}>{w.item(it.status)}</Badge>
-              <p className="mt-1 text-xs text-muted">{f.date(it.updatedAt)}{it.reviewedBy ? ` · ${it.reviewedBy}` : ""}</p>
+              <p className="mt-1 text-xs text-muted">{f.date(it.updatedAt)}{it.reviewedBy && <> · <bdi>{it.reviewedBy}</bdi></>}</p>
             </td>
             <td className={`${td} whitespace-nowrap`}>{it.price > 0 ? f.jod(it.price) : t("Free", "مجاني")}</td>
-            <td className={`${td} max-w-xs break-words text-sm`}>{it.note || "-"}</td>
+            <td className={`${td} max-w-xs break-words text-sm ltr:text-left rtl:text-right`} dir="auto">{it.note || "-"}</td>
             <td className={`${td} text-end`}>
               <div className="flex flex-wrap justify-end gap-2">
                 {NEXT[it.status].map((to) => (
@@ -195,7 +195,7 @@ function ItemForm({ item, devs, onDone }: { item: Item | null; devs: Dev[]; onDo
       </div>
       <div>
         <label htmlFor="it-name" className={label}>{t("Name", "الاسم")}</label>
-        <input id="it-name" className={field} required maxLength={STAFF_TEXT.itemName} value={v.name} onChange={(e) => setV({ ...v, name: e.target.value })} />
+        <input id="it-name" dir="auto" className={field} required maxLength={STAFF_TEXT.itemName} value={v.name} onChange={(e) => setV({ ...v, name: e.target.value })} />
       </div>
       <div>
         <label htmlFor="it-dev" className={label}>{t("Developer", "المطور")}</label>
@@ -214,7 +214,7 @@ function ItemForm({ item, devs, onDone }: { item: Item | null; devs: Dev[]; onDo
       </div>
       <div className="sm:col-span-2 lg:col-span-3">
         <label htmlFor="it-desc" className={label}>{t("Description", "الوصف")}</label>
-        <input id="it-desc" className={field} maxLength={STAFF_TEXT.itemText} value={v.description} onChange={(e) => setV({ ...v, description: e.target.value })} />
+        <input id="it-desc" dir="auto" className={field} maxLength={STAFF_TEXT.itemText} value={v.description} onChange={(e) => setV({ ...v, description: e.target.value })} />
       </div>
       {err && <p role="alert" className="text-sm text-red-600 sm:col-span-2 lg:col-span-3">{err}</p>}
       {newer && (
@@ -252,8 +252,8 @@ function Developers({ devs, reload }: { devs: Dev[]; reload: () => void }) {
         {devs.map((d) => (
           <tr key={d.id}>
             <td className={td}>
-              <p className="font-semibold">{d.name}</p>
-              <p className="text-xs text-muted"><span dir="ltr">{d.email}</span>{d.company ? ` · ${d.company}` : ""}</p>
+              <p className="font-semibold"><bdi>{d.name}</bdi></p>
+              <p className="text-xs text-muted"><span dir="ltr">{d.email}</span>{d.company && <> · <bdi>{d.company}</bdi></>}</p>
             </td>
             <td className={td}><Badge tone={devTone[d.status]}>{w.dev(d.status)}</Badge></td>
             <td className={td}>{f.num(d.sharePct)}%</td>
@@ -298,7 +298,7 @@ function DevForm({ dev, onDone }: { dev: Dev | null; onDone: () => void }) {
     <form ref={saving.hold} onSubmit={submit} className={`${card} mb-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-5`}>
       <div>
         <label htmlFor="dv-name" className={label}>{t("Name", "الاسم")}</label>
-        <input id="dv-name" className={field} required maxLength={STAFF_TEXT.developerName} value={v.name} onChange={(e) => setV({ ...v, name: e.target.value })} />
+        <input id="dv-name" dir="auto" className={field} required maxLength={STAFF_TEXT.developerName} value={v.name} onChange={(e) => setV({ ...v, name: e.target.value })} />
       </div>
       <div>
         <label htmlFor="dv-email" className={label}>{t("Email", "البريد الإلكتروني")}</label>
@@ -306,7 +306,7 @@ function DevForm({ dev, onDone }: { dev: Dev | null; onDone: () => void }) {
       </div>
       <div>
         <label htmlFor="dv-co" className={label}>{t("Company", "الشركة")}</label>
-        <input id="dv-co" className={field} maxLength={STAFF_TEXT.company} value={v.company} onChange={(e) => setV({ ...v, company: e.target.value })} />
+        <input id="dv-co" dir="auto" className={field} maxLength={STAFF_TEXT.company} value={v.company} onChange={(e) => setV({ ...v, company: e.target.value })} />
       </div>
       <div>
         <label htmlFor="dv-status" className={label}>{t("Status", "الحالة")}</label>

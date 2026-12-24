@@ -171,7 +171,7 @@ export default function CampaignsPage() {
                     <ShopAndOwner id={r.accountId} shop={r.shop} owner={r.owner} truncate className="max-w-[14rem]" />
                   </td>
                   <td className={td}>
-                    <p className="max-w-[18rem] truncate font-semibold" dir="auto" title={titleOf(r)}>{titleOf(r)}</p>
+                    <p className="cut-end max-w-[18rem] font-semibold" dir="auto" title={titleOf(r)}>{titleOf(r)}</p>
                     <p className="mt-0.5 text-xs text-muted">{channel(r.channel)}</p>
                   </td>
                   <td className={`${td} tabular-nums`}>{f.num(r.recipients)}</td>

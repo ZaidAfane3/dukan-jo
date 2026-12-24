@@ -10,6 +10,7 @@ import { Select as Dropdown } from "../dash/Select";
 import { PaymentMark } from "../PaymentMethodIcon";
 import { THEME_CATALOG } from "./themeCatalog";
 import { PAY_WORDS, PAY_UNKNOWN } from "../orderWords";
+import { inLang, KNOWN_CITIES } from "../safeOrder";
 
 /* Small pieces the shop pages share (Overview, Shops, a shop, Payments). */
 
@@ -289,6 +290,9 @@ export function ShopAndOwner({ id, shop, owner, number, className = "", truncate
     </span>
   );
 }
+
+/** A saved city in the page's language: it is kept in the language the merchant or his customer had open */
+export const cityName = (t: (en: string, ar: string) => string, city: string | null | undefined): string => inLang(city ?? "", KNOWN_CITIES, t("en", "ar") as "en" | "ar");
 
 /** A theme's name in the page's language (the Stores list's «الثيم» column, the mock-up): Bastah's built-in
     themes by their own names, a theme made in Diwan by its theme-store name, else its code name */
