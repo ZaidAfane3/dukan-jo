@@ -4,7 +4,7 @@ import { checkImageBytes, cleanFileName, cleanLine, imageRules, type FileKind } 
 import { ACCOUNT_LIMITS } from "@/components/safeAccount";
 import { accountBusy, answer, currentAccount, guarded, otherAccount, sameOrigin, signedOut, type SessionAccount } from "./auth";
 import { openBytes } from "./crypto";
-import { onceByKey } from "./onceKey";
+import { onceByKey, type Still } from "./onceKey";
 import { NEXT_COURIER } from "./courierProof";
 import { db } from "./db";
 import { stripMetadata, stripPdf } from "./mediaBytes";
@@ -149,8 +149,8 @@ async function purgeRemovedFiles(): Promise<void> {
 
 /** Wraps a merchant documents route (the Wallet too). Signed in, within the merchant routes' ceiling, and for changes: from
     Bastah's own pages, for the account the page shows and not a suspended store (the same refusals as saving the store,
-    app/api/store/change), done once per request key (server/onceKey.ts). Database errors become a 503. */
-export function documentsRoute(fn: (req: NextRequest, me: SessionAccount, ctx: { params: Record<string, string> }) => Promise<NextResponse>) {
+    app/api/store/change), done once per request key (server/onceKey.ts, `still` too). Database errors become a 503. */
+export function documentsRoute(fn: (req: NextRequest, me: SessionAccount, ctx: { params: Record<string, string> }) => Promise<NextResponse>, still?: Still<SessionAccount>) {
   /* Next 16 hands a route its URL parts as a promise; the routes inside get them already read */
   return async (req: NextRequest, ctx?: { params?: Promise<Record<string, string>> }) =>
     guarded(async (r: NextRequest) => {
@@ -163,6 +163,6 @@ export function documentsRoute(fn: (req: NextRequest, me: SessionAccount, ctx: {
       if (change && a.suspended) return answer({ result: "suspended" }, 423);
       await purgeRemovedFiles();
       const params = (await ctx?.params) ?? {};
-      return onceByKey(`acct:${a.id}`, r, () => fn(r, a, { params }));
+      return onceByKey(`acct:${a.id}`, r, () => fn(r, a, { params }), still && ((kept) => still(JSON.parse(kept), a, params, r)));
     })(req);
 }

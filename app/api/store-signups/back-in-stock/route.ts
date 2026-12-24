@@ -1,5 +1,6 @@
+import type { NextRequest } from "next/server";
 import { answer, currentAccount, readJsonOr, startRunning, unreadable } from "@/server/auth";
-import { clearBackInStock, notifyBackInStock } from "@/server/storeSignups";
+import { clearBackInStock, moreWaiting, notifyBackInStock } from "@/server/storeSignups";
 import { merchantRoute } from "@/server/tickets";
 
 export const dynamic = "force-dynamic";
@@ -29,6 +30,10 @@ export const POST = merchantRoute(async (req, me) => {
   } finally {
     done();
   }
+  /* pressed again after a lost answer: the old answer, unless others have asked since */
+}, async (kept, me, _params, req) => {
+  const read = await readJsonOr(req.clone() as NextRequest, MAX_BODY);
+  return !("body" in read) || !(await moreWaiting(me.id, read.body, Number(kept.left) || 0));
 });
 
 export const DELETE = merchantRoute(async (req, me) => {

@@ -3,7 +3,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { answer, guarded, sameOrigin, secureCookies, tooManyFor, visitorIp } from "./auth";
 import { seal } from "./crypto";
 import { db } from "./db";
-import { onceByKey } from "./onceKey";
+import { onceByKey, type Still } from "./onceKey";
 import { cookieLang } from "./lang";
 import { releaseHeldProofs } from "./courierProof";
 
@@ -129,8 +129,8 @@ export const currentStaff = (req: NextRequest) =>
 /* ---------------- routes ---------------- */
 
 /** Wraps a Diwan API route: signed-in staff who passed the 2-step code, with the permission, and (for changes) from
-    Bastah's own pages, done once per request key (server/onceKey.ts). Database errors become a 503 like the other routes. */
-export function staffRoute(perm: Perm | null, fn: (req: NextRequest, staff: Staff, ctx: { params: Record<string, string> }) => Promise<NextResponse>) {
+    Bastah's own pages, done once per request key (server/onceKey.ts, `still` too). Database errors become a 503 like the other routes. */
+export function staffRoute(perm: Perm | null, fn: (req: NextRequest, staff: Staff, ctx: { params: Record<string, string> }) => Promise<NextResponse>, still?: Still<Staff>) {
   /* Next 16 hands a route its URL parts as a promise; the routes inside get them already read */
   return async (req: NextRequest, ctx?: { params?: Promise<Record<string, string>> }) =>
     guarded(async (r: NextRequest) => {
@@ -143,7 +143,7 @@ export function staffRoute(perm: Perm | null, fn: (req: NextRequest, staff: Staf
       /* proofs whose merchant closed the page during the Undo countdown reach the Documents queue and its count */
       await releaseHeldProofs();
       const params = (await ctx?.params) ?? {};
-      return onceByKey(`staff:${s.id}`, r, () => fn(r, s, { params }));
+      return onceByKey(`staff:${s.id}`, r, () => fn(r, s, { params }), still && ((kept) => still(JSON.parse(kept), s, params, r)));
     })(req);
 }
 

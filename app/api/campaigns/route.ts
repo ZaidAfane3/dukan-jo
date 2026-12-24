@@ -1,5 +1,6 @@
 import { answer, readJsonOr, unreadable } from "@/server/auth";
 import { listCampaigns, saveDraft } from "@/server/campaigns";
+import { stillThere } from "@/server/onceKey";
 import { merchantRoute } from "@/server/tickets";
 
 export const dynamic = "force-dynamic";
@@ -22,4 +23,4 @@ export const POST = merchantRoute(async (req, me) => {
   if (!("body" in read)) return unreadable(read.why);
   const r = await saveDraft(me.id, null, read.body);
   return answer(r.body, r.status);
-});
+}, stillThere("store_campaigns", (k) => k.campaign?.id));

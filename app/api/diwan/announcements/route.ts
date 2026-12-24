@@ -4,6 +4,7 @@ import { cleanAnnouncement } from "@/server/announce";
 import { audit, staffRoute } from "@/server/staff";
 import { inTransaction } from "@/server/tickets";
 import { plainParams } from "@/server/crypto";
+import { stillThere } from "@/server/onceKey";
 import { ANNOUNCEMENT_ENDED, announcementRow, announcementRowsSql, oneAnnouncement } from "./rows";
 
 export const dynamic = "force-dynamic";
@@ -63,4 +64,4 @@ export const POST = staffRoute("announce", async (req, staff) => {
   await audit(req, staff.id, "announcement.create", { type: "announcement", id }, null, { title: a.titleEn || a.titleAr, audience: a.audience, banner: a.banner, ...(draft ? { draft: true } : {}) });
   /* the new row as the list shows it, so Diwan can put it in the list at once */
   return answer({ result: "ok", id, row: await oneAnnouncement(id) });
-});
+}, stillThere("announcements"));

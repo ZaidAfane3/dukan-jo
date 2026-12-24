@@ -7,7 +7,7 @@ import { phoneKey, seal } from "@/server/crypto";
 import { db } from "@/server/db";
 import { emailOn } from "@/server/email";
 import { checkCodeFor, sendCodeWhatsApp, verifyLang } from "@/server/emailVerify";
-import { newRecoveryCodes, recoveryLeft } from "@/server/recovery";
+import { newRecoveryCodes, recoveryHash, recoveryLeft, typedRecovery } from "@/server/recovery";
 import { logMerchant } from "@/server/merchantLog";
 import { notify } from "@/server/notify";
 import { maskPhone } from "@/server/whatsapp";
@@ -53,9 +53,14 @@ export const POST = guarded(async (req: NextRequest) => {
   const a = await currentAccount(req);
   if (!a) return signedOut(req);
   if (otherAccount(req, a)) return answer({ result: "other-account" }, 409);
-  /* (its recovery codes are shown once: asked again after a lost answer it gives them, never "already on") */
-  return onceByKey(`account:${a.id}`, req, () => turnOn(req, a));
+  /* (its recovery codes are shown once: asked again after a lost answer it gives them, never "already on"; turned off
+     since, they are dead and it is turned on anew) */
+  return onceByKey(`account:${a.id}`, req, () => turnOn(req, a), (kept) => onWith(a.id, JSON.parse(kept).recoveryCodes ?? []));
 });
+
+/* on, with one of these codes at least still to use */
+const onWith = async (id: string, codes: string[]) =>
+  !!(await (await db()).query(`SELECT 1 FROM accounts WHERE id = $1 AND totp_on AND totp_recovery && $2::text[]`, [id, codes.map((c) => recoveryHash(id, typedRecovery(c)))])).rows.length;
 
 async function turnOn(req: NextRequest, a: { id: string; email: string; totpOn: boolean }) {
   if (a.totpOn) return answer({ result: "already-on" }, 409);

@@ -70,8 +70,9 @@ const CLEAR_OLD = `DELETE FROM request_answers WHERE made_at < now() - make_inte
 
 /** Runs `make` once per `who` (the staff member or account), address, key and body; a repeat gets the same answer. An
     answer that is not a success (4xx/5xx) is not kept, so a corrected or later try runs again. No key: it just runs.
-    `again`: what a repeat does before it gets the kept answer (its body): the server may have stopped after keeping it. */
-export async function onceByKey(who: string, req: NextRequest, make: (kept: InTx) => Promise<NextResponse>, again?: (body: string) => Promise<void>): Promise<NextResponse> {
+    `again`: what a repeat does before it gets the kept answer (its body): the server may have stopped after keeping it.
+    When it answers false, the kept answer is not true any more and the request runs as a new one (Still below). */
+export async function onceByKey(who: string, req: NextRequest, make: (kept: InTx) => Promise<NextResponse>, again?: (body: string) => Promise<void | boolean>): Promise<NextResponse> {
   const minutes = KEEP[req.method === "POST" ? "made" : "set"];
   const key = requestKey(req);
   if (!key || req.method === "GET" || req.method === "HEAD") return make({ had: async () => null, keep: async () => {} });
@@ -101,10 +102,7 @@ export async function onceByKey(who: string, req: NextRequest, make: (kept: InTx
   }
   const answer = (async (): Promise<Kept | NextResponse> => {
     const had = await read(await db());
-    if (had) {
-      await again?.(had.body);
-      return had;
-    }
+    if (had && (await again?.(had.body)) !== false) return had;
     const r = await make(kept);
     /* a file is not an answer to keep */
     if (!(r.headers.get("content-type") ?? "").includes("json")) return r;
@@ -120,6 +118,16 @@ export async function onceByKey(who: string, req: NextRequest, make: (kept: InTx
     making.delete(id);
   }
 }
+
+/** Whether what a kept answer (its body) says is still so. A repeat can come hours later, when what was done has been
+    undone by another request, device or person: he then wants it done now, and an old "ok" would be untrue. `req`: read
+    only through a clone, the route reads it after. */
+export type Still<Me = string> = (kept: Record<string, any>, me: Me, params: Record<string, string>, req: NextRequest) => Promise<boolean>;
+/** For a change that is right to do again: harmless twice, or its route knows its own repeat */
+export const doneAgain = async () => false;
+/** For something made: it has not been deleted since (`id`: where the answer names it) */
+export const stillThere = (table: "store_campaigns" | "merchant_campaigns" | "announcements" | "popups" | "dukkan_pages" | "catalog_themes", id: (kept: Record<string, any>) => unknown = (k) => k.id): Still<unknown> =>
+  async (kept) => !!(await (await db()).query(`SELECT 1 FROM ${table} WHERE id = $1`, [id(kept)])).rows.length;
 
 /* what was done is done: an answer that can't be kept is only said in the log */
 async function keepAnswer(id: string, k: Kept): Promise<void> {

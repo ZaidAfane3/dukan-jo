@@ -6,6 +6,7 @@ import { storageFull } from "@/server/media";
 import { inTransaction } from "@/server/tickets";
 import { courierPhoneKey, HOLD_MINUTES, ownCourierPhone } from "@/server/courierProof";
 import { savedMobile } from "@/components/phone";
+import { doneAgain } from "@/server/onceKey";
 import { savedValue, saveLock } from "@/server/store/values";
 
 export const dynamic = "force-dynamic";
@@ -55,6 +56,7 @@ const overLimit = (n: Record<string, unknown>, size: number): "too-many" | "too-
    memory whole */
 const AT_ONCE = 2;
 
+/* sent again, sameFile below knows it: a kept answer would name a proof he may have removed since (doneAgain) */
 /** Sends one file: { kind: "courier_proof", data (base64), type (the browser's type, may be ""), name (the file's name),
     partner (who delivers), partnerKind (0 company, 1 person), partnerPhone (their phone as the page has it) } */
 export const POST = documentsRoute(async (req, me) => {
@@ -67,7 +69,7 @@ export const POST = documentsRoute(async (req, me) => {
   } finally {
     done();
   }
-});
+}, doneAgain);
 
 type Tx = Parameters<Parameters<typeof inTransaction>[0]>[0];
 /* how recent a proof must be for a full list to still read the file: it may be that one, sent again */

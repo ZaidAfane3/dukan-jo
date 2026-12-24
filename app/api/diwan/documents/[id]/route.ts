@@ -8,6 +8,7 @@ import { documentId } from "@/server/documents";
 import { NEXT_COURIER, ownCourierPhone } from "@/server/courierProof";
 import { audit, staffRoute } from "@/server/staff";
 import { savedValue } from "@/server/store/values";
+import { doneAgain } from "@/server/onceKey";
 import { STAFF_TEXT } from "@/components/limits";
 
 export const dynamic = "force-dynamic";
@@ -72,4 +73,4 @@ export const POST = staffRoute("documents", async (req: NextRequest, me, { param
     after: { status, note },
   });
   return answer({ result: "ok" });
-});
+}, doneAgain);

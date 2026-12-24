@@ -3,6 +3,7 @@ import { db } from "@/server/db";
 import { cleanPopup } from "@/server/popups";
 import { audit, staffRoute } from "@/server/staff";
 import { plainParams } from "@/server/crypto";
+import { stillThere } from "@/server/onceKey";
 import { onePopup, POPUP_PAST, popupRow, popupRowsSql } from "./rows";
 
 export const dynamic = "force-dynamic";
@@ -56,4 +57,4 @@ export const POST = staffRoute("announce", async (req, me) => {
   await audit(req, me.id, "popup.create", { type: "popup", id }, null, { title: c.titleEn, template: p.template, placement: p.placement, audience: p.audience });
   /* the new row as the list shows it, so Diwan can put it in the list at once */
   return answer({ result: "ok", id, row: await onePopup(id) });
-});
+}, stillThere("popups"));

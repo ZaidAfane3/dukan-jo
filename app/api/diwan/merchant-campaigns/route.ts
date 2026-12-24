@@ -1,5 +1,6 @@
 import { answer, readJson } from "@/server/auth";
 import { campaignTitle, listMerchantCampaigns, saveMerchantDraft } from "@/server/merchantCampaigns";
+import { stillThere } from "@/server/onceKey";
 import { audit, staffRoute } from "@/server/staff";
 
 export const dynamic = "force-dynamic";
@@ -23,4 +24,4 @@ export const POST = staffRoute("announce", async (req, staff) => {
     await audit(req, staff.id, "merchant_campaign.create", { type: "merchant_campaign", id: c.id }, null, { title: campaignTitle(c) });
   }
   return answer(r.body, r.status);
-});
+}, stillThere("merchant_campaigns", (k) => k.campaign?.id));

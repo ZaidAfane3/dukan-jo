@@ -1,6 +1,7 @@
 import { answer, currentAccount, readJson } from "@/server/auth";
 import { askReturn, returnsOf, saveStoreReturns, storeReturns } from "@/server/returns";
 import { merchantRoute } from "@/server/tickets";
+import { db } from "@/server/db";
 
 export const dynamic = "force-dynamic";
 
@@ -32,4 +33,5 @@ export const POST = merchantRoute(async (req, me) => {
   if (!body || (source !== "store" && source !== "hand") || typeof body.number !== "number" || !Number.isSafeInteger(body.number)) return answer({ result: "invalid" }, 400);
   const r = await askReturn({ accountId: me.id, source, number: body.number }, body, "merchant");
   return answer(r, r.result === "ok" ? 200 : r.result === "invalid" ? 400 : r.result === "none" ? 404 : r.result === "off" ? 403 : 409);
-});
+  /* refused or finished since: he opens another one now, never the old "ok" */
+}, async (kept, me) => !!(await (await db()).query(`SELECT 1 FROM order_returns WHERE id = $1 AND account_id = $2 AND status IN ('accepted', 'received')`, [kept.id, me.id])).rows.length);

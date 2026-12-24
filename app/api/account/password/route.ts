@@ -20,8 +20,15 @@ export const POST = guarded(async (req: NextRequest) => {
   const a = await currentAccount(req);
   if (!a) return signedOut(req);
   if (otherAccount(req, a)) return answer({ result: "other-account" }, 409);
-  return onceByKey(`account:${a.id}`, req, () => change(req, a));
+  /* (a password reset since: changed now, never the old "ok" about a password that is not his any more) */
+  return onceByKey(`account:${a.id}`, req, () => change(req, a), () => isNow(req.clone(), a.id));
 });
+
+async function isNow(req: Request, id: string): Promise<boolean> {
+  const next = ((await req.json().catch(() => null)) as { next?: unknown } | null)?.next;
+  const { rows } = await (await db()).query(`SELECT password_hash FROM accounts WHERE id = $1`, [id]);
+  return typeof next === "string" && !!rows[0] && checkPassword(next, rows[0].password_hash);
+}
 
 async function change(req: NextRequest, a: { id: string }) {
   /* every check of this account's password inside a session shares one count, from any address */

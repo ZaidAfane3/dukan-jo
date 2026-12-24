@@ -4,6 +4,7 @@ import { db } from "@/server/db";
 import { cleanPage } from "@/server/bastahPages";
 import { audit, staffRoute } from "@/server/staff";
 import { plainParams } from "@/server/crypto";
+import { stillThere } from "@/server/onceKey";
 import { onePage, pageRow, pageRowsSql } from "./rows";
 
 export const dynamic = "force-dynamic";
@@ -48,4 +49,4 @@ export const POST = staffRoute("announce", async (req: NextRequest, me) => {
   await audit(req, me.id, "page.create", { type: "page", id }, null, { slug: p.slug, title: p.titleEn, titleEn: p.titleEn, titleAr: p.titleAr });
   /* the new row as the list shows it, so Diwan can put it in the list at once */
   return answer({ result: "ok", id, row: await onePage(id) });
-});
+}, stillThere("dukkan_pages"));

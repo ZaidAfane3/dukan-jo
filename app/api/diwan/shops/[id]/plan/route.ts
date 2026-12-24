@@ -5,6 +5,7 @@ import { body, dayOf, notFound, shopId, shopNameOf, textOf } from "@/server/shop
 import { audit, staffRoute } from "@/server/staff";
 import { passwordAgain } from "@/server/staffConfirm";
 import { JORDAN_TODAY } from "@/server/jordanSql";
+import { doneAgain } from "@/server/onceKey";
 import { STAFF_TEXT } from "@/components/limits";
 
 export const dynamic = "force-dynamic";
@@ -56,4 +57,4 @@ export const POST = staffRoute("billing", async (req, staff, ctx) => {
     c.release();
   }
   return answer({ result: "ok" });
-});
+}, doneAgain);

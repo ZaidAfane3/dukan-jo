@@ -57,6 +57,17 @@ describe("onceByKey (duplicate submissions)", () => {
     expect(seen).toEqual(['{"result":"ok","n":1}']);
   });
 
+  it("a kept answer that is not true any more is not given: the request runs, and its new answer is the one kept", async () => {
+    const m = made();
+    let still = true;
+    const go = async () => (await onceByKey("a:1", req("key-undone-1"), m.make, async () => still)).json();
+    expect([await go(), await go()]).toEqual([{ result: "ok", n: 1 }, { result: "ok", n: 1 }]);
+    still = false;
+    expect(await go()).toEqual({ result: "ok", n: 2 });
+    still = true;
+    expect(await go()).toEqual({ result: "ok", n: 2 });
+  });
+
   it("another person, address, method or body with the same key is another request", async () => {
     const m = made();
     const k = "key-bbbbbbbb";

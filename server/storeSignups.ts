@@ -550,6 +550,16 @@ async function sendEach(accountId: string, key: string, batch: Claimed[], emailO
   return end(false, 0);
 }
 
+type Queries = { query: (sql: string, v: unknown[]) => Promise<{ rows: Record<string, unknown>[] }> };
+/* how many are still waiting for a press (those given back included; those in a batch being sent are not) */
+const waiting = async (q: Queries, accountId: string, g: { id: number; size: string }) =>
+  Number((await q.query(`SELECT count(*)::int AS n FROM store_signups WHERE account_id = $1 AND kind = 'back_in_stock' AND product_id = $2 AND size = $3 AND notified_at IS NULL AND claim_key IS NULL`, [accountId, g.id, g.size])).rows[0]?.n ?? 0);
+/** Whether more wait now than a press before left waiting: they came since, and it never told them */
+export async function moreWaiting(accountId: string, body: Record<string, unknown>, left: number): Promise<boolean> {
+  const g = groupOf(body);
+  return !!g && (await waiting(await db(), accountId, g)) > left;
+}
+
 /** "Tell them it's back": emails those waiting for one product (and size) of the merchant's own store that it can be
     bought again, each in the language they asked in, with a button to its page, under the store's name. Only once it
     can really be bought (shown, in stock, the store open). Bastah opens the addresses only here, to send: the merchant
@@ -573,9 +583,7 @@ export async function notifyBackInStock(accountId: string, body: Record<string, 
   if (ok === "none") return { status: 404, body: { result: "none" } };
   if (ok === "closed" || ok === "sold-out") return { status: 409, body: { result: ok } };
   const pool = await db();
-  /* how many are still waiting for a press (those given back included; those in a batch being sent are not) */
-  const left = async (q: { query: typeof pool.query } = pool) =>
-    Number((await q.query(`SELECT count(*)::int AS n FROM store_signups WHERE account_id = $1 AND kind = 'back_in_stock' AND product_id = $2 AND size = $3 AND notified_at IS NULL AND claim_key IS NULL`, [accountId, g.id, g.size])).rows[0]?.n ?? 0);
+  const left = (q: Queries = pool) => waiting(q, accountId, g);
 
   const key = newKey();
   /* the batch: each reader's allowances taken at once, before anything is waited for; the ones over a limit are not

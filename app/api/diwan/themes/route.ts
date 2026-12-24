@@ -6,6 +6,7 @@ import { readListings } from "@/server/catalog";
 import { db } from "@/server/db";
 import { audit, staffRoute } from "@/server/staff";
 import { plainParams } from "@/server/crypto";
+import { stillThere } from "@/server/onceKey";
 import { adoptPlatformMedia } from "@/server/media";
 
 export const dynamic = "force-dynamic";
@@ -50,4 +51,4 @@ export const POST = staffRoute("marketplace", async (req: NextRequest, me) => {
   await adoptPlatformMedia(await db(), JSON.stringify(design));
   await audit(req, me.id, "theme.create", { type: "theme", id }, null, { name: name.en || name.ar });
   return answer({ result: "ok", id });
-});
+}, stillThere("catalog_themes"));
