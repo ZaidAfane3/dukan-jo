@@ -15,6 +15,7 @@ import { archiveSet, deliveredSet, holdsStockNow, levelOf, moveOrderStock, paidS
 import { noteOrderChange, noteStatusMove } from "./reportData";
 import { SHIP_LEVELS, type ShipLevel } from "@/components/diwan/platformSettings";
 import type { StockAlert } from "./stockAlerts";
+import { bumpRev } from "./store/values";
 
 /* Diwan > Bastah Ship > Orders: the store orders Bastah Ship takes to the customer (store_orders.ship_by = 'dukkan',
    set when the order is placed, server/storeOrders.ts). Unlike the rest of Diwan, these show the customer's name,
@@ -239,6 +240,8 @@ export async function markShipOrder(req: NextRequest, me: Staff, id: string, bod
     if (status === "delivered") await giveNextCode(c, String(o.account_id), id);
     if (state === "delivered" && o.ship_state !== "delivered") await notify(o.account_id, "shipDelivered", { number: o.number }, c);
     if (failedNow) await notify(o.account_id, "shipFailed", { number: o.number, note }, c);
+    /* his products changed: the number of it last (store/values.ts bumpRev) */
+    if (items !== null) await bumpRev(c, String(o.account_id));
     await c.query("COMMIT");
     if (failedNow) emailNotice(o.account_id, "shipFailed", { number: o.number, note });
     emailStockNotices(o.account_id, alerts);

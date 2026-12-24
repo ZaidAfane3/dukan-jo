@@ -13,7 +13,8 @@
    "before your store opened", and not kept). */
 
 import { closeBefore, closeMonth, cleanClosed, closable, closedVisits, CLOSED_CARTS_NOTE, monthOf, monthSpan, addMonths, type ClosedMonthData, type MarkBook, type MonthInput, type MonthKey, type MonthMarks } from "@/components/closedMonths";
-import { cleanOrder, cleanProduct, cleanList, type Product } from "@/components/records";
+import { cleanOrder, cleanList, type Product } from "@/components/records";
+import { readKind } from "@/components/store/kinds";
 import { localRows, serverRows, handFactsOf, type StoreOrderRow } from "@/components/storeOrderRows";
 import { jordanDayKey } from "@/components/jordanTime";
 import type { ReportOrder } from "@/components/reportColumns";
@@ -59,7 +60,7 @@ export async function storeInputs(accountId: string, c: Q, book?: MarkBook | nul
   }
   const data = await savedValues(c, accountId, ["seen-orders", "seen-products"]);
   const own = cleanList(parse(data.get("seen-orders")), cleanOrder);
-  const products = cleanList(parse(data.get("seen-products")), cleanProduct);
+  const products = readKind("products", data.get("seen-products") ?? null);
   let oldest = Infinity;
   if (cut) for (const o of store) if (o.created > 0 && o.created < oldest) oldest = o.created;
   return { orders: [...store, ...localRows(own, hand, false)] as ReportOrder[], products, cutBefore: cut ? (Number.isFinite(oldest) ? oldest : Date.now()) : null };
