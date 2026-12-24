@@ -31,8 +31,9 @@ const hand = vi.hoisted(() => {
   });
 });
 vi.mock("react", async (real) => ({ ...(await real<object>()), ...hand.hooks }));
-const kept = vi.hoisted(() => ({ slot: {} as object, removing: null as Promise<unknown> | null }));
-vi.mock("./store/memory", async (real) => ({ ...(await real<object>()), useKind: () => kept.slot, reload: async () => {}, removeItem: () => kept.removing }));
+const kept = vi.hoisted(() => ({ slot: {} as object, removing: null as Promise<unknown> | null, setting: [] as unknown[], undos: [] as { undo: () => Promise<unknown> }[] }));
+vi.mock("./store/memory", async (real) => ({ ...(await real<object>()), useKind: () => kept.slot, reload: async () => {}, removeItem: () => kept.removing, setItem: async () => kept.setting.shift() }));
+vi.mock("./undo", async (real) => ({ ...(await real<object>()), offerUndo: (o: { undo: () => Promise<unknown> }) => kept.undos.push(o) }));
 vi.mock("./Prefs", () => ({ usePrefs: () => ({ lang: "en" }) }));
 vi.mock("./platformPublic", async (real) => ({ ...(await real<object>()), usePublicSettings: () => ({ dukkan_ship: { price: 0 } }) }));
 vi.mock("./planClient", async (real) => ({ ...(await real<object>()), usePlan: () => null }));
@@ -46,6 +47,7 @@ vi.stubGlobal("requestAnimationFrame", () => 0);
 
 const { Discounts } = await import("./DiscountsPage");
 const { discountWords } = await import("./discountsContent");
+const { SAVE_REFUSED } = await import("./serverSync");
 const { GlobalSearch } = await import("./GlobalSearch");
 const w = discountWords.en;
 
@@ -117,6 +119,20 @@ describe("the Discounts page", () => {
     expect(at().some((e) => e.props.role === "alert")).toBe(true);
     press(back);
     expect(closed).toBe(1);
+  });
+
+  it("switched off, then Undo while his plan has no next-order code: never said to be undone, and the plan's note comes after it", async () => {
+    has(one("a", "BACK"));
+    const list = draw(() => Discounts(), page).find((e) => "onToggle" in e.props);
+    const held: Outcome = { result: "ok", data: { planHeld: "nextOrder" } };
+    kept.setting = [{ result: "ok", data: {} }, held];
+    await (list?.props.onToggle as (c: Coupon) => Promise<void>)(one("a", "BACK"));
+    const said: unknown[] = [];
+    window.addEventListener(SAVE_REFUSED, (e) => said.push((e as CustomEvent).detail));
+    expect(await kept.undos[0].undo()).toBe("refused");
+    expect(said).toEqual([]);
+    await settle();
+    expect(said).toEqual(["plan-next"]);
   });
 });
 

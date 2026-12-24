@@ -444,12 +444,18 @@ export function Discounts() {
   /* the undo at the bottom sends the other way (its label: what was done, and to which) */
   const offer = (k: "saved" | "deleted" | "turnedOn" | "turnedOff", name: string, undo: () => Promise<Outcome>) => {
     if (!here.current) return;
-    offerUndo({ scope: "discounts", label: (l) => `${discountWords[l][k]}: ${name}`, undo: () => undo().then((o) => undone(o, { "code-taken": (l) => discountWords[l].errDup })) });
+    offerUndo({
+      scope: "discounts",
+      label: (l) => `${discountWords[l][k]}: ${name}`,
+      /* (switched back on, but his plan keeps it off: not undone) */
+      undo: () => undo().then((o) => (heldOff(o) && k === "turnedOff" ? "refused" : undone(o, { "code-taken": (l) => discountWords[l].errDup }))),
+    });
   };
   /* kept switched off, as his plan has no next-order code: the note says so (SaveNotice.tsx), with the way to ask for it */
   const heldOff = (o: Outcome) => {
     if (o.result !== "ok" || o.data.planHeld !== "nextOrder") return false;
-    window.dispatchEvent(new CustomEvent(SAVE_REFUSED, { detail: "plan-next" }));
+    /* after the note of the save or the undo itself, so it comes in front of it */
+    setTimeout(() => window.dispatchEvent(new CustomEvent(SAVE_REFUSED, { detail: "plan-next" })), 0);
     void refreshPlan();
     return true;
   };
