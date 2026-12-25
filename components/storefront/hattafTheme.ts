@@ -227,6 +227,20 @@ export function hattafConfig(lang: Lang, o: { samples: boolean; storeName?: stri
 
   const best: SectionConfig = { id: "best", type: "collection", visible: true, ...(S ? { titleLook: { eyebrow: bi("BEST SELLERS", "الأكثر مبيعًا") } } : {}), settings: { title: S ? bi("FAN FAVORITES", "مفضّلة المشجعين") : bi("OUR PICKS", "اختياراتنا"), productIds: S ? [-1, -13, -5, -8, -15, -3] : [], count: 3, columns: 3, phoneColumns: 1, arrange: "slide", link: "products" } };
 
+  /* the badges of eight made-up teams, only in the sample */
+  const team = (f: string, en: string, ar: string) => ({ image: `/demo/hattaf/team-${f}.svg`, label: bi(en, ar), link: "" });
+  const teams: SectionConfig = {
+    id: "teams",
+    type: "tiles",
+    visible: true,
+    settings: {
+      title: bi("TEAMS", "الفرق"),
+      columns: 4,
+      style: "logos",
+      items: [team("aswar", "Aswar", "أسوار"), team("mirsa", "Mirsa", "مرساة"), team("nayzak", "Nayzak", "نيزك"), team("qimma", "Qimma", "قمة"), team("rimal", "Rimal", "رمال"), team("sada", "Sada", "صدى"), team("sanawbar", "Sanawbar", "صنوبر"), team("wamda", "Wamda", "ومضة")],
+    },
+  };
+
   /* made-up reviews only in the sample; on his store the block shows his customers' real ratings */
   const reviews: SectionConfig = {
     id: "reviews",
@@ -337,7 +351,7 @@ export function hattafConfig(lang: Lang, o: { samples: boolean; storeName?: stri
     },
   };
 
-  c.sections = [hero, deals, types, look, offer, products, panels, best, reviews, ...(S ? [journal] : []), questions, perks, ...(S ? [moments] : []), letter];
+  c.sections = [hero, deals, types, look, offer, products, panels, ...(S ? [teams] : []), best, reviews, ...(S ? [journal] : []), questions, perks, ...(S ? [moments] : []), letter];
 
   /* under a product and a category of the sample store (these blocks are never put on a merchant's store: they stay his) */
   if (S)

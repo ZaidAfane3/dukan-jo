@@ -1,6 +1,6 @@
 # Pictures of the Raqmi theme
 
-Every picture here is our own drawing (a computer rendering), made for this theme on 23 Dec 2026. There are no photographs and
+Every picture here but `cover` and `wide-game` is our own drawing (a computer rendering), made for this theme on 23 Dec 2026. There are no photographs and
 no people. The cards are plain cards of our own design with only their kind and value written on them: no company, game or app,
 no name, no logo, and no colour and shape that belong to one. Nothing was downloaded, so there is no outside licence to keep.
 
@@ -13,10 +13,11 @@ and its full width up to 1600).
 
 | File | What it shows |
 |---|---|
-| cover.jpg | Seven cards of different kinds in an arc, blue light tubes (the cover, also on a merchant's store) |
+| cover.jpg | Five plain cards on dark cloth, purple light; made by AI (the cover, also on a merchant's store) |
 | band.jpg | Three cards on a round stand with an orange ring (the wide band, also on a merchant's store) |
 | split.jpg | Three cards, violet light tubes (beside the sliding row, also on a merchant's store; about page) |
 | wide-*.jpg | One kind each: game, gift, sub (subscription), phone, data, app, soft (software), learn |
+| wide-game.jpg | A made-up man with a game controller on a sofa; made by AI (sample only) |
 | tall-*.jpg | The posters: game, gift, sub, data, app, soft |
 | square-*.jpg | Two cards from above on a dark ground: gift, data, phone |
 | gift-1 to 3.jpg | Gift card: 10, 25 and 50 JOD |
@@ -27,3 +28,8 @@ and its full width up to 1600).
 | app-1, 2.jpg | App credit: 10 and 25 JOD |
 | soft-1, 2.jpg | Software license: 1 and 3 devices |
 | learn-1, 2.jpg | Learning card: 15 and 30 JOD |
+
+## Made by AI
+
+`cover.jpg` and `wide-game.jpg`. Made in Canva's image generator on 25 Dec 2026 from a description in words. The people are made up, and there is no logo or brand.
+Before publishing: check that the Canva plan used allows commercial use of its AI pictures.

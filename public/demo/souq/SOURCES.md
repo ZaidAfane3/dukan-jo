@@ -1,6 +1,6 @@
 # Pictures of the Souq theme
 
-Every product, cover, banner, category and page picture shown is a real photo, cut out and graded by us. No faces, children or
+Every product, cover, banner, category and page picture shown is a real photo, cut out and graded by us, but the two covers under "Made by AI". No faces, children or
 readable brands: display busts, hands and the museum stand under the hat are cut away, the shaded inside of five collars and the
 plain walls behind the items are painted in, and a maker's name on the jacket's zip pull is painted over in the pull's own
 black. The outlined words behind the products and the two measuring lines on `ph-page-sizes` are lettering added by us.
@@ -32,8 +32,8 @@ be sold or given away as photo files, so they never go into a merchant's design 
 |---|---|---|---|---|
 | `ph-tee-blue`, `ph-tee-blue-near`, `ph-cat-tops`, `ph-page-sizes` | Blue T-Shirt | Shopify Partners | Burst Shopify some rights reserved | https://www.shopify.com/stock-photos/photos/blue-t-shirt |
 | `ph-tee-teal`, `ph-tee-teal-near`, `ph-page-pack` | Teal T-Shirt | Shopify Partners | Burst Shopify some rights reserved | https://www.shopify.com/stock-photos/photos/teal-t-shirt |
-| `ph-tee-stripe`, `ph-tee-stripe-near`, `ph-cover-stripe-ar`, `ph-cover-stripe-en`, `ph-cover-stripe-m`, `ph-cat-tops`, `ph-outfit` | Black And White Stripe Tee | Shopify Partners | Burst Shopify some rights reserved | https://www.shopify.com/stock-photos/photos/black-and-white-stripe-tee |
-| `ph-shirt`, `ph-shirt-near`, `ph-cover-shirt-ar`, `ph-cover-shirt-en`, `ph-cover-shirt-m`, `ph-page-pack` | Red Plaid Shirt | Shopify Photos | Burst Shopify some rights reserved | https://www.shopify.com/stock-photos/photos/red-plaid-shirt |
+| `ph-tee-stripe`, `ph-tee-stripe-near`, `ph-cat-tops`, `ph-outfit` | Black And White Stripe Tee | Shopify Partners | Burst Shopify some rights reserved | https://www.shopify.com/stock-photos/photos/black-and-white-stripe-tee |
+| `ph-shirt`, `ph-shirt-near`, `ph-page-pack` | Red Plaid Shirt | Shopify Photos | Burst Shopify some rights reserved | https://www.shopify.com/stock-photos/photos/red-plaid-shirt |
 | `ph-socks`, `ph-socks-near`, `ph-ban-socks-ar`, `ph-ban-socks-en`, `ph-ban-socks-m`, `ph-cat-accessories` | Grey And White Striped Socks | Shopify Partners | Burst Shopify some rights reserved | https://www.shopify.com/stock-photos/photos/grey-and-white-striped-socks |
 | `ph-navy`, `ph-navy-near`, `ph-wide-shoes-ar`, `ph-wide-shoes-en`, `ph-wide-shoes-m` | Pair Of Navy Blue Skate Shoes | Shopify Partners | Burst Shopify some rights reserved | https://www.shopify.com/stock-photos/photos/pair-of-navy-blue-skate-shoes |
 | `ph-loafer-black`, `ph-loafer-black-near`, `ph-loafer-tan`, `ph-loafer-tan-near`, `ph-cover-loafer-ar`, `ph-cover-loafer-en`, `ph-cover-loafer-m`, `ph-look-loafers`, `ph-cat-shoes`, `ph-outfit` | Loafers Leaning Along White Wall | Henry Geddes | Burst Shopify some rights reserved | https://www.shopify.com/stock-photos/photos/loafers-leaning-along-white-wall |
@@ -49,3 +49,9 @@ be sold or given away as photo files, so they never go into a merchant's design 
 Drawn in code for Bastah on 23 Dec 2026.
 
 `bag-black-near`, `bag-black`, `bag-near`, `bag`, `ban-bag-ar`, `ban-bag-en`, `ban-bag-m`, `ban-brown-ar`, `ban-brown-en`, `ban-orange-ar`, `ban-orange-en`, `ban-polo-ar`, `ban-polo-en`, `ban-polo-m`, `belt-near`, `belt`, `boots-near`, `boots`, `cap-near`, `cap`, `cat-accessories`, `cat-dresses`, `cat-jackets`, `cat-kids`, `cat-knit`, `cat-pyjamas`, `cat-shirts`, `cat-shoes`, `cat-trousers`, `cat-tshirts`, `chinos-near`, `chinos`, `cover-dark-ar`, `cover-dark-en`, `cover-dark-m`, `cover-denim-ar`, `cover-denim-en`, `cover-denim-m`, `cover-knit-ar`, `cover-knit-en`, `cover-knit-m`, `cover-shirt-ar`, `cover-shirt-en`, `cover-shirt-m`, `dress-flower-near`, `dress-flower`, `dress-linen-near`, `dress-linen`, `jacket-denim-near`, `jacket-denim`, `jacket-olive-near`, `jacket-olive`, `jeans-near`, `jeans`, `kid-frock-near`, `kid-frock`, `kid-hoodie-near`, `kid-hoodie`, `kid-play-near`, `kid-play`, `kid-sun-near`, `kid-sun`, `knit-cream-near`, `knit-cream`, `knit-green-near`, `knit-green`, `look-denim`, `look-family`, `outfit`, `page-pack`, `page-sizes`, `pj-navy-near`, `pj-navy`, `pj-stripe-near`, `pj-stripe`, `plain-beige`, `plain-brown`, `plain-cover`, `plain-orange`, `plain-sand`, `polo-near`, `polo`, `rail`, `scarf-near`, `scarf`, `shirt-blue-near`, `shirt-blue`, `shirt-check-near`, `shirt-check`, `shirt-leaf-near`, `shirt-leaf`, `tee-rust-near`, `tee-rust`, `tee-stripe-near`, `tee-stripe`, `trainers-near`, `trainers-tan-near`, `trainers-tan`, `trainers`, `wide-denim-ar`, `wide-denim-en`, `wide-denim-m`, `wide-knit-ar`, `wide-knit-en`, `wide-knit-m`, `wide-shoes-ar`, `wide-shoes-en`, `wide-shoes-m`
+
+## Made by AI: for the sample only
+
+`ph-cover-shirt-ar`, `ph-cover-shirt-en`, `ph-cover-shirt-m`, `ph-cover-stripe-ar`, `ph-cover-stripe-en` and `ph-cover-stripe-m`.
+Made in Canva's image generator on 25 Dec 2026 from a description in words. The people are made up, and there is no logo or brand.
+Before publishing: check that the Canva plan used allows commercial use of its AI pictures.

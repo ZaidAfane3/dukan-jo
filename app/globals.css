@@ -2785,6 +2785,9 @@ button[data-save-state="offline"] {
 [data-sf-fx~="hattaf"] :is(a, :is(button, span):where([data-sf-button], [style*="--sf-btn"], [class*="--sf-btn"]))[class*="inline-flex"] > svg { rotate: -45deg; }
 [data-sf-fx~="hattaf"][dir="rtl"] :is(a, :is(button, span):where([data-sf-button], [style*="--sf-btn"], [class*="--sf-btn"]))[class*="inline-flex"] > svg { rotate: 45deg; }
 /* cards: a line between them, the name in the title letters */
+[data-sf-fx~="hattaf"] [data-sf="teams"] ul { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 24px; }
+[data-sf-fx~="hattaf"] [data-sf="teams"] li img { width: 100%; height: auto; max-width: 132px; margin-inline: auto; }
+@container (max-width: 719px) { [data-sf-fx~="hattaf"] [data-sf="teams"] ul { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; } }
 [data-sf-fx~="hattaf"] article.group { translate: 0 0 !important; transform: none; }
 [data-sf-fx~="hattaf"] article.group [data-photo-frame] { background: color-mix(in srgb, #5b6c7d 7%, var(--sf-bg)) !important; }
 [data-sf-fx~="hattaf"] article.group > div:last-child { padding: 18px 0 0; }

@@ -68,9 +68,13 @@ describe("Lamsa", () => {
       .map((l) => l.split("|").map((x) => x.trim()))
       .flatMap(([, files, , , by, page, licence, use]) => files.split(", ").map((f) => [`/demo/lamsa/${f}`, { by, page, licence, use }] as const)),
   );
-  it("every picture it shows is a listed photo with its author, page and licence", () => {
+  it("every picture it shows is a listed photo with its author, page and licence, or one made by AI for the sample only", () => {
     for (const p of [...picturesIn([lamsaConfig("en", { samples: true }), lamsaConfig("en", { samples: false })]), ...picturesIn(lamsaPages()), ...picturesIn(lamsaProducts("en"))]) {
       const x = sources.get(p);
+      if (x?.by === "Canva's image generator") {
+        expect(x.use, p).toBe("sample only");
+        continue;
+      }
       expect(!!x?.by && !!x.licence && /^https:\/\//.test(x.page) && ["merchants", "sample only"].includes(x.use), p).toBe(true);
     }
   });

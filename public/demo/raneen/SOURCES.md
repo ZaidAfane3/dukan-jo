@@ -42,7 +42,7 @@ others are CC0.
 | `real-mini-yellow`, `real-mini-yellow-b` | [Yellow Portable Speaker](https://www.shopify.com/stock-photos/photos/yellow-portable-speaker) | Matthew Henry | CC0 1.0 (Burst "Creative Commons Photo") |
 | `real-mini-orange`, `real-mini-orange-b` | [Orange Portable Speaker](https://www.shopify.com/stock-photos/photos/orange-portable-speaker) | Matthew Henry | CC0 1.0 (Burst "Creative Commons Photo") |
 | `real-mini-green` | [Green Portable Speaker](https://www.shopify.com/stock-photos/photos/green-portable-speaker) | Matthew Henry | CC0 1.0 (Burst "Creative Commons Photo") |
-| `real-story` | [Smart Phone Cases Stack](https://www.shopify.com/stock-photos/photos/smart-phone-cases-stack) | Matthew Henry | CC0 1.0 (Burst "Creative Commons Photo") |
+| `real-story` | Made by AI, 25 Dec 2026 | Canva's image generator | made by AI: check that the Canva plan used allows commercial use |
 | `real-cases-row` | [Colorful Cellphone Cases](https://www.shopify.com/stock-photos/photos/colorful-cellphone-cases) | Matthew Henry | CC0 1.0 (Burst "Creative Commons Photo") |
 | `real-cover` | `real-mini-yellow` and `real-shower-blue` together | as above | CC0 1.0 (Burst "Creative Commons Photo") |
 | `real-side-olive` | `real-case-ocean`, `real-case-gold` and `real-case-pink-check` together | as above | CC0 1.0 (Burst "Creative Commons Photo") |

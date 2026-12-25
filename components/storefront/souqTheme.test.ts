@@ -89,9 +89,10 @@ describe("Souq", () => {
       expect(products.has(p), p).toBe(false);
     }
   });
-  it("shows only photos that SOURCES.md lists with an author, a page and a licence, and none of the old drawings", () => {
+  it("shows only photos that SOURCES.md lists with an author, a page and a licence, or as made by AI, and none of the old drawings", () => {
+    const ai = new Set([...part("Made by AI").matchAll(/`([a-z0-9-]+)`/g)].map((m) => m[1]));
     for (const lang of ["en", "ar"] as const)
-      for (const p of [...picturesIn(souqConfig(lang, { samples: true })), ...picturesIn(souqProducts(lang)), ...picturesIn(souqPages())]) expect(free.has(nameOf(p)) || sampleOnly.has(nameOf(p)), p).toBe(true);
+      for (const p of [...picturesIn(souqConfig(lang, { samples: true })), ...picturesIn(souqProducts(lang)), ...picturesIn(souqPages())]) expect(free.has(nameOf(p)) || sampleOnly.has(nameOf(p)) || ai.has(nameOf(p)), p).toBe(true);
     for (const row of [...(part("Public domain") + part("Shopify")).matchAll(/^\| `.*$/gm)].map((m) => m[0].split(" | "))) {
       expect(row).toHaveLength(5);
       expect(row.every((c) => c.trim().length > 1) && /https:\/\//.test(row[4]), row[1]).toBe(true);
