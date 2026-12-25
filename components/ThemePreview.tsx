@@ -12,6 +12,16 @@ import { Glyph } from "./themeIcons";
 /* A live preview is laid out as on a wide screen and shrunk to fit, so it shows a lot of the page, not a zoomed-in corner */
 const WIDTH = 1920;
 const SPEED = 28; /* px a second, while it scrolls by itself */
+/* The day the theme pictures (public/themes) were last taken again. Browsers keep a picture for days (next.config.mjs), so a
+   picture that changed under the same name needs a new address to be seen: change this each time they are retaken. */
+const SHOTS_TAKEN = "2026-12-25";
+
+/** The props of a theme's picture, each address with the day it was taken */
+export function shotProps(shot: string, sizes: string) {
+  const p = pictureProps(shot, sizes);
+  const dated = (list: string) => list.replace(/\.webp(?= |$)/g, `.webp?v=${SHOTS_TAKEN}`);
+  return { ...p, src: dated(p.src), ...(p.srcSet ? { srcSet: dated(p.srcSet) } : {}) };
+}
 
 /** A theme's picture: a browser window with the whole home page inside.
     In the theme store the page scrolls by itself, slowly, down to the end and back up again, without end (it pauses while the
@@ -222,7 +232,7 @@ export function ThemePreview({
 
   const drawn = theme.shot ? (
     // eslint-disable-next-line @next/next/no-img-element
-    <img {...pictureProps(theme.shot, still ? "(min-width: 1024px) 560px, 100vw" : "(min-width: 1024px) 720px, 100vw")} alt={still ? "" : theme.name[lang]} className="block w-full" draggable={false} loading={scroll ? undefined : "lazy"} decoding="async" />
+    <img {...shotProps(theme.shot, still ? "(min-width: 1024px) 560px, 100vw" : "(min-width: 1024px) 720px, 100vw")} alt={still ? "" : theme.name[lang]} className="block w-full" draggable={false} loading={scroll ? undefined : "lazy"} decoding="async" />
   ) : (
     /* only a picture: its links and buttons can't be reached with the mouse or the keys (inert) */
     <div ref={inertRef} aria-hidden className="pointer-events-none" style={{ width: WIDTH, zoom: w / WIDTH }}>
