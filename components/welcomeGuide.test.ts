@@ -257,11 +257,13 @@ describe.each([
     else expect(await products()).toBe(0);
   });
 
-  it("taken again from the account menu: his own store", async () => {
+  it(`taken again from the account menu: ${signedIn ? "his own store" : "the made-up one again"}`, async () => {
     await start();
     guide.endGuide("skip");
     guide.guideTo(1, push);
-    expect([guide.guideNow()?.step, demoActive()]).toEqual([1, false]);
+    expect([guide.guideNow()?.step, demoActive()]).toEqual([1, !signedIn]);
+    guide.endGuide("skip");
+    expect(demoActive()).toBe(false);
   });
 });
 

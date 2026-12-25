@@ -8,7 +8,8 @@ import { GUIDE_PAGES, stepAt, type GuideEnd } from "./welcomeGuidePages";
 /* THE WELCOME GUIDE («جولة تعريفية», owner, 24 Dec 2026): nine cards that show a new merchant his dashboard's pages, each
    with its page open behind it. Called "guide" in the code: "tour" is the made-up store at /demo, where it never shows.
    Only the first time it opens by itself, that made-up store is what shows behind the cards, until the guide closes
-   (tourStart.ts startGuideStore). Continued later, or taken again from the account menu: his own store.
+   (tourStart.ts startGuideStore). Continued later, or taken again from the account menu: his own store. Someone not signed
+   in has no first sign-in: he sees the made-up one each time.
    This file is its state and what is kept of it; it is on every page, so it is small and draws nothing:
    - WelcomeGuideStart.tsx (the dashboard's bar) opens it by itself, once;
    - WelcomeGuide.tsx (DemoBoot.tsx, which stays while pages change) loads the card, WelcomeGuideCard.tsx, with its words.
@@ -113,6 +114,7 @@ export async function askGuide(): Promise<GuideStart | null> {
 let told = "";
 function show(step: number) {
   const name = who();
+  if (name === "") startGuideStore();
   if (guide?.step !== step || guide.ask) set({ step, ask: false });
   write(() => sessionStorage, RUNNING + (name ?? ""), "1");
   /* never waited for: a step the server misses only makes "Continue" start earlier */

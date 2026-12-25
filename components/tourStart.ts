@@ -12,7 +12,8 @@ const freshTour = (lang: Lang): Tour => ({ ...demoSeed(lang), v: DEMO_SEED_VERSI
 /** Starts the tour with fresh made-up data, in the given language. */
 export const startDemo = (lang: Lang) => writeTour(freshTour(lang), "1");
 
-/* Behind the welcome guide the first time it opens by itself, as he signs up or first signs in (owner, 25 Dec 2026): his
+/* Behind the welcome guide the first time it opens by itself, as he signs up or first signs in, and each time for someone
+   not signed in (owner, 25 Dec 2026): his
    store is empty, so the pages show the tour's orders and products while the guide explains them. Its end is
    demoSandbox.ts endGuideStore. The page is not loaded again: everything kept in memory is forgotten, as for another
    account, and DemoBoot.tsx MerchantPages builds the pages anew. He stays signed in, and his own store is not touched. */
