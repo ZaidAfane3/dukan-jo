@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Reorder, useDragControls } from "framer-motion";
+import { Reorder } from "framer-motion";
 import { SEARCH_OPEN } from "./searchSources";
 import { searchMatches } from "./foldText";
 import { brandName } from "./content";
@@ -20,6 +20,7 @@ import { useKind } from "./store/memory";
 import { KindFailed } from "./store/words";
 import { storeIsLive } from "./storefront/storage";
 import { MissingChip } from "./MissingWords";
+import { OrderRow } from "./dash/OrderRow";
 import { useStoreLanguage, useStoreLanguageKnown } from "./storefront/storeLanguageNow";
 import { pageMissingIn, shownLangs } from "./storefront/pageLanguage";
 import { richEmpty } from "./richDoc";
@@ -573,7 +574,7 @@ export function InfoPages({ screen }: { screen: "policies" | "pages" }) {
           ) : ordering && !q ? (
             <Reorder.Group axis="y" values={mine} onReorder={reorderMine} className="grid gap-0.5 p-1.5">
               {mine.map((p, i) => (
-                <OrderRow key={p.id} page={p} first={i === 0} last={i === mine.length - 1} onUp={() => moveMine(i, -1)} onDown={() => moveMine(i, 1)} onDrop={orderKept} words={c}>
+                <OrderRow key={p.id} value={p} first={i === 0} last={i === mine.length - 1} onUp={() => moveMine(i, -1)} onDown={() => moveMine(i, 1)} onDrop={orderKept} words={c}>
                   <button type="button" onClick={() => openPage(p)} className="flex min-w-0 flex-1 items-center justify-between gap-2.5 rounded-xl px-2 py-[13px] text-start transition-colors duration-200 hover:bg-dk-soft">
                     <PageName title={t(p.title) || c.untitled} same={sameName(p) ? c.sameTag : ""} />
                     <Badge on={isShown(p)}>{isShown(p) ? c.visible : c.hidden}</Badge>
@@ -609,35 +610,6 @@ function PageName({ title, same }: { title: string; same: string }) {
       <b className="min-w-0 truncate text-sm font-semibold">{title}</b>
       {same && <span className="shrink-0 whitespace-nowrap rounded-lg bg-amber-50 px-2 py-0.5 text-[11.5px] font-semibold text-amber-800">{same}</span>}
     </span>
-  );
-}
-
-/* a row of the «ترتيب التذييل» list: pulled by its handle (the rest of the row opens the page), or moved by its arrows */
-function OrderRow({ page, first, last, onUp, onDown, onDrop, words, children }: { page: InfoPage; first: boolean; last: boolean; onUp: () => void; onDown: () => void; onDrop: () => void; words: (typeof copy)["en"]; children: React.ReactNode }) {
-  const drag = useDragControls();
-  const arrow = "grid h-8 w-8 shrink-0 place-items-center rounded-lg text-muted transition hover:bg-dk-soft hover:text-fg disabled:pointer-events-none disabled:opacity-30";
-  return (
-    <Reorder.Item value={page} dragListener={false} dragControls={drag} onDragEnd={onDrop} className="relative flex items-center gap-1 rounded-xl bg-white ps-1" whileDrag={{ scale: 1.01, boxShadow: "0 10px 24px -12px rgb(var(--dark) / .35)", zIndex: 2 }}>
-      <span
-        role="img"
-        aria-label={words.drag}
-        title={words.drag}
-        onPointerDown={(e) => {
-          e.preventDefault();
-          drag.start(e);
-        }}
-        className="grid h-9 w-7 shrink-0 cursor-grab touch-none place-items-center text-muted active:cursor-grabbing"
-      >
-        <svg viewBox="0 0 24 24" className="h-4 w-4" fill="currentColor" aria-hidden><circle cx="9" cy="6" r="1.5" /><circle cx="15" cy="6" r="1.5" /><circle cx="9" cy="12" r="1.5" /><circle cx="15" cy="12" r="1.5" /><circle cx="9" cy="18" r="1.5" /><circle cx="15" cy="18" r="1.5" /></svg>
-      </span>
-      {children}
-      <button type="button" onClick={onUp} disabled={first} aria-label={words.up} title={words.up} className={arrow}>
-        <svg {...s18} width={16} height={16}><path d="M12 19V5M6 11l6-6 6 6" /></svg>
-      </button>
-      <button type="button" onClick={onDown} disabled={last} aria-label={words.down} title={words.down} className={arrow}>
-        <svg {...s18} width={16} height={16}><path d="M12 5v14M6 13l6 6 6-6" /></svg>
-      </button>
-    </Reorder.Item>
   );
 }
 

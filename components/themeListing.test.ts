@@ -1,7 +1,7 @@
 /* A Diwan theme's id never takes one the code already reads as its own (review of PR #47, 19 Dec 2026): "bastah" is the
    default design (themes.ts findTheme), so a theme with it opened as the free default and could not be bought. */
 import { describe, expect, it } from "vitest";
-import { cleanBi, cleanBiList, cleanPrice, CODE_THEME_IDS, LISTING_LIMITS, listingProblem, listingProblemText, themeIdOk } from "./themeListing";
+import { cleanBi, cleanBiList, cleanPrice, CODE_THEME_IDS, LISTING_LIMITS, listingProblem, listingProblemText, orderWith, themeIdOk } from "./themeListing";
 
 /* a listing's words are refused over their limit, never cut (review of PR #52, 23 Dec 2026: 8 tags said "Saved" and 6
    were kept) */
@@ -58,5 +58,16 @@ describe("themeIdOk", () => {
     expect(themeIdOk("mine-1")).toBe(false);
     expect(themeIdOk("Bad Id")).toBe(false);
     expect(themeIdOk(3)).toBe(false);
+  });
+});
+
+describe("orderWith", () => {
+  const rows = [{ id: "a", featured: false }, { id: "b", featured: true }, { id: "c", featured: false }, { id: "d", featured: true }, { id: "e", featured: false }];
+  it("keeps the order when nothing moved", () => {
+    expect(orderWith(rows, ["b", "d"], ["a", "c", "e"])).toEqual(["a", "b", "c", "d", "e"]);
+  });
+  it("trades places only among featured themes, or only among the others", () => {
+    expect(orderWith(rows, ["d", "b"], ["a", "c", "e"])).toEqual(["a", "d", "c", "b", "e"]);
+    expect(orderWith(rows, ["b", "d"], ["e", "a", "c"])).toEqual(["e", "b", "a", "d", "c"]);
   });
 });

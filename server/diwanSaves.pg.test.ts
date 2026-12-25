@@ -300,6 +300,43 @@ describe.skipIf(!ok)("two staff saving the same thing", () => {
     await pool.query(`DELETE FROM catalog_themes WHERE id = ANY($1)`, [[id, code]]);
   });
 
+  it("the order of the theme store: saved whole, once, and never over another staff member's", async () => {
+    const { PUT, GET } = await import("@/app/api/diwan/themes/route");
+    const go = async (order: unknown, was: unknown) => read(await PUT(req("/api/diwan/themes", "PUT", { order, was })));
+    const list = async () => (await read(await GET(req("/api/diwan/themes")))).body.themes as { id: string; sort: number; updatedAt: string }[];
+    const start = await list();
+    const was = start.map((r) => r.id);
+    /* the last theme first */
+    const next = [was[was.length - 1], ...was.slice(0, -1)];
+    expect(await go(next, was)).toEqual({ status: 200, body: { result: "ok" } });
+    const now = await list();
+    expect(now.map((r) => r.id)).toEqual(next);
+    expect(now.map((r) => r.sort)).toEqual(next.map((_, i) => (i + 1) * 10));
+    /* sent again after a lost answer: ok, nothing touched, and one line in the log */
+    const lines = async () => (await pool.query(`SELECT count(*)::int AS n FROM audit_log WHERE action = 'theme.order'`)).rows[0].n;
+    const logged = await lines();
+    expect((await go(next, was)).status).toBe(200);
+    expect(await list()).toEqual(now);
+    expect(await lines()).toBe(logged);
+    /* two themes traded places: only those two count as changed */
+    const swapped = [next[1], next[0], ...next.slice(2)];
+    expect((await go(swapped, next)).status).toBe(200);
+    expect((await list()).filter((r) => r.updatedAt !== now.find((x) => x.id === r.id)!.updatedAt).map((r) => r.id).sort()).toEqual([next[0], next[1]].sort());
+    /* from a window opened before that: refused, and the order stays */
+    expect(await go(was, next)).toEqual({ status: 409, body: { result: "changed" } });
+    /* two at the same moment: one is kept, the other told */
+    const both = await Promise.all([go(next, swapped), go([...swapped].reverse(), swapped)]);
+    expect(both.map((r) => r.status).sort()).toEqual([200, 409]);
+    const last = (await list()).map((r) => r.id);
+    /* a theme added meanwhile is never left without its place */
+    const extra = `t${++n}`;
+    await pool.query(`INSERT INTO catalog_themes (id, source, name, sort) VALUES ($1, 'design', '{"en":"T","ar":"T"}', 99999)`, [extra]);
+    expect((await go(was, last)).status).toBe(409);
+    await pool.query(`DELETE FROM catalog_themes WHERE id = $1`, [extra]);
+    for (const [order, before] of [[last.slice(1), last], [[...last.slice(1), last[1]], last], [[...last.slice(1), "no-such"], last], ["x", last], [[], []]]) expect((await go(order, before)).status).toBe(400);
+    expect((await go(was, last)).status).toBe(200);
+  });
+
   it("a merchant's campaign draft open in two tabs: the second save is told, with the draft as it is", async () => {
     const id = await store("pro");
     const { saveDraft, startCampaign } = await import("./campaigns");
