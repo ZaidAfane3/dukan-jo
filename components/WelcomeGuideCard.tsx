@@ -15,7 +15,7 @@ const ALL = GUIDE_PAGES.length;
 const WIDE = 1024;
 
 /** The welcome guide's card (welcomeGuideState.ts): it says what the open page is for, beside the page's lit row in the side
-    menu (its own rows marked data-guide, DashboardBar.tsx), or on a phone at the bottom with the ☰ button lit. Next, Back
+    menu (its own rows marked data-guide, DashboardBar.tsx; the last step has two, Help and Settings), or on a phone at the bottom with the ☰ button lit. Next, Back
     and Skip; Esc is Skip, and a press on the dim page does nothing, so a stray tap never loses it. */
 export function WelcomeGuideCard({ guide: { step, ask } }: { guide: Guide }) {
   const { lang } = usePrefs();
@@ -27,6 +27,8 @@ export function WelcomeGuideCard({ guide: { step, ask } }: { guide: Guide }) {
   const { key } = GUIDE_PAGES[step - 1];
   const entry = [...menuEntries(lang), ...menuFoot(lang)].find((e) => e.key === key);
   const last = step === ALL;
+  /* what the menu has for this page, named on a phone, where the menu is hidden */
+  const names = last ? menuFoot(lang) : (entry?.sub ?? []).filter((s) => s.href);
 
   /* plain moves: he can't have typed anything on a page under the card (leaveGuard.ts) */
   const to = (n: number) => guideTo(n, (href) => router.push(href));
@@ -55,9 +57,10 @@ export function WelcomeGuideCard({ guide: { step, ask } }: { guide: Guide }) {
     const follow = () => {
       frame = requestAnimationFrame(follow);
       const wide = window.innerWidth >= WIDE;
-      const el = document.querySelector<HTMLElement>(`[data-guide="${wide ? key : "menu"}"]`);
+      const rows = Array.from(document.querySelectorAll<HTMLElement>(`[data-guide="${wide ? key : "menu"}"]`)).filter((x) => x.offsetWidth);
+      const el = rows.at(-1);
       const place = root.current;
-      if (!el?.offsetWidth || !place || !box.current) return;
+      if (!el || !place || !box.current) return;
       /* a short window: the row is brought into the menu's view, again when its sub-pages have opened */
       const now = `${wide} ${el.offsetHeight}`;
       if (row !== now) {
@@ -65,8 +68,9 @@ export function WelcomeGuideCard({ guide: { step, ask } }: { guide: Guide }) {
         if (wide) el.scrollIntoView({ block: "nearest", behavior: "instant" });
       }
       const r = el.getBoundingClientRect();
-      const top = Math.max(16, Math.min(r.top, window.innerHeight - box.current.offsetHeight - 16));
-      const at = [r.left, r.top, r.width, r.height, top].map((n) => `${Math.round(n)}px`);
+      const y = rows[0].getBoundingClientRect().top;
+      const top = Math.max(16, Math.min(y, window.innerHeight - box.current.offsetHeight - 16));
+      const at = [r.left, y, r.width, r.bottom - y, top].map((n) => `${Math.round(n)}px`);
       if (was === at.join()) return;
       was = at.join();
       ["--wg-x", "--wg-y", "--wg-w", "--wg-h", "--wg-top"].forEach((name, i) => place.style.setProperty(name, at[i]));
@@ -135,9 +139,9 @@ export function WelcomeGuideCard({ guide: { step, ask } }: { guide: Guide }) {
           {!ask && (
             <div className="wg-menu">
               <p>{w.inMenu}</p>
-              {entry?.sub && (
+              {names.length > 0 && (
                 <ul>
-                  {entry.sub.map((s) => s.href && <li key={s.label}>{s.label}</li>)}
+                  {names.map((s) => <li key={s.label}>{s.label}</li>)}
                 </ul>
               )}
             </div>
