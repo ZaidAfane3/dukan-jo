@@ -35,7 +35,7 @@ export function madaConfig(_lang: Lang, o: { samples: boolean; storeName?: strin
     style: "links",
     place: "start",
     links: [
-      ...(S ? [{ ...bi("Women", "نساء"), to: "collections" }, { ...bi("Men", "رجال"), to: "collections" }, { ...bi("Kids", "أطفال"), to: "trending" }, { ...bi("New in", "وصل حديثًا"), to: "new" }] : [{ ...bi("Shop", "تسوّق"), to: "trending" }]),
+      ...(S ? [{ ...bi("Women", "نساء"), to: "collections" }, { ...bi("Men", "رجال"), to: "collections" }, { ...bi("Kids", "أطفال"), to: "trending" }, { ...bi("New in", "وصل حديثًا"), to: "new" }] : [{ ...bi("Shop", "تسوّق"), to: "trending" }, { ...bi("Categories", "الأقسام"), to: "trending", menu: { kind: "categories" as const } }]),
       { ...bi("Sale", "تخفيضات"), to: "sale", color: MADA_SALE },
     ],
   };

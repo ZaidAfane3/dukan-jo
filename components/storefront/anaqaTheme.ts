@@ -65,6 +65,7 @@ export function anaqaConfig(lang: Lang, o: { samples: boolean; storeName?: strin
       : [
           { ...bi("Home", "الرئيسية"), to: "hero" },
           { ...bi("Products", "المنتجات"), to: "products" },
+          { ...bi("Categories", "الأقسام"), to: "products", menu: { kind: "categories", look: "list" } },
           { ...bi("Selected", "منتجات مختارة"), to: "selected" },
           { ...bi("Contact us", "اتصل بنا"), to: "footer" },
         ],

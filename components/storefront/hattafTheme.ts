@@ -77,6 +77,7 @@ export function hattafConfig(lang: Lang, o: { samples: boolean; storeName?: stri
         ]
       : [
           { ...bi("SHOP", "تسوّق"), to: "products" },
+          { ...bi("CATEGORIES", "الأقسام"), to: "products", menu: { kind: "categories", pictures: true } },
           { ...bi("OFFERS", "العروض"), to: "deals" },
           { ...bi("QUESTIONS", "الأسئلة"), to: "questions" },
           { ...bi("CONTACT", "تواصل معنا"), to: "footer" },

@@ -76,6 +76,7 @@ export function masarConfig(lang: Lang, o: { samples: boolean; storeName?: strin
         ]
       : [
           { ...bi("SHOP", "تسوّق"), to: "products" },
+          { ...bi("CATEGORIES", "الأقسام"), to: "products", menu: { kind: "categories", pictures: true } },
           { ...bi("ABOUT", "من نحن"), to: "story" },
           { ...bi("CONTACT", "تواصل معنا"), to: "footer" },
         ],

@@ -57,6 +57,7 @@ export function wahjConfig(lang: Lang, o: { samples: boolean; storeName?: string
         ]
       : [
           { ...bi("Shop", "تسوّق"), to: "products" },
+          { ...bi("Categories", "الأقسام"), to: "products", menu: { kind: "categories", pictures: true } },
           { ...bi("Evening picks", "اختيارات المساء"), to: "evening" },
           { ...bi("Contact", "تواصل معنا"), to: "footer" },
         ],

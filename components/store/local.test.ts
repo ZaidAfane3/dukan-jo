@@ -243,7 +243,7 @@ describe("the orders he keeps himself, with no server", () => {
     const { s, place, tempId, now } = await opened({ "seen-coupons": sale });
     expect(await s.ready("products", "discounts")).toBe(true);
     const before = Object.fromEntries(win.localStorage.kept);
-    const page = { madeUp: true, categories: [], terms: { fee: 0, feeAsk: false, covered: false }, to: { customer: "Sara Ali", phone: "+962791112223", email: "", fulfil: "pickup", city: "", address: "", note: "", deliveryNote: "", pay: "cash" } };
+    const page = { madeUp: true, categories: [], discounts: JSON.parse(sale), terms: { fee: 0, feeAsk: false, covered: false }, to: { customer: "Sara Ali", phone: "+962791112223", email: "", fulfil: "pickup", city: "", address: "", note: "", deliveryNote: "", pay: "cash" } };
     /* his own product 1 is another thing, at another price */
     const line = { id: 1, qty: 2, sample: { name: "Theme sample", price: 7.5, cats: [] } };
     expect(await place(tempId(), 13.5, { lines: [line], code: "TEN10" }, page)).toMatchObject({ result: "ok", data: { placed: { total: 13.5, items: [{ name: "Theme sample", qty: 2, price: 7.5 }] } } });

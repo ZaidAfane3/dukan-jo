@@ -91,7 +91,7 @@ export function khatwaConfig(lang: Lang, o: { samples: boolean; storeName?: stri
         ]
       : [
           { ...bi("Shop", "تسوّق"), to: "products" },
-          { ...bi("Categories", "الأقسام"), to: "categories" },
+          { ...bi("Categories", "الأقسام"), to: "categories", menu: { kind: "categories", pictures: true } },
           { ...bi("About us", "من نحن"), to: "story" },
           { ...bi("Contact us", "تواصل معنا"), to: "footer" },
         ],

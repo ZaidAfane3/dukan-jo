@@ -1,10 +1,10 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import type { Lang } from "../content";
-import { findTheme, themes } from "../themes";
+import { defaultTheme, findTheme, themes } from "../themes";
 import { designWithCategoryRenames } from "./categoryLinks";
 import { categoryRenames, type CategoryItem } from "./categories";
-import { defaultConfig, type SectionConfig, type StorefrontConfig } from "./config";
+import { defaultConfig, shopTarget, type SectionConfig, type StorefrontConfig } from "./config";
 import { categoryTiles } from "./Banners";
 import { renderSection, type Ctx } from "./sections";
 
@@ -128,5 +128,32 @@ describe("the merchant's own picture of a category", () => {
     expect(pics([{ ...catList[0], ar: "أحذية نسائية" }, catList[1]])).toEqual([{ name: "أحذية نسائية", image: "/mine.jpg" }]);
     expect(pics([catList[1]])).toEqual([]);
     expect(designWithCategoryRenames(cfg, categoryRenames(catList, [catList[0], { ...catList[1], ar: "شنط" }]))).toBe(cfg);
+  });
+});
+
+describe("a store with many products and categories", () => {
+  const all = [defaultTheme, ...themes].map((t) => [t.id, t] as const);
+  const many = (lang: Lang, config: StorefrontConfig, n: number) => {
+    const c = ctx(lang, { config });
+    return { ...c, shop: shopTarget(config), data: { ...c.data, products: Array.from({ length: n }, (_, i) => product(i + 1, `Imported ${i + 1}`, c.data.categories[i % 2])) } } as Ctx;
+  };
+  it.each(all)("%s: its main list shows every product, or says how many there are and brings the rest", (_id, t) => {
+    const config = t.build("en", { samples: false });
+    const main = config.sections.find((s) => s.id === shopTarget(config)) as SectionConfig;
+    expect(main.type).toBe("products");
+    const html = draw(main, many("en", config, 60));
+    const cards = count(html, /<article/g);
+    if (cards < 60 && main.type === "products" && main.settings.arrange !== "lists") {
+      expect(html).toContain(`${cards} of 60 products`);
+      expect(html).toContain("Show more");
+      expect(draw(main, many("ar", config, 60))).toContain("عرض المزيد");
+    }
+    expect(draw(main, many("en", config, 3))).not.toContain("Show more");
+  });
+  it.each(all)("%s: every category is in its menu on a computer", (_id, t) => {
+    const c = t.build("en", { samples: false });
+    const inHeader = c.nav.links.some((l) => l.menu?.kind === "categories");
+    const inSide = c.header.showMenu && c.drawer.items.some((x) => x.kind === "categories" && x.visible !== false);
+    expect(inHeader || inSide).toBe(true);
   });
 });

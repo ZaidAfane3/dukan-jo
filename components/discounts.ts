@@ -575,6 +575,11 @@ export function cartRewards(list: Coupon[], f: DiscountFeatures = ALL_FEATURES, 
   return all.filter((r, i) => r.gives !== "ship" || all.findIndex((x) => x.gives === "ship") === i).slice(0, 4);
 }
 
+/** Whether this basket with `more` JOD more in products really gets the discount: another one it doesn't combine with (a free
+    delivery, a typed code, a product's own offer) can keep its place, and then the cart must not promise it. */
+export const getsAt = (input: DiscountInput, id: string, more: number): boolean =>
+  priceDiscounts({ ...input, lines: [...input.lines, { id: -1, qty: 1, price: more }] }).applied.some((a) => a.id === id);
+
 /* the most an order comes to (safeOrder ORDER_LIMITS.total), in piastres: no more than that is ever tried */
 const MOST_PIASTRES = 100_000_000;
 /* the most amounts where one automatic discount passes another that are tried (a store with very many discounts) */

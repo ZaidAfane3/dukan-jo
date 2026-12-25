@@ -50,6 +50,7 @@ export function riwaqConfig(_lang: Lang, o: { samples: boolean; storeName?: stri
         ]
       : [
           { ...bi("SHOP", "تسوّق"), to: "products" },
+          { ...bi("CATEGORIES", "الأقسام"), to: "products", menu: { kind: "categories", pictures: true } },
           { ...bi("OUR STORY", "قصتنا"), to: "story" },
           { ...bi("QUESTIONS", "الأسئلة"), to: "questions" },
           { ...bi("CONTACT", "تواصل معنا"), to: "footer" },

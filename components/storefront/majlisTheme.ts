@@ -72,6 +72,7 @@ export function majlisConfig(lang: Lang, o: { samples: boolean; storeName?: stri
       : [
           { ...bi("Home", "الرئيسية"), to: "hero" },
           { ...bi("Products", "المنتجات"), to: "products" },
+          { ...bi("Categories", "الأقسام"), to: "products", menu: { kind: "categories", pictures: true } },
           { ...bi("Contact us", "تواصل معنا"), to: "footer" },
         ],
   };

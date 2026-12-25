@@ -555,7 +555,12 @@ function MiniList({ label, items, ctx }: { label: string; items: StoreProduct[];
   );
 }
 
-function Products({ s, ctx }: { s: Extract<SectionConfig, { type: "products" }>["settings"]; ctx: Ctx }) {
+/* how many more products "Show more" brings at a time, and how many each list shows by now: kept while the page is open, so
+   Back from a product finds the list as long as it was */
+const MORE_STEP = 24;
+const moreKept = new Map<string, number>();
+
+function Products({ s, ctx, id }: { s: Extract<SectionConfig, { type: "products" }>["settings"]; ctx: Ctx; id: string }) {
   const c = copy[ctx.lang];
   /* the row of category buttons above the grid was taken out (showFilters is still kept in saved designs, unused) */
   /* Which products it holds: the ones he picked (in his order), the ones in his chosen categories, or all.
@@ -580,7 +585,21 @@ function Products({ s, ctx }: { s: Extract<SectionConfig, { type: "products" }>[
   /* Masar and Hattaf: "view all" beside the title shows every product of the list in place */
   const [open, setOpen] = useState(false);
   const canOpen = !!s.limit && all.length > s.limit && !!ctx.config.theme.fx?.some((x) => x === "masar" || x === "hattaf" || x === "mawja" || x === "bayti" || x === "souq" || x === "zayy");
-  const items =s.limit && !(canOpen && open) ? all.slice(0, s.limit) : all;
+  /* the store's main list, where every "View all" and "Shop now" leads: "Show more" under it brings the rest, so a store
+     with more products than the theme shows never hides any of them */
+  const main = !!s.limit && id === ctx.shop;
+  const listKey = `${id}:${tabbed ? Math.min(tabAt, named.length - 1) : 0}`;
+  const [added, setAdded] = useState<Record<string, number>>(() => Object.fromEntries(ctx.design ? [] : moreKept));
+  const items = s.limit && !(canOpen && open) ? all.slice(0, s.limit + (main ? added[listKey] ?? 0 : 0)) : all;
+  const grid = useRef<HTMLDivElement>(null);
+  const showMore = () => {
+    const from = items.length;
+    const n = (added[listKey] ?? 0) + MORE_STEP;
+    moreKept.set(listKey, n);
+    setAdded((x) => ({ ...x, [listKey]: n }));
+    /* the keyboard goes on from the first product that came */
+    requestAnimationFrame(() => grid.current?.querySelectorAll("article")[from]?.querySelector<HTMLElement>("a, button")?.focus({ preventScroll: true }));
+  };
   const cols = rowCols(ctx, s, s.columns);
   const railCtl = useRail(items.length, cols, ctx, !!s.edge);
   /* in the designer only: why the grid shows something else than his choice */
@@ -639,7 +658,17 @@ function Products({ s, ctx }: { s: Extract<SectionConfig, { type: "products" }>[
       )}
 
       {items.length ? (
-        <Grid items={items} ctx={ctx} columns={s.columns} rail={railCtl} look={s} />
+        <div ref={grid}>
+          <Grid items={items} ctx={ctx} columns={s.columns} rail={railCtl} look={s} />
+          {main && items.length < all.length && (
+            <div data-sf-more="" className="mt-8 text-center">
+              <p className="mb-3 text-sm text-sf-text/70">{ctx.lang === "ar" ? `${items.length} من ${all.length} منتجًا` : `${items.length} of ${all.length} products`}</p>
+              <button type="button" onClick={(e) => { if (ctx.design) return; e.stopPropagation(); showMore(); }} className="inline-flex min-h-[48px] items-center justify-center rounded-[var(--sf-btn)] border-2 border-[var(--sf-text)] px-8 text-base font-bold text-[var(--sf-text)] transition hover:bg-[var(--sf-text)] hover:text-[var(--sf-bg,#fff)]">
+                {ctx.lang === "ar" ? "عرض المزيد" : "Show more"}
+              </button>
+            </div>
+          )}
+        </div>
       ) : (
         <div className="grid place-items-center py-16 text-center">
           <span className="grid h-24 w-24 place-items-center rounded-full" style={onTint(ctx, 9)}>
@@ -1314,7 +1343,7 @@ const SectionView = memo(function SectionView({ s, ctx, first }: { s: SectionCon
       case "discounts":
         return <Discounts s={s.settings} ctx={ctx} />;
       case "products":
-        return <Products s={s.settings} ctx={ctx} />;
+        return <Products s={s.settings} ctx={ctx} id={s.id} />;
       case "slides":
         return <Slides s={s.settings} ctx={ctx} />;
       case "tiles":

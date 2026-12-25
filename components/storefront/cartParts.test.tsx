@@ -2,11 +2,11 @@
    of them shows in the cart */
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { cartRewards } from "../discounts";
+import { cartRewards, getsAt } from "../discounts";
 import type { Coupon } from "../records";
 import { movedLine } from "./basketKeys";
 import { CartPanel } from "./Cart";
-import { canPick, RewardSteps, sampleOffers } from "./cartParts";
+import { canPick, LinePicks, RewardSteps, sampleOffers } from "./cartParts";
 import type { ThemeFx } from "./config";
 import type { StoreProduct } from "./useStoreData";
 
@@ -32,6 +32,13 @@ describe("a line of the cart in another size or colour", () => {
   it("a colour keeps the size", () => {
     expect(movedLine({ "2~red|S": 1 }, { ...both, colours: (both.colours ?? []).map((c) => ({ ...c, sizes: { S: 2, M: 2 } })) }, { size: "S", colour: "red" }, { size: "S", colour: "blue" })).toEqual({ "2~blue|S": 1 });
   });
+  it("a colour without this size left comes in the size it has", () => {
+    const p = product({ sizes: [{ name: "S", quantity: 1 }, { name: "M", quantity: 1 }], colours: [{ id: "red", ar: "أحمر", en: "Red", hex: "#f00", quantity: 1, sizes: { S: 1 } }, { id: "blue", ar: "أزرق", en: "Blue", hex: "#00f", quantity: 1, sizes: { M: 1 } }] } as never);
+    const html = renderToStaticMarkup(<LinePicks p={p} size="S" colour="red" lang="en" onPick={() => {}} />);
+    const button = (k: string) => html.match(new RegExp(`<button[^>]*data-pick="\\d+:${k}"[^>]*>`))?.[0] ?? "";
+    expect(button("colour:blue")).not.toContain("disabled");
+    expect(button("size:M")).toContain("disabled");
+  });
   it("one size alone has nothing to change", () => {
     expect([canPick(product()), canPick(product({ sizes: [{ name: "One", quantity: 3 }] })), canPick(sized)]).toEqual([false, false, true]);
   });
@@ -50,6 +57,16 @@ describe("the reward steps", () => {
     expect(html("en")).toContain("more to get free delivery");
     expect(html("en")).toContain("10% off");
     expect(renderToStaticMarkup(<RewardSteps steps={[]} lang="en" amount={String} />)).toBe("");
+  });
+  it("a discount another one keeps out is not promised", () => {
+    const input = (list: Coupon[], price: number, code?: string) => ({ list, code, lines: [{ id: 1, qty: 1, price }], delivery: true, fee: 3, customer: null });
+    const alone = { comb: { prod: false, order: false, ship: false } };
+    const five = offer({ minOrder: 40, value: 5, ...alone }), free = ship({ minOrder: 25, ...alone });
+    /* free delivery saves more than 5% of 40, and the two don't combine */
+    expect(getsAt(input([five, free], 30), five.id, 10)).toBe(false);
+    expect(getsAt(input([five], 30), five.id, 10)).toBe(true);
+    const all = { comb: { prod: true, order: true, ship: true } };
+    expect(getsAt(input([{ ...five, ...all }, { ...free, ...all }], 30), five.id, 10)).toBe(true);
   });
   it("the sample's offers fit its prices", () => {
     const [a, b] = sampleOffers([product({ price: 40 }), product({ id: 3, price: 60 }), product({ id: 4, price: 50 })]);

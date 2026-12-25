@@ -30,6 +30,7 @@ export function lammaConfig(_lang: Lang, o: { samples: boolean; storeName?: stri
         ]
       : [
           { ...bi("New", "جديد"), to: "products" },
+          { ...bi("Categories", "الأقسام"), to: "products", menu: { kind: "categories", pictures: true } },
           { ...bi("Collections", "المجموعات"), to: "banners" },
           { ...bi("Join us", "انضم لنا"), to: "newsletter" },
         ],

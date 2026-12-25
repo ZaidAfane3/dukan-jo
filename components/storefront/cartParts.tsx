@@ -15,7 +15,7 @@ import type { StoreProduct } from "./useStoreData";
 
 type Choice = { size?: string; colour?: string };
 
-/** The size and the colour of a line as buttons: the other one is kept, and one with nothing left can't be picked.
+/** The size and the colour of a line as buttons: the other one is kept where it is in stock, and one with nothing left can't be picked.
     A product with one size and one colour has nothing to change (LineChoice says them). */
 export const canPick = (p: StoreProduct): boolean => (p.sizes?.length ?? 0) > 1 || (p.colours?.length ?? 0) > 1;
 export function LinePicks({ p, size, colour, lang, onPick }: { p: StoreProduct; size?: string; colour?: string; lang: Lang; onPick: (to: Choice) => void }) {
@@ -26,7 +26,9 @@ export function LinePicks({ p, size, colour, lang, onPick }: { p: StoreProduct; 
       <p>{title}</p>
       <div>
         {list.map((o) => {
-          const to: Choice = kind === "size" ? { size: o.key, colour } : { size, colour: o.key };
+          /* a colour without this size left comes in its first size that has some, so every colour in stock can be picked */
+          const own = lineStock(p, size, o.key) > 0 ? size : p.sizes?.find((z) => lineStock(p, z.name, o.key) > 0)?.name ?? size;
+          const to: Choice = kind === "size" ? { size: o.key, colour } : { size: own, colour: o.key };
           const on = (kind === "size" ? size : colour) === o.key;
           const left = lineStock(p, to.size, to.colour) > 0;
           return (

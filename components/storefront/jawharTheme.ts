@@ -63,6 +63,7 @@ export function jawharConfig(lang: Lang, o: { samples: boolean; storeName?: stri
         ]
       : [
           { ...bi("Shop", "تسوّق"), to: "products" },
+          { ...bi("Categories", "الأقسام"), to: "products", menu: { kind: "categories", pictures: true } },
           { ...bi("Our picks", "اختياراتنا"), to: "picks" },
           { ...bi("Contact us", "تواصل معنا"), to: "footer" },
         ],

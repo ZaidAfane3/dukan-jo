@@ -436,7 +436,8 @@ export function useRail(count: number, cols: number, ctx: Ctx, /* a page count (
         <span className="rotate-180">{icons.arrow}</span>
       </button>
       {/* One dot for each row of products, so a change in the number of products shown can be seen: more products, more dots */}
-      {counter ? (
+      {/* (too many rows for dots, as with a store's 60 products: the count, or the dots push the title out of its place) */}
+      {counter || pages > (ctx.compact ? 6 : 10) ? (
         <span dir="ltr" className="min-w-[2.5rem] text-center text-sm font-bold tabular-nums text-[var(--sf-text)]" aria-hidden>{Math.min(edge.page + 1, pages)}/{pages}</span>
       ) : (
       <span className="flex items-center gap-1.5" aria-hidden>

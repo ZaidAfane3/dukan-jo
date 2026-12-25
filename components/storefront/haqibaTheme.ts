@@ -59,6 +59,7 @@ export function haqibaConfig(lang: Lang, o: { samples: boolean; storeName?: stri
         ]
       : [
           { ...bi("Shop", "تسوّق"), to: "products" },
+          { ...bi("Categories", "الأقسام"), to: "products", menu: { kind: "categories", pictures: true } },
           { ...bi("About us", "من نحن"), to: "story" },
           { ...bi("Contact us", "تواصل معنا"), to: "footer" },
         ],

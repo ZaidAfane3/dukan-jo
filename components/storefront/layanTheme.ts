@@ -53,6 +53,7 @@ export function layanConfig(lang: Lang, o: { samples: boolean; storeName?: strin
       : [
           { ...bi("New in", "وصل حديثًا"), to: "new" },
           { ...bi("Shop", "تسوّق"), to: "products" },
+          { ...bi("Categories", "الأقسام"), to: "products", menu: { kind: "categories", pictures: true } },
           { ...bi("About us", "من نحن"), to: "about" },
           { ...bi("Contact", "تواصل معنا"), to: "write" },
         ],

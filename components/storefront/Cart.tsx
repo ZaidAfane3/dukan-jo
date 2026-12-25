@@ -14,7 +14,7 @@ import { jordanMobile } from "../phone";
 import { lineName } from "../productWords";
 import { checkCheckout, isCity, pickedIn, KNOWN_CITIES, freeCovers, freeKeys, orderPays, ownSpeeds, OWN_SPEED_ID, speedKey, speedName, type OwnSpeed, ORDER_LIMITS, sameDayPast, savedPays, shipSpeeds, storeDelivery, storeFulfils, type Payment, type SpeedOffer, colourName, type CheckoutField, type CheckoutValue, type Fulfil, type PricedLine, lineNow, sizeNow } from "../safeOrder";
 import { cleanCoupon, COUPON_CODE, discountType, type Coupon, type CouponRefusal } from "../records";
-import { appliedLabel, cartRewards, moreForFree, priceDiscounts, runningNextCoupon, sentDiscounts, type DiscountInput } from "../discounts";
+import { appliedLabel, cartRewards, getsAt, moreForFree, priceDiscounts, runningNextCoupon, sentDiscounts, type DiscountInput } from "../discounts";
 import { loadDiscounts } from "../freeDeliveryStore";
 import type { PlacedPreview } from "../store/previewOrder";
 import type { CartPart, CartStyle, ThemeFx } from "./config";
@@ -860,6 +860,8 @@ export function CartPanel({ fx = [], moveLine, sampleOffers, page: pageIn = fals
     if (done === "basket") serverCart.restart();
     setTermsFix(null);
     settleBasketCode(done, got.coupon);
+    /* its note was for that order: the next one starts without it */
+    if (done === "basket") setForm((f) => ({ ...f, note: "" }));
     /* (a "Buy it now" no longer open has nothing left to empty: it never comes back) */
     if (done === "basket" || live) onCleared(done, items.length ? items : ordered, ordered);
     void refreshStore?.();
@@ -1188,7 +1190,7 @@ export function CartPanel({ fx = [], moveLine, sampleOffers, page: pageIn = fals
           };
         }),
       };
-      return m.placeInPreview(id, form, total, { madeUp, feeOpen, to, categories: catList ?? [], terms: { cities, delivers: canDeliver, pickup, pays, fulfils, fulfil, speeds, speed, fee: DELIVERY_FEE, feeAsk, covered } });
+      return m.placeInPreview(id, form, total, { madeUp, feeOpen, to, categories: catList ?? [], discounts: couponList(), terms: { cities, delivers: canDeliver, pickup, pays, fulfils, fulfil, speeds, speed, fee: DELIVERY_FEE, feeAsk, covered } });
     }).catch(() => ({ result: "offline" }) as const);
     placing.current = false;
     setSending(false);
@@ -1224,6 +1226,7 @@ export function CartPanel({ fx = [], moveLine, sampleOffers, page: pageIn = fals
       else setView("basket", { step: "done", placed: placedNow });
       setDoneId(got.number);
       settleBasketCode(mine, got.coupon);
+      if (mine === "basket") setForm((f) => ({ ...f, note: "" }));
       if (live) {
         const sentLines = lines.map((l) => ({ id: l.p.id, name: l.p.name, qty: l.qty, price: priceAt(l.p), ...(l.size ? { size: l.size } : {}), ...((c) => (c ? { colour: { id: c.id, ar: c.ar, en: c.en, hex: c.hex } } : {}))(colourOfLine(l)) }));
         /* (a sample's line has no number of its own) */
@@ -1314,11 +1317,11 @@ export function CartPanel({ fx = [], moveLine, sampleOffers, page: pageIn = fals
   /* in place of the checkout's details while orders are paused: nothing to fill in */
   const pausedView = <p role="status" className="py-10 text-center text-base font-semibold">{w.ordersPaused}</p>;
 
-  /* the reward steps (cartRewards): the store's own offers by amount. A discount whose amount is reached but that this
-     basket doesn't get (another one takes its place) is not shown */
+  /* the reward steps (cartRewards): the store's own offers by amount. A discount this basket doesn't get at its amount
+     (another one takes its place: getsAt) is not shown, so nothing is promised that the total won't have */
   const rewards = has("cartRewards") && !quick && lines.length > 0
     ? cartRewards(couponList(), platform.discount_features)
-        .map((r) => ({ ...r, left: r.gives === "ship" ? (freeNow ? 0 : canDeliver && ships && fulfil === "delivery" && covered ? freeLeft ?? -1 : -1) : dz.applied.some((a) => a.id === r.id) ? 0 : r.min > subtotal ? roundFils(r.min - subtotal) : -1 }))
+        .map((r) => ({ ...r, left: r.gives === "ship" ? (freeNow ? 0 : canDeliver && ships && fulfil === "delivery" && covered ? freeLeft ?? -1 : -1) : dz.applied.some((a) => a.id === r.id) ? 0 : r.min > subtotal && getsAt(discountInput(couponList(), code, lines.map((l) => ({ id: l.p.id, qty: l.qty, price: priceAt(l.p) }))), r.id, roundFils(r.min - subtotal)) ? roundFils(r.min - subtotal) : -1 }))
         .filter((r) => r.left >= 0)
     : [];
   /* free delivery is only promised when the order can be delivered and is not picked up */
@@ -1954,7 +1957,7 @@ export function CartPanel({ fx = [], moveLine, sampleOffers, page: pageIn = fals
         ref={panel}
         data-sf-cartbox=""
         role="dialog"
-        aria-modal="true"
+        aria-modal={page ? undefined : true}
         aria-label={step === "done" ? w.headPlaced : quick ? buyNowWord.trim() || w.quickTitle : w.title}
         tabIndex={-1}
         /* on a computer everything in it is drawn a little smaller, as at 90% (owner, 15 Dec 2026: "zoom out a bit"), only

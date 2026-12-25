@@ -63,6 +63,7 @@ export function safraConfig(lang: Lang, o: { samples: boolean; storeName?: strin
         ]
       : [
           { ...bi("Shop", "تسوّق"), to: "products" },
+          { ...bi("Categories", "الأقسام"), to: "products", menu: { kind: "categories", pictures: true } },
           { ...bi("Our picks", "اختياراتنا"), to: "latest" },
           { ...bi("Contact us", "تواصل معنا"), to: "contact" },
         ],
