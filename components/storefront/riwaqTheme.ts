@@ -121,6 +121,7 @@ export function riwaqConfig(_lang: Lang, o: { samples: boolean; storeName?: stri
       autoplay: false,
       seconds: 6,
       showCards: false,
+      orbs: false,
     },
   };
 

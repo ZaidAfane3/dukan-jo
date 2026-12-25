@@ -559,6 +559,13 @@ function MiniList({ label, items, ctx }: { label: string; items: StoreProduct[];
    opened): kept while the page is open, so Back from a product finds the list as long as it was */
 const MORE_STEP = 24;
 const moreKept = new Map<string, number>();
+/* a row that opens into rows draws its cards anew, and the browser would then hold on to the button under them and carry the
+   page to the end of the list: it stays where it is while the list grows, so the first new products are in view */
+const keepPlace = () => {
+  const page = document.documentElement.style;
+  page.setProperty("overflow-anchor", "none");
+  setTimeout(() => page.removeProperty("overflow-anchor"), 400);
+};
 
 function Products({ s, ctx, id }: { s: Extract<SectionConfig, { type: "products" }>["settings"]; ctx: Ctx; id: string }) {
   const c = copy[ctx.lang];
@@ -601,6 +608,7 @@ function Products({ s, ctx, id }: { s: Extract<SectionConfig, { type: "products"
   const grid = useRef<HTMLDivElement>(null);
   const showMore = () => {
     const from = items.length;
+    keepPlace();
     const n = (added[listKey] ?? 0) + MORE_STEP;
     moreKept.set(listKey, n);
     setAdded((x) => ({ ...x, [listKey]: n }));

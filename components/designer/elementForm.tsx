@@ -267,14 +267,14 @@ export function ElementForm({ lang, section, home, focusField, nonce, onBack, on
                 <Toggle on={full} onChange={(fullWidth) => set({ fullWidth })} label={pp.heroFullWidth} />
               </Blocked>
               {/* the dark fade over the pictures, and the two soft circles of the usual cover (only a normal-height cover with
-                  its words at the side, not edge to edge: the same test as the storefront's Hero) */}
+                  its words at the side or in the middle, not edge to edge: the same test as the storefront's Hero) */}
               <Blocked when={notBanner} why={onlyBanner}>
                 <div>
                   <Toggle on={s.settings.shade ?? true} onChange={(shade) => set({ shade })} label={pp.heroShade} />
                   {!(s.settings.shade ?? true) && <p className="mt-1 text-xs leading-relaxed text-muted">{pp.heroShadeHint}</p>}
                 </div>
               </Blocked>
-              <Blocked when={notBanner || s.settings.height === "tall" || full || (s.settings.textPos ?? "center") !== "center"} why={notBanner ? onlyBanner : why(lang, `يعمل فقط مع غلاف بارتفاع عادي، ليس بعرض الصفحة، والنص «${pp.textPosCenter}».`, `Works only on a normal-height cover, not full page width, with the text at “${pp.textPosCenter}”.`)}>
+              <Blocked when={notBanner || s.settings.height === "tall" || full || !["center", "middle"].includes(s.settings.textPos ?? "center")} why={notBanner ? onlyBanner : why(lang, "يعمل فقط مع غلاف بارتفاع عادي، ليس بعرض الصفحة، والنص ليس في الأسفل.", "Works only on a normal-height cover, not full page width, with the text not at the bottom.")}>
                 <Toggle on={s.settings.orbs ?? true} onChange={(orbs) => set({ orbs })} label={pp.heroOrbs} />
               </Blocked>
               {/* the product cards show only on the plain banner with its words at the side (the same test as the storefront's Hero) */}
