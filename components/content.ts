@@ -4,15 +4,7 @@ import { STORE_PREFIX } from "./siteAddress";
 
 export type Lang = "en" | "ar";
 
-/**
- * Locale for every date and time on the site. Always the Gregorian calendar
- * (never Hijri) with Latin digits. "ar-EG" gives the month names يناير ... ديسمبر
- * (أكتوبر, نوفمبر), not the Levantine ones such as تشرين الأول.
- */
-export const dateLocale = (lang: Lang) => (lang === "ar" ? "ar-EG-u-ca-gregory-nu-latn" : "en-GB-u-ca-gregory");
-
-/** The brand is "Bastah" in English and "بسطة" in Arabic. */
-export const brandName = (lang: Lang) => (lang === "ar" ? "بسطة" : "Bastah");
+export { brandName } from "./brandName";
 
 /** One card on a report page. The kind decides how it is drawn. */
 export type ReportWidget = {
@@ -89,7 +81,6 @@ export type Content = {
         kicker: string;
         heading: [string, string];
         today: string;
-        currency: string;
         /* the sample amounts that drop into the till, in the order of the drawing: CliQ, Apple Pay, card, cash */
         orders: { amount: number }[];
         caption: string;
@@ -150,7 +141,6 @@ export type Content = {
       namePh: string;
       priceLabel: string;
       pricePh: string;
-      currency: string;
       shippingLabel: string;
       needsShipping: string;
       noShipping: string;
@@ -238,7 +228,7 @@ export type Content = {
       errName: string;
       errAddress: string;
     };
-    service: { label: string; hint: string; phoneLabel: string; phonePh: string; invalid: string; contact: string; useSame: string; registered: string; otherLabel: string; oneNeeded: string; waLabel: string; waHint: string; waOther: string; waEmpty: string; waInvalid: string; callLabel: string; callHint: string; callSame: string; callOther: string; callEmpty: string };
+    service: { label: string; hint: string; phoneLabel: string; phonePh: string; contact: string; useSame: string; registered: string; otherLabel: string; oneNeeded: string; waLabel: string; waHint: string; waOther: string; waEmpty: string; callLabel: string; callHint: string; callSame: string; callOther: string; callEmpty: string };
     link: {
       label: string;
       hint: string;
@@ -266,11 +256,10 @@ export type Content = {
     sampleToggle: string;
     sampleNote: string;
     soon: string;
-    currency: string;
     abandoned: { cards: string[]; rows: string[]; empty: string };
     noData: string;
     widgets: Record<"orders" | "customers" | "visits" | "payments" | "inventory", ReportWidget[]>;
-    help: Record<"totalSales" | "netSales" | "netProfit" | "totalCosts" | "discounts" | "cogs" | "shipping" | "taxes" | "fees" | "abandoned" | "lostRevenue" | "recovery" | "topProducts", { title: string; desc: string; formula?: string[] }>;
+    help: Record<"totalSales" | "netSales" | "netProfit" | "totalCosts" | "discounts" | "cogs" | "shipping" | "abandoned" | "lostRevenue" | "recovery" | "topProducts", { title: string; desc: string; formula?: string[] }>;
   };
   home: {
     pageTitle: string;
@@ -315,8 +304,9 @@ export type Content = {
     emptyOrders: string;
     /** the tour's sample orders (no store of his own to read): the mock-up's five */
     cartsTitle: string;
-    /** the carts no order has ended yet, which he can still remind (Marketing and Reports count every abandoned cart) */
-    cartsToday: string;
+    /** the carts no order has ended yet, which he can still remind (Marketing and Reports count every abandoned cart),
+        by the number above it */
+    cartsToday: { one: string; few: string; many: string };
     cartsWaiting: string;
     cartsRemind: string;
   };
@@ -370,11 +360,10 @@ export type Content = {
       shopSuspended: string; shopReactivated: string;
       paymentReceived: string; methods: { bank: string; cliq: string; cash: string; card: string };
       supportViewed: string;
-      /* a customer placed an order on the public store; {how}: how it is paid (orderHow, after ", "), empty in older
+      /* a customer placed an order on the public store; {how}: how it is paid (orderWords.ts howPaid, after ", "), empty in older
          notices that don't say. Never "test order": a cash order is a real order the Orders page and the sales count
          (NOTIF-007); a card or CliQ one waits for the customer to pay the merchant */
       orderPlaced: string;
-      orderHow: { cash: string; pickup: string; card: string; cliq: string };
       /* Bastah Ship delivered one of his orders, or could not ({note}: why, with its separator) */
       shipDelivered: string;
       shipFailed: string;
@@ -390,15 +379,20 @@ export type Content = {
       campaignStopped: string;
       /* his store took {max} orders in an hour (server/storeBusy.ts), so new customers are asked to try again shortly */
       storeBusy: string;
+      /* his free orders are used ({days} to choose a plan), and new orders paused after those days (server/freeStart.ts) */
+      freeUsed: string;
+      freePaused: string;
+      /* a customer asked to return products of an order */
+      returnRequested: string;
+      /* his plan ends soon or today, ended ({date}: its last paid day), and the day new orders pause, added after either
+         (server/planRenewals.ts); then that they are paused */
+      planEnding: string;
+      planEndsToday: string;
+      planLate: string;
+      planStops: string;
+      planPaused: string;
       /* a visitor's message from his store's contact form: {name} who, {contact} his email or phone (with its separator) */
       contactMessage: string;
-      /* his Wallet's commission payment: confirmed ({amount}) or not ({reason}: why, with its separator) */
-      commissionConfirmed: string;
-      commissionRejected: string;
-      /* Bastah answered his objection to the commission (#{case}): every order accepted, some, or none */
-      objectionAccepted: string;
-      objectionPartly: string;
-      objectionRejected: string;
       /* he turned it off himself in Settings */
       twoStepOffSelf: string;
       /* 2-step sign-in was turned on in Settings: its codes go to his email, or by WhatsApp to {to} (the number
@@ -413,7 +407,7 @@ export type Content = {
   };
   support: {
     title: string;
-    /* the page header (mock-up mps.js:1424): the eyebrow's group name and the title, its last word the accent word */
+    /* the page header: the eyebrow's group name and the title, its last word the accent word */
     eyebrow: string;
     h1: [string, string];
     /* a date of today in the list and the conversation: «اليوم · 5:53 م» (owner, 10 Dec) */
@@ -524,18 +518,18 @@ export const content: Record<Lang, Content> = {
   en: {
     dashboard: {
       revenueLabel: "Revenue this month",
-      revenue: "JOD 48,339",
+      revenue: "48,339 JOD",
       storeLabel: "Your store",
       orders: [
-        { name: "Layla A.", total: "JOD 128", status: "Paid" },
-        { name: "Omar K.", total: "JOD 245", status: "Pending" },
-        { name: "Noor S.", total: "JOD 96", status: "Shipped" },
+        { name: "Layla A.", total: "128 JOD", status: "Paid" },
+        { name: "Omar K.", total: "245 JOD", status: "Pending" },
+        { name: "Noor S.", total: "96 JOD", status: "Shipped" },
       ],
       products: [
-        { name: "Daily Backpack", price: "JOD 34" },
-        { name: "Steel Bottle", price: "JOD 11" },
-        { name: "Utility Jacket", price: "JOD 62" },
-        { name: "Canvas Cap", price: "JOD 14" },
+        { name: "Daily Backpack", price: "34 JOD" },
+        { name: "Steel Bottle", price: "11 JOD" },
+        { name: "Utility Jacket", price: "62 JOD" },
+        { name: "Canvas Cap", price: "14 JOD" },
       ],
     },
     signup: {
@@ -592,7 +586,6 @@ export const content: Record<Lang, Content> = {
           kicker: "Payments",
           heading: ["Customers pay ", "their way"],
           today: "Sales today",
-          currency: "JOD",
           orders: [{ amount: 23 }, { amount: 61 }, { amount: 37 }, { amount: 20 }],
           caption: "CliQ, cards, Apple Pay and cash on delivery.",
         },
@@ -663,7 +656,6 @@ export const content: Record<Lang, Content> = {
         namePh: "Enter the product name",
         priceLabel: "Price",
         pricePh: "Enter the product price",
-        currency: "JOD",
         shippingLabel: "Shipping",
         needsShipping: "Requires shipping",
         noShipping: "No shipping needed",
@@ -728,7 +720,7 @@ export const content: Record<Lang, Content> = {
         pickupHint: "Customers who choose pickup pay no shipping fee. You can turn this off at any time.",
         modes: [
           { title: "I have my own delivery", desc: "A courier or delivery company I already work with." },
-          { title: "Use Bastah Ship", desc: "Our own delivery service. One flat price for every order." },
+          { title: "Use Bastah Ship", desc: "Our own delivery service. A set price per order, by delivery speed." },
         ],
         seenName: "Bastah Ship",
         /* Bastah Ship's price, the line under it, its pickup cities and its points are platform settings Bastah's staff
@@ -750,7 +742,6 @@ export const content: Record<Lang, Content> = {
         hint: "Add the number you want to receive your customers' inquiries on.",
         phoneLabel: "Phone number",
         phonePh: "7X XXX XXXX",
-        invalid: "Enter a valid mobile number, e.g. 0791234567",
         contact: "Contact us",
         useSame: "Use the same number registered in your account",
         registered: "Registered number",
@@ -760,7 +751,6 @@ export const content: Record<Lang, Content> = {
         waEmpty: "Leave it empty if you don't use WhatsApp, and add a phone number for calls.",
         waHint: "Customers message you on it from the WhatsApp button in your store footer and on product pages.",
         waOther: "WhatsApp number",
-        waInvalid: "Enter a valid mobile number for WhatsApp, e.g. 0791234567",
         callLabel: "Phone number for calls",
         callHint: "If you want customers to call you. It shows beside WhatsApp in your store footer.",
         callSame: "Same number as WhatsApp",
@@ -790,11 +780,10 @@ export const content: Record<Lang, Content> = {
       refresh: "Refresh",
       updated: "Updated at",
       summary: "Summary",
-      rows: ["Gross sales", "Discounts", "Net sales", "Cost of goods sold", "Free delivery you paid for", "Taxes", "Payment fees", "Total costs", "Net profit"],
+      rows: ["Gross sales", "Discounts", "Net sales", "Cost of goods sold", "Free delivery you paid for", "Total costs", "Net profit"],
       sampleToggle: "Preview with sample data",
       sampleNote: "Sample data, not real sales",
       soon: "This report is coming soon in this prototype.",
-      currency: "JOD",
       abandoned: {
         cards: ["Abandoned carts", "Potential lost revenue", "Recovery rate", "Most products added to abandoned carts"],
         rows: ["Carts recovered", "Reminders sent"],
@@ -844,13 +833,11 @@ export const content: Record<Lang, Content> = {
           formula: ["Gross sales", "=", "Product price", "×", "Quantity"],
         },
         netSales: { title: "Net sales", desc: "What the products sold came to after discounts, without delivery fees.", formula: ["Net sales", "=", "Gross sales", "−", "Discounts"] },
-        netProfit: { title: "Net profit", desc: "What you keep of your net sales after the cost of the products, Bastah's commission and the free delivery you paid for. Delivery fees customers paid aren't in it.", formula: ["Net profit", "=", "Net sales", "−", "Total costs"] },
-        totalCosts: { title: "Total costs", desc: "The costs of these sales: the cost of the products sold, Bastah's commission and the free delivery you paid for. Delivery fees customers paid pass on to the courier, so they aren't a cost." },
+        netProfit: { title: "Net profit", desc: "What you keep of your net sales after the cost of the products and the free delivery you paid for. Delivery fees customers paid aren't in it.", formula: ["Net profit", "=", "Net sales", "−", "Total costs"] },
+        totalCosts: { title: "Total costs", desc: "The costs of these sales: the cost of the products sold and the free delivery you paid for. Delivery fees customers paid pass on to the courier, so they aren't a cost." },
         discounts: { title: "Discounts", desc: "What discount codes and offers took off the products. A free delivery isn't a discount here." },
         cogs: { title: "Cost of goods sold", desc: "What the products you sold cost you, from the cost saved with each product on the order the day it sold." },
         shipping: { title: "Free delivery you paid for", desc: "The delivery fees a free delivery discount waived, which you still pay the courier: exact with Bastah Ship, an estimate with your own courier." },
-        taxes: { title: "Taxes", desc: "Taxes collected or owed on these sales." },
-        fees: { title: "Payment fees", desc: "Fees charged by payment providers on each order." },
         abandoned: { title: "Abandoned carts", desc: "Carts where a customer added products but left without completing the order, in the selected period." },
         lostRevenue: { title: "Potential lost revenue", desc: "The total value of the items left in abandoned carts. These are sales you can still win back." },
         recovery: {
@@ -898,7 +885,7 @@ export const content: Record<Lang, Content> = {
       cols: ["#", "Customer", "Payment", "Status", "Total"],
       emptyOrders: "Data will appear here once it's available.",
       cartsTitle: "Abandoned carts",
-      cartsToday: "carts you can remind today",
+      cartsToday: { one: "cart you can remind today", few: "carts you can remind today", many: "carts you can remind today" },
       cartsWaiting: "Sales waiting in carts",
       cartsRemind: "Send a reminder",
     },
@@ -962,11 +949,10 @@ export const content: Record<Lang, Content> = {
         documentOther: "Your document “{name}”: {status}{note}",
         shopSuspended: "Your store was suspended{reason}",
         shopReactivated: "Your store is open again",
-        paymentReceived: "Bastah received your payment of {amount} JOD by {method}",
+        paymentReceived: "Bastah received your payment of {amount} by {method}",
         methods: { bank: "bank transfer", cliq: "CliQ", cash: "cash", card: "card" },
         supportViewed: "Bastah support opened your store to help you",
-        orderPlaced: "New order #{number} from {name}: {total} JOD{how}",
-        orderHow: { cash: "cash on delivery", pickup: "cash on pickup", card: "awaiting payment by card", cliq: "awaiting payment by CliQ" },
+        orderPlaced: "New order #{number} from {name}: {total}{how}",
         shipDelivered: "Bastah Ship delivered order #{number}",
         shipFailed: "Bastah Ship couldn't deliver order #{number}{note}",
         shipCityGone: "Bastah Ship no longer picks up from {city}. Choose another pickup city on Delivery options so your orders can be collected.",
@@ -975,13 +961,16 @@ export const content: Record<Lang, Content> = {
         lowStock: "“{name}” is almost out of stock: {left} left",
         outOfStock: "“{name}” has run out. Customers can't order it until you add more.",
         campaignStopped: "Bastah stopped your campaign “{subject}” while it was sending. Customers it hadn't reached yet won't get it. Contact support to know why.",
+        freeUsed: "Your {orders} free orders are used. You have {days} to choose a plan, and your store keeps selling meanwhile.",
+        returnRequested: "New return request for order #{number}",
+        freePaused: "New orders in your store are paused. Choose a plan and they start again.",
+        planEnding: "Your plan ends on {date}. Renew it so your store keeps taking orders.",
+        planEndsToday: "Your plan ends today. Renew it so your store keeps taking orders.",
+        planLate: "Your plan's paid time ended on {date}. Renew it.",
+        planStops: " New orders pause on {date} if it isn't renewed.",
+        planPaused: "New orders in your store are paused because your plan wasn't renewed. Renew it and they start again.",
         storeBusy: "Your store reached {max} orders in an hour, so new customers are being asked to try again shortly.",
         contactMessage: "New message from {name}{contact}",
-        commissionConfirmed: "Bastah confirmed your commission payment of {amount} JOD",
-        commissionRejected: "Bastah couldn't confirm your commission payment{reason}",
-        objectionAccepted: "Bastah accepted your objection #{case} to the commission",
-        objectionPartly: "Bastah partly accepted your objection #{case} to the commission",
-        objectionRejected: "Bastah turned down your objection #{case} to the commission",
         twoStepOffSelf: "2-step sign-in was turned off on your account in Settings. You can turn it on again there. If this wasn't you, change your password now.",
         twoStepOnEmail: "2-step sign-in was turned on for your account in Settings: sign-in codes now go to your email. If this wasn't you, change your password now and contact Bastah support.",
         twoStepOnPhone: "2-step sign-in was turned on for your account in Settings: sign-in codes now go on WhatsApp to {to}. If this wasn't you, change your password now and contact Bastah support.",
@@ -1165,7 +1154,6 @@ export const content: Record<Lang, Content> = {
           kicker: "المدفوعات",
           heading: ["عملاؤك يدفعون ", "بطريقتهم"],
           today: "مبيعات اليوم",
-          currency: "د.أ",
           orders: [{ amount: 23 }, { amount: 61 }, { amount: 37 }, { amount: 20 }],
           caption: "كليك وبطاقات وApple Pay والدفع عند الاستلام.",
         },
@@ -1236,10 +1224,9 @@ export const content: Record<Lang, Content> = {
         namePh: "أدخل اسم المنتج",
         priceLabel: "السعر",
         pricePh: "أدخل سعر المنتج",
-        currency: "د.أ",
         shippingLabel: "الشحن",
-        needsShipping: "يتطلب شحن",
-        noShipping: "لا يتطلب شحن",
+        needsShipping: "يتطلب شحنًا",
+        noShipping: "لا يتطلب شحنًا",
         weightLabel: "وزن المنتج",
         weightPh: "أدخل وزن المنتج",
         kg: "كيلوغرام",
@@ -1301,13 +1288,13 @@ export const content: Record<Lang, Content> = {
         pickupHint: "العميل الذي يختار الاستلام من المتجر لا يدفع رسوم شحن. يمكنك إيقاف هذا الخيار في أي وقت.",
         modes: [
           { title: "لدي طريقة توصيل خاصة", desc: "شركة توصيل أو شخص أتعامل معه بالفعل." },
-          { title: "استخدم شحن بسطة", desc: "خدمة التوصيل الخاصة بنا، بسعر ثابت لكل طلب." },
+          { title: "استخدم شحن بسطة", desc: "خدمة التوصيل الخاصة بنا، بسعر محدد لكل طلب حسب سرعة التوصيل." },
         ],
         seenName: "شحن بسطة",
         perOrder: "لكل طلب",
         cityLabel: "مدينة الاستلام",
         cityPh: "اختر المدينة",
-        allCities: ["عمّان", "إربد", "الزرقاء", "البلقاء", "مأدبا", "الكرك", "الطفيلة", "معان", "العقبة", "جرش", "عجلون", "المفرق", "السلط"],
+        allCities: ["عمّان", "إربد", "الزرقاء", "البلقاء", "مادبا", "الكرك", "الطفيلة", "معان", "العقبة", "جرش", "عجلون", "المفرق", "السلط"],
         addressLabel: "عنوان الاستلام",
         addressPh: "الشارع، رقم المبنى، أقرب معلم",
         previewSeen: "هكذا سيظهر شحن بسطة في حسابك",
@@ -1321,7 +1308,6 @@ export const content: Record<Lang, Content> = {
         hint: "أضف الرقم الذي تود استخدامه لتلقّي استفسارات عملائك.",
         phoneLabel: "رقم الجوال",
         phonePh: "7X XXX XXXX",
-        invalid: "أدخل رقم جوال صحيح، مثل 0791234567",
         contact: "تواصل معنا",
         useSame: "استخدام نفس الرقم المسجَّل في حسابك",
         registered: "الرقم المسجّل",
@@ -1331,7 +1317,6 @@ export const content: Record<Lang, Content> = {
         waEmpty: "اتركه فارغًا إن كنت لا تستخدم واتساب، وأضف رقمًا للاتصال.",
         waHint: "يراسلك العملاء عليه من زر واتساب في تذييل متجرك وصفحات المنتجات.",
         waOther: "رقم واتساب",
-        waInvalid: "أدخل رقم جوال صحيح لواتساب، مثل 0791234567",
         callLabel: "رقم للاتصال",
         callHint: "إن أردت أن يتصل بك العملاء هاتفيًا. يظهر بجانب واتساب في تذييل متجرك.",
         callSame: "نفس رقم واتساب",
@@ -1361,11 +1346,10 @@ export const content: Record<Lang, Content> = {
       refresh: "تحديث",
       updated: "آخر تحديث",
       summary: "الملخص",
-      rows: ["إجمالي المبيعات", "الخصومات", "صافي المبيعات", "تكلفة المنتجات المباعة", "توصيل مجاني تحمّلته", "الضرائب", "رسوم الدفع الإلكتروني", "إجمالي التكاليف", "صافي الأرباح"],
+      rows: ["إجمالي المبيعات", "الخصومات", "صافي المبيعات", "تكلفة المنتجات المباعة", "توصيل مجاني تحمّلته", "إجمالي التكاليف", "صافي الأرباح"],
       sampleToggle: "معاينة ببيانات تجريبية",
       sampleNote: "بيانات تجريبية وليست مبيعات حقيقية",
       soon: "هذا التقرير قادم قريبًا في هذا النموذج الأولي.",
-      currency: "د.أ",
       abandoned: {
         cards: ["عدد السلات المتروكة", "الدخل المحتمل فقدانه من السلات المتروكة", "نسبة الاسترداد", "أكثر المنتجات إضافة للسلات المتروكة"],
         rows: ["سلات تم استردادها", "تذكيرات تم إرسالها"],
@@ -1414,18 +1398,16 @@ export const content: Record<Lang, Content> = {
           formula: ["إجمالي المبيعات", "=", "سعر المنتج", "×", "الكمية"],
         },
         netSales: { title: "صافي المبيعات", desc: "قيمة المنتجات المباعة بعد الخصومات، دون رسوم التوصيل.", formula: ["صافي المبيعات", "=", "إجمالي المبيعات", "−", "الخصومات"] },
-        netProfit: { title: "صافي الأرباح", desc: "ما يبقى لك من صافي المبيعات بعد تكلفة المنتجات وعمولة بسطة والتوصيل المجاني الذي تحمّلته. رسوم التوصيل التي دفعها العملاء لا تدخل فيه.", formula: ["صافي الأرباح", "=", "صافي المبيعات", "−", "إجمالي التكاليف"] },
-        totalCosts: { title: "إجمالي التكاليف", desc: "تكاليف هذه المبيعات: تكلفة المنتجات المباعة، وعمولة بسطة، والتوصيل المجاني الذي تحمّلته. رسوم التوصيل التي دفعها العملاء تمرّ إلى شركة التوصيل، فليست تكلفة." },
+        netProfit: { title: "صافي الأرباح", desc: "ما يبقى لك من صافي المبيعات بعد تكلفة المنتجات والتوصيل المجاني الذي تحمّلته. رسوم التوصيل التي دفعها العملاء لا تدخل فيه.", formula: ["صافي الأرباح", "=", "صافي المبيعات", "−", "إجمالي التكاليف"] },
+        totalCosts: { title: "إجمالي التكاليف", desc: "تكاليف هذه المبيعات: تكلفة المنتجات المباعة والتوصيل المجاني الذي تحمّلته. رسوم التوصيل التي دفعها العملاء تمرّ إلى شركة التوصيل، فليست تكلفة." },
         discounts: { title: "الخصومات", desc: "ما خصمته أكواد الخصم والعروض من المنتجات. التوصيل المجاني ليس خصمًا هنا." },
         cogs: { title: "تكلفة المنتجات المباعة", desc: "ما كلّفتك المنتجات التي بعتها، من التكلفة المحفوظة مع كل منتج في الطلب يوم بيعه." },
         shipping: { title: "توصيل مجاني تحمّلته", desc: "رسوم التوصيل التي أعفى منها خصم توصيل مجاني، وتدفعها أنت لشركة التوصيل: دقيقة مع شحن بسطة، وتقديرية مع مندوبك الخاص." },
-        taxes: { title: "الضرائب", desc: "الضرائب المحصّلة أو المستحقة على هذه المبيعات." },
-        fees: { title: "رسوم الدفع الإلكتروني", desc: "الرسوم التي تفرضها جهات الدفع على كل طلب." },
         abandoned: { title: "عدد السلات المتروكة", desc: "السلات التي أضاف فيها العميل منتجات ثم غادر دون إتمام الطلب، خلال الفترة المحددة." },
         lostRevenue: { title: "الدخل المحتمل فقدانه", desc: "القيمة الإجمالية للمنتجات المتروكة في السلات. هذه مبيعات ما زال بإمكانك استعادتها." },
         recovery: {
           title: "نسبة الاسترداد",
-          desc: "نسبة السلات المتروكة التي تحولت لاحقاً إلى طلبات، سواء أُرسل لها تذكير أم لا.",
+          desc: "نسبة السلات المتروكة التي تحولت لاحقًا إلى طلبات، سواء أُرسل لها تذكير أم لا.",
           formula: ["نسبة الاسترداد", "=", "السلات المستردة", "÷", "السلات المتروكة", "×", "100"],
         },
         topProducts: { title: "أكثر المنتجات إضافة للسلات المتروكة", desc: "المنتجات التي تبقى في السلات المتروكة أكثر من غيرها. ابدأ بها عند إرسال التذكيرات أو العروض." },
@@ -1468,9 +1450,9 @@ export const content: Record<Lang, Content> = {
       cols: ["#", "العميل", "الدفع", "الحالة", "المجموع"],
       emptyOrders: "ستظهر البيانات هنا عند توفّرها.",
       cartsTitle: "السلات المتروكة",
-      cartsToday: "سلة يمكنك تذكير أصحابها اليوم",
+      cartsToday: { one: "سلة يمكنك تذكير أصحابها اليوم", few: "سلات يمكنك تذكير أصحابها اليوم", many: "سلة يمكنك تذكير أصحابها اليوم" },
       cartsWaiting: "مبيعات تنتظر في السلات",
-      cartsRemind: "أرسل تذكيراً",
+      cartsRemind: "أرسل تذكيرًا",
     },
     marketing: {
       menu: ["السلات المتروكة", "الخصومات", "حملات تسويقية", "تذكيرات إعادة الشراء", "إشعارات العملاء"],
@@ -1532,11 +1514,10 @@ export const content: Record<Lang, Content> = {
         documentOther: "مستندك «{name}»: {status}{note}",
         shopSuspended: "تم إيقاف متجرك{reason}",
         shopReactivated: "عاد متجرك للعمل",
-        paymentReceived: "استلمت بسطة دفعتك بقيمة {amount} د.أ عبر {method}",
+        paymentReceived: "استلمت بسطة دفعتك بقيمة {amount} عبر {method}",
         methods: { bank: "تحويل بنكي", cliq: "كليك", cash: "نقدًا", card: "بطاقة" },
         supportViewed: "فتح فريق دعم بسطة متجرك لمساعدتك",
-        orderPlaced: "طلب جديد رقم {number} من {name}: {total} د.أ{how}",
-        orderHow: { cash: "الدفع عند الاستلام", pickup: "الدفع نقدًا عند الاستلام من المتجر", card: "بانتظار الدفع بالبطاقة", cliq: "بانتظار الدفع عبر كليك" },
+        orderPlaced: "طلب جديد رقم {number} من {name}: {total}{how}",
         shipDelivered: "سلّم شحن بسطة الطلب رقم {number}",
         shipFailed: "تعذّر على شحن بسطة تسليم الطلب رقم {number}{note}",
         shipCityGone: "لم يعد شحن بسطة يستلم الطلبات من {city}. اختر مدينة استلام أخرى في خيارات التوصيل ليتمكّن من استلام طلباتك.",
@@ -1545,13 +1526,16 @@ export const content: Record<Lang, Content> = {
         lowStock: "قاربت كمية «{name}» على النفاد: بقي {left}",
         outOfStock: "نفدت كمية «{name}». لن يستطيع العملاء طلبه حتى تضيف كمية جديدة.",
         campaignStopped: "أوقفت بسطة حملتك «{subject}» أثناء إرسالها. لن تصل إلى العملاء الذين لم تصلهم بعد. تواصل مع الدعم لمعرفة السبب.",
+        freeUsed: "استخدمت طلباتك المجانية ({orders}). المدة لاختيار باقة: {days}، ومتجرك يبيع كالمعتاد خلالها.",
+        returnRequested: "طلب إرجاع جديد للطلب رقم {number}",
+        freePaused: "الطلبات الجديدة في متجرك متوقفة مؤقتًا. اختر باقة لتعود.",
+        planEnding: "تنتهي باقتك يوم {date}. جدّدها ليبقى متجرك يستقبل الطلبات.",
+        planEndsToday: "تنتهي باقتك اليوم. جدّدها ليبقى متجرك يستقبل الطلبات.",
+        planLate: "انتهت المدة المدفوعة من باقتك يوم {date}. جدّدها.",
+        planStops: " إن لم تُجدَّد، تتوقف الطلبات الجديدة يوم {date}.",
+        planPaused: "الطلبات الجديدة في متجرك متوقفة مؤقتًا لأن باقتك لم تُجدَّد. جدّدها لتعود.",
         storeBusy: "وصل متجرك إلى {max} طلب خلال ساعة، لذلك يُطلب من العملاء الجدد المحاولة مرة أخرى بعد قليل.",
         contactMessage: "رسالة جديدة من {name}{contact}",
-        commissionConfirmed: "أكّدت بسطة دفعة العمولة بقيمة {amount} د.أ",
-        commissionRejected: "لم تتمكّن بسطة من تأكيد دفعة العمولة{reason}",
-        objectionAccepted: "قبلت بسطة اعتراضك #{case} على العمولة",
-        objectionPartly: "قبلت بسطة اعتراضك #{case} على العمولة جزئيًا",
-        objectionRejected: "لم تقبل بسطة اعتراضك #{case} على العمولة",
         twoStepOffSelf: "أُوقف التحقق بخطوتين في حسابك من الإعدادات. يمكنك تشغيله من جديد من هناك. إذا لم تكن أنت، فغيّر كلمة المرور الآن.",
         twoStepOnEmail: "شُغّل التحقق بخطوتين في حسابك من الإعدادات: تصل رموز الدخول الآن إلى بريدك. إذا لم تكن أنت، فغيّر كلمة المرور الآن وتواصل مع دعم بسطة.",
         twoStepOnPhone: "شُغّل التحقق بخطوتين في حسابك من الإعدادات: تصل رموز الدخول الآن عبر واتساب إلى {to}. إذا لم تكن أنت، فغيّر كلمة المرور الآن وتواصل مع دعم بسطة.",

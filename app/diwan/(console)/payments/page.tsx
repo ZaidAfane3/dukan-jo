@@ -2,17 +2,19 @@
 
 import { useRef, useState } from "react";
 import { shaped, typedText, useListScroll, useListState } from "@/components/diwan/useListState";
-import { METHODS, MethodBadge, methodText, PayLogo, Select, ShopAndOwner, ShopOnly, todayJo, useUrlParam } from "@/components/diwan/shopBits";
-import { Btn, card, DataTable, downloadCsv, field, Loaded, LoadMore, PageHead, send, td, useApi, useFmt, useMore, useT } from "@/components/diwan/ui";
+import { MethodBadge, MethodSelect, ShopAndOwner, ShopOnly, useUrlParam } from "@/components/diwan/shopBits";
+import { Btn, card, DataTable, downloadCsv, field, Loaded, LoadMore, PageHead, send, td, useFmt, useMore, useT } from "@/components/diwan/ui";
 import { tell } from "@/components/diwan/dialogs";
+import { cutNote } from "@/components/diwan/exportCut";
 import { askOwnPassword, passwordAgainWords } from "@/components/diwan/passwordAgain";
 import { PaymentsSkeleton } from "@/components/diwan/skeletons";
 import { EditPaymentDialog } from "@/components/diwan/PaymentEdit";
-import { OpenCommissionObjections, WaitingCommissionNotices, type OpenObjections, type WaitingNotices } from "@/components/diwan/ShopCommission";
 import { FilterBar } from "@/components/diwan/Filters";
 import type { Bi } from "@/components/storefront/config";
 import { findTheme } from "@/components/themes";
 import { THEME_CHECKOUT_CHARGES } from "@/components/diwan/platformSettings";
+import { storeToday } from "@/components/jordanTime";
+import { SEARCH_BOX_MAX } from "@/components/limits";
 
 type Pay = {
   /* a payment staff marked as received, or a theme bought in the theme store */
@@ -35,9 +37,6 @@ type Pay = {
   theme_id: string | null;
   /* the theme store's name for it (catalog_themes); empty for a code theme whose name Diwan never changed */
   theme_name: Bi | null;
-  /* a marked payment's: "commission" when it pays Bastah's commission (only those lower what the store owes on its
-     Wallet), else empty */
-  purpose: string | null;
 };
 /* a card with a little less room inside (a second padding class would lose to the card's own p-5) */
 const tile = card.replace("p-5", "p-4");
@@ -57,8 +56,8 @@ type Data = {
 };
 
 /* The page's tabs, kept in the address (?tab=) so a tab can be linked: everything, the payments staff marked as received
-   (a store's page, "Mark as paid"), and the themes merchants bought in the theme store. Bastah has no plans, so these
-   two are everything stores could pay it today; while the theme checkout takes no money (THEME_CHECKOUT_CHARGES) a theme
+   (a store's page, "Mark as paid"), and the themes merchants bought in the theme store. A plan's month is paid by the
+   first kind (nothing is charged online); while the theme checkout takes no money (THEME_CHECKOUT_CHARGES) a theme
    bought is shown as chosen and not charged, and is not in the totals. */
 const TABS = ["", "store", "themes"] as const;
 type Tab = (typeof TABS)[number];
@@ -98,21 +97,17 @@ export default function PaymentsPage() {
   const setQ = (x: string) => setList({ q: x });
   const params = new URLSearchParams({ ...(kind ? { kind } : {}), ...(shop ? { shop } : {}), ...(method ? { method } : {}), ...(from ? { from } : {}), ...(to ? { to } : {}), ...(q.trim() ? { q: q.trim() } : {}) });
   const s = useMore<Data>(`/api/diwan/payments?${params}`, (d, n) => (n < d.pages ? `page=${n + 1}` : null));
-  /* the commission payments waiting for confirmation and the open objections, shown above the list when there are any */
-  const waiting = useApi<WaitingNotices>("/api/diwan/commission-notices");
-  const objections = useApi<OpenObjections>("/api/diwan/commission-objections");
-  const firstLoad = (x: { data: unknown; error: string | null; loading: boolean }) => x.loading && !x.data && !x.error;
   useListScroll(s);
   const pickMethod = (m: string) => setMethod(m);
   /* no payment and no theme at all (kinds counts both, for the same store), not "none match": the tabs, search and
      filters hide until there is one (owner, 16 Dec 2026: nothing to filter, only the empty state) */
   const nothingAtAll = !!s.data && s.data.kinds.payment + s.data.kinds.theme === 0 && !method && !from && !to && !q.trim();
+  /* the counts are taken after the search and the dates, so an empty list is "none match" while any filter is set */
+  const narrowed = !!(method || from || to || q.trim());
   const whatFor = (r: Pay) =>
     r.kind === "theme"
       ? t(`Theme: ${themeLabel(t, r)}`, `ثيم: ${themeLabel(t, r)}`)
-      : r.purpose === "commission"
-        ? t("Payment: Bastah's commission", "دفعة: عمولة بسطة")
-        : t("Payment: not the commission", "دفعة: ليست للعمولة");
+      : t("Payment", "دفعة");
   /* a theme bought while its checkout takes no money: its listed price, and that nothing was charged */
   const notCharged = (r: Pay) => r.kind === "theme" && !THEME_CHECKOUT_CHARGES;
 
@@ -162,13 +157,15 @@ export default function PaymentsPage() {
         return;
       }
       saveCsv(j.rows as Pay[]);
+      const cut = cutNote(t, j.rows.length, j.count);
+      if (cut) await tell(cut);
     } finally {
       exportBusy.current = false;
       setExporting(false);
     }
   };
   const saveCsv = (rows: Pay[]) =>
-    downloadCsv(`bastah-payments-${todayJo()}.csv`, [
+    downloadCsv(`bastah-payments-${storeToday()}.csv`, [
       ["kind", "id", "store id", "store number", "store", "owner", "email", "paid on", "amount JOD", "listed price JOD (not charged)", "method", "what for", "theme", "reference", "marked by", "note"],
       ...rows.map((r) => [
         r.kind !== "theme" ? "marked payment" : notCharged(r) ? "theme chosen (not charged)" : "theme purchase",
@@ -228,7 +225,7 @@ export default function PaymentsPage() {
         search={
           <input
             type="search"
-            maxLength={100}
+            maxLength={SEARCH_BOX_MAX}
             value={q}
             onChange={(e) => (setQ(e.target.value))}
             placeholder={t("Store or its number, reference, or the full email or mobile", "المتجر أو رقمه، المرجع، أو البريد أو الهاتف كاملًا")}
@@ -240,13 +237,7 @@ export default function PaymentsPage() {
         <div className="grid gap-2 sm:grid-cols-3">
           <label className="block text-sm">
             <span className="mb-1 block text-muted">{t("Method", "الطريقة")}</span>
-            <Select
-              label={t("Method", "الطريقة")}
-              value={method}
-              onChange={pickMethod}
-              className="w-full"
-              options={[{ value: "", label: t("Every method", "كل الطرق") }, ...METHODS.map((m) => ({ value: m, label: methodText(t, m) }))]}
-            />
+            <MethodSelect value={method} onChange={pickMethod} all={t("Every method", "كل الطرق")} />
           </label>
           <label className="block text-sm">
             <span className="mb-1 block text-muted">{t("Paid from", "مدفوعة من")}</span>
@@ -260,13 +251,9 @@ export default function PaymentsPage() {
       </FilterBar>
       )}
 
-      <WaitingCommissionNotices s={waiting} />
-      <OpenCommissionObjections s={objections} />
-
       <ShopOnly id={shop} name={s.data?.shopName} number={s.data?.shopNumber} onClear={() => setShop("")} />
 
-      {/* the list waits for the two boxes above it the first time, so it doesn't move down when they arrive */}
-      <Loaded s={firstLoad(waiting) || firstLoad(objections) ? { ...s, data: null, error: null } : s} skeleton={<PaymentsSkeleton />}>
+      <Loaded s={s} skeleton={<PaymentsSkeleton />}>
         {(d) => (
           <div className="space-y-6">
             {tab === "themes" && !THEME_CHECKOUT_CHARGES ? (
@@ -301,10 +288,7 @@ export default function PaymentsPage() {
                         onClick={() => pickMethod(on ? "" : m.method)}
                         className={`${on ? tileOn : tile} text-start transition hover:ring-primary/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary`}
                       >
-                        <span className="flex items-center gap-2.5 text-sm font-semibold">
-                          <PayLogo method={m.method} className="h-9 w-14" />
-                          {methodText(t, m.method)}
-                        </span>
+                        <span className="flex min-h-9 items-center"><MethodBadge method={m.method} size={26} className="text-sm" /></span>
                         <span className="mt-3 block text-2xl font-extrabold tabular-nums tracking-tight">{f.jod(m.total)}</span>
                         <span className="mt-1 block text-xs text-muted">
                           {f.count(m.count, ["payment", "payments"], { one: "دفعة واحدة", two: "دفعتان", few: "دفعات", many: "دفعة" })} · {f.count(m.stores, ["store", "stores"], { one: "متجر واحد", two: "متجران", few: "متاجر", many: "متجرًا" })}
@@ -343,7 +327,7 @@ export default function PaymentsPage() {
                     THEME_CHECKOUT_CHARGES ? t("Price", "السعر") : t("Listed price", "السعر المعروض"),
                     t("Method", "الطريقة"), t("Paid through", "طريقة الدفع"),
                   ]}
-                  empty={!d.rows.length && (d.kinds.theme ? t("No theme purchases match.", "لا توجد مشتريات ثيمات مطابقة.") : t("No themes bought yet.", "لم تُشترَ أي ثيمات بعد."))}
+                  empty={!d.rows.length && (narrowed || d.kinds.theme ? t("No theme purchases match.", "لا توجد مشتريات ثيمات مطابقة.") : t("No themes bought yet.", "لم تُشترَ أي ثيمات بعد."))}
                 >
                   {d.rows.map((r) => (
                     <tr key={`${r.kind}-${r.id}`}>
@@ -355,7 +339,7 @@ export default function PaymentsPage() {
                       <td className={`${td} min-w-[10rem] font-medium`}>{themeLabel(t, r)}</td>
                       <td className={`${td} whitespace-nowrap tabular-nums`}>{f.jod(r.amount)}</td>
                       <td className={td}>
-                        {notCharged(r) ? <span className="text-muted">—</span> : <MethodBadge method={r.method} />}
+                        {notCharged(r) ? <span className="text-muted">-</span> : <MethodBadge method={r.method} />}
                       </td>
                       <td className={`${td} whitespace-nowrap text-muted`}>
                         {notCharged(r)
@@ -378,7 +362,7 @@ export default function PaymentsPage() {
                     t("Note", "ملاحظة"),
                     "",
                   ]}
-                  empty={!d.rows.length && (d.all.count ? t("No payments match.", "لا توجد مدفوعات مطابقة.") : t("No payments yet.", "لا توجد مدفوعات بعد."))}
+                  empty={!d.rows.length && (narrowed || d.all.count ? t("No payments match.", "لا توجد مدفوعات مطابقة.") : t("No payments yet.", "لا توجد مدفوعات بعد."))}
                 >
                   {d.rows.map((r) => (
                     <tr key={`${r.kind}-${r.id}`}>
@@ -398,13 +382,13 @@ export default function PaymentsPage() {
                         )}
                       </td>
                       <td className={td}>
-                        {notCharged(r) ? <span className="text-muted">—</span> : <MethodBadge method={r.method} />}
+                        {notCharged(r) ? <span className="text-muted">-</span> : <MethodBadge method={r.method} />}
                       </td>
                       <td className={`${td} whitespace-nowrap`} dir="ltr">
-                        {r.reference || "—"}
+                        {r.reference || "-"}
                       </td>
-                      <td className={`${td} whitespace-nowrap`}>{r.marked_by ?? (r.kind === "theme" ? t("Theme store", "متجر الثيمات") : "—")}</td>
-                      <td className={`${td} min-w-[10rem] max-w-[18rem] break-words`} dir="auto">{r.note || "—"}</td>
+                      <td className={`${td} whitespace-nowrap`}>{r.marked_by ?? (r.kind === "theme" ? t("Theme store", "متجر الثيمات") : "-")}</td>
+                      <td className={`${td} min-w-[10rem] max-w-[18rem] break-words ltr:text-left rtl:text-right`} dir="auto">{r.note || "-"}</td>
                       <td className={`${td} text-end`}>
                         {r.kind === "payment" && (
                           <Btn kind="ghost" className="h-8 px-3 text-xs" onClick={() => setEditing(r.id)}>

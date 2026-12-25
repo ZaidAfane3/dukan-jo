@@ -20,7 +20,6 @@ import { reportCsv, reportTable, type SavedReport } from "./reportFiles";
 import type { OrderFacts } from "./orderFacts";
 import type { Product } from "./records";
 
-const RATE = 250;
 /* 31 Dec 2026, noon in Amman (UTC+3) */
 const NOW = new Date("2026-12-31T12:00:00+03:00");
 const t = (day: string, hm = "12:00") => new Date(`${day}T${hm}:00+03:00`).getTime();
@@ -36,16 +35,16 @@ const pay = (from: string, to: string, at: number): HistoryRow => ({ field: "pay
 type Fixture = { row: Record<string, unknown>; history: HistoryRow[]; refunds?: RefundRow[] };
 
 /* store orders as GET /api/orders sends them (server/storeOrders.ts merchantRow) */
-const store = (serverId: string, n: number, o: Record<string, unknown>): Record<string, unknown> => ({ serverId, id: n, customer: `C${n}`, phone: "0790000000", fulfil: "delivery", commissionBp: RATE, ...o });
+const store = (serverId: string, n: number, o: Record<string, unknown>): Record<string, unknown> => ({ serverId, id: n, customer: `C${n}`, phone: "0790000000", fulfil: "delivery", ...o });
 const STORE: Fixture[] = [
   /* placed 28 Nov, delivered (cash: paid with it) 2 Dec: a December sale */
   {
-    row: store("11", 1001, { total: 75, status: "delivered", items: [{ id: 1, name: "Oud", qty: 2, price: 40, cost: 12 }], discount: 8, coupon: { code: "EID8", discount: 8 }, delivery: 3, pay: "cash", payment: "paid", created: t("2026-11-28", "10:00"), commissionAt: t("2026-12-02", "09:00"), doneAt: t("2026-12-02", "09:00") }),
+    row: store("11", 1001, { total: 75, status: "delivered", items: [{ id: 1, name: "Oud", qty: 2, price: 40, cost: 12 }], discount: 8, coupon: { code: "EID8", discount: 8 }, delivery: 3, pay: "cash", payment: "paid", created: t("2026-11-28", "10:00"), doneAt: t("2026-12-02", "09:00") }),
     history: [st(null, "pending", t("2026-11-28", "10:00")), st("pending", "processing", t("2026-11-29")), st("processing", "delivered", t("2026-12-02", "09:00")), pay("test", "paid", t("2026-12-02", "09:00"))],
   },
   /* a card order delivered 4 Dec but its payment marked received only on 8 Dec: sold on 8 Dec; free delivery waived 3.000 */
   {
-    row: store("12", 1002, { total: 25, status: "delivered", items: [{ id: 2, name: "Musk", qty: 1, price: 25, cost: 10 }], delivery: 0, pay: "card", payment: "paid", created: t("2026-12-03"), commissionAt: t("2026-12-04"), doneAt: t("2026-12-04"), facts: { waived: { fee: 3, exact: true } } }),
+    row: store("12", 1002, { total: 25, status: "delivered", items: [{ id: 2, name: "Musk", qty: 1, price: 25, cost: 10 }], delivery: 0, pay: "card", payment: "paid", created: t("2026-12-03"), doneAt: t("2026-12-04"), facts: { waived: { fee: 3, exact: true } } }),
     history: [st(null, "pending", t("2026-12-03")), st("pending", "delivered", t("2026-12-04")), pay("test", "paid", t("2026-12-08"))],
   },
   /* delivered 6 Dec, refunded 10 Dec: not a sale; a refund of 28.000 on 10 Dec */
@@ -61,7 +60,7 @@ const STORE: Fixture[] = [
   },
   /* placed 30 Nov 23:30 Amman, delivered 1 Dec 01:00 Amman (still 30 Nov in UTC): a December sale in Jordan time */
   {
-    row: store("15", 1005, { total: 28, status: "delivered", items: [{ id: 2, name: "Musk", qty: 1, price: 25, cost: 10 }], delivery: 3, pay: "cash", payment: "paid", created: t("2026-11-30", "23:30"), commissionAt: t("2026-12-01", "01:00"), doneAt: t("2026-12-01", "01:00") }),
+    row: store("15", 1005, { total: 28, status: "delivered", items: [{ id: 2, name: "Musk", qty: 1, price: 25, cost: 10 }], delivery: 3, pay: "cash", payment: "paid", created: t("2026-11-30", "23:30"), doneAt: t("2026-12-01", "01:00") }),
     history: [st(null, "pending", t("2026-11-30", "23:30")), st("pending", "delivered", t("2026-12-01", "01:00")), pay("test", "paid", t("2026-12-01", "01:00"))],
   },
   /* cash, refunded before it was ever delivered: the refund gave nothing back */
@@ -100,8 +99,8 @@ function throughThePages(storeF: Fixture[], handF: typeof HAND): StoreOrderRow[]
 
 /* the Sales file's Total line, read back from the CSV text: column name → fils */
 async function salesFileTotal(orders: StoreOrderRow[], r: Pick<SavedReport, "range" | "period">): Promise<Record<string, number>> {
-  const ids = ["day", "sold", "gross", "discounts", "net", "delivery", "charged", "cash", "cliq", "card", "payNone", "commission", "cogs", "freeDelivery", "profit", "refundsCount", "refundsAmount"];
-  const table = await reportTable({ id: 1, name: "Sales", section: 0, format: 0, columns: ids, ...r }, { lang: "en", orders, products: PRODUCTS, visits: null, signedIn: false, rateBp: RATE, storeName: "Shop", now: NOW });
+  const ids = ["day", "sold", "gross", "discounts", "net", "delivery", "charged", "cash", "cliq", "card", "payNone", "cogs", "freeDelivery", "profit", "refundsCount", "refundsAmount"];
+  const table = await reportTable({ id: 1, name: "Sales", section: 0, format: 0, columns: ids, ...r }, { lang: "en", orders, products: PRODUCTS, visits: null, signedIn: false, storeName: "Shop", now: NOW });
   expect(table).not.toBeNull();
   const csv = reportCsv(table as NonNullable<typeof table>).split("\r\n");
   const head = (table as NonNullable<typeof table>).rows[0];
@@ -137,7 +136,7 @@ describe("one store, every screen and file: the same figure to the fils", () => 
     const chart = salesSeries(orders, NOW, "daily").sales.reduce((n, v) => n + toFils(v), 0);
     /* the Reports page and its Summary: December picked as "any month" */
     const dec = periodSpans({ kind: "month", year: 2026, month: 12 }, NOW).span;
-    const sum = summaryFigures(orders, PRODUCTS, dec, RATE);
+    const sum = summaryFigures(orders, PRODUCTS, dec);
     /* the Sales report file, both ways of asking for December */
     const fileThisMonth = await salesFileTotal(orders, { range: 2 });
     const fileDec = await salesFileTotal(orders, { range: 3, period: { kind: "month", year: 2026, month: 12 } });
@@ -148,13 +147,10 @@ describe("one store, every screen and file: the same figure to the fils", () => 
     expect(dash.orders).toBe(7);
     expect(chart).toBe(dash.fils.net);
     expect(sum.figures.fils).toEqual(dash.fils);
-    /* commission (2.5% of 72, 25, 25: 1.800 + 0.625 + 0.625) when owed; 1003's 0.625 began on 6 Dec and came back on 10 Dec */
-    expect(toFils(sum.commission.fee)).toBe(3_050);
-    /* profit of the orders whose every cost is known (R13): 1001 72 − 24 − 1.800; 1002 25 − 10 − 0.625 − 3 free
-       delivery; 1005 25 − 10 − 0.625; H2 40 − 12 = 46.200 + 11.375 + 14.375 + 28 = 99.950. 1003 was sold on 6 Dec (+25 −
-       10 − 0.625) and refunded on 10 Dec (−25 + 10 goods back + 0.625 commission back): 0 over the month (H1 and H3 left
-       out). The cost of goods follows the refund too: 66 − 10 = 56. */
-    expect(toFils(sum.profit)).toBe(99_950);
+    /* profit of the orders whose every cost is known (R13): 1001 72 − 24; 1002 25 − 10 − 3 free delivery; 1005 25 − 10;
+       H2 40 − 12 = 48 + 12 + 15 + 28 = 103. 1003 was sold on 6 Dec (+25 − 10) and refunded on 10 Dec (−25 + 10 goods
+       back): 0 over the month (H1 and H3 left out). The cost of goods follows the refund too: 66 − 10 = 56. */
+    expect(toFils(sum.profit)).toBe(103_000);
     expect(toFils(sum.cogs)).toBe(56_000);
     /* the refund of 1003 on its own day, and net sales after it */
     expect(sum.refunds).toMatchObject({ count: 1, net: 25 });
@@ -167,14 +163,13 @@ describe("one store, every screen and file: the same figure to the fils", () => 
       expect(f["Delivery fees (JOD)"]).toBe(dash.fils.delivery);
       expect(f["Total charged to customers (JOD)"]).toBe(dash.fils.charged);
       expect(f["Cash (JOD)"] + f["CliQ (JOD)"] + f["Card (JOD)"] + f["Way to pay not recorded (JOD)"]).toBe(dash.fils.charged);
-      expect(f["Bastah commission (all orders) (JOD)"]).toBe(toFils(sum.commission.fee));
       expect(f["Cost of goods (JOD)"]).toBe(toFils(sum.cogs));
       expect(f["Free delivery you paid for (all orders) (JOD)"]).toBe(dash.fils.freeDelivery);
       /* only the refund that gave money back */
       expect(f["Refunds (count)"]).toBe(1000);
       expect(f["Refunds (amount given back, delivery included) (JOD)"]).toBe(28_000);
       /* the Profit column always has a total, the sum of its days = the Summary's */
-      expect(f["Profit (JOD)"]).toBe(99_950);
+      expect(f["Profit (JOD)"]).toBe(103_000);
     }
   });
 
@@ -235,7 +230,7 @@ describe("random stores: every screen and file agree to the fils", () => {
           if (status === "refunded") history.push(st("delivered", "refunded", later + 86_400_000));
           if (paid && payWay !== "cash") history.push(pay("test", "paid", later + Math.floor(r() * 5) * 86_400_000));
           storeF.push({
-            row: store(String(100 + i), 2000 + i, { total: (gross - discount + delivery) / 1000, status, items: lines, discount: discount / 1000, delivery: delivery / 1000, pay: payWay, payment: paid ? "paid" : "test", created: placed, ...(status === "delivered" ? { commissionAt: later, doneAt: later } : {}) }),
+            row: store(String(100 + i), 2000 + i, { total: (gross - discount + delivery) / 1000, status, items: lines, discount: discount / 1000, delivery: delivery / 1000, pay: payWay, payment: paid ? "paid" : "test", created: placed, ...(status === "delivered" ? { doneAt: later } : {}) }),
             history,
             ...(status === "refunded" ? { refunds: [{ amount: (gross - discount + delivery) / 1000, at: later + 86_400_000, undoneAt: null }] } : {}),
           });
@@ -255,7 +250,7 @@ describe("random stores: every screen and file agree to the fils", () => {
       for (let m = 1; m <= 12; m++) {
         const span = periodSpans({ kind: "month", year: 2026, month: m }, NOW).span;
         const f = salesFigures(orders, PRODUCTS, span);
-        const sum = summaryFigures(orders, PRODUCTS, span, RATE);
+        const sum = summaryFigures(orders, PRODUCTS, span);
         expect(sum.figures.fils).toEqual(f.fils);
         expect(f.fils.gross - f.fils.discounts).toBe(f.fils.net);
         expect(f.fils.net + f.fils.delivery).toBe(f.fils.charged);
@@ -266,7 +261,6 @@ describe("random stores: every screen and file agree to the fils", () => {
           const file = await salesFileTotal(orders, { range: 3, period: { kind: "month", year: 2026, month: m } });
           expect(file["Net sales (products) (JOD)"]).toBe(f.fils.net);
           expect(file["Total charged to customers (JOD)"]).toBe(f.fils.charged);
-          expect(file["Bastah commission (all orders) (JOD)"]).toBe(toFils(sum.commission.fee));
           expect(file["Profit (JOD)"]).toBe(toFils(sum.profit));
         }
       }

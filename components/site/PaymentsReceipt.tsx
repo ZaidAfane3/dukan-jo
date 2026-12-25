@@ -1,10 +1,11 @@
 "use client";
 
-import { useEffect, useId, useRef } from "react";
+import { useId, useRef } from "react";
+import { usePlayOnceSeen } from "./usePlayOnceSeen";
 import "./paymentsReceipt.css";
 
 /* The Payments page's «مدفوعات بسطة» card picture (owner's spec and demo, 16 Dec 2026): a receipt printing out of a
-   slot, with the four ways' lines, the week's total under a dashed rule and «بانتظار التأكيد» stamped on the cash line.
+   slot, with the four ways' lines, and the week's total under a dashed rule (the cash line's stamp removed by the owner, 22 Dec 2026).
    The art and its CSS are the owner's final art, copied exactly (./paymentsReceipt.css); the hex colours are a fixed
    drawing, kept on purpose. One change, asked by the owner (16 Dec 2026, "use our logos"): the drawings carry the real
    marks the app uses elsewhere (public/landing/logos, as on the sign-up panel's payments slide, SignupPanel.tsx Pay)
@@ -55,66 +56,17 @@ const ICON: Record<Kind, React.ReactNode> = {
 
 type Props = {
   dir: "rtl" | "ltr";
-  /* the four lines, from ./paymentsContent.ts: the way's name and its amount as written; `pending` gets the stamp */
-  rows: { kind: Kind; name: string; amount: string; pending?: boolean }[];
-  stamp: string;
+  /* the four lines, from ./paymentsContent.ts: the way's name and its amount as written */
+  rows: { kind: Kind; name: string; amount: string }[];
   totalLabel: string;
   total: string;
 };
 
-export function PaymentsReceipt({ dir, rows, stamp, totalLabel, total }: Props) {
+export function PaymentsReceipt({ dir, rows, totalLabel, total }: Props) {
   const stage = useRef<HTMLDivElement>(null);
   /* one clip per picture (the spec: unique if the card is ever shown twice on a page) */
   const clip = `rc-clip-${useId().replace(/[^a-zA-Z0-9_-]/g, "")}`;
-  /* the spec's rcWatch: hidden until mostly on screen, then the entrance plays once per page load; reduce motion (or no
-     IntersectionObserver) shows the finished picture. One addition, as on the Shipping page's signpost: on the site the
-     card itself fades and slides in (home.css [data-rv], 0.9 s), so the entrance waits until that is mostly done (half
-     a second after it starts); otherwise the receipt would print while the card is still faint. */
-  useEffect(() => {
-    const el = stage.current;
-    if (!el) return;
-    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    if (reduce || !("IntersectionObserver" in window)) return;
-    el.classList.add("is-waiting");
-    const reveal = el.closest<HTMLElement>("[data-rv]");
-    const revealing = () => !!reveal && document.documentElement.hasAttribute("data-rv-on");
-    let shownAt = reveal?.classList.contains("in") ? 0 : -1;
-    const mo = new MutationObserver(() => {
-      if (shownAt < 0 && reveal?.classList.contains("in")) shownAt = performance.now();
-    });
-    if (reveal) mo.observe(reveal, { attributes: true, attributeFilter: ["class"] });
-    let timer = 0;
-    let waiting = false;
-    const play = () => {
-      el.classList.remove("is-waiting");
-      el.classList.add("is-playing");
-      io.disconnect();
-      mo.disconnect();
-    };
-    const tryPlay = () => {
-      if (!revealing()) return play();
-      if (shownAt < 0) return void (timer = window.setTimeout(tryPlay, 100));
-      const wait = shownAt + 500 - performance.now();
-      if (wait <= 0) play();
-      else timer = window.setTimeout(play, wait);
-    };
-    const io = new IntersectionObserver(
-      (entries) => {
-        entries.forEach((entry) => {
-          if (!entry.isIntersecting || waiting) return;
-          waiting = true;
-          tryPlay();
-        });
-      },
-      { threshold: 0.4 },
-    );
-    io.observe(el);
-    return () => {
-      io.disconnect();
-      mo.disconnect();
-      window.clearTimeout(timer);
-    };
-  }, []);
+  usePlayOnceSeen(stage);
   return (
     <div ref={stage} className="rc-stage">
       <svg className="rc-art" viewBox="0 0 560 356" aria-hidden="true" focusable="false">
@@ -128,12 +80,11 @@ export function PaymentsReceipt({ dir, rows, stamp, totalLabel, total }: Props) 
         <div className="rc-body" dir={dir}>
           <ul className="rc-rows">
             {rows.map((r) => (
-              <li key={r.kind} className={`rc-row${r.pending ? " rc-row-pending" : ""}`}>
+              <li key={r.kind} className="rc-row">
                 <svg className="rc-ico" viewBox="-28 -25 56 50" aria-hidden="true" focusable="false">{ICON[r.kind]}</svg>
                 <span className="rc-name">{r.name}</span>
                 <span className="rc-dots"></span>
                 <span className="rc-amt">{r.amount}</span>
-                {r.pending && <span className="rc-stamp">{stamp}</span>}
               </li>
             ))}
           </ul>

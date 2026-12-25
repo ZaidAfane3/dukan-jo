@@ -42,7 +42,7 @@ export function haqibaConfig(lang: Lang, o: { samples: boolean; storeName?: stri
   /* a link to one of the sample categories (the preview builds the sample again when its language changes) */
   const kind = (k: Bi) => `cat:${lang === "ar" ? k.ar : k.en}`;
 
-  c.theme = { ...c.theme, primary: BUTTON, background: HAQIBA_PAGE, text: INK, titleColor: "", radius: "none", font: "tajawal", headingFont: "tajawal", accent: BUTTON, titleStyle: "bold", titleWeight: "regular", titleAlign: "center", hairlines: false, spacing: "normal", reveal: true, buttonShape: "square", buttonColor: BUTTON, saleColor: SALE, sectionTitleSize: 28, fx: ["buyStack", "addToast", "squareForms", "phoneMenu", "ownInk", "bareIcons", "lineTabs", "wideBanners", "lowBanner", "veilNames", "iconAdd", "evenWords", "haqiba", "noViewAll"] };
+  c.theme = { ...c.theme, primary: BUTTON, background: HAQIBA_PAGE, text: INK, titleColor: "", radius: "none", font: "tajawal", headingFont: "tajawal", accent: BUTTON, titleStyle: "bold", titleWeight: "regular", titleAlign: "center", hairlines: false, spacing: "normal", reveal: true, buttonShape: "square", buttonColor: BUTTON, saleColor: SALE, sectionTitleSize: 28, fx: ["buyStack", "addToast", "squareForms", "phoneMenu", "ownInk", "bareIcons", "lineTabs", "wideBanners", "lowBanner", "veilNames", "iconAdd", "evenWords", "haqiba", "noViewAll", "cartPick", "cartCards", "cartNoteFold"] };
   c.texture = { pattern: "none", watermark: NONE, area: "all", strength: "light", fade: false };
   /* The sample store is written in both languages, so it has the language button; on a merchant's store the button follows his
      own store language */
@@ -268,7 +268,9 @@ export function haqibaConfig(lang: Lang, o: { samples: boolean; storeName?: stri
   };
   const faq: SectionConfig = { id: "faq", type: "faq", visible: true, settings: { title: bi("Common questions", "الأسئلة الشائعة"), firstOpen: false, items: haqibaQuestions.slice(0, 4) } };
 
-  c.sections = S ? [hero, products, start, kinds, craft, story, card, best, offer, types, sets, perks, faq] : [hero, products, start, kinds, picks, craft, story, card, perks];
+  const latest = row("latest", bi("New in", "أحدث المنتجات"), [-5, -3, -1, -6, -2]);
+
+  c.sections = S ? [hero, products, start, kinds, latest, craft, story, card, best, offer, types, sets, perks, faq] : [hero, products, start, kinds, picks, craft, story, card, perks];
   return c;
 }
 

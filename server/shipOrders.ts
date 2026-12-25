@@ -1,18 +1,21 @@
+import { STAFF_TEXT } from "@/components/limits";
 import type { NextRequest } from "next/server";
 import { cleanLine, visibleLength } from "@/components/safe";
 import { seal } from "./crypto";
 import { db } from "./db";
+import { foldLike, foldSql } from "./foldSql";
+import { latin } from "@/components/digits";
 import { orderNoticeSoon } from "./orderNotices";
 import { giveNextCode } from "./nextOrderCodes";
 import { invoiceEmailSoon } from "./invoiceEmails";
 import { emailNotice, emailStockNotices, notify } from "./notify";
 import { audit, type Staff } from "./staff";
 import { holdsStockAfter, lineColour, type LineColour } from "@/components/safeOrder";
-import { cliqOpenFor } from "./commission";
-import { archiveSet, deliveredSet, holdsStockNow, keepCliqAfterUndelivered, levelOf, moveOrderStock, paidSet, shopLock, type ShipState } from "./storeOrders";
+import { archiveSet, deliveredSet, holdsStockNow, levelOf, moveOrderStock, paidSet, shopLock, type ShipState } from "./storeOrders";
 import { noteOrderChange, noteStatusMove } from "./reportData";
 import { SHIP_LEVELS, type ShipLevel } from "@/components/diwan/platformSettings";
 import type { StockAlert } from "./stockAlerts";
+import { bumpRev } from "./store/values";
 
 /* Diwan > Bastah Ship > Orders: the store orders Bastah Ship takes to the customer (store_orders.ship_by = 'dukkan',
    set when the order is placed, server/storeOrders.ts). Unlike the rest of Diwan, these show the customer's name,
@@ -28,8 +31,7 @@ export const isShipTab = (v: unknown): v is ShipTab => typeof v === "string" && 
 /* an order the merchant cancelled or refunded is not taken to anyone */
 const STOPPED = `o.status IN ('cancelled', 'refunded')`;
 const TAB_SQL: Record<ShipTab, string> = {
-  /* a big order waiting for the merchant to confirm it (status "review") isn't Bastah's to deliver yet */
-  waiting: `o.ship_state = 'waiting' AND o.status <> 'review' AND NOT ${STOPPED}`,
+  waiting: `o.ship_state = 'waiting' AND NOT ${STOPPED}`,
   delivered: `o.ship_state = 'delivered'`,
   failed: `o.ship_state = 'failed'`,
   cancelled: `o.ship_state = 'waiting' AND ${STOPPED}`,
@@ -69,11 +71,12 @@ export type ShipOrder = {
 function searchSql(q: string, params: unknown[]): string {
   const text = q.trim().slice(0, 80);
   if (!text) return "";
-  params.push(`%${text.replace(/[\\%_]/g, (c) => `\\${c}`)}%`);
+  params.push(foldLike(text));
   const like = `$${params.length}`;
-  const parts = [`s.name ILIKE ${like}`, `s.slug ILIKE ${like}`];
-  if (/^#?\d{1,9}$/.test(text)) {
-    params.push(Number(text.replace("#", "")));
+  const parts = [`${foldSql("s.name")} LIKE ${like}`, `s.slug LIKE ${like}`];
+  const no = latin(text);
+  if (/^#?\d{1,9}$/.test(no)) {
+    params.push(Number(no.replace("#", "")));
     parts.push(`o.number = $${params.length}`);
   }
   return ` AND (${parts.join(" OR ")})`;
@@ -159,17 +162,17 @@ function shipRow(r: Record<string, any>): ShipOrder {
   };
 }
 
-export const SHIP_NOTE_MAX = 300;
 
 /** Marks one Bastah Ship order: "delivered" (the merchant's order becomes delivered too), "failed" (not delivered:
     `note` says why, 1 to 300 letters) or "waiting" (undoes a mark: a delivered order goes back to shipping). An order
-    the merchant cancelled or refunded is not marked, nor a big order still waiting for him to review it ("review"). The
-    merchant's bell hears of a delivered or failed one. */
-export async function markShipOrder(req: NextRequest, me: Staff, id: string, body: Record<string, unknown>): Promise<"ok" | "none" | "invalid" | "cancelled" | "review"> {
+    the merchant cancelled or refunded is not marked. The
+    merchant's bell hears of a delivered or failed one, once. `was`: the mark the page showed; "changed" when another staff
+    member marked it since (the same mark sent again is ok). */
+export async function markShipOrder(req: NextRequest, me: Staff, id: string, body: Record<string, unknown>): Promise<"ok" | "none" | "invalid" | "cancelled" | "return-open" | "changed"> {
   if (!/^\d{1,18}$/.test(id)) return "none";
   const state = body.state;
   if (state !== "delivered" && state !== "failed" && state !== "waiting") return "invalid";
-  const note = state === "failed" ? cleanLine(typeof body.note === "string" ? body.note : "", SHIP_NOTE_MAX) : "";
+  const note = state === "failed" ? cleanLine(typeof body.note === "string" ? body.note : "", STAFF_TEXT.shipNote) : "";
   if (state === "failed" && visibleLength(note) < 1) return "invalid";
 
   const c = await (await db()).connect();
@@ -180,8 +183,8 @@ export async function markShipOrder(req: NextRequest, me: Staff, id: string, bod
     /* the shop's order lock first, as the merchant's status changes take it (a delivery may take the order's stock) */
     const shop = await c.query(`SELECT account_id FROM store_orders WHERE id = $1 AND ship_by = 'dukkan'`, [id]);
     if (shop.rows[0]) await shopLock(c, String(shop.rows[0].account_id));
-    const { rows } = await c.query(`SELECT account_id, number, status, ship_state, items, total, payment_method, payment_status, stock_taken FROM store_orders WHERE id = $1 AND ship_by = 'dukkan' FOR UPDATE`, [id]);
-    const o = rows[0] as { account_id: string; number: number; status: string; ship_state: string; items: unknown; total: string; payment_method: string; payment_status: string; stock_taken: boolean } | undefined;
+    const { rows } = await c.query(`SELECT account_id, number, status, ship_state, ship_note, items, total, payment_method, payment_status, stock_taken FROM store_orders WHERE id = $1 AND ship_by = 'dukkan' FOR UPDATE`, [id]);
+    const o = rows[0] as { account_id: string; number: number; status: string; ship_state: string; ship_note: string | null; items: unknown; total: string; payment_method: string; payment_status: string; stock_taken: boolean } | undefined;
     if (!o) {
       await c.query("ROLLBACK");
       return "none";
@@ -190,15 +193,24 @@ export async function markShipOrder(req: NextRequest, me: Staff, id: string, bod
       await c.query("ROLLBACK");
       return "cancelled";
     }
-    /* a big order the merchant has not reviewed yet isn't Bastah's to deliver (it is kept off the To deliver tab): a mark
-       from the All tab or a search would mark it paid, take its stock and tell him before he accepted it */
-    if (o.status === "review") {
+    if (body.was !== undefined && body.was !== o.ship_state && o.ship_state !== state) {
       await c.query("ROLLBACK");
-      return "review";
+      return "changed";
     }
+    /* the same reason sent again (its first answer was lost) tells him nothing new */
+    const failedNow = state === "failed" && !(o.ship_state === "failed" && o.ship_note === note);
     /* the merchant's own status follows: delivered when Bastah delivered it; back to shipping when a delivery Bastah had
        marked is undone or changed to "not delivered" (so a cash order no longer reads as paid either: paidSet) */
     const status = state === "delivered" ? "delivered" : o.ship_state === "delivered" && o.status === "delivered" ? "shipping" : o.status;
+    /* its products came back through a return and the money is not given back yet (server/returns.ts): the delivery can't be
+       undone now, or that return could never be finished */
+    if (o.status === "delivered" && status !== "delivered") {
+      const back = await c.query(`SELECT 1 FROM order_returns WHERE store_order_id = $1 AND status = 'received' LIMIT 1`, [id]);
+      if (back.rows.length) {
+        await c.query("ROLLBACK");
+        return "return-open";
+      }
+    }
     /* a cash order the merchant never confirmed takes its stock once Bastah delivered it (safeOrder holdsStockAfter; a
        mark never gives stock back). A card or CliQ order whose payment he has not marked received yet takes it too: the
        pieces left with the courier (nothing is marked paid: "Payment received" on his Orders page then takes nothing
@@ -215,9 +227,6 @@ export async function markShipOrder(req: NextRequest, me: Staff, id: string, bod
         alerts = m.alerts;
       }
     }
-    /* an undone delivery: whether CliQ was open to the store before it (keepCliqAfterUndelivered below) */
-    const undelivered = o.status === "delivered" && status !== "delivered";
-    const cliqWasOpen = undelivered && (await cliqOpenFor(o.account_id, c));
     const up = await c.query(
       `UPDATE store_orders SET ship_state = $2, ship_note = $3, ship_at = $4, ship_staff = $5, status = $6, ${paidSet("$6")}, ${deliveredSet("$6")}, ${archiveSet("$6")}, stock_taken = $7${items !== null ? ", items = $8" : ""}, updated_at = now() WHERE id = $1 RETURNING payment_status`,
       [id, state, state === "failed" ? seal(note) : null, state === "waiting" ? null : new Date(), state === "waiting" ? null : me.id, status, holds, ...(items !== null ? [items] : [])],
@@ -226,15 +235,15 @@ export async function markShipOrder(req: NextRequest, me: Staff, id: string, bod
     const ref = { accountId: o.account_id, orderNo: Number(o.number), storeOrderId: id, actor: "courier" as const };
     await noteStatusMove(c, { ...ref, from: o.status, to: status, total: Number(o.total) });
     await noteOrderChange(c, { ...ref, field: "payment", from: o.payment_status, to: String(up.rows[0]?.payment_status ?? o.payment_status) });
-    /* an undone delivery may take the store below Silver: CliQ stays when it was open and is its only way to pay */
-    if (undelivered) await keepCliqAfterUndelivered(c, o.account_id, cliqWasOpen);
     /* delivered: the customer's code for his next order is made now, once (server/nextOrderCodes.ts); it works at once,
        and its own email goes within the hour (server/nextCodeEmails.ts) */
     if (status === "delivered") await giveNextCode(c, String(o.account_id), id);
     if (state === "delivered" && o.ship_state !== "delivered") await notify(o.account_id, "shipDelivered", { number: o.number }, c);
-    if (state === "failed") await notify(o.account_id, "shipFailed", { number: o.number, note }, c);
+    if (failedNow) await notify(o.account_id, "shipFailed", { number: o.number, note }, c);
+    /* his products changed: the number of it last (store/values.ts bumpRev) */
+    if (items !== null) await bumpRev(c, String(o.account_id));
     await c.query("COMMIT");
-    if (state === "failed") emailNotice(o.account_id, "shipFailed", { number: o.number, note });
+    if (failedNow) emailNotice(o.account_id, "shipFailed", { number: o.number, note });
     emailStockNotices(o.account_id, alerts);
     /* Bastah delivered it: the customer's "delivered" email (server/orderNotices.ts), as when the merchant marks it */
     if (status === "delivered" && o.status !== "delivered") orderNoticeSoon(o.account_id, id, status);

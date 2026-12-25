@@ -89,7 +89,7 @@ describe("Raneen", () => {
     }
     for (const p of picturesIn([raneenConfig("en", { samples: true }), raneenPages(), raneenProducts("en")])) {
       expect(p).toMatch(/\/(real|brand)-[a-z0-9-]+\.jpg$/);
-      expect(rowOf(sample, p)?.split("|")[4].trim(), p).toMatch(/^(CC0 1\.0 |Burst "Shopify some rights reserved"|ours|made by AI)/);
+      expect(rowOf(sample, p)?.split("|")[4].trim(), p).toMatch(/^(CC0 1\.0 |Burst "Shopify some rights reserved"|ours)/);
     }
   });
   it("shows only its own products in its tabs and picks", () => {

@@ -8,10 +8,12 @@ import { TWO_STEP_ASK, TWO_STEP_BACK } from "./accounts";
 import { DashSkeleton } from "./DashSkeleton";
 import { heardAboutPending, onHeardAboutChange } from "./HeardAbout";
 import { isStaffPage } from "./diwan/nav";
-import { popupSlot, popupSlotChanged, watchStarted } from "./MerchantPopup";
+import { onPages, popupSlot, popupSlotChanged, watchStarted } from "./MerchantPopup";
 import { merchantCall, onServer } from "./merchantApi";
+import { pageTab } from "./pageStorage";
 import { LangSwitch, usePrefs } from "./Prefs";
 import { BastahLogo } from "./BastahLogo";
+import { guideOn } from "./welcomeGuideState";
 import "./twoStep.css";
 
 /* Right after signing up or in (accounts.ts marks the tab with TWO_STEP_ASK; signing in with a 2-step code does not), a
@@ -49,7 +51,7 @@ const words = {
     /* one short line in place of the long paragraph (owner, 16 Dec 2026) */
     why: "An extra code that keeps your account safe, even if someone knows your password.",
     stepsTitle: "It takes less than a minute:",
-    /* the owner's two short steps in place of the three long ones (Bastah-two-step-prompt.md, 16 Dec 2026) */
+    /* the owner's two short steps in place of the three long ones (16 Dec 2026) */
     steps: ["Choose the way", "Type the code you get the way you chose"],
     how: "Get the code by",
     email: "Email",
@@ -75,21 +77,20 @@ const LATE = 6000;
 /* pages it never shows on (the settings page has the setup itself; the designer is work in progress). The setup page
    (/onboarding) is not one of them: the ask comes before its steps. */
 const NOT_ON = ["/settings", "/design", "/demo"];
-const notOn = (path: string) => NOT_ON.some((p) => path === p || path.startsWith(`${p}/`));
 /* whether it may ask on this page now; when not, the ask stays for a later page */
-const mayAsk = (path: string) => !notOn(path);
+const mayAsk = (path: string) => !onPages(path, NOT_ON);
 
 /* the tab's mark: "1" asked after signing in, the server not asked yet; "off" the server said the code is off */
 const readMark = () => {
   try {
-    return sessionStorage.getItem(TWO_STEP_ASK);
+    return pageTab.getItem(TWO_STEP_ASK);
   } catch {
     return null;
   }
 };
 const setMark = (v: "1" | "off") => {
   try {
-    sessionStorage.setItem(TWO_STEP_ASK, v);
+    pageTab.setItem(TWO_STEP_ASK, v);
   } catch {
     /* storage blocked */
   }
@@ -97,7 +98,7 @@ const setMark = (v: "1" | "off") => {
 /** Not asked again in this tab (until the next sign-in marks it again) */
 const forget = () => {
   try {
-    sessionStorage.removeItem(TWO_STEP_ASK);
+    pageTab.removeItem(TWO_STEP_ASK);
   } catch {
     /* storage blocked */
   }
@@ -160,7 +161,7 @@ function BigShield() {
   );
 }
 
-/* the spec's motion (Bastah-two-step-prompt.md section 6, ported): the entrance once as the page shows (is-waiting, then
+/* the owner's motion, ported: the entrance once as the page shows (is-waiting, then
    is-playing for 2.4 s), and the message with its code arriving again when the way changes (is-swapping, 1.3 s). Only
    transform and opacity move; with reduced motion nothing does */
 function useTvMotion(root: RefObject<HTMLElement | null>, by: string) {
@@ -211,7 +212,7 @@ export function TwoStepPrompt() {
   const [phoneOk, setPhoneOk] = useState(false);
   const [by, setBy] = useState<"email" | "phone">("email");
   const phone = phoneOk && by === "phone";
-  /* drawn: shown, or fading away after it closed (CSS in globals.css: .two-step-in / .two-step-rise / .two-step-out) */
+  /* drawn: shown, or fading away after it closed (CSS in globals.css: .two-step-in / .two-step-out) */
   const [drawn, setDrawn] = useState(false);
   if (show && !drawn) setDrawn(true);
   const leaving = drawn && !show;
@@ -239,7 +240,7 @@ export function TwoStepPrompt() {
     const path = pathname || window.location.pathname;
     if (!onServer() || isStaffPage(path, window.location.search)) return;
     const mark = readMark();
-    if (notOn(path)) {
+    if (!mayAsk(path)) {
       /* the code may be turned on here: the next page asks the server again instead of trusting "off" */
       if (path.startsWith("/settings") && mark === "off") setMark("1");
       return;
@@ -247,7 +248,8 @@ export function TwoStepPrompt() {
     if (mark !== "1" && mark !== "off") return;
     if (!mayAsk(path)) return;
     if (heardAboutPending()) return;
-    if (popupSlot.open) return;
+    /* (the welcome guide is open: the mark stays, so it is asked on a page that opens after it) */
+    if (popupSlot.open || guideOn()) return;
     popupSlot.open = true;
     const h = holds.current;
     h.on = true;
@@ -289,7 +291,7 @@ export function TwoStepPrompt() {
       /* still checked: turned on meanwhile (another tab), or signed out: closed and not asked again */
       void merchantCall("/api/auth/totp/setup", "GET").then((r) => {
         if (!gone && r?.status === 200) setPhoneOk(r.data.phone === true);
-        if (gone || !r || r.status >= 500 || (r.status === 200 && r.data.on === false)) return;
+        if (gone || !r || r.status >= 500 || r.status === 429 || (r.status === 200 && r.data.on === false)) return;
         forget();
         setShow(false);
         giveBack();
@@ -305,8 +307,8 @@ export function TwoStepPrompt() {
         if (r?.status === 200 && r.data.on === false) return offNow();
         setWaiting(false);
         unwatch();
-        /* on already (or signed out): nothing to ask in this tab; the server unreachable: asked again on the next page */
-        if (r && r.status < 500) forget();
+        /* on already (or signed out): nothing to ask in this tab; the server unreachable or busy: asked again on the next page */
+        if (r && r.status < 500 && r.status !== 429) forget();
         giveBack();
       });
     }
@@ -326,7 +328,7 @@ export function TwoStepPrompt() {
   /* "Turn on": the settings page sets it up, then brings him back here (TwoStepSettings.tsx) */
   const turnOn = () => {
     try {
-      sessionStorage.setItem(TWO_STEP_BACK, `${window.location.pathname}${window.location.search}`);
+      pageTab.setItem(TWO_STEP_BACK, `${window.location.pathname}${window.location.search}`);
     } catch {
       /* storage blocked: he stays on the settings page */
     }
@@ -381,11 +383,11 @@ export function TwoStepPrompt() {
   return createPortal(
     <>
     {/* the answer is not in yet: the page's loading look over it (the dashboard's, as the page itself shows it first).
-        Marked as one of Bastah's own layers (data-dukkan-popup), so the calm-page check made the moment the answer comes
+        Marked as one of Bastah's own layers (data-bastah-popup), so the calm-page check made the moment the answer comes
         (it is still drawn then) does not take it for something the merchant opened: it kept the ask off the first page
         after signing in */}
     {waiting && !show && (
-      <div data-two-step-wait data-dukkan-popup className="fixed inset-0 z-[110] overflow-hidden bg-page">
+      <div data-two-step-wait data-bastah-popup className="fixed inset-0 z-[110] overflow-hidden bg-page">
         <DashSkeleton variant={pathname === "/dashboard" ? "home" : "form"} />
       </div>
     )}
@@ -395,7 +397,7 @@ export function TwoStepPrompt() {
         <div
           ref={box}
           data-two-step-prompt
-          data-dukkan-popup
+          data-bastah-popup
           role="dialog"
           aria-modal="true"
           aria-labelledby="two-step-prompt-title"
@@ -430,7 +432,7 @@ export function TwoStepPrompt() {
   );
 }
 
-/* the page itself: the owner's markup (Bastah-two-step-prompt.md section 4, twoStep.css), attribute names converted, with
+/* the page itself: the owner's markup (twoStep.css), attribute names converted, with
    today's logic: the way to get the code is a choice only while the phone can be chosen (otherwise it is email, as the
    drop-down was), its two values are the drop-down's ("email", "phone"), "Turn on" is the link to the settings page,
    "Not now" closes it */

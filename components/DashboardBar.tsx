@@ -8,9 +8,11 @@ import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { ContactReplyDialog, contactLinkProblem } from "./CustomerMail";
-import { brandName, content, dateLocale } from "./content";
+import { brandName, content } from "./content";
+import { agoLong } from "./jordanTime";
 import { DocumentRejected } from "./DocumentRejected";
 import { MerchantPopup } from "./MerchantPopup";
+import { pageLocal, pageTab } from "./pageStorage";
 import { StoreOpenedGreeting } from "./StoreOpenedPopup";
 import { BastahLogo } from "./BastahLogo";
 import {
@@ -28,6 +30,9 @@ import {
   fetchContactNotice,
 } from "./notifications";
 import { GlobalSearch } from "./GlobalSearch";
+import { keepRoom, KeptRoomScript } from "./keptRoom";
+import { LeaveAsk } from "./LeaveAsk";
+import { leaveFirst } from "./leaveGuard";
 import { SEARCH_OPEN } from "./searchSources";
 import { usePrefs } from "./Prefs";
 import { ProfileMenu } from "./ProfileMenu";
@@ -36,6 +41,8 @@ import { PROOF_LINK } from "./ReadyToSell";
 import { RevealAdded } from "./RevealAdded";
 import { HeardAbout } from "./HeardAbout";
 import { TwoStepPrompt } from "./TwoStepPrompt";
+import { useGuide } from "./welcomeGuideState";
+import { WelcomeGuideStart } from "./WelcomeGuideStart";
 import { UndoToast } from "./UndoToast";
 import { Badge, newWords } from "./Badge";
 import { bellSeen as markBellSeen, countFor, tabOf, useMerchantBadges } from "./merchantBadges";
@@ -46,7 +53,7 @@ import { PillGroup } from "./dash/PillGroup";
 import { openDesigner } from "./openDesigner";
 import { menuEntries, menuFoot, tt, type Section } from "./dashMenu";
 
-export type { MenuEntry, Section } from "./dashMenu";
+export type { Section } from "./dashMenu";
 export { menuEntries } from "./dashMenu";
 
 const ico = {
@@ -62,29 +69,12 @@ const ico = {
 
 /* the bar's icons (Diwan's preview of the dashboard draws the same ones) */
 export const barIcons = {
-  home: <svg {...ico}><path d="M4 11 12 4l8 7v9H4v-9ZM10 20v-6h4v6" /></svg>,
-  orders: <svg {...ico}><path d="M3 4h2l2.4 11h11l2-8H6.2M9 20a1 1 0 1 0 0 .01M17 20a1 1 0 1 0 0 .01" /></svg>,
-  products: <svg {...ico}><path d="M9 3h6l1 4-4 2-4-2 1-4ZM8 8c-1 4-2 8-3 13h14c-1-5-2-9-3-13" /></svg>,
-  marketing: <svg {...ico}><path d="M4 10v4l12 5V5L4 10ZM8 15l1 5h3l-1-4M19 9v6" /></svg>,
-  channels: <svg {...ico}><path d="M4 9 5.5 4h13L20 9M4 9v11h16V9M4 9h16M9 20v-6h6v6" /></svg>,
-  reports: <svg {...ico}><path d="M4 20V10M10 20V4M16 20v-7M22 20H2" /></svg>,
-  /* the Wallet (app/wallet): a wallet with its clasp, drawn like the bar's other icons (one line, the text colour) */
-  wallet: <svg {...ico}><path d="M4 7.5A2.5 2.5 0 0 1 6.5 5H17a1 1 0 0 1 1 1v2M4 7.5V17a2 2 0 0 0 2 2h13a1 1 0 0 0 1-1v-9a1 1 0 0 0-1-1H6.5A2.5 2.5 0 0 1 4 7.5ZM16 13.5h.01" /></svg>,
-  apps: <svg {...ico}><rect x="4" y="4" width="6" height="6" rx="1.5" /><rect x="14" y="4" width="6" height="6" rx="1.5" /><rect x="4" y="14" width="6" height="6" rx="1.5" /><path d="M17 14v6M14 17h6" /></svg>,
-  settings: <svg {...ico}><circle cx="12" cy="12" r="3" /><path d="M19 12a7 7 0 0 0-.1-1.2l2-1.5-2-3.4-2.3 1a7 7 0 0 0-2.1-1.2L14 3h-4l-.5 2.7a7 7 0 0 0-2.1 1.2l-2.3-1-2 3.4 2 1.5A7 7 0 0 0 5 12c0 .4 0 .8.1 1.2l-2 1.5 2 3.4 2.3-1a7 7 0 0 0 2.1 1.2L10 21h4l.5-2.7a7 7 0 0 0 2.1-1.2l2.3 1 2-3.4-2-1.5c.1-.4.1-.8.1-1.2Z" /></svg>,
   /* support tickets: a ticket (the account menu's «الدعم الفني» keeps the headset) */
   ticket: <svg {...ico}><path d="M3 9V6a1 1 0 0 1 1-1h16a1 1 0 0 1 1 1v3a3 3 0 0 0 0 6v3a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1v-3a3 3 0 0 0 0-6ZM15 5v2M15 11v2M15 17v2" /></svg>,
   bell: <svg {...ico}><path d="M6 17V11a6 6 0 1 1 12 0v6l2 2H4l2-2ZM10 21a2 2 0 0 0 4 0" /></svg>,
-  shield: <svg {...ico}><path d="M12 3 5 6v5c0 4.5 3 8 7 10 4-2 7-5.5 7-10V6l-7-3Z" /><path d="m9 12 2 2 4-4" /></svg>,
-  language: <svg {...ico}><path d="M4 6h9M8.5 4v2M6 6c.5 3 2.5 5.5 5.5 7M12 6c-.5 3-3 6-7 7.5M13 20l4-9 4 9M14.4 17h5.2" /></svg>,
-  doc: <svg {...ico}><path d="M6 3h9l4 4v14H6V3Z" /><path d="M15 3v4h4M9 12h6M9 16h6" /></svg>,
-  receipt: <svg {...ico}><path d="M6 3h12v18l-3-2-3 2-3-2-3 2V3ZM9 8h6M9 12h6" /></svg>,
   exportIcon: <svg {...ico}><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5" /></svg>,
   menu: <svg {...ico}><path d="M4 7h16M4 12h16M4 17h16" /></svg>,
-  palette: <svg {...ico}><path d="M12 3a9 9 0 1 0 0 18c1.1 0 1.5-.8 1.2-1.6-.4-1 .2-2 1.3-2H17a4 4 0 0 0 4-4c0-5-4-10.4-9-10.4Z" /><circle cx="7.5" cy="11" r="1" /><circle cx="10.5" cy="7" r="1" /><circle cx="15.5" cy="7.5" r="1" /></svg>,
-  chevron: <svg {...ico} className="h-4 w-4 shrink-0"><path d="m15 6-6 6 6 6" /></svg>,
 };
-const icons = barIcons;
 
 /* ====================================================================
    Notifications: the bell and its panel
@@ -130,11 +120,12 @@ const PROOF_SEEN = "bastah-proof-approved-seen";
 function ProofMark() {
   const { lang } = usePrefs();
   const path = usePathname();
+  const tour = useDemo();
   const p = useProofs();
   const [seen, setSeen] = useState<string | null>(null);
   useEffect(() => {
     try {
-      setSeen(localStorage.getItem(PROOF_SEEN));
+      setSeen(pageLocal.getItem(PROOF_SEEN));
     } catch {
       /* storage blocked: the check stays */
     }
@@ -144,7 +135,7 @@ function ProofMark() {
     if (!newestApproved) return;
     setSeen(newestApproved);
     try {
-      localStorage.setItem(PROOF_SEEN, newestApproved);
+      pageLocal.setItem(PROOF_SEEN, newestApproved);
     } catch {
       /* storage blocked */
     }
@@ -155,8 +146,13 @@ function ProofMark() {
     if (onDelivery && p.state === "approved") markSeen();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [onDelivery, p.state, newestApproved]);
-  if (!p.read || !p.docs.length || p.state === "none") return null;
-  if (p.state === "approved" && seen === newestApproved) return null;
+  const shown = p.docs.length > 0 && p.state !== "none" && !(p.state === "approved" && seen === newestApproved);
+  useEffect(() => {
+    if (p.read) keepRoom({ mark: shown });
+  }, [p.read, shown]);
+  /* its room until the server said, when it was there the last time (keptRoom.tsx) */
+  if (!p.read) return tour ? null : <span aria-hidden className="dk-proof-room h-9 w-9" />;
+  if (!shown || p.state === "none") return null;
   const tone =
     p.state === "approved" ? "text-success" : p.state === "rejected" ? "text-rose-600" : "text-amber-600";
   const icon =
@@ -166,7 +162,7 @@ function ProofMark() {
     : <svg {...ico}><path d="M12 4 3 19.5h18L12 4Z" /><path d="M12 10v4.5M12 17v.01" /></svg>;
   const label = proofWords[lang][p.state];
   return (
-    <Link
+    <MenuLink
       href={PROOF_LINK}
       data-nav-item
       aria-label={label}
@@ -175,29 +171,31 @@ function ProofMark() {
     >
       {icon}
       <TopTip>{label}</TopTip>
-    </Link>
+    </MenuLink>
   );
 }
 
 /** One line of the bell's list, as the panel draws it */
-export type BellItem = { id: string; kind: AppNotification["kind"]; read: boolean; text: string; body?: string; when: string; action?: string };
+export type BellItem = { id: string; kind: AppNotification["kind"]; read: boolean; text: string; body?: string; when: string; action?: string; icon?: DkIconName };
 
-/* each notification shows what it is about with its own two-tone icon (mock-up hpr.js:683-694, owner 9 Dec): an order
+/* each notification shows what it is about with its own two-tone icon (owner, 9 Dec): an order
    bag, a cross for something refused, a wallet for money, a cart, a reply bubble, a truck, a tick, a coupon; Bastah's
    news has the megaphone */
 const KIND_ICON: Record<AppNotification["kind"], DkIconName> = {
-  orderPlaced: "order", orderCreated: "order", lowStock: "products", outOfStock: "products", storeBusy: "alert", contactMessage: "reply",
-  documentStatus: "alert", shopSuspended: "alert", payOff: "alert", campaignStopped: "alert", twoStepOff: "alert", twoStepOn: "alert", commissionRejected: "alert", objectionAnswered: "alert",
-  paymentReceived: "pay", commissionConfirmed: "pay",
+  orderPlaced: "order", orderCreated: "order", lowStock: "products", outOfStock: "products", storeBusy: "alert", freeUsed: "alert", freePaused: "alert", planEnding: "alert", planLate: "alert", planPaused: "alert", returnRequested: "back", contactMessage: "reply",
+  documentStatus: "alert", shopSuspended: "alert", payOff: "alert", campaignStopped: "alert", twoStepOff: "alert",
+  paymentReceived: "pay",
   reminderSent: "cart", remindAllSent: "cart",
   ticketReplied: "reply", ticketStatus: "reply", ticketCreated: "reply", supportViewed: "reply",
   shipDelivered: "shipped", shipFailed: "shipped", shipCityGone: "shipped",
-  taskDone: "done", shopReactivated: "done",
+  taskDone: "done", shopReactivated: "done", twoStepOn: "done",
   couponCreated: "tag",
   announcement: "mega",
 };
+/** Its icon when the answer in it decides: a document that was approved is a tick, not the cross */
+export const answerIcon = (x: Pick<AppNotification, "kind" | "params">): DkIconName | undefined => (x.kind === "documentStatus" && x.params.status === "approved" ? "done" : undefined);
 
-/** The bell's open panel (mock-up hpr.js section 1): its title, "mark all as read", the tabs on the gliding pill and the
+/** The bell's open panel: its title, "mark all as read", the tabs on the gliding pill and the
     list, rows rising in one after another. Drawn by the bell, and by Diwan's preview of an announcement
     (components/diwan/MerchantPreview.tsx), so both show the same thing. */
 export function BellPanel({
@@ -235,7 +233,7 @@ export function BellPanel({
             <li key={item.id} className="dk-reveal" style={{ animationDelay: `${k * 0.03}s`, animationDuration: ".45s" }}>
               <button type="button" onClick={() => onPick(item.id)} className={`flex w-full items-start gap-3 px-5 py-3 text-start transition-colors duration-200 ${item.read ? "hover:bg-dk-hover" : "bg-[rgb(var(--brand)/0.06)] hover:bg-[rgb(var(--brand)/0.11)]"}`}>
                 <span className="relative mt-px grid shrink-0 place-items-center">
-                  <DkIcon name={KIND_ICON[item.kind] ?? "bell"} size={22} />
+                  <DkIcon name={item.icon ?? KIND_ICON[item.kind] ?? "bell"} size={22} />
                   {!item.read && <i aria-hidden className="absolute -bottom-[3px] -start-1 h-2.5 w-2.5 rounded-full bg-[rgb(var(--brand))] shadow-[0_0_0_2px_#fff]" />}
                 </span>
                 <span className="grid min-w-0 flex-1 gap-[3px]">
@@ -251,7 +249,7 @@ export function BellPanel({
           ))}
         </ul>
       ) : (
-        /* the empty state: a 48px two-tone bell above the words (hpr.js:714) */
+        /* the empty state: a 48px two-tone bell above the words */
         <p className="m-0 grid justify-items-center gap-2.5 px-5 py-11 text-[13px] text-dk-muted">
           <DkIcon name="bell" size={48} />
           <span>{n.empty}</span>
@@ -272,7 +270,7 @@ export function BellPanel({
 const LOCAL_SEEN = "seen-bell-local";
 const readLocalSeen = () => {
   try {
-    return Number(sessionStorage.getItem(LOCAL_SEEN)) || 0;
+    return Number(pageTab.getItem(LOCAL_SEEN)) || 0;
   } catch {
     return 0;
   }
@@ -284,7 +282,6 @@ function NotificationBell({ seenAt }: { seenAt: number | null }) {
   const { lang } = usePrefs();
   const tour = useDemo();
   const n = content[lang].notifications;
-  const locale = dateLocale(lang);
 
   const [list, setList] = useState<AppNotification[]>([]);
   const [open, setOpen] = useState(false);
@@ -351,7 +348,7 @@ function NotificationBell({ seenAt }: { seenAt: number | null }) {
     const newestHere = list.reduce((m, x) => (x.at === undefined ? Math.max(m, x.ts) : m), 0);
     if (newestHere > readLocalSeen()) {
       try {
-        sessionStorage.setItem(LOCAL_SEEN, String(newestHere));
+        pageTab.setItem(LOCAL_SEEN, String(newestHere));
       } catch {
         /* storage blocked: cleared for this page only */
       }
@@ -416,7 +413,7 @@ function NotificationBell({ seenAt }: { seenAt: number | null }) {
     if (to.pathname === window.location.pathname && to.searchParams.has("open") && to.pathname !== "/orders") {
       window.history.replaceState(window.history.state, "", to.pathname + to.search + to.hash);
       window.dispatchEvent(new Event(SEARCH_OPEN));
-    } else router.push(href);
+    } else leaveFirst(() => router.push(href));
   };
 
   const textOf = (item: AppNotification) => {
@@ -430,14 +427,7 @@ function NotificationBell({ seenAt }: { seenAt: number | null }) {
     return t;
   };
 
-  const ago = (ts: number) => {
-    const rtf = new Intl.RelativeTimeFormat(locale, { numeric: "auto" });
-    const minutes = Math.max(1, Math.floor((Date.now() - ts) / 60000));
-    if (minutes < 60) return rtf.format(-minutes, "minute");
-    const hours = Math.floor(minutes / 60);
-    if (hours < 24) return rtf.format(-hours, "hour");
-    return rtf.format(-Math.floor(hours / 24), "day");
-  };
+  const ago = (ts: number) => agoLong(ts, lang);
 
   return (
     /* relative only from the sm size up: on a phone the panel is placed against the whole header bar instead (the
@@ -453,7 +443,7 @@ function NotificationBell({ seenAt }: { seenAt: number | null }) {
         onClick={() => setOpen((o) => !o)}
         title={n.title}
         aria-haspopup="dialog"
-        /* the mock-up's round bell (html:81-90): a 38px white circle that rings when the cursor comes over it */
+        /* the mock-up's round bell: a 38px white circle that rings when the cursor comes over it */
         className="dk-ibtn dk-bell"
       >
         <DkIcon name="bell" size={20} />
@@ -475,6 +465,7 @@ function NotificationBell({ seenAt }: { seenAt: number | null }) {
           items={shown.map((item) => ({
             id: item.id,
             kind: item.kind,
+            icon: answerIcon(item),
             read: item.read,
             text: textOf(item),
             /* an announcement's words, or the message a visitor wrote from the store's contact form */
@@ -516,9 +507,17 @@ function NotificationBell({ seenAt }: { seenAt: number | null }) {
  * Only pages that exist are links, the rest are shown but inactive.
  */
 
-/* the open sidebar's width and the folded rail's (mock-up html:43, sidebar-fold.js: 268px and 76px) are in globals.css */
+/* the open sidebar's width and the folded rail's (268px and 76px) are in globals.css */
 
-/** The logo at the top of the sidebar (mock-up html:46-49, :1186): Bastah's full logo on the white sidebar
+/** A link to another page of the dashboard: its page is fetched ahead once he points at it, touches it or tabs to it. The
+    menu is on every page, so left to itself it fetched every page it names each time one opened. */
+function MenuLink(props: React.ComponentProps<typeof Link>) {
+  const [near, setNear] = useState(false);
+  const come = () => setNear(true);
+  return <Link {...props} prefetch={near ? null : false} onMouseEnter={come} onTouchStart={come} onFocus={come} />;
+}
+
+/** The logo at the top of the sidebar: Bastah's full logo on the white sidebar
     (components/BastahLogo.tsx, on light); folded, the B alone in Purple (globals.css .dk-logo). A link to the dashboard
     named "Bastah"; the drawings are hidden so it is read once. No slide-in or sheen: the brand kit allows no effect or
     animation on the logo. */
@@ -547,8 +546,6 @@ export function DashboardBar({
   /** the page's own name(s); the one at activeSub names the page in the top bar's trail when the menu doesn't */
   subtabs: string[];
   activeSub: number;
-  /** kept for the pages that still pass it: the top bar no longer draws page tabs (mock-up: a trail instead) */
-  subHrefs?: (string | null)[];
   action?: React.ReactNode;
 }) {
   const { lang } = usePrefs();
@@ -578,11 +575,11 @@ export function DashboardBar({
 
   const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
-  /* the menu holding the open page starts open (mock-up renderSide: «fold open on») */
+  /* the menu holding the open page starts open  */
   const [openKey, setOpenKey] = useState<string | null>(parentOf ?? (["orders", "products", "marketing", "store", "pages"].includes(active) ? active : null));
 
-  /* Folding lasts only until the next visit: every page load starts with the sidebar open (owner, 10 Dec; mock-up
-     sidebar-fold.js:58-60). The page padding follows it through html[data-side]. The old remembered value is removed. */
+  /* Folding lasts only until the next visit: every page load starts with the sidebar open (owner, 10 Dec).
+     The page padding follows it through html[data-side]. A value an older visit left behind is cleared. */
   useEffect(() => {
     try {
       localStorage.removeItem("seen-sidebar");
@@ -604,14 +601,15 @@ export function DashboardBar({
   }, []);
 
   /* the red numbers: what is new on Orders, Abandoned carts and Customer notifications since he last opened them, and the bell's
-     moment (merchantBadges.ts). Opening one of those pages clears its number. */
-  const { counts, bellSeen: seenAt, seen } = useMerchantBadges(pathname);
+     moment (merchantBadges.ts). Opening one of those pages clears its number, but not when the welcome guide opened it. */
+  const guided = !!useGuide();
+  const { counts, bellSeen: seenAt, seen } = useMerchantBadges(guided ? null : pathname);
   const allNew = Object.values(counts).reduce((a, b) => a + (b || 0), 0);
   const sep = ar ? "، " : ", ";
 
   const narrow = collapsed; /* icon-only on large screens */
 
-  /* the trail in the top bar: «بسطة / <the open page>» (mock-up renderTop, hpr.js:805-807). The menu's own name for the
+  /* the trail in the top bar: «بسطة / <the open page>». The menu's own name for the
      page, else the page's own name (Support, From Bastah, Store setup, Account settings…) */
   const crumb =
     entries.flatMap((e) => e.sub ?? []).find(subOn)?.label ??
@@ -634,7 +632,8 @@ export function DashboardBar({
 
   return (
     <>
-      {/* Sidebar (mock-up renderSide + sidebar-fold.js) */}
+      <KeptRoomScript />
+      {/* Sidebar */}
       <aside
         aria-label={sb.main}
         data-dash-side
@@ -650,14 +649,14 @@ export function DashboardBar({
             const isOn = hasSub ? parentOf === e.key : e.href === pathname || (!!e.section && e.section === active && !parentOf && !e.sub);
             const total = e.sub ? e.sub.reduce((sum, x) => sum + countFor(counts, x.href), 0) : countFor(counts, e.href);
             return (
-              <div key={e.key} data-side-item>
+              <div key={e.key} data-side-item data-guide={e.key}>
                 {hasSub ? (
                   <button
                     type="button"
                     aria-expanded={open}
                     title={e.label}
                     onClick={() => {
-                      /* folded: the sidebar opens first, with this menu open (sidebar-fold.js:76-80) */
+                      /* folded: the sidebar opens first, with this menu open */
                       if (narrow) {
                         setCollapsed(false);
                         setOpenKey(e.key);
@@ -670,9 +669,9 @@ export function DashboardBar({
                     {rowInner(e, total, true, open)}
                   </button>
                 ) : e.href ? (
-                  <Link href={e.href} title={e.label} aria-current={isOn ? "page" : undefined} onClick={() => setMobileOpen(false)} className={`dk-nav${isOn ? " on" : ""}`}>
+                  <MenuLink href={e.href} title={e.label} aria-current={isOn ? "page" : undefined} onClick={() => setMobileOpen(false)} className={`dk-nav${isOn ? " on" : ""}`}>
                     {rowInner(e, total, false)}
-                  </Link>
+                  </MenuLink>
                 ) : (
                   <span aria-disabled="true" title={`${e.label} (${sb.soon})`} className="dk-nav cursor-not-allowed opacity-60">
                     {rowInner(e, total, false)}
@@ -680,7 +679,7 @@ export function DashboardBar({
                 )}
 
                 {hasSub && (
-                  /* the sub-pages slide open and shut (.35s height, mock-up html:61-65) */
+                  /* the sub-pages slide open and shut (.35s height) */
                   <div className={`dk-subs${open ? " open" : ""}`} inert={!open || undefined}>
                     <ul>
                       {e.sub!.map((s) => {
@@ -688,7 +687,7 @@ export function DashboardBar({
                         const here = subOn(s);
                         return s.href ? (
                           <li key={s.label}>
-                            <Link
+                            <MenuLink
                               href={s.href}
                               target={s.newTab ? "_blank" : undefined}
                               onClick={(ev) => {
@@ -696,9 +695,9 @@ export function DashboardBar({
                                 /* a new tab that takes this tab's place (openDesigner.ts); a blocked one opens here instead */
                                 if (s.newTab && !ev.metaKey && !ev.ctrlKey && !ev.shiftKey && ev.button === 0) {
                                   ev.preventDefault();
-                                  /* PARITY: use <Toast> — «فُتح مصمّم المتجر في تبويب جديد» / "The store designer opened in a new
-                                     tab", with the designer's address and ↗ (mock-up themes-account.js:28) */
-                                  if (!openDesigner()) router.push(s.href!);
+                                  leaveFirst(() => {
+                                    if (!openDesigner()) router.push(s.href!);
+                                  });
                                   return;
                                 }
                                 setView(splitHref(s.href!).view);
@@ -710,9 +709,9 @@ export function DashboardBar({
                               className={here ? "on" : ""}
                             >
                               <span className="min-w-0 flex-1">{s.label}</span>
-                              {s.newTab && <span aria-hidden="true" className="flex-none opacity-70 [&_svg]:h-[15px] [&_svg]:w-[15px]">{icons.exportIcon}</span>}
+                              {s.newTab && <span aria-hidden="true" className="flex-none opacity-70 [&_svg]:h-[15px] [&_svg]:w-[15px]">{barIcons.exportIcon}</span>}
                               <Badge n={subNew} label={subNew ? sep + newWords(subNew, lang) : null} />
-                            </Link>
+                            </MenuLink>
                           </li>
                         ) : (
                           <li key={s.label}>
@@ -731,14 +730,14 @@ export function DashboardBar({
           })}
         </nav>
 
-        {/* The bottom (mock-up html:1188, sidebar-fold.js:32-40): Help (Support tickets) above Settings, a line, then the
+        {/* The bottom: Help (Support tickets) above Settings, a line, then the
             fold button on the far side of its own row (closing the drawer on a phone) */}
         <div className="dk-side-foot">
           {menuFoot(lang).map((e) => (
-            <Link key={e.key} href={e.href} title={e.label} onClick={() => setMobileOpen(false)} aria-current={active === e.section ? "page" : undefined} className={`dk-nav${active === e.section ? " on" : ""}`}>
+            <MenuLink key={e.key} data-guide={e.key} href={e.href} title={e.label} onClick={() => setMobileOpen(false)} aria-current={active === e.section ? "page" : undefined} className={`dk-nav${active === e.section ? " on" : ""}`}>
               {e.icon}
               <span className="dk-nav-label min-w-0 flex-1 truncate">{e.label}</span>
-            </Link>
+            </MenuLink>
           ))}
           <div className="dk-sf-row">
             {mobileOpen ? (
@@ -763,14 +762,14 @@ export function DashboardBar({
       {/* Dark backdrop behind the drawer on small screens: over the header (z-35), under the drawer (z-40) */}
       {mobileOpen && <button type="button" aria-label={sb.close} onClick={() => setMobileOpen(false)} className="fixed inset-0 z-[38] bg-black/50 lg:hidden" />}
 
-      {/* The top bar (mock-up renderTop, html:75): the trail, the search pill, then the round buttons and the account chip.
+      {/* The top bar: the trail, the search pill, then the round buttons and the account chip.
           z-35: above anything in the page (tooltips and menus there go up to z-30), so the search's list and the bar's
           menus are never covered; under the sidebar (z-40), which opens over it on a phone, and under dialogs (z-50). */}
       <header data-dash-header className="dk-top sticky top-0 z-[35]">
         <div className="flex min-h-[62px] flex-wrap items-center gap-x-3 gap-y-2 px-5 py-3 md:flex-nowrap md:px-7">
           {/* the menu is hidden behind this button on a small screen: it carries the red number of everything new in it */}
-          <button type="button" onClick={() => setMobileOpen(true)} aria-label={allNew ? sb.open + sep + newWords(allNew, lang) : sb.open} className="dk-ibtn lg:hidden">
-            {icons.menu}
+          <button type="button" data-guide="menu" onClick={() => setMobileOpen(true)} aria-label={allNew ? sb.open + sep + newWords(allNew, lang) : sb.open} className="dk-ibtn lg:hidden">
+            {barIcons.menu}
             <Badge n={allNew} corner ring="ring-white" />
           </button>
           <nav aria-label={ar ? "مسار الصفحة" : "Breadcrumb"} className="dk-crumbs" data-nav-item>
@@ -782,11 +781,10 @@ export function DashboardBar({
           <GlobalSearch />
 
           <div className="flex shrink-0 items-center gap-2.5">
-            {/* the courier-proof mark and the support tickets button are the app's own (owner's choice); the setup chip
-                («إعداد متجرك: باقي …%») was removed on the owner's word, 16 Dec 2026 */}
+            {/* the courier-proof mark and the support tickets button are the app's own (owner's choice) */}
             {action}
             <ProofMark />
-            <Link
+            <MenuLink
               href="/support"
               data-nav-item
               aria-label={support.title}
@@ -794,7 +792,7 @@ export function DashboardBar({
             >
               {tt("headset")}
               <TopTip>{support.title}</TopTip>
-            </Link>
+            </MenuLink>
             <NotificationBell seenAt={seenAt} />
             <ProfileMenu />
           </div>
@@ -809,6 +807,8 @@ export function DashboardBar({
           a page opens and never over something already started. It takes the tab's pop-up place first, before the two
           below (TwoStepPrompt.tsx) */}
       <TwoStepPrompt />
+      {/* the welcome guide, by itself once in an account's life, when those two are over (WelcomeGuideStart.tsx) */}
+      <WelcomeGuideStart />
       {/* Bastah's pop-ups (Diwan: /diwan/popups): every merchant page draws this bar, so a pop-up for "any page" can show on
           any of them, and one for the home page on /dashboard */}
       <MerchantPopup />
@@ -816,6 +816,8 @@ export function DashboardBar({
       <StoreOpenedGreeting />
       {/* a document Bastah's team rejected: told once, with the reason (DocumentRejected.tsx) */}
       <DocumentRejected />
+      {/* a form with changes that are not saved: every way out of the page asks first (leaveGuard.ts) */}
+      <LeaveAsk />
       <UndoToast />
       {/* the bottom-corner toasts and the new-order pop-up (components/dash/Toast.tsx) */}
       <Toaster />

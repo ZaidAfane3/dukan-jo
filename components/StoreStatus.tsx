@@ -3,14 +3,14 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import type { Lang } from "./content";
-import { loadMaintenance, MAINTENANCE_KEY, maintenanceText, saveMaintenance, type Maintenance } from "./maintenance";
-import { lastNotReady, saveFromPreview, saveNow } from "./serverSync";
+import type { Outcome } from "./store/backend";
+import { change, kindNow, onItsWay, undone, useKind } from "./store/memory";
+import { KindFailed } from "./store/words";
 import { offerUndo } from "./undo";
 import { liveMissing, sellLines, SellNeeds, sellWords, setupComesFirst, useSellReady } from "./ReadyToSell";
-import { cleanWhy, type SellWhy } from "./sellWhy";
+import type { SellWhy } from "./sellWhy";
 import { storeIsLive } from "./storefront/storage";
 import { SETUP_STEPS, type SellNeed } from "./safeOrder";
-import { storageEventIs } from "./demoSandbox";
 
 const words = {
   /* his store is "live" or "not live": never "maintenance" (that is the visitors' page, MaintenancePage.tsx) */
@@ -64,35 +64,27 @@ const words = {
   },
 };
 
-/* The switch's save still on its way: the menu can close and open again meanwhile, and must not take a second click */
-let inFlight: Promise<boolean> | null = null;
-/** Fired on window when the store was paused or opened here (the switches shown and the dashboard home read it again;
-    the menu may be open while an undo runs) */
-export const STORE_STATUS_EVENT = "bastah-store-status";
-const SHOWN = STORE_STATUS_EVENT;
-
-/** Pauses or opens the store: kept in this browser and sent to the server at once, on its own. False when the server did
-    not keep it (this browser then holds the server's state again: saveNow put it back). */
-async function putStatus(on: boolean): Promise<boolean> {
-  const before = maintenanceText(loadMaintenance());
-  saveMaintenance({ on, message: { en: "", ar: "" } });
-  const job = saveNow(MAINTENANCE_KEY, before);
-  inFlight = job;
-  window.dispatchEvent(new Event(SHOWN));
-  const ok = await job;
-  if (inFlight === job) inFlight = null;
-  window.dispatchEvent(new Event(SHOWN));
-  return ok;
+/** The Undo of a pause (`paused` true) or an opening: switches it back, unless it was switched again since, here or on
+    another device (false). No connection and a refusal say so themselves (undo.ts). */
+export async function undoStatus(paused: boolean): Promise<ReturnType<typeof undone>> {
+  const now = kindNow("pause");
+  if (!now || now.on !== paused) return false;
+  return undone(await change("pause", now, { ...now, on: !paused }));
 }
 
-/** Opens the store from the home page's «افتح متجرك» (Dashboard.tsx), once the setup left it closed: the same change as
-    the account menu's switch, sent to the server at once on its own. False when the server did not keep it (not ready
-    to sell: this browser then holds the server's state again, and the home page lists what is missing; or no
-    connection), or another change of it is still on its way. */
-export async function openStore(): Promise<boolean> {
-  if (inFlight) return false;
-  return putStatus(false);
+/** Opens the store: the home page's «افتح متجرك» (Dashboard.tsx), once the setup left it closed, and the button on his
+    store's own page: the same change as the account menu's switch. "refused" says what is missing when it can't sell yet;
+    one already opened elsewhere is open, so it is "ok". */
+export async function openStore(): Promise<Outcome> {
+  const now = kindNow("pause");
+  if (!now) return { result: "offline" };
+  const r = await change("pause", now, { ...now, on: false });
+  return r.result === "changed" && kindNow("pause")?.on === false ? { result: "ok", data: {} } : r;
 }
+
+/* what the server said is missing, when this page did not know (changed on another device, or in Diwan) */
+type Needs = { missing: SellNeed[]; why?: SellWhy };
+const needsIn = (r: Outcome): Needs | null => (r.result === "refused" && r.missing ? { missing: r.missing, why: r.why } : null);
 
 /* What a paused store still needs before it opens again: by the rule that keeps a live store selling once it was live
    (liveMissing: setup steps left don't stop it, only going live the first time needs them, testing S-1). His own
@@ -110,82 +102,67 @@ function useOpenNeeds() {
 
 /** The profile menu's switch to take the store offline and make it live again ("live" / "not live" to him). Visitors
     of a store that is not live see Bastah's own "under maintenance" page (MaintenancePage.tsx); the merchant can't write his own text on it.
-    The switch goes to the server at once, on its own, and says "Saving…" until the server kept it: a pause that never
-    reached the server would leave the store open while the menu says paused. Not kept: it shows the server's state again.
+    The switch goes to the server at once and says "Saving…" until the server kept it: a pause that never reached the
+    server would leave the store open while the menu says paused. Not kept: it shows the server's state again.
     `live`: the store was published (its design saved once). Until then visitors can't see it anyway, so the switch
     never says they can. */
 export function StoreStatus({ lang, disabled = false, disabledTitle, onLink, live: published = true }: { lang: Lang; disabled?: boolean; disabledTitle?: string; onLink?: () => void; live?: boolean }) {
   const w = words[lang];
-  const [m, setM] = useState<Maintenance | null>(null);
-  const [saving, setSaving] = useState(false);
+  const pause = useKind("pause");
+  const m = { ...pause.value, ...pause.going };
+  /* also one sent before the menu was closed and opened again */
+  const saving = pause.going !== null;
   const [failed, setFailed] = useState(false);
+  const [refused, setRefused] = useState<Needs | null>(null);
   /* pausing asks first (below the switch) */
   const [asking, setAsking] = useState(false);
-  useEffect(() => {
-    setM(loadMaintenance());
-    let live = true;
-    const job = inFlight;
-    if (job) {
-      setSaving(true);
-      void job.then((ok) => {
-        if (!live) return;
-        setM(loadMaintenance());
-        setSaving(false);
-        setFailed(!ok);
-      });
-    }
-    /* an undo switched it back: show what is kept now */
-    const again = () => {
-      if (!live) return;
-      setM(loadMaintenance());
-      setSaving(!!inFlight);
-    };
-    /* opened from the store's own page in another tab (OpenStoreButton): this browser's copy changed there */
-    const fromTab = (e: StorageEvent) => (!e.key || storageEventIs(e, MAINTENANCE_KEY)) && again();
-    window.addEventListener(SHOWN, again);
-    window.addEventListener("storage", fromTab);
-    return () => {
-      live = false;
-      window.removeEventListener(SHOWN, again);
-      window.removeEventListener("storage", fromTab);
-    };
-  }, []);
   /* a paused store opens again only when it is ready to sell (safeOrder readyToSell; the server holds the switch to the
-     same rule: app/api/store PUT "not-ready"). Pausing is always allowed. */
+     same rule: server/store/rules/live.ts "not-ready"). Pausing is always allowed. */
   const sell = useOpenNeeds();
+  /* what became of a switch he pressed; already as he wants it, changed elsewhere, nothing went wrong */
+  const say = (r: Outcome, on: boolean) => {
+    if (r.result === "ok") return;
+    setRefused(needsIn(r));
+    setFailed(!needsIn(r) && kindNow("pause")?.on !== on);
+  };
+  /* one pressed before the menu was closed is still on its way: its answer is said here */
+  useEffect(() => {
+    const job = onItsWay("pause");
+    const on = pause.going?.on;
+    let here = true;
+    if (job && on !== undefined) void job.then((r) => here && say(r, on));
+    return () => void (here = false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  if (pause.state === "failed") return <KindFailed lang={lang} className="px-5 py-3.5" />;
   /* nothing until his setup is read too, so a store that can't go live never flashes as live first */
-  if (!m || !sell.read) return null;
+  if (pause.state !== "ready" || !sell.read) return null;
   /* the setup is not finished and the store was never published (owner, 16 Dec 2026: "I didn't finish the steps, why am
      I able to see it"): it is not live and the switch can't make it live; the row says how many steps are left, with a
      link to them. The server holds the same rule: a store's first design save, which publishes it, is refused until
-     every step is done (app/api/store PUT "not-ready", safeOrder readyToSell "setup"). */
+     every step is done (server/store/rules/live.ts "not-ready", safeOrder readyToSell "setup"). */
   const setupFirst = sell.setupLeft > 0;
   const open = !m.on && !setupFirst;
   /* switched on but never published: visitors still can't see it */
   const waiting = open && !published;
-  const needs = sell.needs;
-  const cantOpen = !open && !setupFirst && needs.length > 0;
+  const cantOpen = !open && !setupFirst && sell.needs.length > 0;
+  const needs: Needs | null = cantOpen ? { missing: sell.needs, why: sell.why } : !open && !setupFirst && !saving ? refused : null;
   const flip = async (sure = false) => {
-    if (disabled || saving || inFlight || cantOpen || setupFirst) return;
+    if (disabled || saving || cantOpen || setupFirst) return;
     /* open now: it pauses only once he says so */
     if (open && !sure) return setAsking(true);
     setAsking(false);
-    const next = { on: open, message: { en: "", ar: "" } };
-    setM(next);
+    const on = open;
     setFailed(false);
-    setSaving(true);
-    const ok = await putStatus(next.on);
-    /* not kept: this browser now holds the server's state again (saveNow put it back) */
-    if (!ok) setM(loadMaintenance());
-    setFailed(!ok);
-    setSaving(false);
-    /* kept: an Undo switches it back the same way, unless it was switched again since */
-    if (ok)
-      offerUndo({
-        scope: "store-status",
-        label: (l) => (next.on ? words[l].undoPaused : words[l].undoOpened),
-        undo: () => (inFlight || loadMaintenance().on !== next.on ? false : putStatus(!next.on)),
-      });
+    setRefused(null);
+    const r = await change("pause", m, { ...m, on });
+    if (r.result !== "ok") return say(r, on);
+    /* an Undo switches it back the same way, unless it was switched again since */
+    offerUndo({
+      scope: "store-status",
+      label: (l) => (on ? words[l].undoPaused : words[l].undoOpened),
+      undo: () => undoStatus(on),
+    });
   };
   const off = disabled || saving || cantOpen || setupFirst;
   return (
@@ -233,11 +210,11 @@ export function StoreStatus({ lang, disabled = false, disabledTitle, onLink, liv
           {w.failed}
         </p>
       )}
-      {cantOpen && !disabled && (
+      {needs && !disabled && (
         <div role="status" className="ms-5 mt-2 rounded-lg bg-amber-500/15 px-3 py-2 text-xs text-amber-900">
           <p className="font-semibold">{sellWords[lang].notReady}</p>
           <ul className="mt-1 list-disc space-y-0.5 ps-4">
-            {sellLines(lang, needs, sell.why).map((x) => (
+            {sellLines(lang, needs.missing, needs.why).map((x) => (
               <li key={x.need}><a href={x.href} onClick={onLink} className="font-bold underline underline-offset-2">{x.text}</a></li>
             ))}
           </ul>
@@ -257,48 +234,30 @@ export function StoreStatus({ lang, disabled = false, disabledTitle, onLink, liv
   );
 }
 
-/* What the server said is missing when it did not open the store ("not-ready": serverSync.ts lastNotReady), as the
-   page lists it; null when its answer names nothing this page knows */
-function serverNeeds(): { missing: SellNeed[]; why?: SellWhy } | null {
-  const r = lastNotReady();
-  if (!Array.isArray(r.missing) || !r.missing.length || r.missing.some((m) => m !== "pay" && m !== "delivery" && m !== "setup")) return null;
-  return { missing: r.missing as SellNeed[], why: cleanWhy(r.why) };
-}
-
 /** "Open your store now" on the page visitors see while his store is not live, when he looks at it himself
-    (MaintenancePage.tsx `ownerAction`, app/store): makes it live by the same rules as the profile menu's switch (no
+    (MaintenancePage.tsx `ownerAction`, app/(merchant)/store): makes it live by the same rules as the profile menu's switch (no
     question first: only taking it offline asks). Not ready to sell: it says exactly what is missing instead. `onOpened`:
-    the server kept it (the page then shows his store).
-    That page never sends the account's saves (it only shows: oneTab.ts), so this one change goes to the server on its
-    own (serverSync.ts saveFromPreview), and this browser takes it only once the server kept it: a store the server
-    did not open never looks live here, nor in the dashboard tab beside it. */
+    the server kept it (the page then shows his store). */
 export function OpenStoreButton({ lang, onOpened }: { lang: Lang; onOpened: () => void }) {
   const w = words[lang];
   const sell = useOpenNeeds();
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
   const [tried, setTried] = useState(false);
-  /* the server found something missing that this browser did not know of (changed on another device, or in Diwan) */
-  const [refused, setRefused] = useState<{ missing: SellNeed[]; why?: SellWhy } | null>(null);
+  const [refused, setRefused] = useState<Needs | null>(null);
+  const known = useKind("pause").state === "ready";
   const cantOpen = sell.read && sell.needs.length > 0;
   const go = async () => {
     setTried(true);
-    if (busy || inFlight || !sell.read || cantOpen) return;
+    if (busy || !known || !sell.read || cantOpen) return;
     setBusy(true);
     setFailed(false);
     setRefused(null);
-    const before = lastNotReady();
-    const job = saveFromPreview(MAINTENANCE_KEY, maintenanceText({ on: false, message: { en: "", ar: "" } }));
-    inFlight = job;
-    const ok = await job;
-    if (inFlight === job) inFlight = null;
-    window.dispatchEvent(new Event(SHOWN));
+    const r = await openStore();
     setBusy(false);
-    if (ok && !loadMaintenance().on) return onOpened();
-    /* refused as not ready to sell: what is missing, as the server said it (a new answer, not one from before) */
-    const needs = lastNotReady() !== before ? serverNeeds() : null;
-    if (needs) setRefused(needs);
-    else setFailed(true);
+    if (r.result === "ok") return onOpened();
+    setRefused(needsIn(r));
+    setFailed(!needsIn(r));
   };
   return (
     <div className="mt-8 flex flex-col items-center gap-3">

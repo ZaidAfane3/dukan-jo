@@ -4,6 +4,8 @@ import { useEffect, useState } from "react";
 import { usePrefs } from "../Prefs";
 import { StackToast, ToastHost } from "../dash/Toast";
 import { safeNext } from "./safeNext";
+import { forgetTicketDrafts } from "./ticketDrafts";
+import { releaseLeave } from "../leaveGuard";
 
 /* When a staff session ends (12 hours, or 60 minutes with nothing done) the next request answers 401 and the page goes
    to the sign-in. Before it goes, the text typed on the page and not sent yet (a ticket reply, a note, a form) is kept
@@ -18,7 +20,7 @@ const KEEP_MS = 12 * 3600_000;
 /* how long a page that just opened is watched to put the text back (its fields can appear only once its data loaded) */
 const RESTORE_MS = 10_000;
 
-type Kept = { at: number; page: string; fields: { key: string; value: string }[] };
+type Kept = { at: number; /* the staff member who typed it (their email): nobody else gets it back */ who: string; page: string; fields: { key: string; value: string }[] };
 
 /** Where the sign-in form goes once signed in: the page the staff member was on (?next=), else the overview */
 export const nextPage = () => (typeof window === "undefined" ? "/diwan" : safeNext(new URLSearchParams(window.location.search).get("next")));
@@ -26,6 +28,9 @@ export const nextPage = () => (typeof window === "undefined" ? "/diwan" : safeNe
 /** The header a page's own background load (a ticket looked at again every few seconds) sends, so it is not counted as
     the staff member doing something: the 60 minutes with nothing done still end the session (server/staff.ts) */
 export const BACKGROUND = { "X-Diwan-Background": "1" } as const;
+
+/* the staff member signed in on this page (DraftsBack), "" while not known */
+let typing = "";
 
 const here = () => `${window.location.pathname}${window.location.search}`;
 
@@ -64,16 +69,19 @@ export function toSignIn() {
     const list = typedFields();
     const keys = keysOf(list);
     const fields = list.map((el, i) => ({ key: keys[i], value: el.value })).filter((f) => f.value.trim());
-    if (fields.length) sessionStorage.setItem(KEY, JSON.stringify({ at: Date.now(), page: here(), fields } satisfies Kept));
+    if (fields.length && typing) sessionStorage.setItem(KEY, JSON.stringify({ at: Date.now(), who: typing, page: here(), fields } satisfies Kept));
   } catch {
     /* storage blocked or full: the sign-in still brings the staff member back to the page */
   }
   const page = here();
+  /* the typed text is kept above: the browser must not ask whether to leave */
+  releaseLeave();
   window.location.href = page.startsWith("/diwan/login") ? "/diwan/login" : `/diwan/login?next=${encodeURIComponent(page)}`;
 }
 
 /** Forgets any kept text (signing out on purpose) */
 export function forgetDrafts() {
+  forgetTicketDrafts();
   try {
     sessionStorage.removeItem(KEY);
   } catch {
@@ -94,7 +102,8 @@ function takeKept(): Kept | null {
     const raw = sessionStorage.getItem(KEY);
     if (!raw) return null;
     const k = JSON.parse(raw) as Kept;
-    if (!k || typeof k.at !== "number" || Date.now() - k.at > KEEP_MS || !Array.isArray(k.fields)) {
+    /* (another staff member signed in on this tab: it is not theirs to read or send) */
+    if (!k || k.who !== typing || typeof k.at !== "number" || Date.now() - k.at > KEEP_MS || !Array.isArray(k.fields)) {
       sessionStorage.removeItem(KEY);
       return null;
     }
@@ -116,11 +125,12 @@ function put(el: TextField, value: string) {
 }
 
 /** Puts the kept text back once the page it was typed on is open again, and says so in a short line at the bottom.
-    Mounted once by the console's frame (Shell); `page` is the address, so it looks again on every page change. */
-export function DraftsBack({ page }: { page: string }) {
+    Mounted once by the console's frame (Shell); `page` is the address, so it looks again on every page change, and `who` the staff member signed in. */
+export function DraftsBack({ page, who }: { page: string; who: string }) {
   const { lang } = usePrefs();
   const [shown, setShown] = useState(false);
   useEffect(() => {
+    typing = who;
     const kept = takeKept();
     if (!kept) return;
     const left = new Map(kept.fields.map((f) => [f.key, f.value]));
@@ -158,7 +168,7 @@ export function DraftsBack({ page }: { page: string }) {
     window.addEventListener("pointerdown", done, true);
     tryPut();
     return stop;
-  }, [page]);
+  }, [page, who]);
   useEffect(() => {
     if (!shown) return;
     const h = window.setTimeout(() => setShown(false), 8000);

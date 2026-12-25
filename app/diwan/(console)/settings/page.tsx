@@ -1,18 +1,23 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { DISCOUNT_FEATURES, LEGAL_PAGES, LIMITS, okIban, okLevels, okSupportEmail, rateBpOf, wholeIn, okSupportNumber, PAY_METHODS, THEME_CHECKOUT_CHARGES, type Bi, type DiscountFeature, type PayMethod, type PlatformSettings, type SettingKey, type SupportContact } from "@/components/diwan/platformSettings";
+import { useState } from "react";
+import { LIMITS, okLevels, okSupportEmail, wholeIn, okSupportNumber, type PlatformSettings, type SettingKey, type SupportContact } from "@/components/diwan/platformSettings";
 import { replyWithin, supportLinks } from "@/components/platformPublic";
-import { ARCHIVE_HOURS } from "@/components/orderArchive";
-import { boardCopy } from "@/components/ordersContent";
 import { latin } from "@/components/digits";
-import { rateText } from "@/components/commission";
-import { askConfirm, Dialog } from "@/components/diwan/dialogs";
-import { PayLogo } from "@/components/diwan/shopBits";
-import { Badge, Btn, SaveBtn, card, field, Loaded, PageHead, send, useApi, useFmt, useT } from "@/components/diwan/ui";
-import { useSaveState, type SaveState } from "@/components/StatefulButton";
+import { typedMoney } from "@/components/records";
+import { askConfirm } from "@/components/diwan/dialogs";
+import { countNum } from "@/components/arCount";
+import { Btn, card, field, Loaded, PageHead, send, useApi, useFmt, useT } from "@/components/diwan/ui";
 import { SettingsSkeleton } from "@/components/diwan/skeletons";
+import { saveFail, saveFailWords } from "@/components/diwan/saveFail";
 import MediaTakedown from "@/components/diwan/MediaTakedown";
+import { Payments } from "./Payments";
+import { PlansCard } from "./PlansCard";
+import { LegalTemplates } from "./LegalTemplates";
+import { CampaignLimitsCard, CampaignTracking, CartReminders, CouponGuesses, DiscountSwitches } from "./marketingCards";
+import { InvoiceEmails, OrderArchive, OrderNotices, OrderReturnsCard } from "./orderCards";
+import { type Entry, OnOffLine, Section, Switch, useBox, useSaver } from "./parts";
+import { BestSellingSetting, CampaignOpens, CustomDomains, EmailCheckout, InvoiceMarks, InvoicePrinting, MegaMenuSetting, NewOrderPopup, ProductAlerts, ProductColours, SetupAutoOpen, StoreEnglish, StoreQr, TwoStepPhone } from "./switchCards";
 
 /* Platform settings (owners): the ways to pay, how merchants reach Bastah support, the policy templates (the text of every automated policy; locked: see LegalTemplates), the info pages editor's switches and the
    starter template (edited in the store designer). Each setting has its own form and its own Save, checked again by the
@@ -21,10 +26,9 @@ import MediaTakedown from "@/components/diwan/MediaTakedown";
    The merchant pages and the stores read them (components/platformPublic.ts; the server re-checks prices and ways to pay),
    so a save here reaches them: open pages pick it up within a minute or when their tab comes back into view. */
 
-type Entry<K extends SettingKey> = { value: PlatformSettings[K]; saved: boolean; updatedAt: string | null; by: string | null };
 type Data = {
   settings: { [K in SettingKey]: Entry<K> };
-  template: { updatedAt: string; by: string | null } | null;
+  template: { updatedAt: string; by: string | null; version: string } | null;
   /* whether the signed-in staff member could unlock the legal pages: an owner, with a password of his own */
   legal: { owner: boolean; hasPassword: boolean };
 };
@@ -49,6 +53,7 @@ export default function SettingsPage() {
               <ReplyTime e={d.settings.support_reply_hours} />
               {/* the merchants' order archive: on or off, and the time delivered orders leave the board by default */}
               <OrderArchive e={d.settings.order_archive} />
+              <OrderReturnsCard e={d.settings.order_returns} />
               <InvoicePrinting e={d.settings.invoice_printing} />
               <InvoiceMarks e={d.settings.invoice_marks} />
               <InvoiceEmails e={d.settings.invoice_emails} />
@@ -69,10 +74,8 @@ export default function SettingsPage() {
               <CampaignOpens e={d.settings.merchant_campaign_opens} />
               <HeardAboutCard e={d.settings.heard_about} />
             </div>
-            {/* Bastah's commission and the Bastah Card, and where merchants pay it (their Wallet's pay slip); a store can
-                have its own commission values on its page */}
-            <Commission e={d.settings.commission} />
-            <Payee e={d.settings.commission_payee} />
+            {/* the delivered orders each Bastah Card needs, the same for every store */}
+            <BastahCards e={d.settings.bastah_card} />
             {/* what the merchant's home page offers on top of its figures: his own goal colour, the change badges */}
             <HomeOptions e={d.settings.home_options} />
             {/* the emails a store's customer gets after each step of his order, and whether campaigns count opens and
@@ -80,6 +83,10 @@ export default function SettingsPage() {
             <OrderNotices e={d.settings.order_notices} />
             <CampaignTracking e={d.settings.campaign_tracking} />
             {/* how many campaigns a store can start in a day, and the days between two to the same customer */}
+            {/* the three plans: their prices and limits, the free start and what happens after "paid until" */}
+            <div id="plans" className="min-w-0 scroll-mt-24 xl:col-span-2">
+              <PlansCard e={d.settings.plans} />
+            </div>
             <CampaignLimitsCard e={d.settings.campaign_limits} />
             {/* the sales tax rates merchants registered for sales tax choose for their products, and the standard one */}
             <SalesTaxCard e={d.settings.sales_tax} />
@@ -89,7 +96,6 @@ export default function SettingsPage() {
             <div className="xl:col-span-2">
               <DiscountSwitches e={d.settings.discount_features} />
             </div>
-            <Objections e={d.settings.commission_objection} />
             <div className="xl:col-span-2">
               <LegalTemplates e={d.settings.store_legal_templates} legal={d.legal} />
             </div>
@@ -103,242 +109,6 @@ export default function SettingsPage() {
         )}
       </Loaded>
     </div>
-  );
-}
-
-/* ---------------- one setting's card ---------------- */
-
-function useSaver<K extends SettingKey>(key: K, e: Entry<K>) {
-  const t = useT();
-  const [value, setValue] = useState<PlatformSettings[K]>(e.value);
-  const [info, setInfo] = useState({ updatedAt: e.updatedAt, by: e.by });
-  const [state, setState] = useState<"idle" | "busy" | "saved" | "bad" | "all-off">("idle");
-  /* the card's Save shows the save reaching the server (StatefulButton.tsx); `state` keeps why it was not kept */
-  const button = useSaveState();
-  useEffect(() => setValue(e.value), [e.value]);
-  const save = async (v: PlatformSettings[K] = value, confirm = false) => {
-    setState("busy");
-    button.start();
-    const r = await send("/api/diwan/settings", "PUT", { key, value: v, ...(confirm ? { confirm: true } : {}) });
-    /* asked about first, with how many stores: the ways to pay (a change leaving published stores with no way to pay) and
-       the card thresholds (a higher Silver that stores taking only CliQ keep CliQ under: why "cliq") */
-    if (r.status === 409 && r.data?.result === "confirm" && typeof r.data.stores === "number") {
-      setState("idle");
-      button.reset();
-      const n = r.data.stores as number;
-      /* the card thresholds: a higher Silver would take CliQ from stores whose only way to pay it is; they keep it */
-      const yes = r.data.why === "cliq" ? await askConfirm({
-        title: t("Stores that take only CliQ will keep it", "متاجر لا تقبل إلا كليك ستحتفظ به"),
-        body: t(
-          `${n === 1 ? "1 published store" : `${n} published stores`} would drop below the Silver card, and CliQ is the only way their customers can pay. So their customers can still order, they keep CliQ for good, whatever their card.`,
-          n === 1
-            ? "متجر منشور واحد سينزل عن البطاقة الفضية، وكليك هو طريقة الدفع الوحيدة لعملائه. حتى يبقى عملاؤه قادرين على الطلب، سيحتفظ بكليك دائمًا مهما كانت بطاقته."
-            : n === 2
-              ? "متجران منشوران سينزلان عن البطاقة الفضية، وكليك هو طريقة الدفع الوحيدة لعملائهما. حتى يبقى عملاؤهما قادرين على الطلب، سيحتفظان بكليك دائمًا مهما كانت بطاقتهما."
-              : `${n} متاجر منشورة ستنزل عن البطاقة الفضية، وكليك هو طريقة الدفع الوحيدة لعملائها. حتى يبقى عملاؤها قادرين على الطلب، ستحتفظ بكليك دائمًا مهما كانت بطاقتها.`,
-        ),
-        confirm: t("Save", "احفظ"),
-      }) : await askConfirm({
-        title: t("Leave stores with no way to pay?", "ترك متاجر بلا طريقة دفع؟"),
-        body: t(
-          `${n === 1 ? "1 published store" : `${n} published stores`} would have no way to pay left, so customers couldn't complete an order there. Their merchants will be told in their notifications.`,
-          `${n === 1 ? "سيبقى متجر منشور واحد" : n === 2 ? "سيبقى متجران منشوران" : `سيبقى ${n} متاجر منشورة`} بلا طريقة دفع، فلن يستطيع العملاء إتمام أي طلب. سيُبلَّغ التجار في إشعاراتهم.`,
-        ),
-        confirm: t("Save anyway", "احفظ على أي حال"),
-        danger: true,
-      });
-      if (yes) return save(v, true);
-      return;
-    }
-    if (r.ok) {
-      setValue(r.data.value);
-      setInfo({ updatedAt: new Date().toISOString(), by: null });
-      setState("saved");
-      button.finish(true);
-      setTimeout(() => setState((x) => (x === "saved" ? "idle" : x)), 2500);
-    } else {
-      setState(r.status === 400 && r.data?.result === "all-off" ? "all-off" : "bad");
-      button.finish(false);
-    }
-  };
-  return { value, setValue, save, state, button: button.state, info };
-}
-
-function Section({ title, sub, info, state, button, onSave, children }: {
-  title: string; sub?: string; info: { updatedAt: string | null; by: string | null }; state: string; button: SaveState; onSave: () => void; children: React.ReactNode;
-}) {
-  const t = useT();
-  const f = useFmt();
-  return (
-    <section className={card}>
-      <h2 className="text-base font-bold">{title}</h2>
-      {sub && <p className="mt-0.5 text-sm text-muted">{sub}</p>}
-      <div className="mt-4 space-y-3">{children}</div>
-      <div className="mt-5 flex flex-wrap items-center gap-3">
-        <SaveBtn onClick={onSave} state={button}>{t("Save", "حفظ")}</SaveBtn>
-        {state === "bad" && <span className="text-sm text-red-600">{t("Not saved: check the values.", "لم يُحفظ: تحقق من القيم.")}</span>}
-        {state === "all-off" && <span role="alert" className="text-sm text-red-600">{t("Not saved: keep at least one way to pay on.", "لم يُحفظ: أبقِ طريقة دفع واحدة على الأقل مفعّلة.")}</span>}
-        <span className="ms-auto text-xs text-muted">
-          {info.updatedAt ? t(`Changed ${f.dateTime(info.updatedAt)}${info.by ? ` by ${info.by}` : ""}`, `عُدّل ${f.dateTime(info.updatedAt)}${info.by ? ` بواسطة ${info.by}` : ""}`) : t("Never changed: the starting value", "لم يُعدّل: القيمة الأولى")}
-        </span>
-      </div>
-    </section>
-  );
-}
-
-
-/* ---------------- the settings ---------------- */
-
-/* what a note could say, in each language */
-const NOTE_EXAMPLES: Partial<Record<PayMethod, Bi>> = {
-  cliq: { en: "e.g. CliQ alias: bastah", ar: "مثال: اسم كليك: bastah" },
-  cod: { en: "e.g. Cash or card to the courier", ar: "مثال: نقدًا أو بالبطاقة للمندوب" },
-};
-
-const PAY_NAMES = { cod: ["Cash on delivery", "الدفع عند الاستلام"], cliq: ["CliQ", "كليك"], card: ["Card", "البطاقة"] } as const;
-
-/* How each way to pay is shown: its logo (cash has none, so a drawn note), and where Bastah offers it. A store's checkout
-   (components/storefront/Cart.tsx) offers cash, CliQ and card; buying a theme (components/ThemeStore.tsx) offers card
-   and CliQ. */
-const PAY_LOOK: Record<PayMethod, { store: boolean; themes: boolean }> = {
-  cod: { store: true, themes: false },
-  cliq: { store: true, themes: true },
-  card: { store: true, themes: true },
-};
-
-/* a number still loading: the console's pulsing bar, not "…" */
-function NumBar() {
-  const t = useT();
-  return (
-    <span role="status" className="inline-flex h-5 items-center">
-      <span aria-hidden className="inline-block h-3.5 w-32 animate-pulse rounded-full bg-fg/10 motion-reduce:animate-none" />
-      <span className="sr-only">{t("Loading…", "جارٍ التحميل…")}</span>
-    </span>
-  );
-}
-
-type PayUse = { orders: number; ordersTotal: number; testOrders?: number; stores: number; themes: number; themesTotal: number; buyers: number };
-const PERIODS = [["30", "Last 30 days", "آخر 30 يومًا"], ["90", "Last 90 days", "آخر 90 يومًا"], ["365", "Last year", "آخر سنة"], ["all", "All time", "كل الوقت"]] as const;
-
-function Payments({ e }: { e: Entry<"payment_methods"> }) {
-  const t = useT();
-  const f = useFmt();
-  const s = useSaver("payment_methods", e);
-  /* how much each way to pay was used (app/api/diwan/payment-methods): orders in the stores and themes bought */
-  const [days, setDays] = useState<(typeof PERIODS)[number][0]>("30");
-  const stats = useApi<{ use: Record<PayMethod, PayUse> }>(`/api/diwan/payment-methods?days=${days}`);
-  const jod = (n: number) => f.jod(n);
-  const set = (m: PayMethod, part: Partial<{ on: boolean; note: Bi }>) => s.setValue({ ...s.value, [m]: { ...s.value[m], ...part } });
-  /* a checkout with every way to pay switched off takes no orders: said before saving, not discovered by a merchant */
-  const storeOff = PAY_METHODS.every((m) => !PAY_LOOK[m].store || !s.value[m].on);
-  const themesOff = PAY_METHODS.every((m) => !PAY_LOOK[m].themes || !s.value[m].on);
-  return (
-    <Section title={t("Payment methods", "طرق الدفع")} sub={t("Switch a way to pay on or off; the checkouts offer only the ones on, with the note you write under each.", "شغّل طريقة دفع أو أوقفها؛ صفحات الدفع تعرض المفعّلة فقط، مع الملاحظة التي تكتبها لكل منها.")} info={s.info} state={s.state} button={s.button} onSave={() => s.save()}>
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="text-sm font-semibold">{t("Use and money processed", "الاستخدام والمبالغ المدفوعة")}</p>
-        <select aria-label={t("Period", "الفترة")} className={`${field} !h-9 w-auto`} value={days} onChange={(x) => setDays(x.target.value as typeof days)}>
-          {PERIODS.map(([v, en, ar]) => <option key={v} value={v}>{t(en, ar)}</option>)}
-        </select>
-      </div>
-      {stats.error && (
-        <p role="alert" className="flex flex-wrap items-center gap-2 text-sm text-red-600">
-          {t("The numbers couldn't be loaded.", "تعذّر تحميل الأرقام.")}
-          <button type="button" onClick={stats.reload} className="font-semibold underline">{t("Try again", "حاول مجددًا")}</button>
-        </p>
-      )}
-      <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
-        {PAY_METHODS.map((m) => {
-          const on = s.value[m].on;
-          /* the numbers only for the period shown: none while the new period loads */
-          const u = stats.loading ? undefined : stats.data?.use[m];
-          const look = PAY_LOOK[m];
-          const name = t(PAY_NAMES[m][0], PAY_NAMES[m][1]);
-          return (
-            <div key={m} className={`rounded-2xl p-4 ring-1 transition ${on ? "bg-card ring-primary/40" : "bg-soft/60 ring-fg/10"}`}>
-              <div className="flex items-center gap-3">
-                <PayLogo method={m} className="h-11 w-16 rounded-xl" dim={!on} />
-                <div className="min-w-0 flex-1">
-                  <p className="font-semibold">{name}</p>
-                  <p className={`text-xs font-semibold ${on ? "text-success" : "text-muted"}`}>{on ? t("On", "مفعّلة") : t("Off", "متوقفة")}</p>
-                </div>
-                {/* a switch, read by screen readers as one */}
-                <button
-                  type="button"
-                  role="switch"
-                  aria-checked={on}
-                  aria-label={name}
-                  onClick={() => set(m, { on: !on })}
-                  className={`relative h-6 w-11 shrink-0 rounded-full transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 ${on ? "bg-ink" : "bg-fg/20"}`}
-                >
-                  <span className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-all ${on ? "start-[1.375rem]" : "start-0.5"}`} />
-                </button>
-              </div>
-              <div className="mt-3 flex flex-wrap gap-1.5">
-                {look.store && <Badge tone={on ? "green" : "grey"}>{t("Store checkout", "الدفع في المتاجر")}</Badge>}
-                {look.themes && <Badge tone={on ? "green" : "grey"}>{t("Buying themes", "شراء الثيمات")}</Badge>}
-              </div>
-              {/* the numbers for this way to pay, in the chosen period */}
-              <dl className="mt-3 grid gap-2 rounded-xl bg-soft/70 p-3 text-sm">
-                {look.store && (
-                  <div>
-                    <dt className="text-xs text-muted">{t("Orders in stores", "طلبات المتاجر")}</dt>
-                    <dd className="font-bold tabular-nums">
-                      {/* card and CliQ orders count once the merchant marked their payment received; the others are test orders, counted apart */}
-                      {stats.loading ? <NumBar /> : u ? <>{jod(u.ordersTotal)} {!!u.testOrders && <span className="font-normal text-amber-700">{t(`(+ ${f.count(u.testOrders, ["test order", "test orders"], { one: "طلب تجريبي واحد", two: "طلبان تجريبيان", few: "طلبات تجريبية", many: "طلبًا تجريبيًا" })}, nothing charged)`, `(+ ${f.count(u.testOrders, ["test order", "test orders"], { one: "طلب تجريبي واحد", two: "طلبان تجريبيان", few: "طلبات تجريبية", many: "طلبًا تجريبيًا" })}، لم يُخصم أي مبلغ)`)}</span>} <span className="font-normal text-muted">· {f.count(u.orders, ["order", "orders"], { one: "طلب واحد", two: "طلبان", few: "طلبات", many: "طلبًا" })} · {f.count(u.stores, ["store", "stores"], { one: "متجر واحد", two: "متجران", few: "متاجر", many: "متجرًا" })}</span></> : "—"}
-                    </dd>
-                  </div>
-                )}
-                {look.themes && (
-                  <div>
-                    <dt className="text-xs text-muted">{t("Themes bought", "ثيمات مشتراة")}</dt>
-                    <dd className="font-bold tabular-nums">
-                      {/* the theme checkout takes no money yet (THEME_CHECKOUT_CHARGES): its total is the listed prices, not money received */}
-                      {stats.loading ? <NumBar /> : u ? <>{jod(u.themesTotal)} {!THEME_CHECKOUT_CHARGES && <span className="font-normal text-amber-700">{t("(listed prices, nothing charged)", "(بالسعر المعروض، لم يُخصم أي مبلغ)")}</span>} <span className="font-normal text-muted">· {f.count(u.themes, ["purchase", "purchases"], { one: "عملية شراء واحدة", two: "عمليتا شراء", few: "عمليات شراء", many: "عملية شراء" })} · {f.count(u.buyers, ["store", "stores"], { one: "متجر واحد", two: "متجران", few: "متاجر", many: "متجرًا" })}</span></> : "—"}
-                    </dd>
-                  </div>
-                )}
-              </dl>
-              {/* the note in both languages: a checkout in Arabic shows the Arabic one, and the other one when it is empty */}
-              <p className="mt-3 text-xs font-semibold text-muted">{t("Note shown under it (optional)", "ملاحظة تظهر تحتها (اختيارية)")}</p>
-              <div className="mt-1 grid gap-2">
-                {(["en", "ar"] as const).map((l) => (
-                  <div key={l}>
-                    <label htmlFor={`pay-note-${m}-${l}`} className="mb-1 block text-xs text-muted">{l === "en" ? t("English", "بالإنجليزية") : t("Arabic", "بالعربية")}</label>
-                    <input
-                      id={`pay-note-${m}-${l}`}
-                      dir={l === "en" ? "ltr" : "rtl"}
-                      className={field}
-                      maxLength={LIMITS.note}
-                      disabled={!on}
-                      placeholder={NOTE_EXAMPLES[m]?.[l] ?? ""}
-                      value={s.value[m].note[l]}
-                      onChange={(x) => set(m, { note: { ...s.value[m].note, [l]: x.target.value } })}
-                    />
-                  </div>
-                ))}
-              </div>
-              {/* one box written and the other empty (a note saved before notes had two languages comes in this way):
-                  customers of the other language read it as it is */}
-              {!s.value[m].note.en.trim() !== !s.value[m].note.ar.trim() && (
-                <p className="mt-1.5 text-xs text-amber-700">
-                  {t("Only one language saved so far: customers of the other language see this text as it is.", "حُفظت لغة واحدة فقط حتى الآن: يرى عملاء اللغة الأخرى هذا النص كما هو.")}
-                </p>
-              )}
-            </div>
-          );
-        })}
-      </div>
-      {/* all three off is refused by the server (and by Save): said before saving */}
-      {(storeOff || themesOff) && (
-        <p role="alert" className="rounded-xl bg-amber-500/10 px-3 py-2 text-sm text-amber-800 ring-1 ring-amber-500/30">
-          {storeOff && themesOff
-            ? t("Every way to pay is off: stores can't take orders and nobody can buy a theme.", "كل طرق الدفع متوقفة: لن تستقبل المتاجر طلبات ولن يستطيع أحد شراء ثيم.")
-            : storeOff
-              ? t("No way to pay is on for store checkouts: stores can't take orders.", "لا توجد طريقة دفع مفعّلة للدفع في المتاجر: لن تستقبل المتاجر طلبات.")
-              : t("No way to pay is on for buying themes: nobody can buy a theme.", "لا توجد طريقة دفع مفعّلة لشراء الثيمات: لن يستطيع أحد شراء ثيم.")}
-        </p>
-      )}
-    </Section>
   );
 }
 
@@ -363,9 +133,7 @@ function Support({ e }: { e: Entry<"support_contact"> }) {
     <Section
       title={t("Support contact", "التواصل مع الدعم")}
       sub={t("How merchants reach Bastah's team: on the suspended-store page and in the website's contact lines. Leave one empty to hide it.", "كيف يصل التجار إلى فريق بسطة: في صفحة المتجر الموقوف وفي بيانات التواصل على الموقع. اترك أيًّا منها فارغًا لإخفائه.")}
-      info={s.info}
-      state={s.state}
-      button={s.button}
+      s={s}
       onSave={() => s.save()}
     >
       {fields.map(([k, label, example, problem]) => (
@@ -412,8 +180,7 @@ function ReplyTime({ e }: { e: Entry<"support_reply_hours"> }) {
   const t = useT();
   const s = useSaver("support_reply_hours", e);
   /* the box keeps what is typed (even half written); the saved value changes only on Save */
-  const [text, setText] = useState(String(e.value));
-  useEffect(() => setText(String(s.value)), [s.value]);
+  const [text, setText] = useBox(s, String);
   const typed = latin(text).trim();
   const n = /^\d{1,3}$/.test(typed) ? Number(typed) : NaN;
   const ok = Number.isInteger(n) && n >= LIMITS.replyHoursMin && n <= LIMITS.replyHoursMax;
@@ -421,9 +188,7 @@ function ReplyTime({ e }: { e: Entry<"support_reply_hours"> }) {
     <Section
       title={t("Support reply time", "مدة الرد على الدعم")}
       sub={t("How soon Bastah's team usually answers a ticket. Merchants see it at the top of their Support page.", "المدة التي يرد خلالها فريق بسطة عادةً على التذكرة. يراها التاجر أعلى صفحة الدعم.")}
-      info={s.info}
-      state={s.state}
-      button={s.button}
+      s={s}
       /* a value that fails the rules is still sent (NaN goes as null), so the server refuses it and the card says so */
       onSave={() => void s.save(ok ? n : NaN)}
     >
@@ -452,141 +217,6 @@ function ReplyTime({ e }: { e: Entry<"support_reply_hours"> }) {
   );
 }
 
-/* Automatic reminders of abandoned carts (Marketing > Automatic reminders; owner, 16 Dec 2026: automatic only, no button
-   that sends to all): whether any store's reminders go out, and the limits every store's keep. The numbers are samples,
-   not decided. The sweep that sends them reads these each time (server/storeCarts.ts); the merchant's page offers only
-   the steps they allow. */
-function CartReminders({ e }: { e: Entry<"cart_reminders"> }) {
-  const t = useT();
-  const s = useSaver("cart_reminders", e);
-  const v = s.value;
-  const name = t("Automatic cart reminders", "التذكيرات التلقائية للسلات");
-  /* the boxes keep what is typed; the saved values change only on Save */
-  const keys = ["max", "gapHours", "storeDay", "addressDay"] as const;
-  type K = (typeof keys)[number];
-  const [typed, setTyped] = useState<Record<K, string>>(() => ({ max: String(e.value.max), gapHours: String(e.value.gapHours), storeDay: String(e.value.storeDay), addressDay: String(e.value.addressDay) }));
-  useEffect(() => setTyped({ max: String(v.max), gapHours: String(v.gapHours), storeDay: String(v.storeDay), addressDay: String(v.addressDay) }), [v.max, v.gapHours, v.storeDay, v.addressDay]);
-  const range: Record<K, [number, number]> = { max: [1, LIMITS.cartRemindMax], gapHours: [LIMITS.cartGapHoursMin, LIMITS.cartGapHoursMax], storeDay: [1, LIMITS.cartStoreDayMax], addressDay: [1, LIMITS.cartAddressDayMax] };
-  const num = (k: K) => wholeIn(typed[k], range[k][0], range[k][1]);
-  const rows: { k: K; label: string }[] = [
-    { k: "max", label: t("Most reminders a cart gets", "أكثر عدد من التذكيرات تحصل عليه السلة") },
-    { k: "gapHours", label: t("Least hours between two reminders of a cart", "أقل عدد ساعات بين تذكيرين للسلة نفسها") },
-    { k: "storeDay", label: t("Most reminders a store sends in 24 hours", "أكثر عدد من التذكيرات يرسله المتجر في 24 ساعة") },
-    { k: "addressDay", label: t("Most reminders one email address gets in 24 hours, from all stores", "أكثر عدد من التذكيرات يصل بريدًا واحدًا في 24 ساعة، من كل المتاجر") },
-  ];
-  return (
-    <Section
-      title={name}
-      sub={t(
-        "Each store turns its own automatic reminders on and picks when they go and what they say (Marketing > Automatic reminders). Off: no reminder goes out from any store, and the merchant's page says they are off.",
-        "يشغّل كل متجر تذكيراته التلقائية بنفسه ويختار موعدها ومحتواها (التسويق > التذكيرات التلقائية). عند الإيقاف لا يُرسل أي تذكير من أي متجر، وتقول صفحة التاجر إنها متوقفة.",
-      )}
-      info={s.info}
-      state={s.state}
-      button={s.button}
-      /* a number that fails the rules is still sent (NaN goes as null), so the server refuses it and the card says so */
-      onSave={() => void s.save({ on: v.on, max: num("max") ?? NaN, gapHours: num("gapHours") ?? NaN, storeDay: num("storeDay") ?? NaN, addressDay: num("addressDay") ?? NaN })}
-    >
-      <div className="flex items-center gap-3">
-        <p className="flex-1 text-sm font-semibold">{v.on ? t("On", "مفعّل") : t("Off", "متوقف")}</p>
-        {/* PARITY: use <GlassSwitch> (the same switch as the cards around it, until the shared one lands) */}
-        <button
-          type="button"
-          role="switch"
-          aria-checked={v.on}
-          aria-label={name}
-          onClick={() => s.setValue({ ...v, on: !v.on })}
-          className={`relative h-6 w-11 shrink-0 rounded-full transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 ${v.on ? "bg-ink" : "bg-fg/20"}`}
-        >
-          <span className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-all ${v.on ? "start-[1.375rem]" : "start-0.5"}`} />
-        </button>
-      </div>
-      <div className="grid gap-3 sm:grid-cols-2">
-        {rows.map((r) => {
-          const bad = num(r.k) === null;
-          return (
-            <div key={r.k}>
-              <label htmlFor={`cart-rem-${r.k}`} className="mb-1 block text-xs font-semibold text-muted">{r.label}</label>
-              <input
-                id={`cart-rem-${r.k}`}
-                dir="ltr"
-                type="text"
-                inputMode="numeric"
-                maxLength={6}
-                className={`${field} w-32`}
-                value={typed[r.k]}
-                aria-invalid={bad}
-                aria-describedby={bad ? `cart-rem-${r.k}-bad` : undefined}
-                onChange={(x) => setTyped((o) => ({ ...o, [r.k]: latin(x.target.value) }))}
-              />
-              {bad && <p id={`cart-rem-${r.k}-bad`} className="mt-1 text-xs text-red-600">{t(`A whole number from ${range[r.k][0]} to ${range[r.k][1].toLocaleString("en")}.`, `عدد صحيح من ${range[r.k][0]} إلى ${range[r.k][1].toLocaleString("en")}.`)}</p>}
-            </div>
-          );
-        })}
-      </div>
-      <p className="text-xs text-muted">{t("Sample values, not decided yet.", "قيم مبدئية، لم تُحسم بعد.")}</p>
-    </Section>
-  );
-}
-
-/* How often a store may send campaigns (owner, 19 Dec 2026; server/campaigns.ts): the campaigns one store can start in
-   a day, and the days a customer waits between two of the same store's campaigns (0: no gap). 3 and 3 are the owner's
-   numbers. */
-function CampaignLimitsCard({ e }: { e: Entry<"campaign_limits"> }) {
-  const t = useT();
-  const s = useSaver("campaign_limits", e);
-  const v = s.value;
-  /* the boxes keep what is typed; the saved values change only on Save */
-  const asText = (x: typeof v) => ({ perDay: String(x.perDay), gapDays: String(x.gapDays) });
-  const [typed, setTyped] = useState<{ perDay: string; gapDays: string }>(() => asText(e.value));
-  useEffect(() => setTyped(asText(v)), [v]);
-  const range = { perDay: [1, LIMITS.campaignsPerDayMax], gapDays: [0, LIMITS.campaignGapDaysMax] } as const;
-  const num = (k: "perDay" | "gapDays") => wholeIn(typed[k], range[k][0], range[k][1]);
-  const rows = [
-    { k: "perDay" as const, label: t("Campaigns one store can start in a day", "عدد الحملات التي يبدؤها المتجر الواحد في اليوم") },
-    { k: "gapDays" as const, label: t("Days between two campaigns to the same customer (0: no gap)", "عدد الأيام بين حملتين للعميل نفسه (0: بلا فاصل)") },
-  ];
-  return (
-    <Section
-      title={t("Store campaigns: how often", "حملات المتاجر: كم مرة")}
-      sub={t(
-        "Stops stores spamming their customers. A customer gets at most one campaign from the same store in the days set here: when a campaign starts, customers who got one of that store's campaigns within those days are left out, and the merchant sees how many.",
-        "يمنع المتاجر من إغراق عملائها بالرسائل. يصل العميل حملة واحدة على الأكثر من المتجر نفسه خلال الأيام المحددة هنا: عند بدء حملة يُستبعد العملاء الذين وصلتهم حملة من هذا المتجر خلال هذه الأيام، ويرى التاجر عددهم.",
-      )}
-      info={s.info}
-      state={s.state}
-      button={s.button}
-      /* a number that fails the rules is still sent (NaN goes as null), so the server refuses it and the card says so */
-      onSave={() => void s.save({ perDay: num("perDay") ?? NaN, gapDays: num("gapDays") ?? NaN })}
-    >
-      <div className="grid gap-3 sm:grid-cols-2">
-        {rows.map((r) => {
-          const bad = num(r.k) === null;
-          return (
-            <div key={r.k}>
-              <label htmlFor={`campaign-limit-${r.k}`} className="mb-1 block text-xs font-semibold text-muted">{r.label}</label>
-              <input
-                id={`campaign-limit-${r.k}`}
-                dir="ltr"
-                type="text"
-                inputMode="numeric"
-                maxLength={3}
-                className={`${field} w-32`}
-                value={typed[r.k]}
-                aria-invalid={bad}
-                aria-describedby={bad ? `campaign-limit-${r.k}-bad` : undefined}
-                onChange={(x) => setTyped((o) => ({ ...o, [r.k]: latin(x.target.value) }))}
-              />
-              {bad && <p id={`campaign-limit-${r.k}-bad`} className="mt-1 text-xs text-red-600">{t(`A whole number from ${range[r.k][0]} to ${range[r.k][1]}.`, `عدد صحيح من ${range[r.k][0]} إلى ${range[r.k][1]}.`)}</p>}
-            </div>
-          );
-        })}
-      </div>
-      <p className="text-xs text-muted">{t("3 campaigns a day and 3 days between campaigns are the owner's numbers.", "3 حملات في اليوم و3 أيام بين الحملات أرقام المالك.")}</p>
-    </Section>
-  );
-}
-
 /* Sales tax (VAT) rates (owner, 19 Dec 2026; components/reportFacts.ts): the rates a merchant registered for sales tax
    can choose for a product, and the standard one a product has while he chose none. Each order line keeps its rate when
    it is sold, so a change here reaches only lines sold after it. Sample values: the owner confirms them with an
@@ -594,7 +224,6 @@ function CampaignLimitsCard({ e }: { e: Entry<"campaign_limits"> }) {
 function SalesTaxCard({ e }: { e: Entry<"sales_tax"> }) {
   const t = useT();
   const s = useSaver("sales_tax", e);
-  const v = s.value;
   /* rates are typed as percents ("16, 8, 0"), kept in hundredths of a percent */
   const pct = (bp: number) => String(bp / 100);
   const bpOf = (x: string): number | null => {
@@ -603,9 +232,8 @@ function SalesTaxCard({ e }: { e: Entry<"sales_tax"> }) {
     const bp = Math.round(Number(m) * 100);
     return bp <= 10_000 ? bp : null;
   };
-  const asText = (x: typeof v) => ({ rates: x.rates.map(pct).join(", "), standard: pct(x.standard) });
-  const [typed, setTyped] = useState<{ rates: string; standard: string }>(() => asText(e.value));
-  useEffect(() => setTyped(asText(v)), [v]);
+  const asText = (x: typeof s.value) => ({ rates: x.rates.map(pct).join(", "), standard: pct(x.standard) });
+  const [typed, setTyped] = useBox(s, asText);
   const parts = typed.rates.split(/[,،]/).map((x) => x.trim()).filter(Boolean);
   const rates = parts.map(bpOf);
   const ratesBad = !parts.length || parts.length > LIMITS.taxRates || rates.some((r) => r === null) || new Set(rates).size !== rates.length;
@@ -618,9 +246,7 @@ function SalesTaxCard({ e }: { e: Entry<"sales_tax"> }) {
         "Only stores registered for sales tax (a tax number in their invoice settings) use these. Prices include the tax. Each product can have one of the rates; a product with none chosen has the standard rate. An order line keeps its rate when it is sold, so a change here only reaches what is sold after it.",
         "تستخدمها فقط المتاجر المسجّلة في ضريبة المبيعات (رقم ضريبي في إعدادات فواتيرها). الأسعار شاملة الضريبة. لكل منتج نسبة من هذه النسب، والمنتج الذي لم تُختر له نسبة يأخذ النسبة الأساسية. يحفظ كل سطر في الطلب نسبته عند البيع، فلا يصل التغيير هنا إلا إلى ما يُباع بعده.",
       )}
-      info={s.info}
-      state={s.state}
-      button={s.button}
+      s={s}
       /* a value that fails the rules is still sent, so the server refuses it and the card says so */
       onSave={() => void s.save({ rates: rates.map((r) => r ?? NaN), standard: standard ?? NaN })}
     >
@@ -648,278 +274,17 @@ function SalesTaxCard({ e }: { e: Entry<"sales_tax"> }) {
             dir="ltr"
             type="text"
             inputMode="decimal"
-            maxLength={6}
             className={`${field} w-32`}
             value={typed.standard}
             aria-invalid={standardBad}
             aria-describedby={standardBad ? "sales-tax-standard-bad" : undefined}
-            onChange={(x) => setTyped((o) => ({ ...o, standard: latin(x.target.value) }))}
+            onChange={(x) => setTyped((o) => ({ ...o, standard: typedMoney(x.target.value, 2) }))}
           />
           {standardBad && <p id="sales-tax-standard-bad" className="mt-1 text-xs text-red-600">{t("One of the rates above.", "إحدى النسب أعلاه.")}</p>}
         </div>
       </div>
       <p className="text-xs text-muted">{t("Sample rates (16% standard): confirm them with an accountant.", "نسب للتجربة (16% أساسية): تأكد منها مع محاسب.")}</p>
     </Section>
-  );
-}
-
-/* The limit on guessing stores' discount codes (owner, decision #36, 17 Dec 2026; server/couponGuesses.ts): only wrong
-   codes count and a right code is never refused for others' guesses. 10 wrong codes and 2 hours are the owner's numbers;
-   the store ceiling is a sample. Wrong codes are counted per visitor at each store, never across all stores (owner, 17 Dec
-   2026). */
-function CouponGuesses({ e }: { e: Entry<"coupon_guesses"> }) {
-  const t = useT();
-  const s = useSaver("coupon_guesses", e);
-  const v = s.value;
-  /* the boxes keep what is typed; the saved values change only on Save */
-  const keys = ["visitor", "visitorStore", "blockHours", "store"] as const;
-  type K = (typeof keys)[number];
-  const asText = (x: typeof v) => ({ visitor: String(x.visitor), visitorStore: String(x.visitorStore), blockHours: String(x.blockHours), store: String(x.store) });
-  const [typed, setTyped] = useState<Record<K, string>>(() => asText(e.value));
-  useEffect(() => setTyped(asText(v)), [v]);
-  const range: Record<K, number> = { visitor: LIMITS.couponWrongMax, visitorStore: LIMITS.couponWrongMax, blockHours: LIMITS.couponBlockHoursMax, store: LIMITS.couponStoreMax };
-  const num = (k: K) => wholeIn(typed[k], 1, range[k]);
-  /* no box for `visitor` (wrong codes at all stores together): counted per store only since 17 Dec 2026 (owner: "count
-     per stores"; mobile carriers put many customers behind one address); its saved number is sent back unchanged */
-  const rows: { k: K; label: string }[] = [
-    { k: "visitorStore", label: t("Wrong codes one visitor can try at one store", "عدد الأكواد الخاطئة التي يجرّبها الزائر الواحد في متجر واحد") },
-    { k: "blockHours", label: t("Hours he can't try a code after that", "عدد الساعات التي لا يستطيع فيها تجربة كود بعد ذلك") },
-    { k: "store", label: t("Wrong codes at one store from all visitors in 15 minutes", "عدد الأكواد الخاطئة في متجر واحد من كل الزوار خلال 15 دقيقة") },
-  ];
-  return (
-    <Section
-      title={t("Wrong discount codes", "أكواد الخصم الخاطئة")}
-      sub={t(
-        "Stops people guessing a store's discount codes. Only wrong codes count, and a right code always works. Wrong codes are counted for each store on its own: a visitor who types too many wrong codes at a store can't try any code there for a while, and other stores are not affected. Past the store's own number, each visitor's next wrong code there blocks him at that store at once.",
-        "يمنع تخمين أكواد خصم المتاجر. تُحسب الأكواد الخاطئة فقط، والكود الصحيح يعمل دائمًا. تُحسب الأكواد الخاطئة لكل متجر وحده: الزائر الذي يكتب أكوادًا خاطئة كثيرة في متجر لا يستطيع تجربة أي كود فيه لفترة، ولا تتأثر المتاجر الأخرى. وبعد تجاوز رقم المتجر نفسه، يُوقَف كل زائر عن هذا المتجر فور أول كود خاطئ يكتبه فيه.",
-      )}
-      info={s.info}
-      state={s.state}
-      button={s.button}
-      /* a number that fails the rules is still sent (NaN goes as null), so the server refuses it and the card says so */
-      onSave={() => void s.save({ visitor: v.visitor, visitorStore: num("visitorStore") ?? NaN, blockHours: num("blockHours") ?? NaN, store: num("store") ?? NaN })}
-    >
-      <div className="grid gap-3 sm:grid-cols-2">
-        {rows.map((r) => {
-          const bad = num(r.k) === null;
-          return (
-            <div key={r.k}>
-              <label htmlFor={`coupon-guess-${r.k}`} className="mb-1 block text-xs font-semibold text-muted">{r.label}</label>
-              <input
-                id={`coupon-guess-${r.k}`}
-                dir="ltr"
-                type="text"
-                inputMode="numeric"
-                maxLength={6}
-                className={`${field} w-32`}
-                value={typed[r.k]}
-                aria-invalid={bad}
-                aria-describedby={bad ? `coupon-guess-${r.k}-bad` : undefined}
-                onChange={(x) => setTyped((o) => ({ ...o, [r.k]: latin(x.target.value) }))}
-              />
-              {bad && <p id={`coupon-guess-${r.k}-bad`} className="mt-1 text-xs text-red-600">{t(`A whole number from 1 to ${range[r.k].toLocaleString("en")}.`, `عدد صحيح من 1 إلى ${range[r.k].toLocaleString("en")}.`)}</p>}
-            </div>
-          );
-        })}
-      </div>
-      <p className="text-xs text-muted">{t("10 wrong codes and 2 hours are the owner's numbers; the store number is a sample.", "10 أكواد خاطئة وساعتان أرقام المالك؛ رقم المتجر قيمة مبدئية.")}</p>
-    </Section>
-  );
-}
-
-/* The merchants' order archive (components/orderArchive.ts): whether the Orders page has one (off: every order stays on
-   the board, the Archive page and its drop box go away and the server refuses to archive), and the time a delivered order
-   leaves the board by itself until a merchant chooses his own on his Archive page. The time is a sample (owner, 13 Dec
-   2026: not decided). Orders already archived come back to the board while it is off; nothing is deleted. */
-function OrderArchive({ e }: { e: Entry<"order_archive"> }) {
-  const t = useT();
-  const s = useSaver("order_archive", e);
-  const on = s.value.on;
-  /* the same words the merchant reads on his Archive page */
-  const when = (h: number) => t(boardCopy.en.archiveWhen(h), boardCopy.ar.archiveWhen(h));
-  return (
-    <Section
-      title={t("Order archive", "أرشيف الطلبات")}
-      sub={t("Delivered orders leave the merchant's order board for the archive: when he drags them there, or by themselves after a time. Off: there is no archive and every order stays on the board.", "تنتقل الطلبات المسلَّمة من لوحة طلبات التاجر إلى الأرشيف: عندما يسحبها إليه، أو وحدها بعد مدة. عند الإيقاف: لا يوجد أرشيف وتبقى كل الطلبات على اللوحة.")}
-      info={s.info}
-      state={s.state}
-      button={s.button}
-      onSave={() => s.save()}
-    >
-      <div className="flex items-center justify-between gap-3">
-        <div>
-          <p className="text-sm font-semibold">{t("The archive", "الأرشيف")}</p>
-          <p className={`text-xs font-semibold ${on ? "text-success" : "text-muted"}`}>{on ? t("On", "مفعّل") : t("Off", "متوقف")}</p>
-        </div>
-        {/* PARITY: use <GlassSwitch> (the shared glass switch, build-shared branch) */}
-        <button
-          type="button"
-          role="switch"
-          aria-checked={on}
-          aria-label={t("The archive", "الأرشيف")}
-          onClick={() => s.setValue({ ...s.value, on: !on })}
-          className={`relative h-6 w-11 shrink-0 rounded-full transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 ${on ? "bg-ink" : "bg-fg/20"}`}
-        >
-          <span className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-all ${on ? "start-[1.375rem]" : "start-0.5"}`} />
-        </button>
-      </div>
-      <div>
-        <label htmlFor="order-archive-hours" className="mb-1 block text-xs font-semibold text-muted">{t("A store starts with (sample)", "يبدأ المتجر بـ (قيمة مبدئية)")}</label>
-        <select id="order-archive-hours" className={`${field} w-auto`} disabled={!on} value={s.value.hours} onChange={(x) => s.setValue({ ...s.value, hours: Number(x.target.value) })}>
-          {ARCHIVE_HOURS.map((h) => <option key={h} value={h}>{when(h)}</option>)}
-        </select>
-        <p className="mt-1 text-xs text-muted">{t("A merchant can choose his own time on his Archive page; this is used until he does.", "يستطيع التاجر اختيار مدته من صفحة الأرشيف؛ وتُستخدم هذه حتى يختار.")}</p>
-      </div>
-    </Section>
-  );
-}
-
-/* Whether merchants can open and print an order's A4 invoice («الفاتورة» on an order). Off: the button is gone from every
-   store's Orders page and an invoice already open closes without printing (components/InvoiceSheet.tsx OrderInvoice).
-   Owner's rule (13 Dec 2026): every option the merchant has can be switched on and off here. */
-function InvoicePrinting({ e }: { e: Entry<"invoice_printing"> }) {
-  const t = useT();
-  return (
-    <OnOffSetting
-      k="invoice_printing"
-      e={e}
-      name={t("Invoice printing", "طباعة الفاتورة")}
-      sub={t("Merchants open an order's A4 invoice from the order and print it, drawn with their invoice settings.", "يفتح التاجر فاتورة الطلب بحجم A4 من صفحة الطلب ويطبعها، بإعدادات فاتورته.")}
-    />
-  );
-}
-
-/* Whether merchants' invoices carry their watermark and stamp (the two pictures of «تخصيص الفواتير»). Off: the boxes are
-   gone from the merchant's invoice settings, no invoice draws them, and a save keeps the pictures the server already has
-   (server/invoiceMarks.ts). Owner's rule: every new feature has its switch here. */
-function InvoiceMarks({ e }: { e: Entry<"invoice_marks"> }) {
-  const t = useT();
-  return (
-    <OnOffSetting
-      k="invoice_marks"
-      e={e}
-      name={t("Invoice watermark and stamp", "العلامة المائية والختم في الفاتورة")}
-      sub={t("Merchants upload a watermark and a stamp in their invoice settings, and both are printed on their A4 invoices.", "يرفع التاجر علامة مائية وختمًا من إعدادات الفاتورة، ويُطبعان على فواتيره بحجم A4.")}
-    />
-  );
-}
-
-/* Whether a store's invoice is emailed to its customer at the order status the merchant chose («متى تُرسل الفاتورة»), as
-   a link to the invoice's page (server/invoiceEmails.ts). Off: the choice is gone from the merchant's invoice settings,
-   nothing is sent, and invoice links already sent open no invoice. Owner's rule: every new feature has its switch here.
-   Under the switch: how many days a link keeps opening its invoice (1 to 365), counted from when its email was sent. */
-function InvoiceEmails({ e }: { e: Entry<"invoice_emails"> }) {
-  const t = useT();
-  const s = useSaver("invoice_emails", e);
-  const v = s.value;
-  const name = t("Invoice emails", "إرسال الفواتير بالبريد");
-  /* the box keeps what is typed; the saved value changes only on Save */
-  const [days, setDays] = useState(String(e.value.days));
-  useEffect(() => setDays(String(s.value.days)), [s.value.days]);
-  const n = wholeIn(days, 1, LIMITS.invoiceLinkDaysMax);
-  return (
-    <Section
-      title={name}
-      sub={t("When an order reaches the status the merchant chose, the customer gets an email from the store with a link to view and print the invoice (only if they gave an email).", "عندما يصل الطلب إلى الحالة التي اختارها التاجر، يصل الزبون بريد من المتجر فيه رابط لعرض الفاتورة وطباعتها (إن كتب بريده).")}
-      info={s.info}
-      state={s.state}
-      button={s.button}
-      /* a number that fails the rules is still sent (NaN goes as null), so the server refuses it and the card says so */
-      onSave={() => void s.save({ on: v.on, days: n ?? NaN })}
-    >
-      <div className="flex items-center gap-3">
-        <p className="flex-1 text-sm font-semibold">{v.on ? t("On", "مفعّلة") : t("Off", "متوقفة")}</p>
-        {/* a switch, read by screen readers as one */}
-        <button
-          type="button"
-          role="switch"
-          aria-checked={v.on}
-          aria-label={name}
-          onClick={() => s.setValue({ ...v, on: !v.on })}
-          className={`relative h-6 w-11 shrink-0 rounded-full transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 ${v.on ? "bg-ink" : "bg-fg/20"}`}
-        >
-          <span className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-all ${v.on ? "start-[1.375rem]" : "start-0.5"}`} />
-        </button>
-      </div>
-      <div>
-        <label htmlFor="invoice-link-days" className="mb-1 block text-xs font-semibold text-muted">
-          {t("How long an invoice link works (days)", "مدة صلاحية رابط الفاتورة (أيام)")}
-        </label>
-        <input
-          id="invoice-link-days"
-          dir="ltr"
-          type="text"
-          inputMode="numeric"
-          maxLength={3}
-          className={`${field} w-32`}
-          value={days}
-          aria-invalid={n === null}
-          aria-describedby={n === null ? "invoice-link-days-bad" : undefined}
-          onChange={(x) => setDays(latin(x.target.value))}
-        />
-        {n === null && <p id="invoice-link-days-bad" className="mt-1 text-xs text-red-600">{t(`A whole number of days from 1 to ${LIMITS.invoiceLinkDaysMax}.`, `عدد أيام صحيح من 1 إلى ${LIMITS.invoiceLinkDaysMax}.`)}</p>}
-        <p className="mt-1 text-xs text-muted">{t("Counted from when the email was sent. After it, the link shows that it has expired; a change here applies to links already sent too.", "تُحسب من وقت إرسال البريد. بعدها يُظهر الرابط أن صلاحيته انتهت، والتغيير هنا يسري على الروابط المرسلة أيضًا.")}</p>
-      </div>
-    </Section>
-  );
-}
-
-/* Whether a merchant's dashboard pops up «طلب جديد #n» in the corner when a customer's order arrives while it is open
-   (components/dash/Toast.tsx). Off: the order still reaches his bell and his Orders page, with no pop-up. */
-function NewOrderPopup({ e }: { e: Entry<"new_order_popup"> }) {
-  const t = useT();
-  return (
-    <OnOffSetting
-      k="new_order_popup"
-      e={e}
-      name={t("New order pop-up", "نافذة الطلب الجديد")}
-      sub={t("While a merchant's dashboard is open, a new order pops up in the corner with the customer, the city and the total.", "أثناء فتح لوحة التاجر، يظهر الطلب الجديد في زاوية الشاشة مع اسم الزبون والمدينة والمجموع.")}
-    />
-  );
-}
-
-/* Whether a store opens to customers by itself when its merchant finishes the setup (the designer's first save). Off
-   (owner, 15 Dec 2026): it is saved closed and waits for him to open it (his home page's «افتح متجرك», or the account
-   menu's switch); the server keeps it closed on that save (app/api/store PUT). */
-function SetupAutoOpen({ e }: { e: Entry<"setup_auto_open"> }) {
-  const t = useT();
-  return (
-    <OnOffSetting
-      k="setup_auto_open"
-      e={e}
-      name={t("Open stores after setup", "فتح المتجر بعد الإعداد")}
-      sub={t("On: a store opens to customers as soon as its merchant finishes the setup. Off: it stays closed until the merchant opens it himself from his dashboard.", "عند التفعيل: يُفتح المتجر للعملاء فور إنهاء التاجر للإعداد. عند الإيقاف: يبقى مغلقًا حتى يفتحه التاجر بنفسه من لوحة التحكم.")}
-    />
-  );
-}
-
-/* Whether a store's customer may give only his email at checkout, no phone, for an order nobody delivers (pickup,
-   codes, services). On (owner, 15 Dec 2026). A delivered order always needs a phone for the courier; the server checks
-   both (server/storeOrders.ts, components/safeOrder.ts checkCheckout). */
-function EmailCheckout({ e }: { e: Entry<"email_checkout"> }) {
-  const t = useT();
-  return (
-    <OnOffSetting
-      k="email_checkout"
-      e={e}
-      name={t("Checkout with email only", "إتمام الطلب بالبريد الإلكتروني فقط")}
-      sub={t("On: for pickup and for orders with nothing to deliver, the customer can give his email instead of a phone number. Delivered orders always need a phone, for the courier. Off: every order needs a phone number.", "عند التفعيل: في الاستلام من المتجر والطلبات التي لا تحتاج توصيلًا، يمكن للعميل أن يكتب بريده الإلكتروني بدل رقم الهاتف. طلبات التوصيل تحتاج رقم الهاتف دائمًا لشركة التوصيل. عند الإيقاف: كل طلب يحتاج رقم الهاتف.")}
-    />
-  );
-}
-
-/* Whether merchants may get their 2-step sign-in code by WhatsApp to a phone they verified, besides email (owner,
-   15 Dec 2026). Off until WhatsApp is set up on the server; without it, the phone is not offered whatever this says
-   (server/whatsapp.ts). Off: accounts that chose the phone get their codes by email (server/twoStep.ts). */
-function TwoStepPhone({ e }: { e: Entry<"two_step_phone"> }) {
-  const t = useT();
-  return (
-    <OnOffSetting
-      k="two_step_phone"
-      e={e}
-      name={t("2-step codes by WhatsApp", "رمز التحقق بخطوتين عبر واتساب")}
-      sub={t("On: merchants can choose to get their 2-step sign-in code on WhatsApp, on a mobile they verify, instead of by email. It needs WhatsApp set up on the server (Meta's WhatsApp Business account and an approved code template): without it, WhatsApp is not offered even when this is on. Off: codes come by email only, also for merchants who chose WhatsApp.", "عند التفعيل: يستطيع التاجر أن يختار استلام رمز التحقق بخطوتين عبر واتساب على جوال يؤكّده، بدل البريد الإلكتروني. يحتاج ذلك إلى إعداد واتساب على الخادم (حساب واتساب للأعمال من Meta وقالب رمز معتمد): بدونه لا يظهر خيار واتساب حتى لو كان هذا مفعّلًا. عند الإيقاف: يصل الرمز بالبريد الإلكتروني فقط، حتى لمن اختار واتساب.")}
-    />
   );
 }
 
@@ -931,8 +296,7 @@ function SmsDailyCap({ e }: { e: Entry<"sms_daily_cap"> }) {
   const t = useT();
   const s = useSaver("sms_daily_cap", e);
   /* the box keeps what is typed; the saved value changes only on Save */
-  const [text, setText] = useState(String(e.value.perDay));
-  useEffect(() => setText(String(s.value.perDay)), [s.value.perDay]);
+  const [text, setText] = useBox(s, (x) => String(x.perDay));
   const typed = latin(text).trim();
   const n = /^\d{1,6}$/.test(typed) ? Number(typed) : NaN;
   const ok = Number.isInteger(n) && n >= 1 && n <= LIMITS.smsPerDayMax;
@@ -943,9 +307,7 @@ function SmsDailyCap({ e }: { e: Entry<"sms_daily_cap"> }) {
         "The most WhatsApp messages Bastah sends in a day, for all stores together, so nobody can run up the WhatsApp bill by asking for code after code. Past it, no WhatsApp message goes out that day: a 2-step code goes to the merchant's email instead.",
         "أكثر عدد من رسائل واتساب ترسله بسطة في اليوم لكل المتاجر معًا، حتى لا يستطيع أحد رفع تكلفة واتساب بطلب رمز بعد رمز. بعده لا تُرسل أي رسالة واتساب في ذلك اليوم: يصل رمز التحقق بخطوتين إلى البريد الإلكتروني للتاجر بدلها.",
       )}
-      info={s.info}
-      state={s.state}
-      button={s.button}
+      s={s}
       /* a number that fails the rules is still sent (NaN goes as null), so the server refuses it and the card says so */
       onSave={() => void s.save({ perDay: ok ? n : NaN })}
     >
@@ -963,7 +325,7 @@ function SmsDailyCap({ e }: { e: Entry<"sms_daily_cap"> }) {
           aria-describedby={ok ? undefined : "sms-per-day-bad"}
           onChange={(x) => setText(x.target.value)}
         />
-        {!ok && <p id="sms-per-day-bad" className="mt-1 text-xs text-red-600">{t(`A whole number from 1 to ${LIMITS.smsPerDayMax.toLocaleString("en")}.`, `عدد صحيح من 1 إلى ${LIMITS.smsPerDayMax.toLocaleString("en")}.`)}</p>}
+        {!ok && <p id="sms-per-day-bad" className="mt-1 text-xs text-red-600">{t(`A whole number from 1 to ${countNum(LIMITS.smsPerDayMax)}.`, `عدد صحيح من 1 إلى ${countNum(LIMITS.smsPerDayMax)}.`)}</p>}
         <p className="mt-1 text-xs text-muted">{t("A sample value, not decided yet.", "قيمة مبدئية، لم تُحسم بعد.")}</p>
       </div>
     </Section>
@@ -979,8 +341,7 @@ function InstagramImport({ e }: { e: Entry<"instagram_import"> }) {
   const v = s.value;
   const name = t("Import from Instagram", "الاستيراد من إنستغرام");
   /* the box keeps what is typed; the saved value changes only on Save */
-  const [posts, setPosts] = useState(String(e.value.maxPosts));
-  useEffect(() => setPosts(String(s.value.maxPosts)), [s.value.maxPosts]);
+  const [posts, setPosts] = useBox(s, (x) => String(x.maxPosts));
   const n = wholeIn(posts, 1, LIMITS.instagramPostsMax);
   return (
     <Section
@@ -989,26 +350,11 @@ function InstagramImport({ e }: { e: Entry<"instagram_import"> }) {
         "Merchants connect their Instagram business or creator account with an access token, pick from their posts and add them as hidden products in one go: the caption's first line becomes the name, the rest the description, the post's pictures the product's pictures.",
         "يربط التاجر حساب إنستغرام التجاري أو حساب صانع المحتوى برمز وصول، ويختار من منشوراته ويضيفها منتجات مخفية دفعة واحدة: السطر الأول من الوصف يصبح اسم المنتج، والباقي وصفه، وصور المنشور صور المنتج.",
       )}
-      info={s.info}
-      state={s.state}
-      button={s.button}
+      s={s}
       /* a number that fails the rules is still sent (NaN goes as null), so the server refuses it and the card says so */
       onSave={() => void s.save({ on: v.on, maxPosts: n ?? NaN })}
     >
-      <div className="flex items-center gap-3">
-        <p className="flex-1 text-sm font-semibold">{v.on ? t("On", "مفعّل") : t("Off", "متوقف")}</p>
-        {/* a switch, read by screen readers as one */}
-        <button
-          type="button"
-          role="switch"
-          aria-checked={v.on}
-          aria-label={name}
-          onClick={() => s.setValue({ ...v, on: !v.on })}
-          className={`relative h-6 w-11 shrink-0 rounded-full transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 ${v.on ? "bg-ink" : "bg-fg/20"}`}
-        >
-          <span className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-all ${v.on ? "start-[1.375rem]" : "start-0.5"}`} />
-        </button>
-      </div>
+      <OnOffLine on={v.on} name={name} onFlip={() => s.setValue({ ...v, on: !v.on })} />
       <div>
         <label htmlFor="instagram-max-posts" className="mb-1 block text-xs font-semibold text-muted">
           {t("Most posts shown and imported at a time", "أكثر عدد من المنشورات يُعرض ويُستورد في المرة الواحدة")}
@@ -1025,204 +371,8 @@ function InstagramImport({ e }: { e: Entry<"instagram_import"> }) {
           aria-describedby={n === null ? "instagram-max-posts-bad" : undefined}
           onChange={(x) => setPosts(latin(x.target.value))}
         />
-        {n === null && <p id="instagram-max-posts-bad" className="mt-1 text-xs text-red-600">{t(`A whole number from 1 to ${LIMITS.instagramPostsMax.toLocaleString("en")}.`, `عدد صحيح من 1 إلى ${LIMITS.instagramPostsMax.toLocaleString("en")}.`)}</p>}
+        {n === null && <p id="instagram-max-posts-bad" className="mt-1 text-xs text-red-600">{t(`A whole number from 1 to ${countNum(LIMITS.instagramPostsMax)}.`, `عدد صحيح من 1 إلى ${countNum(LIMITS.instagramPostsMax)}.`)}</p>}
         <p className="mt-1 text-xs text-muted">{t("The newest posts first. A sample value, not decided yet.", "الأحدث أولًا. قيمة مبدئية، لم تُحسم بعد.")}</p>
-      </div>
-    </Section>
-  );
-}
-
-/* The Store link page's «اربط نطاقك الخاص» / "Connect your own domain" (owner, 16 Dec 2026; components/CustomDomainCard.tsx):
-   on or off for every store (off: the card is gone and app/api/shop/domain refuses every call; domains already connected
-   keep their rows). On as a sample, not decided. Serving a store at its domain needs the server's own setup
-   (docs/ON-LAUNCH.md "Custom domains"). */
-function CustomDomains({ e }: { e: Entry<"custom_domains"> }) {
-  const t = useT();
-  return (
-    <OnOffSetting
-      k="custom_domains"
-      e={e}
-      name={t("Connect your own domain", "ربط نطاق خاص")}
-      sub={t(
-        "On: merchants can connect a domain they already own (like example.com, which opens at www.example.com too, or a sub-name like shop.example.com) from their Store link page, with DNS records that Bastah checks (an A record for the domain itself, a CNAME for www or the sub-name). Off: the card is hidden and nothing can be connected or checked. A domain only opens a store once the server's custom domain setup is done.",
-        "عند التفعيل: يستطيع التاجر ربط نطاق يملكه (مثل example.com، ويفتح على www.example.com أيضًا، أو اسم فرعي مثل shop.example.com) من صفحة رابط المتجر، بسجلات DNS تتحقق منها بسطة (سجل A للنطاق نفسه، وسجل CNAME لـ www أو للاسم الفرعي). عند الإيقاف: تختفي البطاقة ولا يمكن ربط أي نطاق أو التحقق منه. لا يفتح النطاق المتجر إلا بعد إكمال إعداد النطاقات الخاصة على الخادم.",
-      )}
-    />
-  );
-}
-
-/* A store's «لغة المتجر» / "Store language" (owner, 16 and 18 Dec 2026; components/storeEnglish.ts): on, each store is in
-   the language its merchant chose (Arabic, English or both; a new store starts in Arabic), in the setup's Store identity
-   step or the designer, and his forms ask his words in it only; off, the choice is hidden and every store is in both
-   languages, as before. The store's page, its checkout and its emails follow it on the server (app/[slug],
-   server/storeEnglish.ts). */
-function StoreEnglish({ e }: { e: Entry<"store_english"> }) {
-  const t = useT();
-  return (
-    <OnOffSetting
-      k="store_english"
-      e={e}
-      name={t("Store language", "لغة المتجر")}
-      sub={t(
-        "On: each merchant picks his store's language (Arabic, English, or Arabic and English) in the setup's Store identity step or the designer; a new store starts in Arabic. A store in one language shows only that language to every visitor, with no language button, and its forms ask the texts in that language only. With both, a language button shows and he is told to write every text in both languages. Off: the choice is hidden and every store shows in both languages, in the visitor's language, as before.",
-        "عند التفعيل: يختار كل تاجر «لغة المتجر» (العربية أو الإنجليزية أو العربية والإنجليزية) من خطوة «هوية المتجر» في الإعداد أو من المصمم، ويبدأ كل متجر جديد بالعربية. المتجر بلغة واحدة يظهر بها فقط لكل زائر دون زر لتغيير اللغة، وتطلب نماذجه النصوص بهذه اللغة فقط. ومع اللغتين يظهر زر اللغة ويُنبَّه التاجر إلى أن يكتب كل نص باللغتين. عند الإيقاف: يختفي هذا الخيار ويظهر كل متجر باللغتين بلغة الزائر كما كان سابقًا.",
-      )}
-    />
-  );
-}
-
-/* Product colours (owner, 16 Dec 2026): on, a merchant can give a product colours (each with its swatch, its own pictures
-   and its own stock) and customers pick one; off, the form hides them and every store sells its products as having no
-   colours (server-enforced), while the colours already saved stay as they are for when it is back on. */
-function ProductColours({ e }: { e: Entry<"product_colours"> }) {
-  const t = useT();
-  return (
-    <OnOffSetting
-      k="product_colours"
-      e={e}
-      name={t("Product colours", "ألوان المنتجات")}
-      sub={t(
-        "On: merchants can add colours inside a product (a swatch, an optional picture and stock for each colour, per size for clothing and shoes), and customers choose a colour in the store. Off: the product form hides colours and every store sells its products without colours. Colours already saved are kept for when it is back on.",
-        "عند التفعيل: يستطيع التاجر إضافة ألوان داخل المنتج الواحد (لون وصورة اختيارية ومخزون لكل لون، ولكل مقاس في الملابس والأحذية)، ويختار العميل اللون في المتجر. عند الإيقاف: تختفي الألوان من نموذج المنتج وتبيع المتاجر منتجاتها بلا ألوان، وتبقى الألوان المحفوظة كما هي لحين إعادة التفعيل.",
-      )}
-    />
-  );
-}
-
-/* «القائمة الكبيرة والروابط للتصنيفات» / "Mega menu and category links" (owner, 16 Dec 2026; components/storefront/categoryLinks.ts):
-   on, a header link can be a dropdown and any link can lead to a category; off, the designer hides both and every store
-   draws such links as plain ones (server/publicStore.ts), while what merchants saved stays for when it is back on. */
-function MegaMenuSetting({ e }: { e: Entry<"mega_menu"> }) {
-  const t = useT();
-  return (
-    <OnOffSetting
-      k="mega_menu"
-      e={e}
-      name={t("Mega menu and category links", "القائمة الكبيرة والروابط للتصنيفات")}
-      sub={t(
-        "On: in the designer a header link can be a dropdown menu (all the store's categories with pictures, or links the merchant picks), and any link can lead to a category of the store. Off: these choices are hidden and every store shows such links as plain links to its products. What merchants saved is kept for when it is back on.",
-        "عند التفعيل: يستطيع التاجر في المصمم جعل رابط في رأس المتجر قائمة منسدلة (كل تصنيفات المتجر بصورها، أو روابط يختارها)، وأن يجعل أي رابط يؤدي إلى تصنيف من تصنيفات متجره. عند الإيقاف: تختفي هذه الخيارات وتظهر هذه الروابط في كل المتجر روابطَ عادية إلى المنتجات. ويبقى ما حفظه التجار كما هو لحين إعادة التفعيل.",
-      )}
-    />
-  );
-}
-
-/* «الأكثر مبيعًا» / "Best selling" (owner, decision #24, 17 Dec 2026; server/publicStore.ts): on, a store's category pages and
-   search results can be sorted by what sells most; the server sends each product only its place in the store's sales,
-   never how many sold. Off: no places are sent and the sort is not offered. */
-function BestSellingSetting({ e }: { e: Entry<"best_selling"> }) {
-  const t = useT();
-  return (
-    <OnOffSetting
-      k="best_selling"
-      e={e}
-      name={t("“Best selling” sort in stores", "ترتيب «الأكثر مبيعًا» في المتاجر")}
-      sub={t(
-        "On: shoppers can sort a store's category pages and search results by “Best selling”, once the store has sold something online. Each product's place in the order comes from the store's online sales; how many were sold is never shown or sent, but the order itself shows what sells most. Off: the choice is gone from every store.",
-        "عند التفعيل: يستطيع العملاء ترتيب صفحات التصنيفات ونتائج البحث في المتجر حسب «الأكثر مبيعًا»، بعد أن يبيع المتجر شيئًا عبر الإنترنت. يأتي ترتيب كل منتج من مبيعات المتجر عبر الإنترنت، ولا يُعرض عدد المبيعات ولا يُرسل أبدًا، لكن الترتيب نفسه يكشف الأكثر مبيعًا. عند الإيقاف: يختفي هذا الخيار من كل المتاجر.",
-      )}
-    />
-  );
-}
-
-/* One platform switch with its own save button and audit line (the same save pattern as the other settings) */
-function OnOffSetting<K extends "invoice_printing" | "invoice_marks" | "new_order_popup" | "setup_auto_open" | "email_checkout" | "two_step_phone" | "custom_domains" | "store_english" | "product_colours" | "mega_menu" | "best_selling">({ k, e, name, sub }: { k: K; e: Entry<K>; name: string; sub: string }) {
-  const t = useT();
-  const s = useSaver(k, e);
-  const on = s.value.on;
-  return (
-    <Section
-      title={name}
-      sub={sub}
-      info={s.info}
-      state={s.state}
-      button={s.button}
-      onSave={() => void s.save()}
-    >
-      <div className="flex items-center gap-3">
-        <p className="flex-1 text-sm font-semibold">{on ? t("On", "مفعّلة") : t("Off", "متوقفة")}</p>
-        {/* a switch, read by screen readers as one */}
-        <button
-          type="button"
-          role="switch"
-          aria-checked={on}
-          aria-label={name}
-          onClick={() => s.setValue({ on: !on } as PlatformSettings[K])}
-          className={`relative h-6 w-11 shrink-0 rounded-full transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 ${on ? "bg-ink" : "bg-fg/20"}`}
-        >
-          <span className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-all ${on ? "start-[1.375rem]" : "start-0.5"}`} />
-        </button>
-      </div>
-    </Section>
-  );
-}
-
-/* The product editor's Alerts section (Products.tsx): on, merchants set when they are warned of low stock and how
-   customers hear it is back; off, the section is gone and the server keeps the alert values each product already has
-   (server/productAlerts.ts). Owner's rule (13 Dec 2026): every new option has a switch here. */
-function ProductAlerts({ e }: { e: Entry<"product_alerts"> }) {
-  const t = useT();
-  const s = useSaver("product_alerts", e);
-  const on = s.value.on;
-  const name = t("Product alerts", "إشعارات المنتجات");
-  return (
-    <Section
-      title={name}
-      sub={t("The «Alerts» section of the merchant's product editor: the low-stock warning and the back-in-stock notice to customers.", "قسم «الإشعارات» في محرّر المنتج لدى التاجر: تنبيه قرب نفاد الكمية وإشعار العملاء عند توفرها.")}
-      info={s.info}
-      state={s.state}
-      button={s.button}
-      onSave={() => void s.save()}
-    >
-      <div className="flex items-center gap-3">
-        <p className="flex-1 text-sm font-semibold">{on ? t("On", "مفعّلة") : t("Off", "متوقفة")}</p>
-        {/* PARITY: use GlassSwitch. A switch, read by screen readers as one */}
-        <button
-          type="button"
-          role="switch"
-          aria-checked={on}
-          aria-label={name}
-          onClick={() => s.setValue({ on: !on })}
-          className={`relative h-6 w-11 shrink-0 rounded-full transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 ${on ? "bg-ink" : "bg-fg/20"}`}
-        >
-          <span className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-all ${on ? "start-[1.375rem]" : "start-0.5"}`} />
-        </button>
-      </div>
-    </Section>
-  );
-}
-
-/* Whether merchants have the QR code card on their Store link page (their logo in the middle, black or purple, PNG or SVG
-   download: components/StoreQrCard.tsx). Off: the card is gone from every store's Store link page, and a save of the
-   card's choices is left out by the server (app/api/store, key "seen-store-qr"). Owner's rule (13 Dec 2026): every new
-   option can be switched on and off here. */
-function StoreQr({ e }: { e: Entry<"store_qr"> }) {
-  const t = useT();
-  const s = useSaver("store_qr", e);
-  const on = s.value.on;
-  const name = t("Store QR code", "رمز QR للمتجر");
-  return (
-    <Section
-      title={name}
-      sub={t("Merchants get their store link's QR code on the Store link page: their logo in the middle or not, black or purple, as PNG or SVG.", "يجد التاجر رمز QR لرابط متجره في صفحة «رابط المتجر»: بشعاره في الوسط أو بدونه، أسود أو بنفسجي، بصيغة PNG أو SVG.")}
-      info={s.info}
-      state={s.state}
-      button={s.button}
-      onSave={() => void s.save()}
-    >
-      <div className="flex items-center gap-3">
-        <p className="flex-1 text-sm font-semibold">{on ? t("On", "مفعّل") : t("Off", "متوقف")}</p>
-        {/* a switch, read by screen readers as one */}
-        <button
-          type="button"
-          role="switch"
-          aria-checked={on}
-          aria-label={name}
-          onClick={() => s.setValue({ on: !on })}
-          className={`relative h-6 w-11 shrink-0 rounded-full transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 ${on ? "bg-ink" : "bg-fg/20"}`}
-        >
-          <span className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-all ${on ? "start-[1.375rem]" : "start-0.5"}`} />
-        </button>
       </div>
     </Section>
   );
@@ -1246,9 +396,7 @@ function InfoPagesEditor({ e }: { e: Entry<"info_pages"> }) {
     <Section
       title={t("Info pages editor", "محرر الصفحات التعريفية")}
       sub={t("What merchants can use when they write their policies and pages.", "ما يستطيع التاجر استخدامه عندما يكتب سياساته وصفحاته.")}
-      info={s.info}
-      state={s.state}
-      button={s.button}
+      s={s}
       onSave={() => void s.save()}
     >
       <div className="divide-y divide-fg/10">
@@ -1260,117 +408,10 @@ function InfoPagesEditor({ e }: { e: Entry<"info_pages"> }) {
                 <p className="text-sm font-semibold">{r.name}</p>
                 <p className="text-xs text-muted">{r.sub}</p>
               </div>
-              {/* PARITY: use <GlassSwitch> (built on build-shared-2026-12-13); the same switch as invoice printing above */}
-              <button
-                type="button"
-                role="switch"
-                aria-checked={on}
-                aria-label={r.name}
-                onClick={() => s.setValue({ ...s.value, [r.k]: !on })}
-                className={`relative h-6 w-11 shrink-0 rounded-full transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 ${on ? "bg-ink" : "bg-fg/20"}`}
-              >
-                <span className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-all ${on ? "start-[1.375rem]" : "start-0.5"}`} />
-              </button>
+              <Switch on={on} label={r.name} onFlip={() => s.setValue({ ...s.value, [r.k]: !on })} />
             </div>
           );
         })}
-      </div>
-    </Section>
-  );
-}
-
-/* The merchant's Discounts page («الخصومات»): its four kinds and its options, each one on or off for every store (owner's
-   rule, 13 Dec 2026: every option the merchant has can be switched on and off here). Off: merchants don't see it on the
-   page, and a discount that uses it is applied at no checkout, the server refusing it too (components/discounts.ts
-   discountAllowed). Every one starts on (a sample value). */
-const DISCOUNT_SWITCHES: Record<DiscountFeature, [en: string, ar: string, enSub: string, arSub: string]> = {
-  prod: ["Amount off products", "خصم على منتجات", "A discount on chosen products or categories.", "خصم على منتجات أو أقسام محددة."],
-  bxgy: ["Buy X get Y", "اشترِ X واحصل على Y", "Buy a set amount, get products at a discount or free.", "عند شراء كمية معيّنة، يحصل العميل على منتجات بخصم أو مجانًا."],
-  order: ["Amount off the order", "خصم على الطلب", "A discount on the order total (next-order coupons too).", "خصم من إجمالي الطلب (وكوبونات الطلب القادم)."],
-  ship: ["Free delivery", "توصيل مجاني", "Free delivery on the order (the old free delivery offer too).", "توصيل مجاني للطلب (وعرض التوصيل المجاني القديم)."],
-  auto: ["Automatic discounts", "الخصومات التلقائية", "Applied by themselves, with no code to type.", "تُطبَّق وحدها، بلا كود يكتبه العميل."],
-  who: ["Who can use it", "من يستطيع استخدامه", "Only new customers, or only returning ones.", "للعملاء الجدد فقط، أو للعائدين فقط."],
-  oneEach: ["Once per customer", "مرة واحدة لكل عميل", "Known by the mobile number or email used at checkout.", "يُعرف برقم الجوال أو البريد المستخدم عند الدفع."],
-  combine: ["Combining discounts", "الجمع مع خصومات أخرى", "Off: a cart gets one discount only (the code, or the best automatic one).", "متوقف: تحصل السلة على خصم واحد فقط (الكود، أو أفضل خصم تلقائي)."],
-  cities: ["Free delivery to chosen cities", "توصيل مجاني لمدن محددة", "Free delivery limited to some cities.", "توصيل مجاني محصور في مدن معيّنة."],
-  cap: ["Free delivery up to a fee", "توصيل مجاني حتى مبلغ معيّن", "Delivery fees over a set amount are not covered.", "لا يشمل رسوم التوصيل التي تزيد على مبلغ معيّن."],
-  minQty: ["Minimum number of pieces", "حد أدنى لعدد القطع", "A minimum quantity of items instead of an amount.", "حد أدنى لعدد القطع بدل المبلغ."],
-};
-function DiscountSwitches({ e }: { e: Entry<"discount_features"> }) {
-  const t = useT();
-  const s = useSaver("discount_features", e);
-  return (
-    <Section
-      title={t("Discounts", "الخصومات")}
-      sub={t("The kinds and options merchants have on their Discounts page. Off: they don't see it, and no checkout applies a discount that uses it.", "الأنواع والخيارات المتاحة للتاجر في صفحة الخصومات. متوقف: لا يراه التاجر، ولا يُطبَّق عند الدفع أي خصم يستخدمه.")}
-      info={s.info}
-      state={s.state}
-      button={s.button}
-      onSave={() => void s.save()}
-    >
-      <div className="grid gap-x-8 gap-y-3 md:grid-cols-2">
-        {DISCOUNT_FEATURES.map((k) => {
-          const on = s.value[k] !== false;
-          const [en, ar, enSub, arSub] = DISCOUNT_SWITCHES[k];
-          return (
-            <div key={k} className="flex items-center gap-3">
-              <div className="min-w-0 flex-1">
-                <p className="text-sm font-semibold">{t(en, ar)}</p>
-                <p className="text-xs text-muted">{t(enSub, arSub)}</p>
-              </div>
-              {/* a switch, read by screen readers as one */}
-              <button
-                type="button"
-                role="switch"
-                aria-checked={on}
-                aria-label={t(en, ar)}
-                onClick={() => s.setValue({ ...s.value, [k]: !on })}
-                className={`relative h-6 w-11 shrink-0 rounded-full transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 ${on ? "bg-ink" : "bg-fg/20"}`}
-              >
-                <span className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-all ${on ? "start-[1.375rem]" : "start-0.5"}`} />
-              </button>
-            </div>
-          );
-        })}
-      </div>
-    </Section>
-  );
-}
-
-/* Whether Bastah's campaigns to merchants count opens (Campaigns to merchants, the «فتح» column). On: each email of a
-   campaign started from now carries a tiny picture that counts one open per merchant (counts only, never who). Off: new
-   campaigns go without it and opens that come in are not counted (app/api/mc-open). Owner's rule (13 Dec 2026): every
-   feature can be switched on and off here. */
-function CampaignOpens({ e }: { e: Entry<"merchant_campaign_opens"> }) {
-  const t = useT();
-  const s = useSaver("merchant_campaign_opens", e);
-  const on = s.value.on;
-  const name = t("Count email opens", "عدّ فتح الإيميلات");
-  return (
-    <Section
-      title={name}
-      sub={t(
-        "Campaigns to merchants show how many opened them. Counts only: Diwan never sees who opened one. Some mail apps open every email by themselves, so the share is a rough guide.",
-        "تُظهر حملات التجار كم منهم فتحها. أعداد فقط: لا يرى الديوان من فتحها. بعض تطبيقات البريد تفتح كل رسالة وحدها، فالنسبة تقريبية.",
-      )}
-      info={s.info}
-      state={s.state}
-      button={s.button}
-      onSave={() => void s.save()}
-    >
-      <div className="flex items-center gap-3">
-        <p className="flex-1 text-sm font-semibold">{on ? t("On", "مفعّل") : t("Off", "متوقف")}</p>
-        {/* PARITY: use <GlassSwitch> */}
-        <button
-          type="button"
-          role="switch"
-          aria-checked={on}
-          aria-label={name}
-          onClick={() => s.setValue({ on: !on })}
-          className={`relative h-6 w-11 shrink-0 rounded-full transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 ${on ? "bg-ink" : "bg-fg/20"}`}
-        >
-          <span className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-all ${on ? "start-[1.375rem]" : "start-0.5"}`} />
-        </button>
       </div>
     </Section>
   );
@@ -1390,18 +431,6 @@ function HeardAboutCard({ e }: { e: Entry<"heard_about"> }) {
   /* a new choice gets an id of its own now; empty rows are left out when saved */
   const add = () => set({ choices: [...v.choices, { id: `c-${Date.now().toString(36)}`, en: "", ar: "" }] });
   const save = () => void s.save({ ...v, choices: v.choices.filter((c) => c.en.trim() || c.ar.trim()) });
-  const sw = (on: boolean, label: string, flip: () => void) => (
-    <button
-      type="button"
-      role="switch"
-      aria-checked={on}
-      aria-label={label}
-      onClick={flip}
-      className={`relative h-6 w-11 shrink-0 rounded-full transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 ${on ? "bg-ink" : "bg-fg/20"}`}
-    >
-      <span className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-all ${on ? "start-[1.375rem]" : "start-0.5"}`} />
-    </button>
-  );
   return (
     <Section
       title={name}
@@ -1409,15 +438,10 @@ function HeardAboutCard({ e }: { e: Entry<"heard_about"> }) {
         "A short question a new merchant gets once, right after signing in, before the 2-step sign-in ask. One tap answers, and he can skip it. Accounts made before it are never asked. The answers are on the Funnel page and each store's page.",
         "سؤال قصير يظهر للتاجر الجديد مرة واحدة بعد تسجيل دخوله، قبل طلب التحقق بخطوتين. يجيب بلمسة واحدة ويستطيع تخطيه. لا يُسأل أصحاب الحسابات الأقدم منه. الإجابات في صفحة مراحل البدء وفي صفحة كل متجر.",
       )}
-      info={s.info}
-      state={s.state}
-      button={s.button}
+      s={s}
       onSave={save}
     >
-      <div className="flex items-center gap-3">
-        <p className="flex-1 text-sm font-semibold">{v.on ? t("On", "مفعّل") : t("Off", "متوقف")}</p>
-        {sw(v.on, name, () => set({ on: !v.on }))}
-      </div>
+      <OnOffLine on={v.on} name={name} onFlip={() => set({ on: !v.on })} />
       <div>
         <p className="mb-1 text-xs text-muted">{t("The choices, in order (English, Arabic)", "الخيارات بالترتيب (إنجليزي، عربي)")}</p>
         <div className="space-y-2">
@@ -1444,301 +468,9 @@ function HeardAboutCard({ e }: { e: Entry<"heard_about"> }) {
           <span className="font-semibold">{t("«Other» with his own words", "«أخرى» مع كتابة ما يريد")}</span>
           <span className="block text-xs text-muted">{t("Last in the list; the line he writes is optional.", "في آخر القائمة، وكتابة السطر اختيارية.")}</span>
         </p>
-        {sw(v.other, t("«Other» with his own words", "«أخرى» مع كتابة ما يريد"), () => set({ other: !v.other }))}
+        <Switch on={v.other} label={t("«Other» with his own words", "«أخرى» مع كتابة ما يريد")} onFlip={() => set({ other: !v.other })} />
       </div>
     </Section>
-  );
-}
-
-/* English and Arabic of one line, side by side */
-function BiInputs({ id, value, onChange, max, labels }: { id: string; value: Bi; onChange: (v: Bi) => void; max: number; labels: [string, string] }) {
-  return (
-    <div className="grid gap-2 sm:grid-cols-2">
-      <div>
-        <label htmlFor={`${id}-en`} className="mb-1 block text-xs text-muted">{labels[0]}</label>
-        <input id={`${id}-en`} dir="ltr" className={field} maxLength={max} value={value.en} onChange={(x) => onChange({ ...value, en: x.target.value })} />
-      </div>
-      <div>
-        <label htmlFor={`${id}-ar`} className="mb-1 block text-xs text-muted">{labels[1]}</label>
-        <input id={`${id}-ar`} dir="rtl" className={field} maxLength={max} value={value.ar} onChange={(x) => onChange({ ...value, ar: x.target.value })} />
-      </div>
-    </div>
-  );
-}
-
-/* only for a page whose saved title is empty: the same names the starting pages have (platformSettings.ts LEGAL_DEFAULTS),
-   so a page is never called two different things */
-const LEGAL_NAMES = { returns: ["Return and exchange policy", "سياسة الاستبدال والاسترجاع"], terms: ["Terms and conditions", "الشروط والأحكام"], privacy: ["Privacy policy", "سياسة الخصوصية"] } as const;
-
-const LockIcon = ({ open = false }: { open?: boolean }) => (
-  <svg aria-hidden width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-    <rect x="4.5" y="10.5" width="15" height="10" rx="2" />
-    <path d={open ? "M8 10.5V7a4 4 0 0 1 7.6-1.7" : "M8 10.5V7a4 4 0 0 1 8 0v3.5"} />
-  </svg>
-);
-
-/* What the server answered when unlocking or saving, in words */
-type LockProblem = "wrong" | "no-password" | "slow-down" | "owner-only" | "no-session" | "locked" | "failed";
-const SERVER_PROBLEMS = ["wrong", "no-password", "slow-down", "owner-only", "no-session"] as const;
-
-/* The policy templates: the text of every store's return, terms and privacy policy while «استخدم السياسة التلقائية» is
-   on (platformSettings.ts pagesForShow), and the filled copy a store live before 13 Dec 2026 started with
-   (server/legalPages.ts). Locked by default: changing them changes what those policies say in every such store at once, so only an owner can unlock them, by typing his own password again (checked by the server, which remembers it
-   on this sign-in for 10 minutes and refuses to save without it). Saving locks them again, and so does leaving the page. */
-function LegalTemplates({ e, legal }: { e: Entry<"store_legal_templates">; legal: Data["legal"] }) {
-  const t = useT();
-  const f = useFmt();
-  const s = useSaver("store_legal_templates", e);
-  const [unlocked, setUnlocked] = useState(false);
-  const [asking, setAsking] = useState(false);
-  const [problem, setProblem] = useState<LockProblem | null>(null);
-  const [state, setState] = useState<"idle" | "busy" | "saved" | "bad">("idle");
-  /* "Save and lock" shows the save reaching the server (StatefulButton.tsx); the pages lock once it says so */
-  const button = useSaveState();
-  const [info, setInfo] = useState({ updatedAt: e.updatedAt, by: e.by });
-  /* the saved pages, to go back to when locking without saving */
-  const [kept, setKept] = useState(e.value);
-  useEffect(() => setKept(e.value), [e.value]);
-
-  /* leaving the page (or locking) forgets the unlock on the server too */
-  useEffect(() => {
-    if (!unlocked) return;
-    const lock = () => void fetch("/api/diwan/settings/unlock", { method: "DELETE", credentials: "same-origin", keepalive: true }).catch(() => {});
-    window.addEventListener("pagehide", lock);
-    /* the server's unlock lasts 10 minutes: the page locks itself at the same time */
-    const timer = setTimeout(() => {
-      setUnlocked(false);
-      setProblem("locked");
-    }, 10 * 60_000);
-    return () => {
-      window.removeEventListener("pagehide", lock);
-      clearTimeout(timer);
-      lock();
-    };
-  }, [unlocked]);
-  /* locked again without a save: the unsaved changes go */
-  useEffect(() => {
-    if (!unlocked) s.setValue(kept);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [unlocked]);
-
-  const save = async () => {
-    if (button.state === "success") return;
-    setState("busy");
-    button.start();
-    setProblem(null);
-    const r = await send("/api/diwan/settings", "PUT", { key: "store_legal_templates", value: s.value });
-    if (r.ok) {
-      setKept(r.data.value);
-      s.setValue(r.data.value);
-      setInfo({ updatedAt: new Date().toISOString(), by: null });
-      setState("saved");
-      button.finish(true);
-      button.afterSaved(() => setUnlocked(false));
-      setTimeout(() => setState((x) => (x === "saved" ? "idle" : x)), 3000);
-      return;
-    }
-    button.finish(false);
-    setState(r.status === 403 ? "idle" : "bad");
-    if (r.status === 403) {
-      /* the unlock ran out, or this staff member may not change them: locked again, the changes are not kept */
-      setUnlocked(false);
-      setProblem(r.data?.result === "owner-only" ? "owner-only" : "locked");
-    }
-  };
-
-  const problemText = (p: LockProblem) =>
-    ({
-      wrong: t("That password is not right.", "كلمة المرور غير صحيحة."),
-      "no-password": t("This account has no password, so it can't unlock these pages. Sign in with an owner account that has a password.", "هذا الحساب بلا كلمة مرور، لذلك لا يستطيع فتح قفل هذه الصفحات. سجّل الدخول بحساب مالك له كلمة مرور."),
-      "slow-down": t("Too many tries. Wait 15 minutes, then try again.", "محاولات كثيرة. انتظر 15 دقيقة ثم حاول مجددًا."),
-      "owner-only": t("Only an owner can change these.", "يستطيع المالك فقط تغيير هذه الصفحات."),
-      "no-session": t("Your sign-in can't hold the unlock. Sign out, sign in again and try once more.", "جلستك لا تحتفظ بفتح القفل. سجّل الخروج ثم الدخول وحاول مرة أخرى."),
-      locked: t("Locked again: an unlock lasts 10 minutes. Your changes were not saved; unlock to change them again.", "أُعيد القفل: فتح القفل يدوم 10 دقائق. لم تُحفظ تغييراتك؛ افتح القفل لتغييرها مجددًا."),
-      failed: t("Couldn't unlock. Try again.", "تعذّر فتح القفل. حاول مجددًا."),
-    })[p];
-
-  return (
-    <section className={card}>
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="min-w-0">
-          <h2 className="flex items-center gap-2 text-base font-bold">
-            <span className={unlocked ? "text-amber-700" : "text-muted"}><LockIcon open={unlocked} /></span>
-            {t("Store legal pages", "الصفحات القانونية للمتاجر")}
-          </h2>
-          <p className="mt-0.5 text-sm text-muted">{t("The text of the return, terms and privacy policies in a store that turns on «Use automated policy»: a change here reaches those stores' policies at once. A policy the merchant writes himself keeps his text, and a store that went live before 13 Dec 2026 keeps the copy it started with.", "نص سياسات الاسترجاع والأحكام والخصوصية في المتجر الذي يشغّل «استخدم السياسة التلقائية»: يصل التغيير هنا إلى سياسات هذه المتاجر فورًا. السياسة التي يكتبها التاجر بنفسه تحتفظ بنصه، والمتجر المنشور قبل 13 ديسمبر 2026 يحتفظ بالنسخة التي بدأ بها.")}</p>
-        </div>
-        {!unlocked && legal.owner && (
-          <Btn kind="ghost" onClick={() => { setProblem(null); setAsking(true); }}>
-            <LockIcon open />
-            {t("Unlock to edit", "فتح القفل للتعديل")}
-          </Btn>
-        )}
-      </div>
-
-      {unlocked ? (
-        <p role="status" className="mt-4 rounded-xl bg-amber-500/10 px-3 py-2 text-sm text-amber-900 ring-1 ring-amber-500/30">
-          {t("Unlocked for 10 minutes. Saving changes the policies of every store that uses «Use automated policy» at once, live stores too (a policy the merchant writes himself, and a store that went live before 13 Dec 2026, keep theirs), and locks them again.", "مفتوحة لمدة 10 دقائق. الحفظ يغيّر فورًا سياسات كل متجر يشغّل «استخدم السياسة التلقائية»، والمتاجر المنشورة أيضًا (السياسة التي يكتبها التاجر بنفسه، والمتجر المنشور قبل 13 ديسمبر 2026، يحتفظان بنصّيهما)، ويعيد قفلها.")}
-        </p>
-      ) : (
-        <p className="mt-4 flex items-start gap-2 rounded-xl bg-soft px-3 py-2 text-sm ring-1 ring-fg/10">
-          <span className="mt-0.5 shrink-0 text-muted"><LockIcon /></span>
-          <span>
-            {t("Locked: changing these changes the policies of every store that uses «Use automated policy» at once, live stores too.", "مقفلة: تغييرها يغيّر فورًا سياسات كل متجر يشغّل «استخدم السياسة التلقائية»، والمتاجر المنشورة أيضًا.")}
-            {!legal.owner && <strong className="ms-1 font-semibold">{t("Only an owner can change these.", "يستطيع المالك فقط تغيير هذه الصفحات.")}</strong>}
-          </span>
-        </p>
-      )}
-      {problem && !asking && <p role="alert" className="mt-3 text-sm text-red-600">{problemText(problem)}</p>}
-
-      <div className="mt-4 space-y-3">
-        {LEGAL_PAGES.map((k) => {
-          const page = s.value[k];
-          /* the page's name, from one source: its saved title in the staff's language (the saved one, so it stays put
-             while the title is being edited), or the starting name when that title is empty */
-          const savedTitle = kept[k]?.title ?? page.title;
-          const name = t(savedTitle.en.trim() || LEGAL_NAMES[k][0], savedTitle.ar.trim() || LEGAL_NAMES[k][1]);
-          const set = (v: Partial<typeof page>) => s.setValue({ ...s.value, [k]: { ...page, ...v } });
-          if (!unlocked)
-            return (
-              <div key={k} className="rounded-xl border border-fg/10 p-3">
-                {/* the page's name once, as its heading. The other language's title shows above its text only when it is
-                    neither the heading nor already the text's first line (the starting texts begin with their title). */}
-                <h3 className="text-sm font-semibold">{name}</h3>
-                <div className="mt-2 grid gap-3 sm:grid-cols-2">
-                  {(["en", "ar"] as const).map((l) => (
-                    <div key={l} dir={l === "ar" ? "rtl" : "ltr"} lang={l} className="min-w-0">
-                      {(() => {
-                        const own = page.title[l].trim();
-                        const shown = own && own !== name && !page.body[l].trimStart().startsWith(own);
-                        return shown ? <p className="text-xs font-medium text-muted">{own}</p> : null;
-                      })()}
-                      <p
-                        tabIndex={0}
-                        aria-label={`${name} (${l === "ar" ? t("Arabic", "عربي") : t("English", "إنجليزي")})`}
-                        className="mt-1 max-h-40 overflow-y-auto whitespace-pre-line rounded-lg bg-soft/60 p-2.5 text-[13px] leading-relaxed text-fg/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
-                      >
-                        {page.body[l]}
-                      </p>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            );
-          return (
-            <fieldset key={k} className="space-y-3 rounded-xl border border-fg/10 p-3">
-              <legend className="px-1 text-sm font-semibold">{name}</legend>
-              <BiInputs id={`legal-${k}`} value={page.title} onChange={(title) => set({ title })} max={LIMITS.legalTitle} labels={[t("Title (English)", "العنوان (إنجليزي)"), t("Title (Arabic)", "العنوان (عربي)")]} />
-              <div className="grid gap-2 sm:grid-cols-2">
-                <div>
-                  <label htmlFor={`legal-${k}-ben`} className="mb-1 block text-xs text-muted">{t("Text (English)", "النص (إنجليزي)")}</label>
-                  <textarea id={`legal-${k}-ben`} dir="ltr" rows={8} className={`${field} h-auto py-2`} maxLength={LIMITS.legalBody} value={page.body.en} onChange={(x) => set({ body: { ...page.body, en: x.target.value } })} />
-                </div>
-                <div>
-                  <label htmlFor={`legal-${k}-bar`} className="mb-1 block text-xs text-muted">{t("Text (Arabic)", "النص (عربي)")}</label>
-                  <textarea id={`legal-${k}-bar`} dir="rtl" rows={8} className={`${field} h-auto py-2`} maxLength={LIMITS.legalBody} value={page.body.ar} onChange={(x) => set({ body: { ...page.body, ar: x.target.value } })} />
-                </div>
-              </div>
-            </fieldset>
-          );
-        })}
-      </div>
-
-      <div className="mt-5 flex flex-wrap items-center gap-3">
-        {unlocked && (
-          <>
-            <SaveBtn onClick={save} state={button.state} successText={t("Saved and locked", "حُفظت وقُفلت")}>{t("Save and lock", "حفظ وقفل")}</SaveBtn>
-            <Btn kind="ghost" onClick={() => setUnlocked(false)} disabled={state === "busy" || button.state === "success"}>{t("Lock without saving", "قفل دون حفظ")}</Btn>
-          </>
-        )}
-        {state === "bad" && <span role="alert" className="text-sm text-red-600">{t("Not saved: check the values.", "لم يُحفظ: تحقق من القيم.")}</span>}
-        <span className="ms-auto text-xs text-muted">
-          {info.updatedAt ? t(`Changed ${f.dateTime(info.updatedAt)}${info.by ? ` by ${info.by}` : ""}`, `عُدّل ${f.dateTime(info.updatedAt)}${info.by ? ` بواسطة ${info.by}` : ""}`) : t("Never changed: the starting value", "لم يُعدّل: القيمة الأولى")}
-        </span>
-      </div>
-
-      {asking && (
-        <UnlockDialog
-          hasPassword={legal.hasPassword}
-          problemText={problemText}
-          onClose={() => setAsking(false)}
-          onUnlocked={() => {
-            setAsking(false);
-            setProblem(null);
-            setState("idle");
-            setUnlocked(true);
-          }}
-        />
-      )}
-    </section>
-  );
-}
-
-/* Asks the signed-in owner for his own password; the server checks it (POST /api/diwan/settings/unlock) */
-function UnlockDialog({ hasPassword, problemText, onClose, onUnlocked }: {
-  hasPassword: boolean; problemText: (p: LockProblem) => string; onClose: () => void; onUnlocked: () => void;
-}) {
-  const t = useT();
-  const [password, setPassword] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [problem, setProblem] = useState<LockProblem | null>(null);
-  const submit = async () => {
-    if (!hasPassword || !password || busy) return;
-    setBusy(true);
-    setProblem(null);
-    const r = await send("/api/diwan/settings/unlock", "POST", { password }).catch(() => null);
-    setBusy(false);
-    setPassword("");
-    if (r?.ok) return onUnlocked();
-    const why = r?.data?.result;
-    setProblem((SERVER_PROBLEMS as readonly string[]).includes(why) ? (why as LockProblem) : "failed");
-  };
-  return (
-    <Dialog
-      title={t("Unlock the store legal pages", "فتح قفل الصفحات القانونية للمتاجر")}
-      body={
-        hasPassword
-          ? t("Type your own Diwan password. The pages stay unlocked for 10 minutes or until you save.", "اكتب كلمة مرورك في الديوان. تبقى الصفحات مفتوحة 10 دقائق أو حتى تحفظ.")
-          : t("Unlocking needs your own Diwan password.", "فتح القفل يحتاج إلى كلمة مرورك في الديوان.")
-      }
-      onClose={onClose}
-      onSubmit={submit}
-      busy={busy}
-      footer={
-        hasPassword ? (
-          <>
-            <Btn type="button" kind="ghost" onClick={onClose} disabled={busy}>{t("Cancel", "إلغاء")}</Btn>
-            <Btn type="submit" disabled={!password || busy}>{busy ? t("Checking…", "جارٍ التحقق…") : t("Unlock", "فتح القفل")}</Btn>
-          </>
-        ) : (
-          <Btn type="button" onClick={onClose}>{t("Close", "إغلاق")}</Btn>
-        )
-      }
-    >
-      {hasPassword ? (
-        <>
-          <label htmlFor="legal-unlock-pw" className="mb-1 block text-sm font-medium">{t("Your password", "كلمة مرورك")}</label>
-          <input
-            id="legal-unlock-pw"
-            data-autofocus
-            type="password"
-            autoComplete="current-password"
-            maxLength={128}
-            dir="ltr"
-            className={field}
-            value={password}
-            onChange={(x) => setPassword(x.target.value)}
-            aria-invalid={problem === "wrong"}
-            aria-describedby={problem ? "legal-unlock-problem" : undefined}
-          />
-          {problem && <p id="legal-unlock-problem" role="alert" className="mt-2 text-sm text-red-600">{problemText(problem)}</p>}
-        </>
-      ) : (
-        <p role="alert" className="rounded-xl bg-red-500/10 px-3 py-2 text-sm text-red-700 ring-1 ring-red-500/25">
-          {problemText("no-password")}
-        </p>
-      )}
-    </Dialog>
   );
 }
 
@@ -1746,6 +478,7 @@ function TemplateCard({ info, onChange }: { info: Data["template"]; onChange: ()
   const t = useT();
   const f = useFmt();
   const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState("");
   const reset = async () => {
     const yes = await askConfirm({
       title: t("Back to the original design", "العودة إلى التصميم الأصلي"),
@@ -1753,14 +486,21 @@ function TemplateCard({ info, onChange }: { info: Data["template"]; onChange: ()
     });
     if (!yes) return;
     setBusy(true);
-    await send("/api/diwan/settings/template", "DELETE");
+    setErr("");
+    const r = await send("/api/diwan/settings/template", "DELETE", { was: info?.version });
     setBusy(false);
+    if (!r.ok)
+      setErr(
+        r.data?.result === "changed"
+          ? t("Not done: another staff member saved a newer starter template meanwhile.", "لم يتم ذلك: حفظ أحد أعضاء الفريق قالبًا أساسيًا أحدث في هذه الأثناء.")
+          : saveFailWords(t, saveFail(r)),
+      );
     onChange();
   };
   return (
     <section className={card}>
       <h2 className="text-base font-bold">{t("Starter template", "القالب الأساسي")}</h2>
-      <p className="mt-0.5 text-sm text-muted">{t("The design every new store begins with. It opens in the store designer, with sample products.", "التصميم الذي يبدأ به كل متجر جديد. يُفتح في مصمم المتجر مع منتجات تجريبية.")}</p>
+      <p className="mt-0.5 text-sm text-muted">{t("The design every new store begins with. It opens in the store designer, with sample products.", "التصميم الذي يبدأ به كل متجر جديد. يُفتح في مصمّم المتجر مع منتجات تجريبية.")}</p>
       <p className="mt-3 text-sm">
         {info ? t(`Saved ${f.dateTime(info.updatedAt)}${info.by ? ` by ${info.by}` : ""}.`, `حُفظ ${f.dateTime(info.updatedAt)}${info.by ? ` بواسطة ${info.by}` : ""}.`) : t("Not made yet: new stores start from the original design.", "لم يُعدّ بعد: تبدأ المتاجر الجديدة من التصميم الأصلي.")}
       </p>
@@ -1769,46 +509,32 @@ function TemplateCard({ info, onChange }: { info: Data["template"]; onChange: ()
           {t("Edit the starter template", "تعديل القالب الأساسي")}
         </a>
         {info && <Btn kind="ghost" disabled={busy} onClick={reset}>{t("Back to the original design", "العودة إلى التصميم الأصلي")}</Btn>}
+        {err && <p role="alert" className="w-full text-sm text-red-600">{err}</p>}
       </div>
     </section>
   );
 }
 
-/* ---------------- Bastah's commission ---------------- */
-
-/* The commission merchants pay Bastah on each delivered order, the time they have to pay it, the grace after, and the
-   delivered orders each Bastah Card needs (Silver opens CliQ for a store's customers). Sample values until decided; a
-   store can have its own commission, time to pay and grace on its page, but the cards' numbers are the same for every
-   store (owner, 14 Dec 2026). A new rate or time applies to orders placed after the change. */
-function Commission({ e }: { e: Entry<"commission"> }) {
+/* The delivered orders each Bastah Card needs, the same for every store
+   (owner, 14 Dec 2026) */
+function BastahCards({ e }: { e: Entry<"bastah_card"> }) {
   const t = useT();
-  const s = useSaver("commission", e);
-  const asText = (v: typeof e.value) => ({
-    rate: rateText(v.rateBp),
-    payHours: String(v.payHours),
-    graceDays: String(v.graceDays),
-    silver: String(v.silver),
-    gold: String(v.gold),
-    black: String(v.black),
-  });
-  const [text, setText] = useState(asText(e.value));
-  useEffect(() => setText(asText(s.value)), [s.value]);
-  const rateBp = rateBpOf(text.rate);
-  const payHours = wholeIn(text.payHours, LIMITS.payHoursMin, LIMITS.payHoursMax);
-  const graceDays = wholeIn(text.graceDays, 0, LIMITS.graceDaysMax);
+  const s = useSaver("bastah_card", e);
+  const asText = (v: typeof e.value) => ({ silver: String(v.silver), gold: String(v.gold), black: String(v.black) });
+  const [text, setText] = useBox(s, asText);
   const silver = wholeIn(text.silver, 1, LIMITS.levelMax);
   const gold = wholeIn(text.gold, 1, LIMITS.levelMax);
   const black = wholeIn(text.black, 1, LIMITS.levelMax);
   const levelsOk = silver !== null && gold !== null && black !== null && okLevels(silver, gold, black);
   const box = (k: keyof typeof text, label: string, bad: boolean, hint: string) => (
     <div>
-      <label htmlFor={`commission-${k}`} className="mb-1 block text-xs font-semibold text-muted">{label}</label>
+      <label htmlFor={`card-${k}`} className="mb-1 block text-xs font-semibold text-muted">{label}</label>
       <input
-        id={`commission-${k}`}
+        id={`card-${k}`}
         dir="ltr"
         type="text"
-        inputMode={k === "rate" ? "decimal" : "numeric"}
-        maxLength={k === "rate" ? 5 : 6}
+        inputMode="numeric"
+        maxLength={6}
         className={`${field} w-32`}
         value={text[k]}
         aria-invalid={bad}
@@ -1819,36 +545,24 @@ function Commission({ e }: { e: Entry<"commission"> }) {
   );
   return (
     <Section
-      title={t("Bastah's commission and cards", "عمولة بسطة والبطاقات")}
+      title={t("Bastah Cards", "بطاقات بسطة")}
       sub={t(
-        "The default for every store: the commission on each delivered order, the time to pay it and the grace after, and the delivered orders each Bastah Card needs. A store's page can set its own commission, time to pay and grace; the cards are the same for every store. A new commission, time to pay or grace applies to orders placed after the change; orders placed before keep theirs.",
-        "القيمة الافتراضية لكل المتاجر: العمولة على كل طلب مُسلَّم، ومدة دفعها ومهلة السماح بعدها، والطلبات المُسلَّمة التي تحتاجها كل بطاقة من بطاقات بسطة. يمكن تحديد عمولة ومدة دفع ومهلة سماح خاصة في صفحة المتجر، أما البطاقات فواحدة لكل المتاجر. تسري العمولة أو مدة الدفع أو مهلة السماح الجديدة على الطلبات بعد التغيير، وتبقى للطلبات السابقة قيمها.",
+        "The delivered orders each Bastah Card needs, the same for every store.",
+        "الطلبات المُسلَّمة التي تحتاجها كل بطاقة من بطاقات بسطة، وهي واحدة لكل المتاجر.",
       )}
-      info={s.info}
-      state={s.state}
-      button={s.button}
-      onSave={() =>
-        void s.save(
-          rateBp !== null && payHours !== null && graceDays !== null && levelsOk
-            ? { rateBp, payHours, graceDays, silver: silver as number, gold: gold as number, black: black as number }
-            : ({ rateBp: NaN } as unknown as typeof e.value),
-        )
-      }
+      s={s}
+      /* numbers that fail the rules are still sent (NaN goes as null), so the server refuses them and the card says so */
+      onSave={() => void s.save(levelsOk ? { silver, gold, black } : { silver: NaN, gold: NaN, black: NaN })}
     >
       <div className="flex flex-wrap gap-4">
-        {box("rate", t("Commission (%)", "العمولة (%)"), rateBp === null, t("A percent from 0 to 50, up to two decimals.", "نسبة من 0 إلى 50، حتى منزلتين عشريتين."))}
-        {box("payHours", t("Hours to pay", "ساعات الدفع"), payHours === null, t("1 to 720 hours.", "من 1 إلى 720 ساعة."))}
-        {box("graceDays", t("Grace days", "أيام السماح"), graceDays === null, t("0 to 90 days.", "من 0 إلى 90 يومًا."))}
-      </div>
-      <div className="flex flex-wrap gap-4">
-        {box("silver", t("Silver card at (opens CliQ)", "البطاقة الفضية عند (تفتح كليك)"), silver === null || !levelsOk, t("Silver below Gold below Royal.", "الفضية قبل الذهبية قبل الملكية."))}
+        {box("silver", t("Silver card at", "البطاقة الفضية عند"), silver === null || !levelsOk, t("Silver below Gold below Royal.", "الفضية قبل الذهبية قبل الملكية."))}
         {box("gold", t("Gold card at", "البطاقة الذهبية عند"), gold === null, t("A whole number of orders.", "عدد طلبات صحيح."))}
         {box("black", t("Royal card at", "البطاقة الملكية عند"), black === null, t("A whole number of orders.", "عدد طلبات صحيح."))}
       </div>
       <p className="text-xs text-muted">
         {t(
-          "The Purple card is the start (cash on delivery). Stores that had CliQ on before the cards keep it.",
-          "البطاقة البنفسجية هي البداية (الدفع عند الاستلام). المتاجر التي كان كليك مفعّلًا لديها قبل البطاقات تحتفظ به.",
+          "The Purple card is the start. Perks soon.",
+          "البطاقة البنفسجية هي البداية. مزايا قريبًا.",
         )}
       </p>
     </Section>
@@ -1873,9 +587,7 @@ function HomeOptions({ e }: { e: Entry<"home_options"> }) {
     <Section
       title={t("Merchant home page", "الصفحة الرئيسية للتاجر")}
       sub={t("What a merchant's home page offers besides its figures.", "ما تقدّمه الصفحة الرئيسية للتاجر إلى جانب أرقامه.")}
-      info={s.info}
-      state={s.state}
-      button={s.button}
+      s={s}
       onSave={() => void s.save(v)}
     >
       {rows.map((r) => (
@@ -1885,234 +597,16 @@ function HomeOptions({ e }: { e: Entry<"home_options"> }) {
             <span className="block text-xs text-muted">{r.sub}</span>
             <span className={`text-xs font-semibold ${v[r.k] ? "text-success" : "text-muted"}`}>{v[r.k] ? t("On", "مفعّل") : t("Off", "متوقف")}</span>
           </span>
-          {/* PARITY: use <GlassSwitch> */}
-          <button
-            type="button"
-            role="switch"
-            aria-checked={v[r.k]}
-            aria-label={r.title}
-            /* from the value as it is now, so two quick clicks on the two switches both count */
-            onClick={() => s.setValue((now) => ({ ...now, [r.k]: !now[r.k] }))}
-            className={`relative h-6 w-11 shrink-0 rounded-full transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 ${v[r.k] ? "bg-ink" : "bg-fg/20"}`}
-          >
-            <span className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-all ${v[r.k] ? "start-[1.375rem]" : "start-0.5"}`} />
-          </button>
+          {/* from the value as it is now, so two quick clicks on the two switches both count */}
+          <Switch on={v[r.k]} label={r.title} onFlip={() => s.setValue((now) => ({ ...now, [r.k]: !now[r.k] }))} />
         </div>
       ))}
-    </Section>
-  );
-}
-
-/* Objections to the commission (the merchant's Wallet: «اعترض على العمولة»): on or off, and how many working days an
-   answer usually takes (his case stub says it). Off: no new objections (the button is gone and the server refuses
-   them); the ones open still show on his Wallet and are still answered on the store's page. */
-function Objections({ e }: { e: Entry<"commission_objection"> }) {
-  const t = useT();
-  const s = useSaver("commission_objection", e);
-  const v = s.value;
-  const [days, setDays] = useState(String(e.value.reviewDays));
-  useEffect(() => setDays(String(s.value.reviewDays)), [s.value.reviewDays]);
-  const n = wholeIn(days, 1, LIMITS.reviewDaysMax);
-  return (
-    <Section
-      /* the mock-up's card «العمولة» (W.objSettings): the switch's row, then the answer time */
-      title={t("Commission", "العمولة")}
-      info={s.info}
-      state={s.state}
-      button={s.button}
-      onSave={() => void s.save({ on: v.on, reviewDays: n ?? NaN })}
-    >
-      <div className="flex items-center justify-between gap-4 border-b border-fg/10 py-3">
-        <span>
-          <span className="block text-sm font-semibold">{t("Objections to the commission", "الاعتراض على العمولة")}</span>
-          <span className="mt-0.5 block text-[12.5px] leading-relaxed text-muted">
-            {t("Shows “Question this commission” in every store's Wallet.", "يظهر زر «اعترض على العمولة» في محفظة كل متجر.")}
-          </span>
-          {/* off: no new objections (the server refuses them); the open ones still show and are still answered */}
-          {!v.on && <span className="mt-0.5 block text-[12.5px] text-muted">{t("Off: open objections are still answered on the store's page.", "عند الإيقاف: يبقى الرد على الاعتراضات المفتوحة في صفحة المتجر.")}</span>}
-        </span>
-        <button
-          type="button"
-          role="switch"
-          aria-checked={v.on}
-          aria-label={t("Objections to the commission", "الاعتراض على العمولة")}
-          onClick={() => s.setValue({ ...v, on: !v.on })}
-          className={`relative h-6 w-11 shrink-0 rounded-full transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 ${v.on ? "bg-ink" : "bg-fg/20"}`}
-        >
-          <span className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-all ${v.on ? "start-[1.375rem]" : "start-0.5"}`} />
-        </button>
-      </div>
-      <div>
-        <label htmlFor="objection-days" className="mb-1 block text-xs font-semibold text-muted">
-          {t("Time for Bastah's team to answer an objection (working days)", "مدة رد فريق بسطة على الاعتراض (أيام عمل)")}
-        </label>
-        <input
-          id="objection-days"
-          dir="ltr"
-          type="text"
-          inputMode="numeric"
-          maxLength={2}
-          className={`${field} w-32`}
-          value={days}
-          aria-invalid={n === null}
-          onChange={(x) => setDays(latin(x.target.value))}
-        />
-        {n === null && <p className="mt-1 text-xs text-red-600">{t("A whole number of days from 1 to 30.", "عدد أيام صحيح من 1 إلى 30.")}</p>}
-      </div>
-    </Section>
-  );
-}
-
-/* Where merchants pay the commission: shown on their Wallet's pay slip, each line copyable */
-function Payee({ e }: { e: Entry<"commission_payee"> }) {
-  const t = useT();
-  const s = useSaver("commission_payee", e);
-  const v = s.value;
-  const set = (patch: Partial<typeof v>) => s.setValue({ ...v, ...patch });
-  const line = (id: string, label: string, value: string, onChange: (x: string) => void, ltr = false, max = LIMITS.payeeLine) => (
-    <div>
-      <label htmlFor={`payee-${id}`} className="mb-1 block text-xs font-semibold text-muted">{label}</label>
-      <input id={`payee-${id}`} dir={ltr ? "ltr" : "auto"} maxLength={max} className={field} value={value} aria-invalid={!value.trim()} onChange={(x) => onChange(x.target.value)} />
-    </div>
-  );
-  const ibanBad = !okIban(v.iban);
-  return (
-    <Section
-      title={t("Where merchants pay the commission", "أين يدفع التجار العمولة")}
-      sub={t("Shown on the merchant's pay slip in his Wallet. Every line is needed.", "تظهر على إيصال الدفع في محفظة التاجر. كل سطر مطلوب.")}
-      info={s.info}
-      state={s.state}
-      button={s.button}
-      onSave={() => void s.save()}
-    >
-      <div className="grid gap-3 sm:grid-cols-2">
-        {line("alias", t("CliQ alias", "الاسم المستعار في كليك"), v.cliqAlias, (x) => set({ cliqAlias: x }), true, LIMITS.cliqAlias)}
-        {line("cliq-name", t("Name on CliQ", "الاسم في كليك"), v.cliqName, (x) => set({ cliqName: x }), true)}
-        {line("bank-en", t("Bank (English)", "البنك (بالإنجليزية)"), v.bank.en, (x) => set({ bank: { ...v.bank, en: x } }), true)}
-        {line("bank-ar", t("Bank (Arabic)", "البنك (بالعربية)"), v.bank.ar, (x) => set({ bank: { ...v.bank, ar: x } }))}
-        {line("account", t("Account name", "اسم الحساب"), v.accountName, (x) => set({ accountName: x }), true)}
-        <div>
-          <label htmlFor="payee-iban" className="mb-1 block text-xs font-semibold text-muted">{t("IBAN", "رقم الآيبان (IBAN)")}</label>
-          <input id="payee-iban" dir="ltr" maxLength={LIMITS.iban} className={field} value={v.iban} aria-invalid={ibanBad} onChange={(x) => set({ iban: x.target.value.toUpperCase() })} />
-          {ibanBad && <p className="mt-1 text-xs text-red-600">{t("Two letters, two digits, then 11 to 30 letters or digits.", "حرفان ثم رقمان ثم 11 إلى 30 حرفًا أو رقمًا.")}</p>}
-        </div>
-      </div>
-    </Section>
-  );
-}
-
-/* ---------------- what stores send their customers ---------------- */
-
-/* one on/off switch with its name and a line under it, read by screen readers as a switch */
-// PARITY: use GlassSwitch (the shared switch being built on build-shared-2026-12-13); this is the page's current switch
-function SwitchRow({ id, on, onChange, title, sub }: { id: string; on: boolean; onChange: (v: boolean) => void; title: string; sub: string }) {
-  const t = useT();
-  return (
-    <div className="flex items-start gap-3 rounded-xl bg-soft/60 p-3">
-      <div className="min-w-0 flex-1">
-        <p id={`${id}-name`} className="text-sm font-semibold">{title}</p>
-        <p className="mt-0.5 text-xs text-muted">{sub}</p>
-      </div>
-      <span className={`mt-0.5 text-xs font-semibold ${on ? "text-success" : "text-muted"}`}>{on ? t("On", "مفعّل") : t("Off", "متوقف")}</span>
-      <button
-        type="button"
-        role="switch"
-        aria-checked={on}
-        aria-labelledby={`${id}-name`}
-        onClick={() => onChange(!on)}
-        className={`relative h-6 w-11 shrink-0 rounded-full transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 ${on ? "bg-ink" : "bg-fg/20"}`}
-      >
-        <span className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-all ${on ? "start-[1.375rem]" : "start-0.5"}`} />
-      </button>
-    </div>
-  );
-}
-
-/* The four order emails (components/orderNoticeRules.ts): a step switched off here disappears from every merchant's
-   Customer notifications page and is never sent, whatever the store chose. perDay: the most one store sends in a day. */
-const NOTICE_NAMES = {
-  received: ["Order received", "وصلنا طلبك", "Sent the moment a customer places an order on the store's page, to the email he gave.", "يُرسل فور أن يطلب العميل من صفحة المتجر، إلى البريد الذي كتبه."],
-  confirmed: ["Order confirmed", "تأكيد الطلب", "Sent when the merchant confirms an order (Processing).", "يُرسل حين يؤكّد التاجر الطلب (قيد التنفيذ)."],
-  shipping: ["Out for delivery", "خرج للتوصيل", "Sent when an order goes out for delivery (not for pickup).", "يُرسل حين يخرج الطلب للتوصيل (ليس للاستلام من المتجر)."],
-  delivered: ["Delivered + review", "تم التوصيل + تقييم", "Sent when an order is delivered, by the merchant or by Bastah Ship; asks how it went.", "يُرسل حين يُسلَّم الطلب، من التاجر أو من شحن بسطة، ويسأل العميل عن تجربته."],
-  refund: ["Refund", "استرجاع المبلغ", "Sent when the merchant marks an order refunded.", "يُرسل حين يجعل التاجر الطلب مسترجعًا."],
-} as const;
-
-function OrderNotices({ e }: { e: Entry<"order_notices"> }) {
-  const t = useT();
-  const s = useSaver("order_notices", e);
-  /* the box keeps what is typed; the saved value changes only on Save */
-  const [text, setText] = useState(String(e.value.perDay));
-  useEffect(() => setText(String(s.value.perDay)), [s.value.perDay]);
-  const typed = latin(text).trim();
-  const n = /^\d{1,6}$/.test(typed) ? Number(typed) : NaN;
-  const ok = Number.isInteger(n) && n >= 1 && n <= LIMITS.noticesPerDayMax;
-  return (
-    <Section
-      title={t("Customer notifications", "إشعارات العملاء")}
-      sub={t(
-        "The emails a store's customers get after each step of their order. Off here: merchants don't see it and it is never sent. On: each merchant still chooses for his own store.",
-        "الرسائل التي تصل عملاء المتجر بعد كل خطوة في طلبهم. إن أوقفتها هنا: لا يراها التجار ولا تُرسل أبدًا. وإن فعّلتها: يختار كل تاجر لمتجره.",
-      )}
-      info={s.info}
-      state={s.state}
-      button={s.button}
-      /* a number that fails the rules is still sent (NaN goes as null), so the server refuses it and the card says so */
-      onSave={() => void s.save({ ...s.value, perDay: ok ? n : NaN })}
-    >
-      {(Object.keys(NOTICE_NAMES) as (keyof typeof NOTICE_NAMES)[]).map((k) => (
-        <SwitchRow key={k} id={`notice-${k}`} on={s.value[k]} onChange={(v) => s.setValue({ ...s.value, [k]: v })} title={t(NOTICE_NAMES[k][0], NOTICE_NAMES[k][1])} sub={t(NOTICE_NAMES[k][2], NOTICE_NAMES[k][3])} />
-      ))}
-      <div>
-        <label htmlFor="notices-per-day" className="mb-1 block text-xs font-semibold text-muted">{t("Most emails one store sends in a day", "أكثر عدد من هذه الرسائل يرسله متجر واحد في اليوم")}</label>
-        <input
-          id="notices-per-day"
-          dir="ltr"
-          type="text"
-          inputMode="numeric"
-          maxLength={6}
-          className={`${field} w-32`}
-          value={text}
-          aria-invalid={!ok}
-          aria-describedby={ok ? undefined : "notices-per-day-bad"}
-          onChange={(x) => setText(x.target.value)}
-        />
-        {!ok && <p id="notices-per-day-bad" className="mt-1 text-xs text-red-600">{t(`A whole number from 1 to ${LIMITS.noticesPerDayMax.toLocaleString("en")}.`, `عدد صحيح من 1 إلى ${LIMITS.noticesPerDayMax.toLocaleString("en")}.`)}</p>}
-        <p className="mt-1 text-xs text-muted">{t("A sample value: past it, that day's order emails of the store aren't sent.", "قيمة مبدئية: بعدها لا تُرسل رسائل الطلبات لذلك المتجر في ذلك اليوم.")}</p>
-      </div>
-    </Section>
-  );
-}
-
-/* Whether store campaigns count who opened them and who pressed their button (server/campaigns.ts) */
-function CampaignTracking({ e }: { e: Entry<"campaign_tracking"> }) {
-  const t = useT();
-  const s = useSaver("campaign_tracking", e);
-  return (
-    <Section
-      title={t("Campaign opens and clicks", "فتح الحملات والنقر عليها")}
-      sub={t(
-        "Store campaigns show how many readers opened them and pressed their button (counts only, never who). Off: campaigns started from now carry no counting, and merchants see no Opened / Clicked numbers.",
-        "تُظهر حملات المتاجر كم قارئًا فتحها وضغط زرّها (أعداد فقط، دون أسماء). إن أوقفته: لا تحمل الحملات التي تبدأ بعدها أي عدّ، ولا يرى التجار أرقام الفتح والنقر.",
-      )}
-      info={s.info}
-      state={s.state}
-      button={s.button}
-      onSave={() => void s.save()}
-    >
-      <SwitchRow
-        id="campaign-tracking"
-        on={s.value.on}
-        onChange={(v) => s.setValue({ on: v })}
-        title={t("Count opens and clicks", "عدّ الفتح والنقر")}
-        sub={t("Each campaign email carries an invisible picture and sends its button through Bastah.", "تحمل كل رسالة حملة صورة غير مرئية، ويمرّ زرّها عبر بسطة.")}
-      />
     </Section>
   );
 }
 
 /* The merchant Reports page's newer parts (components/Reports.tsx), each on or off for every store. Off: the merchant
-   doesn't see it, and the server refuses it (GET /api/visits leaves out the visits by hour; PUT /api/store keeps no
+   doesn't see it, and the server refuses it (GET /api/visits leaves out the visits by hour; server/store/rules/reports.ts keeps no
    saved report list) */
 function ReportsSwitches({ e }: { e: Entry<"reports_features"> }) {
   const t = useT();
@@ -2133,9 +627,7 @@ function ReportsSwitches({ e }: { e: Entry<"reports_features"> }) {
     <Section
       title={t("Merchant reports", "تقارير التاجر")}
       sub={t("Switch a part of the merchants' Reports page on or off for every store.", "شغّل جزءًا من صفحة تقارير التاجر أو أوقفه لكل المتاجر.")}
-      info={s.info}
-      state={s.state}
-      button={s.button}
+      s={s}
       onSave={() => void s.save()}
     >
       {rows.map(({ k, name, sub }) => {
@@ -2147,17 +639,7 @@ function ReportsSwitches({ e }: { e: Entry<"reports_features"> }) {
               <p className="text-xs text-muted">{sub}</p>
               <p className={`mt-1 text-xs font-semibold ${on ? "text-success" : "text-muted"}`}>{on ? t("On", "مفعّل") : t("Off", "متوقف")}</p>
             </div>
-            {/* PARITY: use GlassSwitch */}
-            <button
-              type="button"
-              role="switch"
-              aria-checked={on}
-              aria-label={name}
-              onClick={() => s.setValue({ ...s.value, [k]: !on })}
-              className={`relative h-6 w-11 shrink-0 rounded-full transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 ${on ? "bg-ink" : "bg-fg/20"}`}
-            >
-              <span className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-all ${on ? "start-[1.375rem]" : "start-0.5"}`} />
-            </button>
+            <Switch on={on} label={name} onFlip={() => s.setValue({ ...s.value, [k]: !on })} />
           </div>
         );
       })}

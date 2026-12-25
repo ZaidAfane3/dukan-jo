@@ -3,7 +3,8 @@
 import Link from "next/link";
 import { ShopAndOwner, ShopOnly, useUrlParam } from "@/components/diwan/shopBits";
 import { useMemo, useState } from "react";
-import { Accent, Empty, Badge, card, cardHov, ListBar, Loaded, LoadMore, PageHead, send, useFmt, useMore, useT, chip } from "@/components/diwan/ui";
+import { Accent, Empty, Badge, card, cardHov, ListBar, Loaded, LoadMore, PageHead, refusedWords, send, useFmt, useMore, useT, chip } from "@/components/diwan/ui";
+import { tell } from "@/components/diwan/dialogs";
 import { FeedbackSkeleton } from "@/components/diwan/skeletons";
 import { ticketPicture, type TicketRow } from "@/components/diwan/TicketBits";
 import { KIND, STATUS, STATUS_ORDER } from "@/components/diwan/ticketWords";
@@ -41,15 +42,16 @@ export default function FeedbackPage() {
 
   const setStatusOf = async (number: number, to: string) => {
     setBusy(number);
-    await send(`/api/diwan/tickets/${number}`, "PATCH", { status: to });
+    const r = await send(`/api/diwan/tickets/${number}`, "PATCH", { status: to });
     setBusy(null);
+    if (!r.ok) await tell({ title: refusedWords(t, r) ?? t("The status was not changed. Try again.", "لم تتغيّر الحالة. حاول مجددًا.") });
     s.reload();
   };
 
 
   return (
     <div>
-      {/* the mock-up's heading (html:1328): «ما يقوله التجار», the accent on «التجار», no line under it */}
+      {/* the mock-up's heading: «ما يقوله التجار», the accent on «التجار», no line under it */}
       <PageHead
         title={t("Bugs and ideas", "الأخطاء والأفكار")}
         headline={
@@ -64,7 +66,6 @@ export default function FeedbackPage() {
 
       {/* one row: the status tabs at the start, the bug / idea filter at the end (ListBar). No numbers beside the status
           tabs (Diwan shows none beside tabs) */}
-      {/* PARITY: use <Pill> (the gliding pill) around both chip rows once build-shared-2026-12-13 has it */}
       {/* hidden while there is no bug report or idea at all (both kinds chosen and every status's count 0), only the empty
           state then (owner, 16 Dec 2026) */}
       {!(kind === "" && s.data && Object.values(s.data.counts).every((n) => !n)) && (
@@ -99,7 +100,7 @@ export default function FeedbackPage() {
             {d.rows.length === 0 && <Empty title={t("Nothing here.", "لا يوجد شيء هنا.")} />}
             <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
               {d.rows.map((r) => (
-                /* the mock-up's cards lift a little under the pointer (.card.hov, html:119, 1328) */
+                /* the mock-up's cards lift a little under the pointer (.card.hov) */
                 <article key={r.number} className={`${card} ${cardHov} flex flex-col gap-3`}>
                   <div className="flex flex-wrap items-center gap-2">
                     <Badge tone={KIND[r.kind].tone}>{t(KIND[r.kind].en, KIND[r.kind].ar)}</Badge>
@@ -123,7 +124,6 @@ export default function FeedbackPage() {
                   )}
                   <div className="mt-auto flex flex-wrap items-center gap-2 border-t border-dk-line pt-3">
                     <ShopAndOwner id={r.accountId} shop={r.shop} owner={r.owner} truncate className="min-w-0 flex-1 text-xs" />
-                    {/* PARITY: use <Gooey> once build-shared-2026-12-13 has it */}
                     <select
                       aria-label={t("Status", "الحالة")}
                       className="h-8 rounded-full border border-dk-line bg-white px-2.5 text-xs outline-none focus:border-brand"

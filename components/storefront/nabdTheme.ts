@@ -49,7 +49,7 @@ export function nabdConfig(lang: Lang, o: { samples: boolean; storeName?: string
   const kind = (k: keyof typeof KINDS) => (S ? categoryLink(L(...KINDS[k])) : "products");
   const photo = (f: string) => `/demo/nabd/${f}.jpg`;
 
-  c.theme = { ...c.theme, primary: NABD_BLUE, background: "#ffffff", text: NABD_INK, titleColor: "", radius: "md", font: "inter", headingFont: "inter", accent: NABD_BLUE, titleStyle: "bold", titleAlign: "start", hairlines: false, spacing: "normal", buttonShape: "slight", buttonColor: NABD_BLUE, saleColor: NABD_RED, sectionTitleSize: 34, reveal: true, fx: ["nabd", "tileRail", "tileCount", "plainOffers", "cartTable", "lift", "fill", "zoom", "shrink", "gradient", "corners6", "evenWords", "phoneMenu", "cartFoot"] };
+  c.theme = { ...c.theme, primary: NABD_BLUE, background: "#ffffff", text: NABD_INK, titleColor: "", radius: "md", font: "inter", headingFont: "inter", accent: NABD_BLUE, titleStyle: "bold", titleAlign: "start", hairlines: false, spacing: "normal", buttonShape: "slight", buttonColor: NABD_BLUE, saleColor: NABD_RED, sectionTitleSize: 34, reveal: true, fx: ["nabd", "tileRail", "tileCount", "plainOffers", "cartTable", "lift", "fill", "zoom", "shrink", "gradient", "corners6", "evenWords", "phoneMenu", "cartFoot", "photoApart", "cartFree", "cartNoteFold", "cartYours"] };
   c.texture = { pattern: "none", watermark: NONE };
   c.header = { ...c.header, showMenu: false, showSearch: true, showUser: true, showCart: true, showLanguage: S, ...(S ? { storeLanguage: "both" as const } : {}), sticky: true };
   /* the name at the start, the wide search bar in the middle, the links in a row under them; the first link opens the store's own categories */
@@ -223,7 +223,7 @@ export function nabdConfig(lang: Lang, o: { samples: boolean; storeName?: string
           ]
         : [
             banner("sky-09", NONE, bi("New arrivals", "وصل حديثًا"), bi("Take a look at our latest products.", "ألقِ نظرة على أحدث منتجاتنا."), "products"),
-            banner("sky-22", NONE, bi("Deals", "العروض"), bi("Good prices, for a while.", "أسعار جيدة لفترة."), "deals", bi("See the deals", "شاهد العروض")),
+            banner("sky-22", NONE, bi("Deals", "العروض"), S ? bi("Good prices, for a while.", "أسعار جيدة لفترة.") : bi("Take a look at our offers.", "ألقِ نظرة على عروضنا."), "deals", bi("See the deals", "شاهد العروض")),
           ],
     },
   };
@@ -276,7 +276,7 @@ export function nabdConfig(lang: Lang, o: { samples: boolean; storeName?: string
       align: "start",
       border: "none",
       items: [
-        { icon: "truck", title: bi("Fast delivery", "توصيل سريع"), desc: S ? bi("1 working day in Amman", "يوم عمل واحد في عمّان") : bi("To your door", "حتى باب بيتك") },
+        { icon: "truck", title: S ? bi("Fast delivery", "توصيل سريع") : bi("Delivery", "التوصيل"), desc: S ? bi("1 working day in Amman", "يوم عمل واحد في عمّان") : bi("To your door", "حتى باب بيتك") },
         { icon: "shield", title: S ? bi("One-year warranty", "ضمان سنة") : bi("Secure payment", "دفع آمن"), desc: S ? bi("On every device", "على كل جهاز") : bi("Choose what suits you", "اختر ما يناسبك") },
         { icon: "clock", title: S ? bi("Help with setup", "مساعدة في الإعداد") : bi("Easy to order", "طلب سهل"), desc: S ? bi("By chat, until it works", "بالمحادثة، حتى يعمل") : bi("In a few steps", "بخطوات قليلة") },
         { icon: "chat", title: bi("Here to help", "جاهزون للمساعدة"), desc: bi("Ask us before you buy", "اسألنا قبل أن تشتري") },
@@ -317,7 +317,15 @@ export function nabdConfig(lang: Lang, o: { samples: boolean; storeName?: string
     },
   };
 
-  c.sections = [hero, categories, products, perks, deals, banners, day, ribbon, picks, story, reviews, questions, newsletter];
+  /* ---- more of the sample store: a photo beside a row of devices (once at each side), one large picture across the page and the guides ---- */
+  const choice = (id: string, f: string, title: Bi, ids: number[], side: "start" | "end"): SectionConfig => ({ id, type: "collection", visible: true, settings: { title, productIds: ids, count: ids.length, columns: 3, phoneColumns: 2, arrange: "slide", photo: photo(f), photoTitle: NONE, photoText: NONE, photoButton: NONE, photoLink: "products", photoSide: side } });
+  const phonesRow = choice("choice-1", "cat-phones", bi("Phones we recommend", "هواتف ننصح بها"), KIND_IDS.phones.concat(KIND_IDS.accessories), "start");
+  const workRow = choice("choice-2", "cat-laptops", bi("For the desk", "لمكتبك"), KIND_IDS.laptops.concat(-13, -14), "end");
+  const wide: SectionConfig = { id: "wide", type: "hero", visible: true, settings: { layout: "banner", fullWidth: true, box: { height: 640 }, textPos: "middle", orbs: false, title: bi("Everything for your desk", "كل ما يحتاجه مكتبك"), subtitle: bi("A laptop, a keyboard and sound, chosen to work together.", "لابتوب ولوحة مفاتيح وصوت، اخترناها لتعمل معًا."), button: bi("Shop now", "تسوّق الآن"), link: kind("laptops"), backgrounds: [{ kind: "image", color: "", image: photo("banner-09"), pos: { x: 0, y: 0, zoom: 1 } }], autoplay: false, seconds: 6, showCards: false, colors: { title: "#ffffff", subtitle: "#ffffff", button: NABD_BLUE }, sizes: { title: 52, subtitle: 16, button: 16 } } };
+  const guide = (f: string, label: Bi, to: Parameters<typeof nabdLink>[0]) => ({ image: photo(f), label, link: nabdLink(to) });
+  const guides: SectionConfig = { id: "guides", type: "tiles", visible: true, settings: { title: bi("Buying guides", "أدلة الشراء"), columns: 3, style: "classic", nameLook: "shade", items: [guide("hour-09", bi("What we check before we sell a device", "ما نفحصه قبل أن نبيع الجهاز"), "about"), guide("hour-18", bi("The first day with a new device", "اليوم الأول مع جهاز جديد"), "next"), guide("cat-audio", bi("What the warranty covers", "ما الذي يغطيه الضمان"), "warranty")] } };
+
+  c.sections = S ? [hero, categories, products, phonesRow, day, workRow, wide, ribbon, perks, deals, banners, picks, story, reviews, guides, questions, newsletter] : [hero, categories, products, perks, deals, banners, day, ribbon, picks, story, reviews, questions, newsletter];
   return c;
 }
 

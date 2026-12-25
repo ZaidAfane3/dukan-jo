@@ -2,9 +2,10 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { brandName, dateLocale } from "./content";
+import { brandName } from "./content";
+import { dateText } from "./jordanTime";
 import { usePageTitle } from "./pageTitle";
-import { Logo } from "./Nav";
+import { Logo } from "./LogoLink";
 import { refreshPublicSettings, supportLinks, usePublicSettings } from "./platformPublic";
 import { LangSwitch, usePrefs } from "./Prefs";
 import { checkSuspension, readSuspension, rememberSuspension, type Suspension } from "./suspended";
@@ -29,7 +30,6 @@ const words = {
     noReason: "No reason was written.",
     since: "Suspended since",
     next: "Mention the email or mobile number on your account so we can find your store quickly.",
-    email: "Email",
     back: "Back to sign in",
     loading: "One moment…",
     noneTitle: "Nothing to show here",
@@ -46,7 +46,6 @@ const words = {
     noReason: "لم يُكتب سبب.",
     since: "موقوف منذ",
     next: "اذكر البريد الإلكتروني أو رقم الجوال المسجّل في حسابك لنجد متجرك بسرعة.",
-    email: "البريد الإلكتروني",
     back: "العودة إلى تسجيل الدخول",
     loading: "لحظة من فضلك…",
     noneTitle: "لا يوجد ما يُعرض هنا",
@@ -106,7 +105,7 @@ export function SuspendedNotice() {
     };
   }, []);
 
-  const since = s?.since ? new Date(s.since).toLocaleDateString(dateLocale(lang), { day: "numeric", month: "long", year: "numeric" }) : "";
+  const since = s?.since ? dateText(s.since, lang, "day") : "";
   const button =
     "inline-flex h-11 items-center gap-2 rounded-xl px-4 text-sm font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40";
 

@@ -9,7 +9,7 @@ import { useHomeLink, useSite, useSiteLang } from "@/components/useSiteContent";
    languages ({ en, ar }) and are drawn in the language on screen; the styles are the landing page's (components/home.css). */
 
 import { bi, type Bi } from "./words";
-export { bi, type Bi };
+export { type Bi };
 
 /** The top of a page: the way back to the home page (breadcrumbs), a small label, the big title with its purple word,
     one short paragraph, and the two buttons (start free, try the demo) unless `actions={false}` */

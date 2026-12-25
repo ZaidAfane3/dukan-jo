@@ -3,26 +3,33 @@
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { dateLocale } from "@/components/content";
+import { createPortal } from "react-dom";
 import { pickPicture } from "@/components/designer/image";
 import { imageRules, uploadProblemFor } from "@/components/safe";
 import { usePrefs } from "@/components/Prefs";
 import { arCount } from "@/components/undo";
+import { ChangedMeanwhile } from "@/components/diwan/ChangedMeanwhile";
+import { saveFail, saveFailWords } from "@/components/diwan/saveFail";
+import { useAskUnsaved, useUnsaved } from "@/components/diwan/useUnsaved";
 import { ContactButton } from "@/components/diwan/Contact";
 import { ShopAndOwner } from "@/components/diwan/shopBits";
-import { area, Badge, Btn, card, field, Loaded, LoadProblem, refusedWords, SaveBtn, send, useApi, useFmt, useT } from "@/components/diwan/ui";
-import { StatefulButton, useSaveState } from "@/components/StatefulButton";
+import { jordanDayKey, dateText } from "@/components/jordanTime";
+import { area, Badge, Btn, card, field, Loaded, LoadProblem, refusedWords, SaveBtn, send, useApi, useFmt, useStaff, useT } from "@/components/diwan/ui";
+import { useSaveState } from "@/components/saveState";
+import { StatefulButton } from "@/components/StatefulButton";
 import { ChatPaneSkeleton, ChatSkeleton } from "@/components/diwan/skeletons";
 import { BACKGROUND, toSignIn } from "@/components/diwan/signInAgain";
 import { ticketPicture } from "@/components/diwan/TicketBits";
+import { leftAfter, readDraft, saveDraft, sendingNow, sendOnce, type TicketDraft } from "@/components/diwan/ticketDrafts";
 import { useTicketStream } from "@/components/ticketStream";
 import { CATEGORY, KIND, PRIORITY, PRIORITY_ORDER, STATUS, STATUS_ORDER, systemLine, type TKind, type TPriority, type TStatus } from "@/components/diwan/ticketWords";
+import { STAFF_TEXT } from "../limits";
 
 /* what a ticket's picture may be on the server (server/tickets.ts checkPictures): safe.ts imageRules.ticket */
 const TICKET_PICTURE_RULE = imageRules.ticket;
 
 /* One ticket (support, bug or idea) as a conversation between Bastah's team and the merchant, drawn as the redesign
-   mock-up's thread (html:1324, css html:329-336): his messages in white bubbles on one side, the team's in black ones on
+   mock-up's thread: his messages in white bubbles on one side, the team's in black ones on
    the other with «10:05 · <name>» under them, internal notes as yellow sticky notes (never sent to him), status lines in
    the middle, all on the soft grey. The newest message is at the bottom and the page opens there; the box to write in sits under the conversation
    like a chat's, with two clearly different modes (a reply he reads, or a note only staff see). Beside it: the store
@@ -31,12 +38,14 @@ const TICKET_PICTURE_RULE = imageRules.ticket;
 
 type Msg = { id: string; author: "merchant" | "staff" | "system"; internal: boolean; body: string; at: string; staff: { id: string; name: string } | null; pictures: string[] };
 type Ticket = {
-  number: number; kind: TKind; category: number; subject: string; status: TStatus; priority: TPriority; assigneeId: string | null;
+  number: number; kind: TKind; category: number; subject: string; status: TStatus; priority: TPriority; assigneeId: string | null; assigneeName?: string | null;
   where: string; created: string; updated: string;
   shop: { accountId: string; name: string; owner: string; storePhone: string; slug: string | null; status: string | null };
   messages: Msg[];
 };
 type Data = { ticket: Ticket; staff: { id: string; name: string; role: string }[]; me: string };
+/** What a list beside the conversation shows of a ticket that can change while it is open */
+export type TicketNow = { number: number; status: TStatus; priority: TPriority; updated: string };
 type Canned = { title: string; body_en: string; body_ar: string };
 type Fields = { status: TStatus; priority: TPriority; assignee: string };
 
@@ -54,7 +63,7 @@ export const ticketHref = (kind: string, number: number | string) => (kind === "
 
 /** The ticket page, shared by /diwan/tickets/<n> (support) and /diwan/feedback/<n> (bugs and ideas). A ticket opened
     under the other one moves to its own address, so the sidebar, the back link and the title always match what it is. */
-export function TicketChat({ area, number: given, embedded = false }: { area: "tickets" | "feedback"; number?: string; embedded?: boolean }) {
+export function TicketChat({ area, number: given, embedded = false, onChanged }: { area: "tickets" | "feedback"; number?: string; embedded?: boolean; onChanged?: (now: TicketNow) => void }) {
   const t = useT();
   const param = String(useParams()?.number ?? "");
   /* the Tickets page's split box (TicketDesk) says which ticket; the bug and idea page reads its own address */
@@ -75,11 +84,11 @@ export function TicketChat({ area, number: given, embedded = false }: { area: "t
       ? { title: t("This ticket doesn't exist or was deleted.", "هذه التذكرة غير موجودة أو حُذفت."), back: { href: "/diwan/tickets", label: t("Back to tickets", "العودة إلى التذاكر") } }
       : { title: t("This bug report or idea doesn't exist or was deleted.", "هذا البلاغ أو الاقتراح غير موجود أو حُذف."), back: { href: "/diwan/feedback", label: t("Back to bugs and ideas", "العودة إلى الأخطاء والأفكار") } };
   if (!readable) return <LoadProblem error="none" missing={missing} />;
-  /* a new view per ticket: the composer always opens in "Reply", never in the mode the last ticket was left in. Inside
+  /* a new view per ticket: the composer opens in "Reply" (or on this ticket's own draft), never in the mode the last ticket was left in. Inside
      the split box the loading shape is the conversation's own grey (the list beside it already says it is loading). */
   return (
     <Loaded s={s} skeleton={embedded ? <ChatPaneSkeleton /> : <ChatSkeleton />} missing={missing}>
-      {(d) => <TicketView key={d.ticket.number} first={d} embedded={embedded} />}
+      {(d) => <TicketView key={d.ticket.number} first={d} embedded={embedded} onChanged={onChanged} />}
     </Loaded>
   );
 }
@@ -92,21 +101,34 @@ const lockIcon = (
   </svg>
 );
 
-function TicketView({ first, embedded }: { first: Data; embedded: boolean }) {
+function TicketView({ first, embedded, onChanged }: { first: Data; embedded: boolean; onChanged?: (now: TicketNow) => void }) {
   const t = useT();
   const f = useFmt();
   /* the ticket as last loaded: the first load, then each quiet refresh */
   const [d, setD] = useState(first);
   const tk = d.ticket;
+  /* the list beside it is told each time the ticket changed (a reply, a status, a message of his), never on opening it */
+  const told = useRef(`${tk.updated}|${tk.status}|${tk.priority}|${tk.assigneeId}`);
+  const tellList = useRef(onChanged);
+  useEffect(() => {
+    tellList.current = onChanged;
+  });
+  useEffect(() => {
+    const now = `${tk.updated}|${tk.status}|${tk.priority}|${tk.assigneeId}`;
+    if (now === told.current) return;
+    told.current = now;
+    tellList.current?.({ number: tk.number, status: tk.status, priority: tk.priority, updated: tk.updated });
+  }, [tk.number, tk.updated, tk.status, tk.priority, tk.assigneeId]);
   const [big, setBig] = useState<string | null>(null);
   const [manage, setManage] = useState(false);
+  const askCanned = useAskUnsaved("canned");
   const canned = useApi<{ replies: Canned[] }>("/api/diwan/tickets/canned");
   const back = tk.kind === "support" ? { href: "/diwan/tickets", label: t("All tickets", "كل التذاكر") } : { href: "/diwan/feedback", label: t("Bugs and ideas", "الأخطاء والأفكار") };
   const merchantName = tk.shop.name || tk.shop.owner;
   const scroller = useRef<HTMLDivElement>(null);
   const { lang } = usePrefs();
   /* a message's time of day, in the page's language (its day is on the line above it) */
-  const time = (v: string) => new Date(v).toLocaleTimeString(dateLocale(lang), { hour: "2-digit", minute: "2-digit" });
+  const time = (v: string) => dateText(v, lang, "time2");
 
   /* Status, priority and assignee show the new choice at once; the server's answer then confirms it (the ticket is
      loaded again) or puts it back with a message. */
@@ -207,7 +229,7 @@ function TicketView({ first, embedded }: { first: Data; embedded: boolean }) {
     void refresh();
     return r.ok && r.data?.result === "ok";
   };
-  /* «إغلاق التذكرة» in the conversation's header (html:1324, 1455): the same status change as the list, closed; the
+  /* «إغلاق التذكرة» in the conversation's header: the same status change as the list, closed; the
      note «أُغلقت التذكرة» shows for a moment (the merchant is told by the server, as with the list) */
   const [details, setDetails] = useState(false);
   const [closedNote, setClosedNote] = useState(false);
@@ -238,7 +260,7 @@ function TicketView({ first, embedded }: { first: Data; embedded: boolean }) {
   const msgs = tk.messages;
   for (let i = 0; i < msgs.length; i++) {
     const m = msgs[i];
-    const day = new Date(m.at).toDateString();
+    const day = jordanDayKey(new Date(m.at).getTime());
     if (day !== lastDay)
       items.push(
         <div key={`day-${m.id}`} className="my-2 flex items-center gap-3 text-[11px] font-semibold text-muted">
@@ -250,7 +272,7 @@ function TicketView({ first, embedded }: { first: Data; embedded: boolean }) {
     lastDay = day;
     if (m.author === "system") {
       const run = [m];
-      while (i + 1 < msgs.length && msgs[i + 1].author === "system" && new Date(msgs[i + 1].at).toDateString() === day) run.push(msgs[++i]);
+      while (i + 1 < msgs.length && msgs[i + 1].author === "system" && jordanDayKey(new Date(msgs[i + 1].at).getTime()) === day) run.push(msgs[++i]);
       if (run.length === 1) {
         items.push(sysLine(m));
         continue;
@@ -282,7 +304,7 @@ function TicketView({ first, embedded }: { first: Data; embedded: boolean }) {
                 <bdi>{runFrom}</bdi>
               ) : (
                 <>
-                  <bdi>{runFrom}</bdi>–<bdi>{runTo}</bdi>
+                  <bdi>{runFrom}</bdi> - <bdi>{runTo}</bdi>
                 </>
               )}
             </span>
@@ -295,10 +317,10 @@ function TicketView({ first, embedded }: { first: Data; embedded: boolean }) {
     }
     const staffSide = m.author === "staff";
     const who = staffSide ? m.staff?.name ?? t("Bastah team", "فريق بسطة") : merchantName;
-    /* The mock-up's bubbles (css html:330-332): the merchant's white with a thin line at the start, the team's black at
+    /* The mock-up's bubbles: the merchant's white with a thin line at the start, the team's black at
        the end; they pop in. The time sits under the words, with the team member's name after it («10:05 · Zaid»); the
        merchant's name is in the conversation's header, so his bubbles carry only the time. An internal note is the
-       yellow sticky note in the middle (html:336, app/globals.css), never a bubble. */
+       yellow sticky note in the middle (app/globals.css), never a bubble. */
     const bubble = m.internal
       ? "diwan-note self-center max-w-[80%] !px-3.5 !py-2.5"
       : staffSide
@@ -333,7 +355,7 @@ function TicketView({ first, embedded }: { first: Data; embedded: boolean }) {
     );
   }
 
-  /* the conversation itself, on the mock-up's soft grey (css html:329) */
+  /* the conversation itself, on the mock-up's soft grey */
   const thread = (cls: string) => (
     <div ref={scroller} onScroll={onScroll} className={`diwan-scroll relative flex flex-col gap-3 overflow-y-auto bg-dk-soft px-4 py-5 sm:px-5 ${cls}`}>
       {tk.where && (
@@ -348,10 +370,9 @@ function TicketView({ first, embedded }: { first: Data; embedded: boolean }) {
   const composer = (
     <Composer
       number={tk.number}
-      merchant={merchantName}
       canned={canned.data?.replies ?? []}
       manage={manage}
-      onManage={() => setManage((v) => !v)}
+      onManage={() => askCanned(() => setManage((v) => !v))}
       onSent={() => {
         /* his own message is shown at the bottom, wherever he had scrolled */
         atBottom.current = true;
@@ -366,7 +387,6 @@ function TicketView({ first, embedded }: { first: Data; embedded: boolean }) {
     </section>
   );
   /* status, priority and who it is assigned to (app extras the mock-up doesn't draw) */
-  // PARITY: use <Gooey> for these three lists once build-shared-2026-12-13 has it
   const selects = (
     <>
       <div>
@@ -392,6 +412,8 @@ function TicketView({ first, embedded }: { first: Data; embedded: boolean }) {
         </label>
         <select id="as" className={field} value={shown.assignee} disabled={!!saving} onChange={(e) => void change("assignee", e.target.value)}>
           <option value="">{t("No one", "لا أحد")}</option>
+          {/* a member who can't sign in any more still has it: shown so, never as "No one" */}
+          {shown.assignee && !d.staff.some((x) => x.id === shown.assignee) && <option value={shown.assignee}>{(shown.assignee === tk.assigneeId && tk.assigneeName) || "-"} ({t("no access", "بلا دخول")})</option>}
           {d.staff.map((x) => <option key={x.id} value={x.id}>{x.name}{x.id === d.me ? t(" (me)", " (أنا)") : ""}</option>)}
         </select>
         {shown.assignee !== d.me && (
@@ -402,14 +424,15 @@ function TicketView({ first, embedded }: { first: Data; embedded: boolean }) {
       </div>
     </>
   );
-  const bigPicture = big && (
+  const bigPicture = big && createPortal(
     <div className="fixed inset-0 z-50 grid place-items-center bg-black/85 p-4" onClick={() => setBig(null)}>
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img src={big} alt="" className="max-h-full max-w-full rounded-lg object-contain shadow-2xl" />
-    </div>
+    </div>,
+    document.body,
   );
 
-  /* Inside the Tickets page's split box (the mock-up's .thread, html:1324): a header with the store's initial on the dark
+  /* Inside the Tickets page's split box (the mock-up's .thread): a header with the store's initial on the dark
      tile, the store, «#n · subject» and «إغلاق التذكرة», then the conversation and the one-line reply. The app's extras
      (the store's contact, status, priority, assignee) fold away under «التفاصيل», so the box reads like the mock-up. */
   if (embedded)
@@ -419,14 +442,16 @@ function TicketView({ first, embedded }: { first: Data; embedded: boolean }) {
           <span aria-hidden className="grid h-7 w-7 shrink-0 place-items-center rounded-[8px] bg-dk-ink text-[13px] font-bold text-white">
             {initial(merchantName)}
           </span>
-          <div className="min-w-0 flex-1">
-            <b dir="auto" className="block truncate">{merchantName}</b>
-            <div className="truncate text-[12px] text-dk-muted">
-              <span dir="ltr">#{tk.number}</span> · <bdi>{tk.subject}</bdi>
+          {/* on a phone the buttons go under the name when beside it they would leave it no room */}
+          <div className="min-w-[8rem] flex-1">
+            <b dir="auto" className="cut-end">{merchantName}</b>
+            {/* the whole subject on a phone, on as many lines as it needs; one line where the buttons stand beside it */}
+            <div className="flex gap-1 text-[12px] text-dk-muted">
+              <span className="shrink-0"><span dir="ltr">#{tk.number}</span> ·</span>
+              <bdi className="cut-end max-sm:whitespace-normal max-sm:[overflow-wrap:anywhere]">{tk.subject}</bdi>
             </div>
           </div>
           {closedNote && (
-            // PARITY: use the shared corner toast once build-shared-2026-12-13 has it
             <span role="status" className="text-[12px] font-semibold text-dk-good">{t("Ticket closed", "أُغلقت التذكرة")}</span>
           )}
           <button
@@ -516,18 +541,45 @@ function TicketView({ first, embedded }: { first: Data; embedded: boolean }) {
 
 /* Two modes that can't be mistaken for each other: a reply to the merchant (he reads it and is told) in the page's own
    colours, and an internal note all in sticky-note yellow with a lock and a line that says he is not told. The mode stays
-   after sending, but each ticket opens in Reply (the view is new per ticket). */
-function Composer({ number, canned, manage, onManage, onSent }: { number: number; merchant: string; canned: Canned[]; manage: boolean; onManage: () => void; onSent: () => void }) {
+   after sending, but each ticket opens in Reply (the view is new per ticket), or on the draft left on it, in the mode it
+   was written in. */
+function Composer({ number, canned, manage, onManage, onSent }: { number: number; canned: Canned[]; manage: boolean; onManage: () => void; onSent: () => void }) {
   const t = useT();
-  const [mode, setMode] = useState<"reply" | "note">("reply");
-  const [text, setText] = useState("");
-  const [pics, setPics] = useState<string[]>([]);
+  /* what was typed here before another ticket was opened, in the mode it was typed in (ticketDrafts.ts) */
+  const who = useStaff()?.email ?? "";
+  const [draft] = useState(() => readDraft(who, number));
+  const [mode, setMode] = useState<"reply" | "note">(draft.note ? "note" : "reply");
+  const [text, setText] = useState(draft.text);
+  const [pics, setPics] = useState<string[]>(draft.pics);
   /* pictures still being read: Send waits for them, so a reply never goes without them */
   const [reading, setReading] = useState(0);
   /* why a picked picture was not added (too many, too big, a kind the server refuses): said, never dropped quietly */
   const [picNote, setPicNote] = useState("");
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusy] = useState(() => !!sendingNow(number));
   const [err, setErr] = useState("");
+  /* the box as it is now, for a send that ends after it changed */
+  const inBox = useRef<TicketDraft>(draft);
+  useEffect(() => {
+    inBox.current = { text, note: mode === "note", pics };
+    saveDraft(who, number, inBox.current);
+  }, [who, number, text, mode, pics]);
+  const shown = useRef(false);
+  useEffect(() => {
+    shown.current = true;
+    /* opened again while its reply is still on its way: the box waits for it, then holds what is left */
+    const going = sendingNow(number);
+    if (going)
+      void going.catch(() => false).then(() => {
+        if (!shown.current) return;
+        const left = readDraft(who, number);
+        setText(left.text);
+        setPics(left.pics);
+        setBusy(false);
+      });
+    return () => {
+      shown.current = false;
+    };
+  }, [who, number]);
   /* "Save note" shows the note reaching the server (StatefulButton.tsx); a reply to the merchant is a send, not a save */
   const noteSave = useSaveState();
   const fileRef = useRef<HTMLInputElement>(null);
@@ -555,6 +607,11 @@ function Composer({ number, canned, manage, onManage, onSent }: { number: number
       if ("url" in p && /^data:image\/(jpeg|png|webp);/.test(p.url)) read.push(p.url);
       else setPicNote(uploadProblemFor("problem" in p ? p.problem : "type", TICKET_PICTURE_RULE, t("en", "ar") as "en" | "ar"));
     }
+    /* another ticket was opened meanwhile: they join this ticket's draft */
+    if (!shown.current) {
+      const d = readDraft(who, number);
+      return saveDraft(who, number, { ...d, pics: [...d.pics, ...read].slice(0, 5) });
+    }
     setPics((p) => [...p, ...read].slice(0, 5));
   };
 
@@ -562,12 +619,23 @@ function Composer({ number, canned, manage, onManage, onSent }: { number: number
     e.preventDefault();
     if (!text.trim() && !pics.length) return;
     if (reading > 0) return setErr(t("Pictures are still loading. Send again in a moment.", "ما زالت الصور قيد التحميل. أرسل مرة أخرى بعد لحظة."));
+    const sent: TicketDraft = { text, note, pics };
+    const what = { body: text, internal: note, pictures: pics };
+    let r: Awaited<ReturnType<typeof send>> = { ok: false, status: 0, data: null };
+    /* one at a time (Enter held down, or pressed again before the box is locked) */
+    const going = sendOnce(number, async () => {
+      r = await send(`/api/diwan/tickets/${number}/reply`, "POST", what);
+      const ok = r.ok && r.data?.result === "ok";
+      /* only what was sent goes from the draft, also when another ticket is open by now */
+      if (ok) saveDraft(who, number, leftAfter(shown.current ? inBox.current : readDraft(who, number), sent));
+      return ok;
+    });
+    if (!going) return;
     setBusy(true);
     if (note) noteSave.start();
     setErr("");
-    let r: Awaited<ReturnType<typeof send>> = { ok: false, status: 0, data: null };
     try {
-      r = await send(`/api/diwan/tickets/${number}/reply`, "POST", { body: text, internal: note, pictures: pics });
+      await going;
     } finally {
       setBusy(false);
     }
@@ -583,9 +651,10 @@ function Composer({ number, canned, manage, onManage, onSent }: { number: number
               : t("It could not be sent. Check the connection and try again.", "تعذّر الإرسال. تحقّق من الاتصال وحاول مرة أخرى.")
             : t("It was not sent. Try again.", "لم يُرسل. حاول مرة أخرى."),
       );
-    setText("");
-    setPics([]);
-    setPicNote("");
+    const left = leftAfter(inBox.current, sent);
+    setText(left.text);
+    setPics(left.pics);
+    if (!left.pics.length) setPicNote("");
     onSent();
   };
 
@@ -606,7 +675,7 @@ function Composer({ number, canned, manage, onManage, onSent }: { number: number
       on ? "border-amber-500 bg-[#fff6c9] text-amber-900" : "border-dk-line bg-white text-dk-muted hover:border-brand hover:text-dk-ink"
     }`;
 
-  /* The mock-up's composer (html:1324, css html:333-334): one pill «اكتب رداً واضغط إرسال…» and a black «إرسال»; Enter
+  /* The mock-up's composer: one pill «اكتب ردًا واضغط إرسال…» and a black «إرسال»; Enter
      sends, Shift+Enter starts a new line. The app's extras sit before it as small round buttons: the internal-note lock
      (the field turns sticky-note yellow and the button «حفظ الملاحظة», so a note can't be mistaken for a reply), ready
      answers and pictures. */
@@ -624,7 +693,7 @@ function Composer({ number, canned, manage, onManage, onSent }: { number: number
             <span key={i} className="relative h-14 w-14 overflow-hidden rounded-lg ring-1 ring-dk-line">
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img src={p} alt="" className="h-full w-full object-cover" />
-              <button type="button" onClick={() => setPics((l) => l.filter((_, j) => j !== i))} className="absolute end-0.5 top-0.5 grid h-5 w-5 place-items-center rounded-full bg-black/60 text-xs text-white" aria-label={t("Remove", "إزالة")}>×</button>
+              <button type="button" disabled={busy} onClick={() => setPics((l) => l.filter((_, j) => j !== i))} className="absolute end-0.5 top-0.5 grid h-5 w-5 place-items-center rounded-full bg-black/60 text-xs text-white" aria-label={t("Remove", "إزالة")}>×</button>
             </span>
           ))}
         </div>
@@ -635,6 +704,7 @@ function Composer({ number, canned, manage, onManage, onSent }: { number: number
         <button
           type="button"
           aria-pressed={note}
+          disabled={busy}
           onClick={() => setMode(note ? "reply" : "note")}
           title={note ? t("Back to a reply to the merchant", "العودة إلى الرد على التاجر") : t("Internal note (only staff)", "ملاحظة داخلية (للفريق فقط)")}
           aria-label={t("Internal note (only staff)", "ملاحظة داخلية (للفريق فقط)")}
@@ -645,7 +715,6 @@ function Composer({ number, canned, manage, onManage, onSent }: { number: number
         {!note && (
           /* ready answers: the round button opens the list (a native one laid over it, for the keyboard and screen
              readers); its last row opens the editor of the ready answers */
-          // PARITY: use <Gooey> for the ready answers once build-shared-2026-12-13 has it
           <span className={ibtn(manage)} title={t("Ready answers", "الردود الجاهزة")}>
             <svg aria-hidden viewBox="0 0 24 24" className="h-[18px] w-[18px]" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
               <path d="M5 5h14v10H9l-4 4V5Z" />
@@ -654,6 +723,7 @@ function Composer({ number, canned, manage, onManage, onSent }: { number: number
             <select
               className="absolute inset-0 cursor-pointer opacity-0"
               value=""
+              disabled={busy}
               onChange={(e) => (e.target.value === "manage" ? onManage() : insert(e.target.value))}
               aria-label={t("Insert a ready answer", "إدراج رد جاهز")}
             >
@@ -669,7 +739,7 @@ function Composer({ number, canned, manage, onManage, onSent }: { number: number
         <button
           type="button"
           className={ibtn()}
-          disabled={pics.length + reading >= 5}
+          disabled={busy || pics.length + reading >= 5}
           onClick={() => fileRef.current?.click()}
           title={t(`Add a picture (${pics.length}/5)`, `إضافة صورة (${pics.length}/5)`)}
           aria-label={t(`Add a picture (${pics.length}/5)`, `إضافة صورة (${pics.length}/5)`)}
@@ -686,16 +756,18 @@ function Composer({ number, canned, manage, onManage, onSent }: { number: number
           rows={1}
           dir="auto"
           value={text}
+          readOnly={busy}
           onChange={(e) => setText(e.target.value)}
           onKeyDown={(e) => {
             if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
               e.preventDefault();
-              e.currentTarget.form?.requestSubmit();
+              /* Enter held down sends once, never once per repeat */
+              if (!e.repeat && !busy) e.currentTarget.form?.requestSubmit();
             }
           }}
-          maxLength={5000}
+          maxLength={STAFF_TEXT.ticketReply}
           aria-label={note ? t("Internal note", "ملاحظة داخلية") : t("Reply to merchant", "الرد على التاجر")}
-          placeholder={note ? t("Write a note for the team…", "اكتب ملاحظة للفريق…") : t("Write a reply and press Send…", "اكتب رداً واضغط إرسال…")}
+          placeholder={note ? t("Write a note for the team…", "اكتب ملاحظة للفريق…") : t("Write a reply and press Send…", "اكتب ردًا واضغط إرسال…")}
           className={`min-h-[38px] min-w-0 flex-1 resize-none border px-3.5 py-[8px] text-[14px] leading-[1.45] outline-none transition-[border-color,box-shadow,border-radius] placeholder:text-dk-muted focus:border-primary focus:shadow-[0_0_0_3px_rgb(var(--brand)/.2)] ${
             tall ? "rounded-[18px]" : "rounded-full"
           } ${note ? "border-amber-400 bg-[#fff6c9] text-[#5c4a00]" : "border-dk-line bg-white"}`}
@@ -727,22 +799,33 @@ function CannedEditor({ initial, onSaved }: { initial: Canned[]; onSaved: () => 
   const t = useT();
   const [list, setList] = useState<Canned[]>(initial);
   const [msg, setMsg] = useState("");
+  /* the saved list these came from, and a newer one another staff member saved meanwhile */
+  const [was, setWas] = useState<Canned[]>(initial);
+  const [newer, setNewer] = useState<Canned[] | null>(null);
   /* Save shows the answers reaching the server (StatefulButton.tsx): its "Saved" is the confirmation; the line beside it
      says why when they were not kept */
   const saving = useSaveState();
+  /* closing the box, another ticket or another page asks while something here is not saved */
+  const kept = useUnsaved(list, 0, saving.state === "loading", "canned");
   const edit = (i: number, k: keyof Canned, v: string) => setList((l) => l.map((c, j) => (j === i ? { ...c, [k]: v } : c)));
   const save = async () => {
     saving.start();
     setMsg("");
-    const r = await send("/api/diwan/tickets/canned", "PUT", { replies: list });
+    setNewer(null);
+    const r = await send("/api/diwan/tickets/canned", "PUT", { replies: list, was });
     const ok = r.ok && r.data?.result === "ok";
     saving.finish(ok);
+    if (r.status === 409 && r.data?.result === "changed") return setNewer(r.data.replies);
+    if (ok) {
+      kept(list);
+      setWas(r.data.replies);
+    }
     setMsg(
       ok
         ? ""
-        : offline(r.status) || r.ok
-          ? t("It could not be saved. Check the connection and try again.", "تعذّر الحفظ. تحقّق من الاتصال وحاول مرة أخرى.")
-          : t("Not saved: each one needs a title and a text in at least one language.", "لم يُحفظ: كل رد يحتاج عنوانًا ونصًا بلغة واحدة على الأقل."),
+        : r.status === 400
+          ? t("Not saved: each one needs a title and a text in at least one language.", "لم يُحفظ: كل رد يحتاج عنوانًا ونصًا بلغة واحدة على الأقل.")
+          : saveFailWords(t, saveFail(r)),
     );
     if (ok) onSaved();
   };
@@ -751,17 +834,28 @@ function CannedEditor({ initial, onSaved }: { initial: Canned[]; onSaved: () => 
       {list.map((c, i) => (
         <div key={i} className="space-y-2 rounded-xl bg-card p-3 ring-1 ring-fg/10">
           <div className="flex gap-2">
-            <input className={field} value={c.title} maxLength={80} onChange={(e) => edit(i, "title", e.target.value)} placeholder={t("Title (for staff)", "العنوان (للفريق)")} />
+            <input className={field} value={c.title} maxLength={STAFF_TEXT.cannedTitle} onChange={(e) => edit(i, "title", e.target.value)} placeholder={t("Title (for staff)", "العنوان (للفريق)")} />
             <Btn kind="ghost" type="button" onClick={() => setList((l) => l.filter((_, j) => j !== i))}>{t("Remove", "حذف")}</Btn>
           </div>
-          <textarea className={area} rows={3} dir="ltr" value={c.body_en} maxLength={3000} onChange={(e) => edit(i, "body_en", e.target.value)} placeholder={t("Text in English", "النص بالإنجليزية")} />
-          <textarea className={area} rows={3} dir="rtl" value={c.body_ar} maxLength={3000} onChange={(e) => edit(i, "body_ar", e.target.value)} placeholder={t("Text in Arabic", "النص بالعربية")} />
+          <textarea className={area} rows={3} dir="ltr" value={c.body_en} maxLength={STAFF_TEXT.cannedBody} onChange={(e) => edit(i, "body_en", e.target.value)} placeholder={t("Text in English", "النص بالإنجليزية")} />
+          <textarea className={area} rows={3} dir="rtl" value={c.body_ar} maxLength={STAFF_TEXT.cannedBody} onChange={(e) => edit(i, "body_ar", e.target.value)} placeholder={t("Text in Arabic", "النص بالعربية")} />
         </div>
       ))}
       <div className="flex flex-wrap items-center gap-2">
         <Btn kind="ghost" type="button" disabled={list.length >= 50} onClick={() => setList((l) => [...l, { title: "", body_en: "", body_ar: "" }])}>{t("Add a ready answer", "إضافة رد جاهز")}</Btn>
         <SaveBtn type="button" state={saving.state} onClick={() => void save()}>{t("Save ready answers", "حفظ الردود الجاهزة")}</SaveBtn>
         {msg && <span className="text-sm text-muted">{msg}</span>}
+        {newer && (
+          <ChangedMeanwhile
+            onLoad={() => {
+              kept(newer);
+              setList(newer);
+              setWas(newer);
+              setNewer(null);
+              onSaved();
+            }}
+          />
+        )}
       </div>
     </div>
   );

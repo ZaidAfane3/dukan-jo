@@ -2,7 +2,8 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { brandName, dateLocale } from "./content";
+import { brandName } from "./content";
+import { dateText } from "./jordanTime";
 import { DashboardBar } from "./DashboardBar";
 import { PageHead } from "./dash/PageHead";
 import { PageBody, type MerchantPage } from "./bastahPages";
@@ -79,7 +80,7 @@ export const pageText = (p: MerchantPage, lang: "en" | "ar") => ({
   body: lang === "ar" ? p.bodyAr || p.bodyEn || "" : p.bodyEn || p.bodyAr || "",
 });
 
-const dateOf = (v: string | null, lang: "en" | "ar") => (v ? new Date(v).toLocaleDateString(dateLocale(lang), { day: "numeric", month: "long", year: "numeric" }) : "");
+const dateOf = (v: string | null, lang: "en" | "ar") => (v ? dateText(v, lang, "day") : "");
 
 /** A page in the list of Bastah's pages. Also drawn by Diwan's preview (components/diwan/MerchantPreview.tsx), where it
     links nowhere (href null). */
@@ -122,8 +123,8 @@ export function FromBastahList() {
   const s = useMerchant("/api/dukkan-pages", (d) => (Array.isArray(d.pages) ? (d.pages as MerchantPage[]) : []), again);
   return (
     <Frame>
-      {/* the shared page header (mock-up hpr.js W.fromdukkan): eyebrow «من بسطة», «أدلة وأخبار من فريقنا» */}
-      <PageHead icon="mega" eyebrow={w.title} title={w.h1[0]} accent={w.h1[1]} note={w.sub} className="-mb-6" />
+      {/* the shared page header: eyebrow «من بسطة», «أدلة وأخبار من فريقنا» */}
+      <PageHead icon="mega" eyebrow={w.title} title={w.h1[0]} accent={w.h1[1]} note={w.sub} />
       {s.kind === "loading" ? (
         <div className="space-y-3" aria-busy="true">{[0, 1, 2].map((i) => <div key={i} className="h-24 animate-pulse rounded-2xl bg-card ring-1 ring-fg/10" />)}</div>
       ) : s.kind === "out" ? (

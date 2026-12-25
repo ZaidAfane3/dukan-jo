@@ -1,16 +1,15 @@
-/* The look My themes and the theme store share (the redesign mock-up, redesign/wip/themes-account.js and the main file's
-   .btn / .ta-pill / .ta-ib): pill buttons that lift a pixel on hover and press in a little, small rounded labels, round
-   icon buttons, thin Silver lines and the soft shadow. Colours the dashboard has no token for yet are the mock-up's own:
-   line dk-line, the pale purple dk-tint with its words dk-brand-ink, green dk-good on dk-good-tint, red #c0362c on #fbe6e4. */
+/* The look My themes and the theme store share (from the redesign mock-up): pill buttons that lift a pixel on hover and press in a little, small rounded labels, round
+   icon buttons, thin Silver lines and the soft shadow. Colours: line dk-line,
+   the pale purple dk-tint with its words dk-brand-ink, green dk-good on dk-good-tint, red dk-bad on dk-bad-tint. */
 
 import { TwoTone, type KLName } from "./themeIcons";
+import { headChip } from "./dash/looks";
 
-/* PARITY: use the shared dark button (build-shared-2026-12-13): the dark pill. Until it lands the main button keeps the
-   dashboard's `ink` colour (Lavender), in the mock-up's pill shape. */
-const btn = "inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-full font-semibold transition duration-200 hover:-translate-y-px active:scale-[.97] disabled:pointer-events-none disabled:opacity-60";
+/* the main button has the dashboard's `ink` colour (Lavender), in the mock-up's pill shape */
+const btn = "inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-full font-semibold transition duration-200 hover:-translate-y-px dk-press disabled:pointer-events-none disabled:opacity-60";
 export const btnInk = `${btn} bg-ink text-onink hover:bg-deep`;
 export const btnGhost = `${btn} border border-dk-line bg-card text-fg hover:bg-soft`;
-export const btnBad = `${btn} bg-[#c0362c] text-white hover:brightness-110`;
+export const btnBad = `${btn} bg-dk-bad text-white hover:brightness-110`;
 
 /* the round 32px icon buttons beside a theme's name (rename, preview) and the windows' × */
 export const roundBtn = "grid h-8 w-8 shrink-0 place-items-center rounded-full border border-dk-line bg-card text-muted transition hover:bg-soft hover:text-fg";
@@ -25,7 +24,7 @@ export const pillFeatured = `${pill} bg-brand text-onink`;
 /* The theme store's card buttons (owner, 18 Dec 2026: "more creative"): taller pills with an icon, and a soft light that
    sweeps across once each time the mouse comes onto them (never on a loop, and not at all with reduced motion). The
    button is the group `buy`: its icon and the sweep react to it. */
-const cardBtn = "group/buy relative isolate inline-flex items-center justify-center gap-2 overflow-hidden whitespace-nowrap rounded-full font-bold transition duration-300 hover:-translate-y-px active:scale-[.97] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary motion-reduce:transition-none motion-reduce:hover:translate-y-0";
+const cardBtn = "group/buy relative isolate inline-flex items-center justify-center gap-2 overflow-hidden whitespace-nowrap rounded-full font-bold transition duration-300 hover:-translate-y-px dk-press focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary motion-reduce:transition-none motion-reduce:hover:translate-y-0";
 /* Buy: the Lavender fill (Dark words), lit from above, with a Lavender glow under it on hover */
 export const buyBtn = `${cardBtn} bg-ink text-onink shadow-[inset_0_1px_0_rgb(255_255_255/.35),0_6px_16px_-8px_rgb(var(--lavender)/.9)] hover:bg-deep hover:shadow-[inset_0_1px_0_rgb(255_255_255/.35),0_12px_24px_-10px_rgb(var(--lavender))]`;
 /* Owned (or free): the pale Lavender wash with Purple words, so it never reads as another Buy */
@@ -47,13 +46,12 @@ export const fadeUp = (delay = 0, duration = 0.45) => ({
   transition: { duration, delay, ease: EASE },
 });
 
-/** The head both pages open with (mock-up html:1132 head()): an eyebrow chip with the page's own sidebar icon (owner, 12 Dec), a big title
-    whose last words are in the brand's script style, a short line, and the page's own button on the right.
-    PARITY: use <PageHead> (build-shared-2026-12-13): the dashboard-wide head replaces this one when it lands. */
+/** The head both pages open with : an eyebrow chip with the page's own sidebar icon (owner, 12 Dec), a big title
+    whose last words are in the brand's script style, a short line, and the page's own button on the right. */
 export function ThemesHead({ icon, chip, title, sub, lang, children }: { icon: KLName; chip: string; title: readonly string[]; sub?: string; lang: "en" | "ar"; children?: React.ReactNode }) {
   return (
     <header>
-      <span className="inline-flex items-center gap-2 rounded-full bg-dk-tint px-3.5 py-[7px] text-[12.5px] font-semibold leading-none text-dk-brand-ink">
+      <span className={headChip}>
         <TwoTone name={icon} size={15} />
         {chip}
       </span>

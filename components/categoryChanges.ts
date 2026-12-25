@@ -2,8 +2,8 @@ import { demoActive, signedInAs } from "./demoSandbox";
 import { renamedCategories, type CategoryRenames } from "./storefront/categories";
 import { dropAllUndos } from "./undo";
 
-/* His categories window (ProductCategories.tsx applyCategoryChanges) renames and deletes categories in everything this
-   browser keeps (his products, discounts, store design, the designer's draft, saved themes, the Instagram import's
+/* His categories window (ProductCategories.tsx) renames and deletes categories in everything the
+   store keeps (his products, discounts, store design, the designer's draft, saved themes, the Instagram import's
    draft). A page that holds a copy of one of those in memory (the designer's draft and its Undo steps, an open product or
    discount form, the Instagram import's review), here or in another tab of this browser, would write its old names
    back with its next change or Save. So the window tells every such page what it renamed (announceCategoryRenames),
@@ -13,11 +13,9 @@ import { dropAllUndos } from "./undo";
    Three rules, kept here for every page that listens:
    1. A change reaches only the tabs that keep the same data. Each message carries the storage it was made in (scopeNow):
       the signed-in account's, or the plain one with nobody signed in; a tab going by another drops it. The tour keeps
-      its made-up store in its own tab only (demoSandbox.ts), so a change made in the tour never leaves its tab, and a
+      its made-up store in its own tab only (pageStorage.ts), so a change made in the tour never leaves its tab, and a
       tab in the tour hears no other tab: the tour's sample categories may carry a real store's names.
-   2. A page that hears a change only changes its copy in memory, never this browser's storage: the window already wrote
-      every kept copy, and a tab writing now could only put its older copy over a newer one another tab kept meanwhile.
-      So storage refuses writes while the pages hear it (quietStorage).
+   2. A page that hears a change only changes its copy in memory: the window already saved the renames everywhere.
    3. Every open form that keeps its own copy (the designer, a product, a discount, an Instagram post) renames that copy
       and the copy it compares it with for unsaved changes, so the renames alone are never an unsaved change.
 
@@ -54,38 +52,17 @@ function renamesIn(data: unknown): CategoryRenames | null {
   return out;
 }
 
-/* Runs `fn` with this browser's storage refusing every write and removal (rule 2): what a page tries to keep is dropped,
-   never thrown, so the page carries on as if it was kept. Reading still works. */
-function quietStorage(fn: () => void) {
-  const proto = typeof Storage !== "undefined" ? Storage.prototype : null;
-  if (!proto) return fn();
-  const { setItem, removeItem, clear } = proto;
-  proto.setItem = () => {};
-  proto.removeItem = () => {};
-  proto.clear = () => {};
-  try {
-    fn();
-  } finally {
-    proto.setItem = setItem;
-    proto.removeItem = removeItem;
-    proto.clear = clear;
-  }
-}
-
 /* Each tab hearing a change (this one and the others keeping the same store) first ends every undo it still keeps: an
-   undo made before the change would put its old names back (undo.ts dropAllUndos). Out of quietStorage, so an undo that
-   settles (a partner proof sent) keeps what it writes. */
+   undo made before the change would put its old names back (undo.ts dropAllUndos). */
 const tell = (r: CategoryRenames) => {
   dropAllUndos();
-  quietStorage(() => {
-    for (const fn of [...here]) {
-      try {
-        fn(r);
-      } catch {
-        /* one page failing never keeps the others from hearing it */
-      }
+  for (const fn of [...here]) {
+    try {
+      fn(r);
+    } catch {
+      /* one page failing never keeps the others from hearing it */
     }
-  });
+  }
 };
 
 function open(): BroadcastChannel | null {
@@ -120,7 +97,7 @@ export function announceCategoryRenames(r: CategoryRenames) {
       once.close();
     }
   } catch {
-    /* no channel: the other tabs read the renamed copies from storage when they open again */
+    /* no channel: the other tabs read the renamed store when they come back to the front */
   }
 }
 
@@ -135,7 +112,7 @@ export function withRenamedCategories<T extends Partial<Record<K, string[]>>, K 
 }
 
 /** Calls `fn` with each rename or delete his categories window makes from now on, in this tab or another keeping the same
-    store; returns the way to stop. `fn` changes only its page's copies in memory (storage refuses writes meanwhile). */
+    store; returns the way to stop. `fn` changes only its page's copies in memory. */
 export function onCategoryRenames(fn: Listener): () => void {
   here.add(fn);
   open();

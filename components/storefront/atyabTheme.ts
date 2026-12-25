@@ -50,7 +50,7 @@ export function atyabConfig(lang: Lang, o: { samples: boolean; storeName?: strin
   const photo = (f: string) => `/demo/atyab/${f}.jpg`;
   const SHOP = bi("Shop now", "تسوّق الآن");
 
-  c.theme = { ...c.theme, primary: ATYAB_GREEN, background: WHITE, text: ATYAB_INK, titleColor: "", radius: "md", font: "readex", headingFont: "readex", accent: ATYAB_GREEN, titleStyle: "bold", titleAlign: "center", hairlines: false, spacing: "normal", buttonShape: "slight", buttonColor: ATYAB_GREEN, saleColor: RED, sectionTitleSize: 36, fx: ["buyPair", "zoom", "corners6", "squareForms", "phoneMenu", "flush", "plainOffers", "bareIcons", "barAdd", "ownInk", "evenWords", "photoApart", "barBrand", "lightNames", "atyab"] };
+  c.theme = { ...c.theme, primary: ATYAB_GREEN, background: WHITE, text: ATYAB_INK, titleColor: "", radius: "md", font: "vazir", headingFont: "vazir", accent: ATYAB_GREEN, titleStyle: "bold", titleAlign: "center", hairlines: false, spacing: "normal", buttonShape: "slight", buttonColor: ATYAB_GREEN, saleColor: RED, sectionTitleSize: 36, fx: ["buyPair", "zoom", "corners6", "squareForms", "phoneMenu", "flush", "plainOffers", "bareIcons", "barAdd", "ownInk", "evenWords", "photoApart", "barBrand", "lightNames", "atyab", "cartPick", "cartCards"] };
   c.texture = { pattern: "none", watermark: NONE };
   /* see-through over the cover, then a solid green bar that stays */
   c.header = { ...c.header, showMenu: false, showSearch: true, showUser: true, showCart: true, showLanguage: S, ...(S ? { storeLanguage: "both" as const } : {}), sticky: true, overCover: true, background: ATYAB_GREEN, text: WHITE };
@@ -241,7 +241,7 @@ export function atyabConfig(lang: Lang, o: { samples: boolean; storeName?: strin
     type: "text",
     visible: true,
     settings: {
-      title: S ? bi("One rose, from morning to night", "وردة واحدة من الصباح إلى المساء") : bi("Why customers choose you", "لماذا يختارك عملاؤك"),
+      title: S ? bi("One rose, from morning to night", "وردة واحدة من الصباح إلى المساء") : bi("Let us help you choose", "دعنا نساعدك في الاختيار"),
       body: S ? bi("It opens fresh, turns soft by noon and leaves a warm trace in the evening. We kept the blend simple so you notice each part.", "تبدأ منعشة، وتهدأ عند الظهر، وتترك أثرًا دافئًا في المساء. أبقينا المزيج بسيطًا لتلاحظ كل جزء منه.") : bi("We care about what we sell, and about the people who wear it. Write to us and we will help you choose your scent.", "نهتم بما نبيعه وبمن يضعه. اكتب لنا ونساعدك في اختيار رائحتك."),
       align: "start",
       tint: false,
@@ -294,7 +294,7 @@ export function atyabConfig(lang: Lang, o: { samples: boolean; storeName?: strin
       cardBg: WHITE,
       items: [
         { icon: "shield", title: S ? bi("Original, always", "أصلي دائمًا") : bi("Secure payment", "دفع آمن"), desc: S ? bi("Batch number on every bottle", "رقم الدفعة على كل زجاجة") : bi("Choose what suits you", "اختر ما يناسبك") },
-        { icon: "truck", title: bi("Fast delivery", "توصيل سريع"), desc: S ? bi("Next day in Amman", "في اليوم التالي في عمّان") : bi("To your door", "حتى باب بيتك") },
+        { icon: "truck", title: S ? bi("Fast delivery", "توصيل سريع") : bi("Delivery", "التوصيل"), desc: S ? bi("Next day in Amman", "في اليوم التالي في عمّان") : bi("To your door", "حتى باب بيتك") },
         { icon: "chat", title: bi("Here to help", "جاهزون للمساعدة"), desc: S ? bi("We help you choose", "نساعدك في الاختيار") : bi("Ask us before you buy", "اسألنا قبل أن تشتري") },
       ],
     },

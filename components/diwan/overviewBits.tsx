@@ -16,7 +16,7 @@ export type Funnel = { signed_up: number; setup: number; product: number; publis
     orders, sales, dates). Each cell gets the row. */
 export type StoreColumns<R> = { head: string[]; cells: (r: R) => React.ReactNode[] };
 
-/** The stores table of the mock-up (html:1312): the store with its link, the contact (hidden, click to copy after the
+/** The stores table of the mock-up: the store with its link, the contact (hidden, click to copy after the
     password), the theme, the status and the setup steps n/6. A click anywhere on a row opens the store. `more`: extra
     columns after those five; `empty`: the words when there is no row. */
 export function StoresTable<R extends NewStore>({ rows, onOpen, more, empty }: { rows: R[]; onOpen: (id: string) => void; more?: StoreColumns<R>; empty?: string }) {
@@ -45,7 +45,7 @@ export function StoresTable<R extends NewStore>({ rows, onOpen, more, empty }: {
           {rows.map((r) => (
             <tr key={r.id} onClick={() => onOpen(r.id)} className="cursor-pointer transition-colors hover:bg-dk-soft">
               <td className={`${td} max-w-[14rem]`}>
-                <Link href={`/diwan/shops/${r.id}`} onClick={(e) => e.stopPropagation()} title={r.name || undefined} dir="auto" className="block truncate font-bold">
+                <Link href={`/diwan/shops/${r.id}`} onClick={(e) => e.stopPropagation()} title={r.name || undefined} dir="auto" className="cut-end font-bold">
                   {r.name || t("(no name yet)", "(بلا اسم بعد)")}
                 </Link>
                 {r.slug && (
@@ -56,7 +56,7 @@ export function StoresTable<R extends NewStore>({ rows, onOpen, more, empty }: {
                 <StoreNo n={r.store_number} className="block text-[11.5px] text-dk-muted" />
               </td>
               <td className={td}>
-                {/* only the hidden mobile, as the mock-up (html:1312); the owner's name is on the store's page and in the
+                {/* only the hidden mobile, as the mock-up; the owner's name is on the store's page and in the
                     password box's title */}
                 <ContactCell shopId={r.id} owner={r.owner} />
               </td>
@@ -80,14 +80,14 @@ export function StoresTable<R extends NewStore>({ rows, onOpen, more, empty }: {
   );
 }
 
-/** The funnel's bars (html:1313, 408-411): each step a bar as long as its share, getting paler, the number inside and the
+/** The funnel's bars: each step a bar as long as its share, getting paler, the number inside and the
     step's name beside it; they fill one after another */
 export function FunnelBars({ d }: { d: Funnel }) {
   const t = useT();
   const f = useFmt();
   const steps: [string, number][] = [
     [t("New accounts", "حسابات جديدة"), d.signed_up],
-    [t("Added a product", "أضافوا منتجاً"), d.product],
+    [t("Added a product", "أضافوا منتجًا"), d.product],
     [t("Finished setup", "أكملوا التجهيز"), d.setup],
     [t("Published", "نشروا المتجر"), d.published],
     [t("First order", "أول طلب"), d.ordered],

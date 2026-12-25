@@ -1,7 +1,7 @@
 import { content } from "./content";
 import { ordersCopy } from "./ordersContent";
 import { DkIcon, type DkIconName } from "./dash/Icon";
-import { DESIGNER_PATH } from "./openDesigner";
+import { DESIGNER_PATH } from "./designerPath";
 
 /* The dashboard side menu's own list: its entries, their order, names and icons. Kept apart from DashboardBar.tsx so the
    pictures of the menu (Diwan's preview of the dashboard, the landing page's dashboard row: components/DashMenuPicture.tsx)
@@ -21,10 +21,10 @@ export type MenuEntry = {
   sub?: { label: string; href: string | null; also?: string[]; newTab?: boolean; page?: string }[];
 };
 
-/* a menu icon: the mock-up's two-tone Keyline drawing (html:1119-1129), 20px */
+/* a menu icon: the mock-up's two-tone Keyline drawing, 20px */
 export const tt = (name: DkIconName) => <DkIcon name={name} size={20} />;
 
-/** The dashboard's side menu: its entries, their icons and links, in the mock-up's order (html:1180 DASH: Home, Orders,
+/** The dashboard's side menu: its entries, their icons and links, in the mock-up's order (Home, Orders,
     Products, Wallet, Marketing, Store, Info pages, Reports). Drawn by the bar, and by Diwan's preview of the merchant
     dashboard (components/diwan/MerchantPreview.tsx) and by the landing page's picture of the menu (components/DashMenuPicture.tsx). */
 export function menuEntries(lang: "en" | "ar", tour = false): MenuEntry[] {
@@ -32,12 +32,18 @@ export function menuEntries(lang: "en" | "ar", tour = false): MenuEntry[] {
   const ar = lang === "ar";
   return [
     { key: "home", label: nav[1], icon: tt("home"), href: "/dashboard", section: "home" },
+    /* Orders folds into its board, Return requests, which is shown but can't be opened yet («قريبًا» beside
+       it, like SKU; moved here from Wallet), and the invoices last (owner, 22 Dec 2026) */
     {
       key: "orders",
       label: nav[2],
       icon: tt("orders"),
       section: "orders",
-      sub: ordersCopy[lang].menu.map((label, i) => ({ label, href: ["/orders", "/orders/invoices"][i] })),
+      sub: [
+        { label: ordersCopy[lang].menu[0], href: "/orders" },
+        { label: ar ? "طلبات الإرجاع" : "Return requests", href: "/orders/returns" },
+        { label: ordersCopy[lang].menu[1], href: "/orders/invoices" },
+      ],
     },
     /* Products folds into its list and SKU, which is shown but can't be opened yet («قريبًا» beside it; owner, 18 Dec 2026) */
     {
@@ -50,19 +56,8 @@ export function menuEntries(lang: "en" | "ar", tour = false): MenuEntry[] {
         { label: "SKU", href: null },
       ],
     },
-    /* the store's money: sales by way to pay, Bastah's commission and the Bastah Card (components/Wallet.tsx). It folds
-       into the wallet and Returns, which is shown but can't be opened yet («قريبًا» beside it, like SKU; owner, 18 Dec
-       2026) */
-    {
-      key: "wallet",
-      label: ar ? "المحفظة" : "Wallet",
-      icon: tt("card"),
-      section: "wallet",
-      sub: [
-        { label: ar ? "المحفظة" : "Wallet", href: "/wallet", also: ["/wallet/objection"] },
-        { label: ar ? "المرتجعات" : "Returns", href: null },
-      ],
-    },
+    /* the store's money: sales by way to pay and the Bastah Card (components/Wallet.tsx) */
+    { key: "wallet", label: ar ? "المحفظة" : "Wallet", icon: tt("card"), href: "/wallet", section: "wallet" },
     {
       key: "marketing",
       label: nav[4],
@@ -85,7 +80,7 @@ export function menuEntries(lang: "en" | "ar", tour = false): MenuEntry[] {
       icon: tt("store"),
       section: "store",
       sub: [
-        /* the designer opens in a new tab and the dashboard stays (mock-up themes-account.js:257, 271-274); its own
+        /* the designer opens in a new tab and the dashboard stays; its own
            dashboard page is /store-design (components/StoreDesign.tsx) */
         { label: ar ? "تصميم المتجر" : "Store design", href: DESIGNER_PATH, newTab: true, page: "/store-design" },
         { label: ar ? "رابط المتجر" : "Store link", href: "/store-link" },
@@ -94,7 +89,7 @@ export function menuEntries(lang: "en" | "ar", tour = false): MenuEntry[] {
         ...(tour ? [] : [{ label: ar ? "خيارات التوصيل" : "Delivery options", href: "/delivery" }]),
       ],
     },
-    /* Info pages folds into its two screens, as the mock-up has them (html:1180): Bastah's policies and his own (/pages),
+    /* Info pages folds into its two screens, as the mock-up has them: Bastah's policies and his own (/pages),
        and his other pages (/pages/mine) */
     {
       key: "pages",
@@ -111,7 +106,7 @@ export function menuEntries(lang: "en" | "ar", tour = false): MenuEntry[] {
   ];
 }
 
-/** The menu's bottom (mock-up html:1188, sidebar-fold.js:32-40): Help (Support tickets) above Settings. The headset, as at
+/** The menu's bottom: Help (Support tickets) above Settings. The headset, as at
     the top and in the account menu: one icon for support everywhere (owner, 16 Dec 2026). */
 export function menuFoot(lang: "en" | "ar"): (MenuEntry & { href: string })[] {
   const ar = lang === "ar";

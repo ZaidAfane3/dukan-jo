@@ -1,6 +1,6 @@
 import type { NextRequest } from "next/server";
 import { checkNotifyPrefs, defaultNotifyPrefs, fullNotifyPrefs, NOTIFY_EVENTS } from "@/components/notifyPrefs";
-import { answer, currentAccount, guarded, readJson, sameOrigin, tooMany } from "@/server/auth";
+import { accountBusy, answer, currentAccount, guarded, readJson, sameOrigin, signedOut, tooMany, otherAccount } from "@/server/auth";
 import { db } from "@/server/db";
 
 export const dynamic = "force-dynamic";
@@ -22,7 +22,8 @@ const ROW = `SELECT prefs FROM notification_prefs WHERE account_id = $1`;
 
 export const GET = guarded(async (req: NextRequest) => {
   const a = await currentAccount(req);
-  if (!a) return answer({ result: "none" }, 401);
+  if (!a) return signedOut(req);
+  if (accountBusy(a.id, req)) return answer({ result: "slow-down" }, 429);
   const { rows } = await (await db()).query(ROW, [a.id]);
   return answer({ result: "ok", prefs: fullNotifyPrefs(rows[0]?.prefs), saved: !!rows[0] });
 });
@@ -32,7 +33,8 @@ export const PUT = guarded(async (req: NextRequest) => {
   /* one request per switch flipped: room for a merchant going down the whole list a few times */
   if (tooMany(req, "notification-prefs", 120, 10)) return answer({ result: "slow-down" }, 429);
   const a = await currentAccount(req);
-  if (!a) return answer({ result: "none" }, 401);
+  if (!a) return signedOut(req);
+  if (otherAccount(req, a)) return answer({ result: "other-account" }, 409);
   const body = await readJson(req, 2_000);
   if (!body || Object.keys(body).some((k) => k !== "prefs" && k !== "first")) return answer({ result: "invalid" }, 400);
   if (body.first !== undefined && typeof body.first !== "boolean") return answer({ result: "invalid" }, 400);

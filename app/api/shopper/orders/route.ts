@@ -1,6 +1,7 @@
 import type { NextRequest } from "next/server";
 import { answer, guarded, tooMany } from "@/server/auth";
-import { currentShopper, shopperOrders } from "@/server/shoppers";
+import { ordersWithReturns } from "@/server/returnAccess";
+import { currentShopper, shopperTag } from "@/server/shoppers";
 
 export const dynamic = "force-dynamic";
 
@@ -12,5 +13,5 @@ export const GET = guarded(async (req: NextRequest) => {
   if (tooMany(req, "shopper-read", 240, 15)) return answer({ result: "slow-down" }, 429);
   const me = await currentShopper(req);
   if (!me) return answer({ result: "signed-out" }, 401);
-  return answer({ result: "ok", orders: await shopperOrders(me) });
+  return answer({ result: "ok", account: shopperTag(me.id), orders: await ordersWithReturns(me) });
 });

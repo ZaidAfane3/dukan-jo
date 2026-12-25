@@ -3,10 +3,11 @@
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { isStaffPage } from "./diwan/nav";
-import { merchantCall } from "./merchantApi";
+import { PopStyle, usePopupKeys } from "./popupOver";
 import { onPopupSlot, popupSlot, popupSlotChanged, watchStarted } from "./MerchantPopup";
 import { serverMode } from "./notifications";
 import { usePrefs } from "./Prefs";
+import { askDocuments, rejectionSeen } from "./proofStatus";
 
 /* When Bastah's team rejects a document the merchant sent (Diwan: Documents), the merchant is told in a pop-up the next
    time a dashboard page opens: which document, the reason the team wrote, and what to do next (send a new one, or
@@ -70,9 +71,8 @@ export function DocumentRejected() {
     const timer = window.setTimeout(async () => {
       /* the 2-step one holds the place: told on a later page */
       if (popupSlot.open) return none();
-      const r = await merchantCall("/api/documents", "GET");
+      const list = ((await askDocuments()) ?? []) as Doc[];
       if (gone) return;
-      const list = (r?.status === 200 && Array.isArray(r.data.documents) ? r.data.documents : []) as Doc[];
       /* the newest rejection not read yet */
       const d = list.filter((x) => x.status === "rejected" && !x.rejectionSeen).pop();
       if (!d) return none();
@@ -107,7 +107,7 @@ export function DocumentRejected() {
 
   /* read: marked on the server, the tab's pop-up place is free again, and Bastah's pop-up waiting behind it shows now */
   const done = () => {
-    if (doc) void merchantCall(`/api/documents/${doc.id}`, "POST", { action: "seen" });
+    if (doc) rejectionSeen(doc.id);
     holds.current.on = false;
     popupSlot.doc = false;
     popupSlot.open = false;
@@ -116,42 +116,13 @@ export function DocumentRejected() {
   };
 
   /* while it is open: Esc closes it, Tab stays inside it, the page under it does not scroll, and the focus comes back after */
-  useEffect(() => {
-    if (!doc) return;
-    const before = document.activeElement as HTMLElement | null;
-    const el = box.current;
-    const focusables = () => Array.from(el?.querySelectorAll<HTMLElement>("a[href], button:not([disabled])") ?? []);
-    focusables()[0]?.focus();
-    const key = (e: KeyboardEvent) => {
-      if (e.key === "Escape") return done();
-      if (e.key !== "Tab") return;
-      const f = focusables();
-      if (!f.length) return;
-      const first = f[0], last = f[f.length - 1];
-      if (e.shiftKey && document.activeElement === first) {
-        e.preventDefault();
-        last.focus();
-      } else if (!e.shiftKey && document.activeElement === last) {
-        e.preventDefault();
-        first.focus();
-      }
-    };
-    window.addEventListener("keydown", key);
-    const overflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    return () => {
-      window.removeEventListener("keydown", key);
-      document.body.style.overflow = overflow;
-      before?.focus?.();
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [doc]);
+  usePopupKeys(box, doc, done);
 
   if (!doc) return null;
   const kindName = w.kinds[doc.kind] ?? w.kinds.other;
   const resend = RESEND[doc.kind];
   return (
-    <div data-dukkan-popup className="dash fixed inset-0 z-[100] flex items-center justify-center bg-black/50 p-4 backdrop-blur-[2px]" onClick={done}>
+    <div data-bastah-popup className="dash fixed inset-0 z-[100] flex items-center justify-center bg-black/50 p-4 backdrop-blur-[2px]" onClick={done}>
       <div
         ref={box}
         role="alertdialog"
@@ -203,7 +174,7 @@ export function DocumentRejected() {
           </button>
         </div>
       </div>
-      <style>{`@keyframes dkPop{from{opacity:0;transform:translateY(12px) scale(.97)}to{opacity:1;transform:none}}.dk-pop{animation:dkPop .25s ease-out}@media (prefers-reduced-motion: reduce){.dk-pop{animation:none}}`}</style>
+      <PopStyle />
     </div>
   );
 }

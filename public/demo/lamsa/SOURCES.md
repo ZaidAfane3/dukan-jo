@@ -1,6 +1,6 @@
 # Pictures of the Lamsa theme
 
-Every picture the theme shows is a real photograph from a free library, but `cover.jpg`, which is made by AI. No other person, no names and no maker's marks are in them.
+Every picture the theme shows is a real photograph from a free library. No people, no names and no maker's marks are in them.
 
 "Use" says where a picture may appear. `merchants`: also in the version a merchant gets. `sample only`: only in our own sample
 store, never in a merchant's. The theme's test reads this table, so a new picture needs its row here.
@@ -13,8 +13,7 @@ second picture). Each picture also has webp copies: .w480, .w960, and .w1200, .w
 | File | Shows | Photo's title | By | Page | Licence | Use |
 |---|---|---|---|---|---|---|
 | flowers.jpg | White flowers in a glass by a wall with window light, no product (the cover on a merchant's store) | Minimal flower vase (Unsplash) | Imani Clovis | https://commons.wikimedia.org/wiki/File:Minimal_flower_vase_(Unsplash).jpg | CC0 1.0 | merchants |
-| cover.jpg | A made-up woman with a beaded bracelet (the cover of the sample store) | Made by AI, 25 Dec 2026 | Canva's image generator | none | check that the Canva plan used allows commercial use | sample only |
-| jewel-bangle.jpg, jewel-bangle-near.jpg | Gold-colored bangle with clear stones | Bangle Bracelet With Jewels | Alexandra Lee | https://www.shopify.com/stock-photos/photos/bangle-bracelet-with-jewels | CC0 1.0 | merchants |
+| cover.jpg, jewel-bangle.jpg, jewel-bangle-near.jpg | Gold-colored bangle with clear stones (the cover of the sample store) | Bangle Bracelet With Jewels | Alexandra Lee | https://www.shopify.com/stock-photos/photos/bangle-bracelet-with-jewels | CC0 1.0 | merchants |
 | gold-bangle.jpg, gold-bangle-near.jpg | Plain thin bangle | Simple Gold Bracelet | Alexandra Lee | https://www.shopify.com/stock-photos/photos/simple-gold-bracelet | CC0 1.0 | merchants |
 | pattern-bangle.jpg, pattern-bangle-near.jpg | Wide patterned bangle | Patterned Bangle | Alexandra Lee | https://www.shopify.com/stock-photos/photos/patterned-bangle | CC0 1.0 | merchants |
 | tassel-bangle.jpg, tassel-bangle-near.jpg | Thin bangle with tassels and leaves | Bangle Bracelet With Feathers | Alexandra Lee | https://www.shopify.com/stock-photos/photos/bangle-bracelet-with-feathers | CC0 1.0 | merchants |
@@ -44,3 +43,12 @@ These older files are our own drawings (computer renderings). The theme no longe
 to delete them, because a saved design may still point at one: hero, group, ring-wide, and, each with its -near, ring-stone,
 ring-twist, ring-band, chain-disc, pearls, chain-silver, bangle, chain-bracelet, beads, claw, headband, scrunchie, watch-tan,
 watch-black, watch-mesh, glasses-black, glasses-tortoise, glasses-metal.
+
+## Made by AI
+
+These pictures were **made by AI** (Canva's image generator, December 2026) from a description in words, and replace the
+earlier ones of the same name, whatever is said about that name above. The people are made up; there is no logo or brand.
+They are used only in the theme's preview, never on a merchant's store. `<name>-new` stands beside a free picture that
+merchants' stores start with. Before publishing: check that the Canva plan used allows commercial use of its AI pictures.
+
+`anchor-bracelet`, `anchor-bracelet-near`, `blue-glasses`, `blue-glasses-near`, `blue-pendant`, `blue-pendant-near`, `bracelet-stack`, `cover`, `crane-necklace`, `crane-necklace-near`, `elephant-earrings`, `elephant-earrings-near`, `galaxy-earrings`, `galaxy-earrings-near`, `gold-bangle`, `gold-bangle-near`, `jewel-bangle`, `jewel-bangle-near`, `layered-necklace`, `layered-necklace-near`, `link-necklace`, `link-necklace-near`, `pattern-bangle`, `pattern-bangle-near`, `purple-pendant`, `purple-pendant-near`, `tassel-bangle`, `tassel-bangle-near`, `turquoise-earrings`, `turquoise-earrings-near`, `watch`, `watch-near`

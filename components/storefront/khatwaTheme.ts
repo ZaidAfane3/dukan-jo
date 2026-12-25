@@ -43,7 +43,7 @@ export function khatwaConfig(lang: Lang, o: { samples: boolean; storeName?: stri
   const type = (t: Bi) => `cat:${lang === "ar" ? t.ar : t.en}`;
   const named = (t: Bi) => [lang === "ar" ? t.ar : t.en];
 
-  c.theme = { ...c.theme, fx: ["cartFoot", "cartTable", "khatwa", "phoneMenu", "evenWords", "ownInk", "greyLinks", "veilNames", "wideBanners", "squareForms", "flush", "noViewAll", "iconAdd", "photoApart", "boxTabs", "popStack", "lightNames"], primary: KHATWA_GREEN, background: PAPER, text: KHATWA_INK, titleColor: "#000000", radius: "none", font: "work", headingFont: "work", accent: KHATWA_GREEN, titleStyle: "light", titleWeight: "regular", titleAlign: "start", sectionTitleSize: 36, hairlines: false, spacing: "airy", buttonShape: "square", saleColor: SALE };
+  c.theme = { ...c.theme, fx: ["cartFoot", "cartTable", "khatwa", "phoneMenu", "evenWords", "ownInk", "greyLinks", "veilNames", "wideBanners", "squareForms", "flush", "noViewAll", "iconAdd", "photoApart", "boxTabs", "popStack", "lightNames", "cartWord"], primary: KHATWA_GREEN, background: PAPER, text: KHATWA_INK, titleColor: "#000000", radius: "none", font: "work", headingFont: "work", accent: KHATWA_GREEN, titleStyle: "light", titleWeight: "regular", titleAlign: "start", sectionTitleSize: 36, hairlines: false, spacing: "airy", buttonShape: "square", saleColor: SALE };
   c.texture = { pattern: "none", watermark: NONE };
   /* the sample store is written in both languages, so it has the language button; on a merchant's store the button follows
      his own store language */
@@ -115,7 +115,7 @@ export function khatwaConfig(lang: Lang, o: { samples: boolean; storeName?: stri
   c.productPage = { style: "editorial", buyNow: true };
   c.categoryPage = { ...c.categoryPage, titleSize: 48, titleAlign: "center", rows: "start" };
 
-  c.footer = { ...c.footer, style: "full", background: KHATWA_GREEN, text: PAPER, showLogo: true, showLinks: true, showContact: true, showSocial: true, showPays: true, ...(S ? { showLanguage: true } : {}), sizes: { title: 18, text: 14, name: 30 } };
+  c.footer = { ...c.footer, style: "full", background: KHATWA_GREEN, text: PAPER, showLogo: true, showLinks: true, showContact: true, showSocial: true, showPays: true, ...(S ? { showLanguage: true } : {}), sizes: { title: 24, text: 14, name: 30 } };
   c.footer.about = NONE;
   c.footer.columns = [
     { id: "about", kind: "about", visible: true },

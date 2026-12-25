@@ -11,7 +11,7 @@ const ECC_PER_BLOCK: Record<QrLevel, number[]> = { M: [10, 16, 26, 18, 24, 16, 1
 const BLOCKS: Record<QrLevel, number[]> = { M: [1, 1, 1, 2, 2, 4, 4, 4, 5, 5], Q: [1, 1, 2, 2, 4, 4, 6, 6, 8, 8] };
 /* the two bits each level writes into the format information */
 const LEVEL_BITS: Record<QrLevel, number> = { M: 0b00, Q: 0b11 };
-export const QR_MAX_VERSION = 10;
+const QR_MAX_VERSION = 10;
 
 /** How many modules of a version carry data (everything that is not a fixed pattern or format/version info) */
 function rawModules(ver: number): number {
@@ -25,7 +25,7 @@ function rawModules(ver: number): number {
 }
 
 /** How many data bytes (after error correction) a version holds at a level */
-export const dataCodewords = (ver: number, level: QrLevel = "M") => Math.floor(rawModules(ver) / 8) - ECC_PER_BLOCK[level][ver - 1] * BLOCKS[level][ver - 1];
+const dataCodewords = (ver: number, level: QrLevel = "M") => Math.floor(rawModules(ver) / 8) - ECC_PER_BLOCK[level][ver - 1] * BLOCKS[level][ver - 1];
 
 /* ---------- Reed-Solomon over GF(256), polynomial 0x11D ---------- */
 function gfMul(x: number, y: number): number {
@@ -52,7 +52,7 @@ function rsDivisor(degree: number): number[] {
 }
 
 /** The error correction bytes of one block */
-export function rsRemainder(data: number[], degree: number): number[] {
+function rsRemainder(data: number[], degree: number): number[] {
   const div = rsDivisor(degree);
   const out = Array<number>(degree).fill(0);
   for (const b of data) {
@@ -87,7 +87,7 @@ const MASKS: ((x: number, y: number) => boolean)[] = [
 ];
 
 /** The format bits of a level with this mask (15 bits, BCH coded and masked as the standard says) */
-export function formatBits(mask: number, level: QrLevel = "M"): number {
+function formatBits(mask: number, level: QrLevel = "M"): number {
   const data = (LEVEL_BITS[level] << 3) | mask;
   let rem = data;
   for (let i = 0; i < 10; i++) rem = (rem << 1) ^ ((rem >>> 9) * 0x537);
@@ -95,7 +95,7 @@ export function formatBits(mask: number, level: QrLevel = "M"): number {
 }
 
 /** The 18 version bits (versions 7 and up) */
-export function versionBits(ver: number): number {
+function versionBits(ver: number): number {
   let rem = ver;
   for (let i = 0; i < 12; i++) rem = (rem << 1) ^ ((rem >>> 11) * 0x1f25);
   return (ver << 12) | rem;

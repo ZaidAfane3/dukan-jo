@@ -50,7 +50,7 @@ export function nadaConfig(lang: Lang, o: { samples: boolean; storeName?: string
   /* a link to one kind of the sample store (the preview builds the sample again when its language changes) */
   const kind = (k: keyof typeof KINDS) => `cat:${KINDS[k][lang]}`;
 
-  c.theme = { ...c.theme, primary: NADA_INK, background: WHITE, text: NADA_INK, titleColor: "", radius: "md", font: "instrument", headingFont: "work", accent: NADA_INK, titleStyle: "bold", titleAlign: "start", hairlines: false, spacing: "normal", buttonShape: "round", saleColor: LIME, sectionTitleSize: 32, reveal: true, titleWeight: "medium", fx: ["nada", "wordPics", "cartTable", "pillTabs", "zoom", "flush", "phoneMenu", "ownInk", "plainOffers", "cartInk", "evenWords", "pillForms", "photoApart", "cartFoot"] };
+  c.theme = { ...c.theme, primary: NADA_INK, background: WHITE, text: NADA_INK, titleColor: "", radius: "md", font: "instrument", headingFont: "epilogue", accent: NADA_INK, titleStyle: "bold", titleAlign: "start", hairlines: false, spacing: "normal", buttonShape: "round", saleColor: LIME, sectionTitleSize: 32, reveal: true, titleWeight: "medium", fx: ["nada", "wordPics", "cartTable", "pillTabs", "zoom", "flush", "phoneMenu", "ownInk", "plainOffers", "cartInk", "evenWords", "pillForms", "photoApart", "cartFoot", "cartFree", "cartNoteFold"] };
   c.texture = { pattern: "none", watermark: NONE };
   /* see-through over the cover, white once the shopper scrolls */
   c.header = { ...c.header, showMenu: false, showSearch: true, showUser: true, showCart: true, showLanguage: S, ...(S ? { storeLanguage: "both" as const } : {}), sticky: true, overCover: true };
@@ -65,7 +65,7 @@ export function nadaConfig(lang: Lang, o: { samples: boolean; storeName?: string
         : [{ ...bi("Questions", "الأسئلة"), to: "questions" }, { ...bi("Contact", "تواصل معنا"), to: "footer" }]),
     ],
   };
-  c.identity = { ...c.identity, showLogo: false, align: "center", nameFont: "work" };
+  c.identity = { ...c.identity, showLogo: false, align: "center", nameFont: "epilogue" };
   /* the amount is the store's own free delivery setting (FREE_DELIVERY_AMOUNT); a store without the offer does not show that line */
   const say = (text: Bi, link = "products") => ({ text, link, color: BANDS.lilac, textColor: NADA_INK });
   c.announcement = {
@@ -269,7 +269,7 @@ export function nadaConfig(lang: Lang, o: { samples: boolean; storeName?: string
         { icon: "shield", title: S ? bi("Every ingredient listed", "كل المكوّنات مكتوبة") : bi("Secure payment", "دفع آمن"), desc: S ? bi("On the page and on the pack", "في الصفحة وعلى العبوة") : bi("Choose what suits you", "اختر ما يناسبك") },
         { icon: "chat", title: S ? bi("Help choosing", "نساعدك في الاختيار") : bi("Here to help", "جاهزون للمساعدة"), desc: S ? bi("Send a message, we answer", "أرسل رسالة ونرد عليك") : bi("Ask us before you buy", "اسألنا قبل أن تشتري") },
         { icon: "gift", title: bi("Wrapped with care", "تغليف بعناية"), desc: S ? bi("With a card, if it is a gift", "مع بطاقة إن كان هدية") : bi("Every order, every time", "كل طلب، في كل مرة") },
-        S ? { icon: "clock", title: bi("Open six days a week", "نفتح ستة أيام في الأسبوع"), desc: bi("From 10:00 to 20:00", "من 10:00 حتى 20:00") } : { icon: "truck", title: bi("Fast delivery", "توصيل سريع"), desc: bi("To your door", "حتى باب بيتك") },
+        S ? { icon: "clock", title: bi("Open six days a week", "نفتح ستة أيام في الأسبوع"), desc: bi("From 10:00 to 20:00", "من 10:00 حتى 20:00") } : { icon: "truck", title: bi("Delivery", "التوصيل"), desc: bi("To your door", "حتى باب بيتك") },
       ],
     },
   };
@@ -332,7 +332,7 @@ export function nadaConfig(lang: Lang, o: { samples: boolean; storeName?: string
     id: "newsletter",
     type: "newsletter",
     visible: true,
-    settings: { title: bi("New things and good prices, by email", "الجديد والأسعار الجميلة على بريدك"), accentWord: NONE, text: NONE, button: bi("Subscribe", "اشتراك"), placeholder: bi("Your email", "بريدك الإلكتروني"), thanks: bi("Thank you, you are on the list.", "شكرًا، أضفناك إلى القائمة."), background: "", accent: WHITE, buttonColor: WHITE, inFooter: true },
+    settings: { title: bi("New things and offers, by email", "الجديد والعروض على بريدك"), accentWord: NONE, text: NONE, button: bi("Subscribe", "اشتراك"), placeholder: bi("Your email", "بريدك الإلكتروني"), thanks: bi("Thank you, you are on the list.", "شكرًا، أضفناك إلى القائمة."), background: "", accent: WHITE, buttonColor: WHITE, inFooter: true },
   };
 
   /* the promises come before the evening picture (after it in the demo): the block has no room of its own under it, so a band would touch it */

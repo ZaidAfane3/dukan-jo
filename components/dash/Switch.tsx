@@ -1,6 +1,6 @@
 "use client";
 
-/* The dashboard's on/off switch, rebuilt from the redesign mock-up (wip/glass-switch.js). Look and motion adapted from
+/* The dashboard's on/off switch, rebuilt from the redesign mock-up. Look and motion adapted from
    Liquid Glass UI's Switch (https://liquidglass.onemorethink.dev/docs/switch), MIT License, Copyright (c) 2026 Bilal
    Abdullah Gürşen: full text in licenses/liquidglass-LICENSE.txt.
    At rest it is pure CSS (components/dash/glass.css): a 46 × 22 track and a white pill knob. While it is pressed or moving
@@ -11,6 +11,7 @@
 
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from "react";
 import "./glass.css";
+import { calm } from "../playOnce";
 
 export type SwitchProps = {
   checked?: boolean;
@@ -211,7 +212,6 @@ function draw(st: Live) {
   st.ctx.putImageData(st.img, 0, 0);
 }
 
-const reducedMotion = () => typeof window !== "undefined" && !!window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
 
 /** A drop-in on/off switch with the Liquid Glass look and motion. Inside is a real `<input type="checkbox"
     role="switch">` laid invisibly over the track, so forms, focus, Space and screen readers work as before. The ref is
@@ -311,7 +311,7 @@ export const Switch = forwardRef<HTMLInputElement, SwitchProps>(function Switch(
     if (prev.current === on) return;
     const was = prev.current;
     prev.current = on;
-    if (reducedMotion()) return;
+    if (calm()) return;
     const st = live.current ?? mount(was);
     if (!st) return;
     draw(st);
@@ -336,7 +336,7 @@ export const Switch = forwardRef<HTMLInputElement, SwitchProps>(function Switch(
   }, []);
 
   const onPointerDown = (e: React.PointerEvent<HTMLInputElement>) => {
-    if (e.button !== 0 || drag.current || disabled || reducedMotion()) return;
+    if (e.button !== 0 || drag.current || disabled || calm()) return;
     const st = mount();
     if (!st) return;
     st.pressed = true;

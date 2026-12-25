@@ -51,7 +51,7 @@ export function wishahConfig(lang: Lang, o: { samples: boolean; storeName?: stri
   const photo = (f: string) => `/demo/wishah/${f}.jpg`;
   const shopNow = S ? bi("Shop now", "تسوّقي الآن") : bi("Shop now", "تسوّق الآن");
 
-  c.theme = { ...c.theme, primary: WISHAH_OLIVE, background: WHITE, text: WISHAH_INK, titleColor: "", radius: "md", font: "almarai", headingFont: "almarai", accent: WISHAH_OLIVE, titleStyle: "bold", titleAlign: "center", hairlines: false, spacing: "airy", buttonShape: "round", buttonColor: WISHAH_OLIVE, saleColor: SALE, sectionTitleSize: 36, reveal: true, fx: ["buyRow", "zoom", "shade", "phoneMenu", "ownInk", "flush", "titleLine", "pillTabs", "bottomBar", "plainOffers", "cartInk", "bareIcons", "pillAdd", "evenWords", "whiteInk", "wishah"] };
+  c.theme = { ...c.theme, primary: WISHAH_OLIVE, background: WHITE, text: WISHAH_INK, titleColor: "", radius: "md", font: "vazir", headingFont: "vazir", accent: WISHAH_OLIVE, titleStyle: "bold", titleAlign: "center", hairlines: false, spacing: "airy", buttonShape: "round", buttonColor: WISHAH_OLIVE, saleColor: SALE, sectionTitleSize: 36, reveal: true, fx: ["buyRow", "zoom", "shade", "phoneMenu", "ownInk", "flush", "titleLine", "pillTabs", "bottomBar", "plainOffers", "cartInk", "bareIcons", "pillAdd", "evenWords", "whiteInk", "wishah", "cartPick"] };
   c.texture = { pattern: "none", watermark: NONE };
   c.header = { ...c.header, showMenu: false, showSearch: true, showUser: true, showCart: true, showLanguage: S, ...(S ? { storeLanguage: "both" as const } : {}), sticky: true };
   /* the "button" header is the one with a wide search bar in the first row and the links in a row of their own under it */
@@ -273,7 +273,7 @@ export function wishahConfig(lang: Lang, o: { samples: boolean; storeName?: stri
       cardBg: DARK,
       items: [
         { icon: "shield", title: S ? bi("Careful sewing", "خياطة متقنة") : bi("Chosen with care", "منتجات مختارة"), desc: S ? bi("Every seam checked", "نفحص كل درزة") : bi("Picked one by one", "قطعة قطعة") },
-        { icon: "truck", title: bi("Fast delivery", "توصيل سريع"), desc: S ? bi("1 working day in Amman", "يوم عمل واحد في عمّان") : bi("To your door", "حتى باب بيتك") },
+        { icon: "truck", title: S ? bi("Fast delivery", "توصيل سريع") : bi("Delivery", "التوصيل"), desc: S ? bi("1 working day in Amman", "يوم عمل واحد في عمّان") : bi("To your door", "حتى باب بيتك") },
         { icon: "clock", title: S ? bi("Free shortening", "تقصير مجاني") : bi("Easy to order", "طلب سهل"), desc: S ? bi("Ready in one extra day", "جاهزة بيوم إضافي") : bi("In a few steps", "بخطوات قليلة") },
         { icon: "chat", title: bi("Here to help", "جاهزون للمساعدة"), desc: S ? bi("With sizes and lengths", "في المقاسات والأطوال") : bi("Ask us before you buy", "اسألنا قبل أن تشتري") },
       ],

@@ -66,8 +66,8 @@ export function anaqaPages(): InfoPage[] {
       "sizes",
       bi("Size guide", "دليل المقاسات"),
       bi(
-        "S: chest 88–94 cm · waist 70–76 cm\nM: chest 95–101 cm · waist 77–83 cm\nL: chest 102–109 cm · waist 84–91 cm\nXL: chest 110–117 cm · waist 92–99 cm\nMeasure over a shirt, with the tape flat and not tight.",
-        "S: الصدر ٨٨–٩٤ سم · الخصر ٧٠–٧٦ سم\nM: الصدر ٩٥–١٠١ سم · الخصر ٧٧–٨٣ سم\nL: الصدر ١٠٢–١٠٩ سم · الخصر ٨٤–٩١ سم\nXL: الصدر ١١٠–١١٧ سم · الخصر ٩٢–٩٩ سم\nقِس فوق القميص، والشريط مستوٍ وغير مشدود.",
+        "S: chest 88-94 cm · waist 70-76 cm\nM: chest 95-101 cm · waist 77-83 cm\nL: chest 102-109 cm · waist 84-91 cm\nXL: chest 110-117 cm · waist 92-99 cm\nMeasure over a shirt, with the tape flat and not tight.",
+        "S: الصدر ٨٨-٩٤ سم · الخصر ٧٠-٧٦ سم\nM: الصدر ٩٥-١٠١ سم · الخصر ٧٧-٨٣ سم\nL: الصدر ١٠٢-١٠٩ سم · الخصر ٨٤-٩١ سم\nXL: الصدر ١١٠-١١٧ سم · الخصر ٩٢-٩٩ سم\nقِس فوق القميص، والشريط مستوٍ وغير مشدود.",
       ),
       [beside("anaqa-sizes-photo", "blazer-blue", "end", bi("Between two sizes?", "بين مقاسين؟"), bi("Take the larger for a coat and the smaller for a blazer.", "خذ الأكبر للمعطف والأصغر للبليزر."), { button: bi("Ask us", "اسألنا"), link: anaqaLink("contact") })],
     ),

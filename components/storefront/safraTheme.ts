@@ -34,15 +34,18 @@ const GREY = "#f3f4f6";
 /** The kinds of trips and services of the sample shop */
 const TYPES = { abroad: bi("Trips abroad", "رحلات دولية"), home: bi("Trips in Jordan", "رحلات داخلية"), stays: bi("Stays", "إقامات"), fun: bi("Activities", "أنشطة"), help: bi("Travel services", "خدمات السفر") };
 
+/** The sample store shows a newer photo of these (<name>-new.jpg); a merchant's store starts with the free one, as made-up photos are for the preview only */
+export const NEW_PHOTOS = new Set(["cover-1", "cover-2", "cover-3"]);
+
 export function safraConfig(lang: Lang, o: { samples: boolean; storeName?: string }): StorefrontConfig {
   const c = JSON.parse(JSON.stringify(defaultConfig)) as StorefrontConfig;
   const S = o.samples;
-  const photo = (f: string) => `/demo/safra/${f}.jpg`;
+  const photo = (f: string) => `/demo/safra/${S && NEW_PHOTOS.has(f) ? `${f}-new` : f}.jpg`;
   const drawn = (f: string) => `/demo/safra/${f}.png`;
   /* a link to one of the sample kinds (the preview builds the sample again when its language changes) */
   const type = (t: Bi) => `cat:${lang === "ar" ? t.ar : t.en}`;
 
-  c.theme = { ...c.theme, primary: SAFRA_INK, background: WHITE, text: TEXT, titleColor: TEXT, radius: "md", font: "cairo", headingFont: "cairo", accent: GREEN, titleStyle: "bold", titleWeight: "medium", titleAlign: "center", hairlines: true, spacing: "normal", reveal: false, fx: ["buyStack", "addToast", "phoneMenu", "ownInk", "zoom", "corners6", "squareForms", "midTabs", "veilNames", "noViewAll", "midFooter", "flush", "plainOffers", "cartInk", "twoLineNames", "evenWords", "safra", "cartTable"], sectionTitleSize: 30, saleColor: TEXT };
+  c.theme = { ...c.theme, primary: SAFRA_INK, background: WHITE, text: TEXT, titleColor: TEXT, radius: "md", font: "plex", headingFont: "plex", accent: GREEN, titleStyle: "bold", titleWeight: "medium", titleAlign: "center", hairlines: true, spacing: "normal", reveal: false, fx: ["buyStack", "addToast", "phoneMenu", "ownInk", "zoom", "corners6", "squareForms", "midTabs", "veilNames", "noViewAll", "midFooter", "flush", "plainOffers", "cartInk", "twoLineNames", "evenWords", "safra", "cartTable", "cartPick"], sectionTitleSize: 30, saleColor: TEXT };
   c.texture = { pattern: "none", watermark: NONE };
   /* white, and it stays in view; its menu button is on phones only (fx phoneMenu). The sample shop is written in both languages, so it has the language button; on a merchant's
      store the button follows his own store language */
@@ -222,7 +225,7 @@ export function safraConfig(lang: Lang, o: { samples: boolean; storeName?: strin
     id: "parts",
     type: "text",
     visible: true,
-    settings: { title: bi("Pay in two parts", "ادفع على دفعتين"), body: bi("Half when you book, and half a week before you travel.", "نصف المبلغ عند الحجز، والنصف الآخر قبل السفر بأسبوع."), align: "start", tint: true, width: "full", sizes: { title: 30, body: 20 } },
+    settings: { title: bi("Pay in two parts", "ادفع على دفعتين"), body: bi("Half when you book, and half a week before you travel.", "نصف المبلغ عند الحجز، والنصف الآخر قبل السفر بأسبوع."), align: "start", tint: true, width: "full", sizes: { title: 26, body: 20 } },
   };
 
   const stays: SectionConfig = { id: "stays", type: "collection", visible: true, settings: { title: bi("Places to stay", "إقامات مختارة"), productIds: [-10, -13, -11], count: 3, columns: 3, phoneColumns: 1, arrange: "rows", link: type(TYPES.stays) } };

@@ -31,7 +31,7 @@ function bare(v: string): boolean {
 }
 
 /** The lines with every bare text sealed, or null when none needed it */
-export function repairedItems(items: unknown): unknown | null {
+function repairedItems(items: unknown): unknown | null {
   let changed = false;
   const walk = (v: unknown, depth: number): unknown => {
     if (typeof v === "string") {

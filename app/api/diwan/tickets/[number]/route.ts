@@ -4,18 +4,19 @@ import { notify } from "@/server/notify";
 import { audit, staffRoute } from "@/server/staff";
 import { YIELD_CLOSE_REQUEST } from "@/server/closeRequest";
 import { ticketChanged } from "@/server/ticketEvents";
-import { addMessage, inTransaction, PRIORITIES, STATUSES, staffList, ticketNumber, type DbStatus } from "@/server/tickets";
+import { addMessage, inTransaction, merchantStatus, PRIORITIES, STATUSES, staffList, ticketNumber, type DbStatus } from "@/server/tickets";
 
 export const dynamic = "force-dynamic";
 
 /** One ticket with the whole conversation (internal notes too), the shop it came from and the staff list. The view is
     written to the activity log. */
-export const GET = staffRoute("tickets", async (req, staff, ctx) => {
+export const GET = staffRoute("tickets", async (_req, staff, ctx) => {
   const number = ticketNumber(ctx.params.number);
   if (!number) return answer({ result: "none" }, 404);
   const pool = await db();
   const { rows } = await pool.query(
-    `SELECT t.*, COALESCE(s.name, '') AS shop, a.name AS owner, s.slug, s.status AS shop_status, s.phone AS store_phone
+    `SELECT t.*, COALESCE(s.name, '') AS shop, a.name AS owner, s.slug, s.status AS shop_status, s.phone AS store_phone,
+            (SELECT name FROM staff WHERE id = t.assignee_id) AS assignee_name
        FROM tickets t JOIN accounts a ON a.id = t.account_id LEFT JOIN shops s ON s.account_id = t.account_id
       WHERE t.number = $1`,
     [number],
@@ -44,6 +45,7 @@ export const GET = staffRoute("tickets", async (req, staff, ctx) => {
       status: t.status,
       priority: t.priority,
       assigneeId: t.assignee_id ? String(t.assignee_id) : null,
+      assigneeName: t.assignee_name ?? null,
       where: t.where_text,
       created: t.created_at,
       updated: t.updated_at,
@@ -100,9 +102,10 @@ export const PATCH = staffRoute("tickets", async (req, staff, ctx) => {
     const reopens = !!changes.status && status !== "resolved" && status !== "closed";
     await c.query(
       `UPDATE tickets SET status = COALESCE($2, status), priority = COALESCE($3, priority),${reopens ? ` ${YIELD_CLOSE_REQUEST},` : ""}
-              assignee_id = CASE WHEN $4::boolean THEN $5::bigint ELSE assignee_id END, updated_at = now()
+              assignee_id = CASE WHEN $4::boolean THEN $5::bigint ELSE assignee_id END, updated_at = now(),
+              status_seen_at = CASE WHEN $6::boolean THEN now() ELSE status_seen_at END
         WHERE id = $1`,
-      [t.id, changes.status ? status : null, changes.priority ? priority : null, !!changes.assignee, assignee || null],
+      [t.id, changes.status ? status : null, changes.priority ? priority : null, !!changes.assignee, assignee || null, !!changes.status && merchantStatus(status as string) !== merchantStatus(t.status)],
     );
     const tid = String(t.id);
     if (changes.status) {

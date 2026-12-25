@@ -23,12 +23,15 @@ export const RIWAQ_RED = "#f84225";
 const PAPER = "#ffffff";
 const SAND = "#e6e2d9";
 
+/** The sample store shows a newer photo of these (<name>-new.jpg); a merchant's store starts with the free one, as made-up photos are for the preview only */
+export const NEW_PHOTOS = new Set(["cover", "story"]);
+
 export function riwaqConfig(_lang: Lang, o: { samples: boolean; storeName?: string }): StorefrontConfig {
   const c = JSON.parse(JSON.stringify(defaultConfig)) as StorefrontConfig;
   const S = o.samples;
-  const photo = (f: string) => `/demo/riwaq/${f}.jpg`;
+  const photo = (f: string) => `/demo/riwaq/${S && NEW_PHOTOS.has(f) ? `${f}-new` : f}.jpg`;
 
-  c.theme = { ...c.theme, primary: RIWAQ_RED, background: PAPER, text: RIWAQ_INK, titleColor: "", radius: "none", font: "instrument", headingFont: "fraunces", accent: "#6b655b", titleStyle: "light", titleAlign: "center", hairlines: false, spacing: "airy", buttonShape: "slight", buttonText: "spaced", titleWeight: "regular", reveal: true, fx: ["riwaq", "whiteInk", "phoneMenu", "evenWords", "cartTable", "cartTitle"], buttonColor: RIWAQ_RED, saleColor: RIWAQ_RED };
+  c.theme = { ...c.theme, primary: RIWAQ_RED, background: PAPER, text: RIWAQ_INK, titleColor: "", radius: "none", font: "instrument", headingFont: "fraunces", accent: "#6b655b", titleStyle: "light", titleAlign: "center", hairlines: false, spacing: "airy", buttonShape: "slight", buttonText: "spaced", titleWeight: "regular", reveal: true, fx: ["riwaq", "whiteInk", "phoneMenu", "evenWords", "cartTable", "cartTitle", "cartNote", "cartWord"], buttonColor: RIWAQ_RED, saleColor: RIWAQ_RED };
   c.texture = { pattern: "none", watermark: bi("", "") };
   /* the sample store is written in both languages, so it has the language button; on a merchant's store the button follows
      his own store language */

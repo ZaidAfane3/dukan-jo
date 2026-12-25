@@ -3,6 +3,7 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { LEVEL_NAMES, type ShipLevel } from "./diwan/platformSettings";
 import { speedKey, speedName, type SpeedOffer } from "./safeOrder";
+import { calm } from "./playOnce";
 
 /* Bastah Ship's delivery speeds as every page draws them (docs/ship-options-spec.md; the look is the redesign mock-up's
    section 30): the speed's picture (two-tone, the icon rule: the --icon-line stroke and one --icon-tint shape, no tile), its
@@ -84,7 +85,6 @@ export function SpeedBadge({ level, lang }: { level: ShipLevel; lang: "en" | "ar
   );
 }
 
-const reduced = () => typeof window !== "undefined" && !!window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
 
 /** A number that counts to its new value (about half a second, easing out) whenever it changes, or from `from` each time
     `replay` changes (a speed just picked counts up from 0). With reduced motion it just changes. */
@@ -96,7 +96,7 @@ export function CountUp({ value, format, from, replay }: { value: number; format
     const start = first.current ? value : from ?? last.current;
     first.current = false;
     last.current = value;
-    if (reduced() || start === value) return setShown(value);
+    if (calm() || start === value) return setShown(value);
     const t0 = performance.now();
     let raf = 0;
     const step = (now: number) => {
@@ -111,8 +111,8 @@ export function CountUp({ value, format, from, replay }: { value: number; format
   return <>{format(shown)}</>;
 }
 
-/** The customer's choice of speed: one radio card per speed his city can have, «عادي · 3.000 د.أ · خلال 2–3 أيام عمل»
-    with its picture, and a highlight that slides to the one picked. Native radios, so the arrow keys move between them
+/** The customer's choice of speed: one radio card per speed his city can have, «عادي · 3.000 د.أ · خلال 2 إلى 3 أيام عمل»
+    in words, and a highlight that slides to the one picked. Native radios, so the arrow keys move between them
     and a screen reader reads one group. `store`: inside a store's checkout (its colours, through CSS variables); else
     Bastah's own (the merchant's preview of it). `price` writes a speed's price ("Free" included). The options are
     Bastah Ship's speeds, or a merchant's own courier options (their own names; `value` is safeOrder speedKey). */
@@ -136,7 +136,6 @@ export function SpeedChoice({ options, value, onChange, lang, price, label, id, 
             <span className="line-clamp-2 min-w-0 flex-1 text-[12.5px] leading-snug opacity-90">
               <b className="text-[13px] font-bold"><bdi>{speedName(o, lang)}</bdi></b> · <bdi className="font-semibold">{price(o)}</bdi>{time && <> · <bdi>{time}</bdi></>}
             </span>
-            <SpeedArt level={o.level} width={38} store={store} />
           </label>
         );
       })}
@@ -144,9 +143,4 @@ export function SpeedChoice({ options, value, onChange, lang, price, label, id, 
   );
 }
 
-/** An hour of the day as the same-day cut-off reads it (Jordan time): "1 pm" / «1 ظهرًا» */
-export function hourWords(h: number, lang: "en" | "ar"): string {
-  const n = h % 12 === 0 ? 12 : h % 12;
-  if (lang === "en") return `${n} ${h >= 12 ? "pm" : "am"}`;
-  return `${n} ${h < 12 ? "صباحًا" : h < 16 ? "ظهرًا" : h < 19 ? "عصرًا" : "مساءً"}`;
-}
+export { hourWords } from "./jordanTime";

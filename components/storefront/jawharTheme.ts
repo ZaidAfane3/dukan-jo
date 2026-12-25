@@ -43,7 +43,7 @@ export function jawharConfig(lang: Lang, o: { samples: boolean; storeName?: stri
   /* where a picture's words sit at the start of the line, the picture is turned round for the other language */
   const sided = (f: string) => photo(`${f}-${lang}`);
 
-  c.theme = { ...c.theme, primary: JAWHAR_BLACK, background: CREAM, text: JAWHAR_BLACK, titleColor: JAWHAR_BLACK, radius: "none", font: "almarai", headingFont: "almarai", accent: JAWHAR_BLACK, titleStyle: "bold", titleAlign: "center", titleWeight: "regular", hairlines: false, spacing: "normal", buttonShape: "round", reveal: true, fx: ["buyPair", "phoneMenu", "bottomBar", "pillAdd", "midTabs", "pillForms", "bareIcons", "veilNames", "ownInk", "evenWords", "cartInk", "plainOffers", "greyLinks", "flush", "twoLineNames", "noViewAll", "lowBanner", "jawhar"], sectionTitleSize: 36, buttonColor: JAWHAR_BLACK, saleColor: SALE };
+  c.theme = { ...c.theme, primary: JAWHAR_BLACK, background: CREAM, text: JAWHAR_BLACK, titleColor: JAWHAR_BLACK, radius: "none", font: "vazir", headingFont: "vazir", accent: JAWHAR_BLACK, titleStyle: "bold", titleAlign: "center", titleWeight: "regular", hairlines: false, spacing: "normal", buttonShape: "round", reveal: true, fx: ["buyPair", "phoneMenu", "bottomBar", "pillAdd", "midTabs", "pillForms", "bareIcons", "veilNames", "ownInk", "evenWords", "cartInk", "plainOffers", "greyLinks", "flush", "twoLineNames", "noViewAll", "lowBanner", "jawhar", "cartPick", "cartCards", "cartNoteFold"], sectionTitleSize: 36, buttonColor: JAWHAR_BLACK, saleColor: SALE };
   c.texture = { pattern: "none", watermark: NONE };
   /* The sample store is written in both languages, so it has the language button; on a merchant's store the button follows his
      own store language */

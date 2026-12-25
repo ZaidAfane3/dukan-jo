@@ -34,8 +34,11 @@ export function mediaWidth(value: string | null): MediaWidth | null {
   return (MEDIA_WIDTHS as readonly number[]).find((w) => String(w) === value) as MediaWidth | undefined ?? null;
 }
 
+/* how the copies are drawn: raised when that changes, so a copy drawn the old way (on this server's disk, or in a
+   browser or Cloudflare by its tag) is never sent as a new one. 2: a photo turned the way its camera says. */
+export const DRAWN_AS = 2;
 /* a copy that is no smaller than its file is remembered as "the same" (an empty file), so it is not drawn again */
-const nameOf = (id: string, w: MediaWidth) => path.join(DIR, `${id}.w${w}.webp`);
+const nameOf = (id: string, w: MediaWidth) => path.join(DIR, `${id}.w${w}.v${DRAWN_AS}.webp`);
 
 /* at most two pictures are drawn at a time; the others wait their turn */
 let drawing = 0;
@@ -75,7 +78,9 @@ export async function mediaAtWidth(pool: Pool, file: MediaFile, w: MediaWidth): 
       await keep(name, Buffer.alloc(0));
       return null;
     }
-    const out = await sharp(bytes, { limitInputPixels: MAX_PIXELS }).resize({ width: w, withoutEnlargement: true }).webp({ quality: QUALITY }).toBuffer();
+    /* a phone's photo is often kept lying down with a note of which way is up (EXIF): the WebP carries no such note, so
+       it is turned first, and the width is the turned picture's */
+    const out = await sharp(bytes, { limitInputPixels: MAX_PIXELS }).rotate().resize({ width: w, withoutEnlargement: true }).webp({ quality: QUALITY }).toBuffer();
     const smaller = out.length < bytes.length;
     await keep(name, smaller ? out : Buffer.alloc(0));
     pruneSoon(pool);
@@ -104,20 +109,20 @@ async function keep(name: string, bytes: Buffer) {
   }
 }
 
-/* The copies of files that are gone, cleared at most once an hour (after a copy is drawn), so the folder never holds
+/* The copies of files that are gone, and the ones drawn the old way, cleared at most once an hour (after a copy is drawn), so the folder never holds
    more than the copies of the files that exist. */
 let prunedAt = 0;
 function pruneSoon(pool: Pool) {
   if (Date.now() - prunedAt < 3_600_000) return;
   prunedAt = Date.now();
   void (async () => {
-    const names = (await readdir(DIR).catch(() => [] as string[])).filter((n) => /^[A-Za-z0-9_-]{24}\.w\d+\.webp$/.test(n));
+    const names = (await readdir(DIR).catch(() => [] as string[])).filter((n) => /^[A-Za-z0-9_-]{24}\.w\d+(\.v\d+)?\.webp$/.test(n));
     const ids = Array.from(new Set(names.map((n) => n.slice(0, 24))));
     for (let i = 0; i < ids.length; i += 1000) {
       const some = ids.slice(i, i + 1000);
       const { rows } = await pool.query(`SELECT id FROM media WHERE id = ANY($1::text[])`, [some]);
       const live = new Set(rows.map((r: { id: string }) => r.id));
-      for (const n of names) if (some.includes(n.slice(0, 24)) && !live.has(n.slice(0, 24))) await unlink(path.join(DIR, n)).catch(() => {});
+      for (const n of names) if (some.includes(n.slice(0, 24)) && (!live.has(n.slice(0, 24)) || !n.endsWith(`.v${DRAWN_AS}.webp`))) await unlink(path.join(DIR, n)).catch(() => {});
     }
   })().catch((e) => console.error("[media] clearing old smaller copies", e instanceof Error ? e.message : e));
 }

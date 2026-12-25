@@ -1,7 +1,7 @@
 "use client";
 
 /* The report file's columns in «إنشاء تقرير» (components/ReportsPanels.tsx CreateForm): the owner's pick of 20 Dec 2026,
-   IDEA 2 «مجموعات جاهزة وأقسام» / "Ready-made sets + groups" of Downloads/Dukkan-QA/column-picker-ideas.html, as he
+   «مجموعات جاهزة وأقسام» / "Ready-made sets + groups", as he
    trimmed it the same day (no ready-made cards: a new report simply starts with the type's «نظرة سريعة» / Quick look
    columns switched on): the type's columns in folding sections with a switch each (the app's Switch) and a plain on/off
    switch per section, a «؟» beside every column that says what it counts (reportColumnsContent.ts), and the dark bar at
@@ -16,6 +16,7 @@ import { columnsOf } from "./reportColumns";
 import { columnHelp, groupName } from "./reportColumnsContent";
 import { groupOn, groupsOf, pickedOnly, withColumn, withGroup, type GroupKey } from "./reportPicker";
 import { reportsCopy } from "./reportsContent";
+import { calm } from "./playOnce";
 
 /* the sections' icons, two-tone like every Bastah icon (reports.css .rp-tt: a Dark line over one Lavender-tint shape) */
 const GROUP_ICONS: Record<GroupKey, React.ReactNode> = {
@@ -26,7 +27,6 @@ const GROUP_ICONS: Record<GroupKey, React.ReactNode> = {
   tax: (<><path className="tn" d="M6 3.5h12v17l-2-1.4-2 1.4-2-1.4-2 1.4-2-1.4-2 1.4z" /><path d="M6 3.5h12v17l-2-1.4-2 1.4-2-1.4-2 1.4-2-1.4-2 1.4z" /><path d="M9.5 13.5l5-5M9.6 8.8v.01M14.4 13.2v.01" /></>),
   stock: (<><rect className="tn" x="5" y="12" width="6.5" height="6.5" rx="1" /><rect x="5" y="12" width="6.5" height="6.5" rx="1" /><rect x="12.5" y="12" width="6.5" height="6.5" rx="1" /><rect x="8.7" y="5" width="6.5" height="7" rx="1" /><path d="M3 18.5h18" /></>),
   visits: (<><circle className="tn" cx="12" cy="12" r="3.6" /><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z" /><circle cx="12" cy="12" r="3.6" /></>),
-  objection: (<><path className="tn" d="M6 4.5h11l-2.5 4 2.5 4H6z" /><path d="M6 21V4.5h11l-2.5 4 2.5 4H6" /></>),
   details: (<><path className="tn" d="M3.5 12.2V4.5a1 1 0 0 1 1-1h7.7l8.3 8.3-8.7 8.7z" /><path d="M3.5 12.2V4.5a1 1 0 0 1 1-1h7.7l8.3 8.3-8.7 8.7z" /><circle cx="8" cy="8" r="1.4" /></>),
 };
 const Icon = ({ children, className = "" }: { children: React.ReactNode; className?: string }) => (
@@ -37,10 +37,10 @@ const Icon = ({ children, className = "" }: { children: React.ReactNode; classNa
 
 /* how long a section takes to fold (reportPanel.css .rp-grp-b), after which its switches leave the page */
 const FOLD_MS = 340;
-const reduced = () => typeof window !== "undefined" && !!window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
 
-/** section: the report type (saved section number); columns: the ones in the file now, in the type's order */
-export function ColumnPicker({ lang, section, columns, onChange }: { lang: "ar" | "en"; section: number; columns: string[]; onChange: (next: string[]) => void }) {
+/** section: the report type (saved section number); columns: the ones in the file now, in the type's order; noProfit: his
+    plan has no costs and profit, so those columns are not offered */
+export function ColumnPicker({ lang, section, columns, noProfit, onChange }: { lang: "ar" | "en"; section: number; columns: string[]; noProfit?: boolean; onChange: (next: string[]) => void }) {
   const w = reportsCopy[lang].files.picker;
   const uid = useId();
   const offered = columnsOf(section);
@@ -48,7 +48,7 @@ export function ColumnPicker({ lang, section, columns, onChange }: { lang: "ar" 
     const c = offered.find((x) => x.id === id);
     return c ? (lang === "ar" ? c.ar : c.en) : id;
   };
-  const groups = groupsOf(section);
+  const groups = groupsOf(section, noProfit);
   const have = new Set(columns);
 
   /* the open sections (all closed at first, owner 20 Dec 2026: a short list of names and counts) and the ones on the
@@ -76,7 +76,7 @@ export function ColumnPicker({ lang, section, columns, onChange }: { lang: "ar" 
           const n = new Set(s);
           n.delete(k);
           return n;
-        }), reduced() ? 0 : FOLD_MS),
+        }), calm() ? 0 : FOLD_MS),
       );
   };
 
@@ -105,7 +105,7 @@ export function ColumnPicker({ lang, section, columns, onChange }: { lang: "ar" 
                   </span>
                   <svg className="rp-grp-chev" viewBox="0 0 24 24" aria-hidden><path d="M6 9l6 6 6-6" /></svg>
                 </button>
-                <Switch checked={groupOn(section, columns, g.key)} onCheckedChange={(v) => pick(withGroup(section, columns, g.key, v))} aria-label={w.groupAll(name)} />
+                <Switch checked={groupOn(section, columns, g.key, noProfit)} onCheckedChange={(v) => pick(withGroup(section, columns, g.key, v, noProfit))} aria-label={w.groupAll(name)} />
               </div>
               <div className="rp-grp-b" id={`${uid}-${g.key}`} inert={!isOpen}>
                 <div className="rp-grp-in">
@@ -155,7 +155,7 @@ export function ColumnSummary({ lang, section, columns }: { lang: "ar" | "en"; s
       return;
     }
     const el = countRef.current;
-    if (!el || reduced()) return;
+    if (!el || calm()) return;
     el.classList.remove("is-bump");
     void el.offsetWidth;
     el.classList.add("is-bump");

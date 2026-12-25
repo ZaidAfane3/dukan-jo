@@ -67,3 +67,12 @@ were made (23 Dec 2026).
 | look-1.jpg | public/demo/mada/cat-bags.jpg | Muneeb Malhotra | https://www.pexels.com/photo/beige-bag-on-white-background-22434782/ |
 | look-2.jpg | public/demo/mada/look-2.jpg | Simona Sergi | https://unsplash.com/photos/black-and-brown-leather-tote-bag-TMo2c_7CKdw |
 | look-3.jpg | public/demo/mada/new-2.jpg | Yuliia Pakhomova | https://unsplash.com/photos/a-knitted-rust-colored-sweater-with-loose-yarn-e9W-oPLQOp8 |
+
+## Made by AI
+
+These pictures were **made by AI** (Canva's image generator, December 2026) from a description in words, and replace the
+earlier ones of the same name, whatever is said about that name above. The people are made up; there is no logo or brand.
+They are used only in the theme's preview, never on a merchant's store. `<name>-new` stands beside a free picture that
+merchants' stores start with. Before publishing: check that the Canva plan used allows commercial use of its AI pictures.
+
+`beige-trousers`, `beige-trousers-near`, `cover-new`, `cream-blazer`, `cream-blazer-near`, `crop-top`, `crop-top-near`, `deal-new`, `ivory-dress`, `ivory-dress-near`, `jeans`, `jeans-near`, `knit`, `knit-near`, `linen-tunic`, `linen-tunic-near`, `look-1`, `look-2`, `look-3`, `mosaic-1-new`, `mosaic-2-new`, `mosaic-3-new`, `mosaic-4-new`, `mosaic-5-new`, `olive-trousers`, `olive-trousers-near`, `overshirt`, `overshirt-near`, `pair-1`, `pair-2`, `pleat-dress`, `pleat-dress-near`, `rail-new`, `rose-blazer`, `rose-blazer-near`, `rose-shoes`, `rose-shoes-near`, `satin-set`, `satin-set-near`, `sneakers`, `sneakers-near`, `stone-bag`, `stone-bag-near`, `story-new`, `stripe-shirt`, `stripe-shirt-near`, `tall-1`, `tall-2`, `tall-3`, `tall-4`, `tan-bag`, `tan-bag-near`, `white-shirt`, `white-shirt-near`, `word-1`, `word-2`, `word-3`

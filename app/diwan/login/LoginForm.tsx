@@ -1,13 +1,16 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { sendChange, type Answer } from "@/components/sendChange";
 import { usePageTitle } from "@/components/pageTitle";
 import { LangSwitch } from "@/components/Prefs";
 import { PAPER } from "@/components/diwan/Shell";
 import { passwordWords, STAFF_PASSWORD_MIN } from "@/components/diwan/staffRules";
 import { nextPage } from "@/components/diwan/signInAgain";
 import { Btn, field, useT } from "@/components/diwan/ui";
-import { latin } from "@/components/digits";
+import { codeDigits } from "@/components/digits";
+import { EMAIL_MAX } from "@/components/limits";
+import { STAFF_NAME_MAX } from "@/components/diwan/staffRules";
 
 /* The staff sign-in: email and password, then the 6-digit code Diwan emails to the member's address on file
    (server/staffSignin.ts), with "Send a new code" (a minute between codes). A temporary password given by an owner is
@@ -20,16 +23,7 @@ import { latin } from "@/components/digits";
 type Step = "password" | "code" | "setup";
 /* a minute between two codes, as the server waits (server/emailVerify.ts RESEND_SECONDS) */
 const RESEND_SECONDS = 60;
-type Reply = { status: number; data: Record<string, any> | null };
-
-async function post(url: string, body: unknown): Promise<Reply> {
-  try {
-    const r = await fetch(url, { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
-    return { status: r.status, data: await r.json().catch(() => null) };
-  } catch {
-    return { status: 0, data: null };
-  }
-}
+const post = (url: string, body: unknown) => sendChange(url, "POST", body);
 
 /* Diwan's field, a little taller for a sign-in; 16px text on phones so the page does not zoom in on a tap */
 const input = `${field} h-11 text-base sm:text-sm`;
@@ -48,6 +42,8 @@ export function LoginForm() {
   const [mustChange, setMustChange] = useState(false);
   /* where the code went (partly hidden), and the seconds left before a new one can be asked for */
   const [to, setTo] = useState("");
+  /* whether a code really went out: until one does, the page never says so */
+  const [codeSent, setCodeSent] = useState(false);
   const [wait, setWait] = useState(0);
   const [setup, setSetup] = useState({ key: "", name: "", email: "", password: "" });
   const [busy, setBusy] = useState(false);
@@ -76,7 +72,7 @@ export function LoginForm() {
       : why === "slow-down" ? t("Too many codes were sent to your email lately. Try again later.", "أُرسلت رموز كثيرة إلى بريدك مؤخرًا. حاول مرة أخرى لاحقًا.")
         : t("We couldn't send the code to your email. Try again later.", "تعذّر إرسال الرمز إلى بريدك. حاول مرة أخرى لاحقًا.");
 
-  const common = (r: Reply) => {
+  const common = (r: Answer) => {
     if (r.status === 0 || r.status >= 500) return t("Diwan can't be reached right now. Try again in a moment.", "تعذر الوصول إلى الديوان الآن. حاول بعد قليل.");
     if (r.status === 429) return t("Too many tries. Wait 15 minutes and try again.", "محاولات كثيرة. انتظر 15 دقيقة ثم حاول مجددًا.");
     if (r.status === 403 && r.data?.result === "forbidden") return t("Open this page from Bastah's own address.", "افتح هذه الصفحة من عنوان بسطة نفسه.");
@@ -99,8 +95,10 @@ export function LoginForm() {
       setTo(String(r.data.to ?? ""));
       setNote("");
       setStep("code");
+      setCodeSent(r.data.sent !== false);
       if (r.data.sent === false) {
-        setError(notSent(r.data.why));
+        /* the title and the line under it already say it was not sent: only what to do is left */
+        setError(r.data.why === "locked" || r.data.why === "slow-down" ? notSent(r.data.why) : t("Press “Send a new code” to try again.", "اضغط «إرسال رمز جديد» لتحاول مرة أخرى."));
         setWait(0);
       } else setWait(RESEND_SECONDS);
       return;
@@ -157,6 +155,7 @@ export function LoginForm() {
     const why = r.data?.result;
     if (why === "ok") {
       setCode("");
+      setCodeSent(true);
       setWait(RESEND_SECONDS);
       setNote(t("We sent a new code. Use the code in the newest email; it works for 10 minutes.", "أرسلنا رمزًا جديدًا. استخدم الرمز الموجود في أحدث رسالة، وهو صالح لمدة 10 دقائق."));
       return;
@@ -203,16 +202,15 @@ export function LoginForm() {
       <label htmlFor="dw-code" className={label}>{t("6-digit code", "الرمز المكوّن من 6 أرقام")}</label>
       <input
         id="dw-code"
-        className={`${field} h-14 text-center text-2xl font-semibold tracking-[0.5em] tabular-nums`}
+        className={`${field} h-14 text-center !text-2xl font-semibold tracking-[0.5em] tabular-nums`}
         dir="ltr"
         inputMode="numeric"
         autoComplete="one-time-code"
         placeholder="______"
-        maxLength={7}
         required
         value={code}
         /* a code typed in Arabic digits (٠-٩) counts the same as one in Latin digits */
-        onChange={(e) => setCode(latin(e.target.value).replace(/[^\d ]/g, ""))}
+        onChange={(e) => setCode(codeDigits(e.target.value))}
         autoFocus
       />
     </div>
@@ -240,11 +238,17 @@ export function LoginForm() {
 
   const title =
     step === "setup" ? t("Create the first owner", "إنشاء المالك الأول")
-      : step === "code" ? t("Check your email", "تحقّق من بريدك")
+      : step === "code" ? (codeSent ? t("Check your email", "تحقّق من بريدك") : t("The code wasn't sent", "لم يُرسل الرمز"))
         : t("Sign in to Diwan", "تسجيل الدخول إلى الديوان");
   /* the setup step does not name the server setting that holds the key: this page's script is sent to every visitor */
   const sub: React.ReactNode =
     step === "setup" ? t("Diwan has no staff yet. The setup key is in the server's settings.", "لا يوجد فريق في الديوان بعد. مفتاح الإعداد موجود في إعدادات الخادم.")
+      : step === "code" && !codeSent ? (
+          <>
+            {t("We couldn't send the code to", "تعذّر إرسال الرمز إلى")}{" "}
+            <bdi dir="ltr" className="font-medium text-fg">{to}</bdi>.
+          </>
+        )
       : step === "code" ? (
           <>
             {t("We sent a 6-digit code to", "أرسلنا رمزًا من 6 أرقام إلى")}{" "}
@@ -280,7 +284,7 @@ export function LoginForm() {
             <form onSubmit={signIn} className="mt-6 space-y-5">
               <div>
                 <label htmlFor="dw-email" className={label}>{t("Email", "البريد الإلكتروني")}</label>
-                <input id="dw-email" type="email" dir="ltr" autoComplete="username" className={input} required maxLength={254} value={email} onChange={(e) => setEmail(e.target.value)} autoFocus />
+                <input id="dw-email" type="email" dir="ltr" autoComplete="username" className={input} required maxLength={EMAIL_MAX} value={email} onChange={(e) => setEmail(e.target.value)} autoFocus />
               </div>
               <div>
                 <label htmlFor="dw-password" className={label}>{t("Password", "كلمة المرور")}</label>
@@ -311,7 +315,7 @@ export function LoginForm() {
               >
                 {wait > 0 ? t(`Send a new code in ${wait} s`, `إرسال رمز جديد بعد ${wait} ث`) : t("Send a new code", "إرسال رمز جديد")}
               </button>
-              <p className="text-center text-xs leading-relaxed text-muted">{t("Can't find it? Check your spam or junk folder.", "لم تجده؟ تحقّق من مجلد الرسائل غير المرغوب فيها.")}</p>
+              {codeSent && <p className="text-center text-xs leading-relaxed text-muted">{t("Can't find it? Check your spam or junk folder.", "لم تجده؟ تحقّق من مجلد الرسائل غير المرغوب فيها.")}</p>}
               <QuietLink onClick={back}>{t("Back", "رجوع")}</QuietLink>
             </form>
           )}
@@ -324,11 +328,11 @@ export function LoginForm() {
               </div>
               <div>
                 <label htmlFor="dw-sname" className={label}>{t("Your name", "اسمك")}</label>
-                <input id="dw-sname" className={input} required maxLength={60} value={setup.name} onChange={(e) => setSetup({ ...setup, name: e.target.value })} />
+                <input id="dw-sname" className={input} required maxLength={STAFF_NAME_MAX} value={setup.name} onChange={(e) => setSetup({ ...setup, name: e.target.value })} />
               </div>
               <div>
                 <label htmlFor="dw-semail" className={label}>{t("Email", "البريد الإلكتروني")}</label>
-                <input id="dw-semail" type="email" dir="ltr" autoComplete="username" className={input} required maxLength={254} value={setup.email} onChange={(e) => setSetup({ ...setup, email: e.target.value })} />
+                <input id="dw-semail" type="email" dir="ltr" autoComplete="username" className={input} required maxLength={EMAIL_MAX} value={setup.email} onChange={(e) => setSetup({ ...setup, email: e.target.value })} />
               </div>
               <div>
                 <label htmlFor="dw-spass" className={label}>{t("Password", "كلمة المرور")}</label>

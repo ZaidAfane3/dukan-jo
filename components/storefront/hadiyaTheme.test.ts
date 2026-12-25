@@ -13,7 +13,7 @@ Object.assign(globalThis, {
 const { HADIYA_BLUSH, HADIYA_ROSE, hadiyaConfig, hadiyaProducts } = await import("./hadiyaTheme");
 const { hadiyaPageId, hadiyaPages } = await import("./hadiyaPages");
 const { onColor } = await import("./parts");
-const { inkOnFill } = await import("./sections");
+const { inkOnFill } = await import("./sectionBase");
 const { defaultConfig, pageIdOf, samplePageId } = await import("./config");
 const { adoptTheme, composeDesign, lookOf } = await import("../themes");
 const { sanitizeDesign, sanitizePages } = await import("../safeDesign");
@@ -51,7 +51,8 @@ describe("Hadiya", () => {
     expect([...linksIn(c.nav), ...linksIn(c.sections)].filter((l) => pageIdOf(l) !== null)).toEqual([]);
   });
   it("opens with a picture that has no words, and white words can be read on its rose", () => {
-    const [cover] = hadiyaConfig("ar", { samples: false }).sections;
+    const [line, cover] = hadiyaConfig("ar", { samples: false }).sections;
+    expect(line.type).toBe("ribbon");
     expect(cover.type === "hero" && [cover.settings.title.ar, cover.settings.button.ar, cover.settings.backgrounds.length]).toEqual(["", "", 1]);
     expect(inkOnFill(hadiyaConfig("ar", { samples: false }).theme, HADIYA_ROSE)).toBe("#ffffff");
     expect(onColor(HADIYA_BLUSH)).not.toBe("#ffffff");

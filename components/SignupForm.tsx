@@ -1,6 +1,6 @@
 "use client";
 
-import { createAccount, logIn, logInByEmail, logInCode, logInResend, loginCodeTo, madeProfile, signupCancel, signupCode, signupResend, signupWaiting } from "./accounts";
+import { createAccount, logIn, logInByEmail, logInCode, logInResend, loginCodeTo, madeProfile, signupCancel, signupCode, signupCodeLong, signupResend, signupWaiting } from "./accounts";
 import { EmailCodeStep } from "./EmailCodeStep";
 import { useLogOut } from "./LogOut";
 import { startGuest } from "./guest";
@@ -9,7 +9,8 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { brandName, content } from "./content";
 import { FlagJO } from "./Flag";
-import { Logo } from "./Nav";
+import { Logo } from "./LogoLink";
+import { pageTab } from "./pageStorage";
 import { LangSwitch, usePrefs } from "./Prefs";
 import type { Lang } from "./content";
 import { isJordanMobile, phoneError, savedMobile, typedPhone } from "./phone";
@@ -17,15 +18,19 @@ import { cleanLine, dashboardNext, emailOf, isBlank, passwordProblem, visibleLen
 import { hasErrors, RequiredMark, RequiredNote, requiredNote } from "./Required";
 import { ACCOUNT_LIMITS, passwordError } from "./safeAccount";
 import { LengthCounter, lineLength, nameTooLong } from "./LengthCounter";
-import { loadSetup, saveSetup } from "./setup";
+import { loadSetup } from "./setup";
+import { ready as kindsReady } from "./store/memory";
 import { SETUP_STEPS } from "./safeOrder";
-import { resetToStarterDesign } from "./storefront/storage";
+import { sendAgain } from "./session";
+import { refreshTemplate } from "./storefront/storage";
 import { SUSPENDED_PATH } from "./suspended";
 import { ForgotPassword } from "./ForgotPassword";
 import { usePageTitle } from "./pageTitle";
 import { LegalText } from "./LegalText";
 import { SignupPanel } from "./signup/SignupPanel";
+import { useSaveHold } from "./saveHold";
 import { LEGAL_WORDS } from "./legalContent";
+import { EMAIL_MAX } from "./limits";
 
 type Tab = "create" | "login";
 
@@ -193,6 +198,8 @@ export function SignupForm({ initialTab = "create" }: { initialTab?: Tab } = {})
   const er = (k: keyof Errors) => errors[k]?.(lang);
   /* while the server answers, the button can't be pressed twice */
   const [busy, setBusy] = useState(false);
+  /* nor the other tab opened, a field changed or the guest way taken: the answer is about what was sent */
+  const hold = useSaveHold(busy);
   /* the emailed code's page, in place of the form: signing up (the account is made once the code is right), or signing
      in with 2-step on. It tells the form how it ended. */
   const [codeStep, setCodeStep] = useState<{ kind: "signup" | "login"; to: string; sent: boolean; locked?: boolean; done: (r: "ok" | "cancel") => void } | null>(null);
@@ -209,6 +216,15 @@ export function SignupForm({ initialTab = "create" }: { initialTab?: Tab } = {})
     setForm((f) => ({ ...f, [key]: e.target.value }));
     /* a field's mistake goes away as soon as he edits it */
     if (key in errors) setErrors((x) => ({ ...x, [key]: undefined }));
+  };
+
+  /* he goes to the other tab: what was wrong with the form he leaves is not said under this one. (A message set together
+     with a tab change, as after the code page, uses setTab and stays.) */
+  const changeTab = (to: Tab) => {
+    if (to === tab) return;
+    setTab(to);
+    setErrors({});
+    setFormErr(null);
   };
 
   /* the form was sent on this page: a waiting sign-up found as the page opens no longer takes its place */
@@ -269,16 +285,22 @@ export function SignupForm({ initialTab = "create" }: { initialTab?: Tab } = {})
   const loginValid = !isBlank(form.loginId) && !isBlank(form.password);
 
   /* Where a sign-in goes (with or without the 2-step code, and after a password reset), once logIn brought his store
-     here: the store setup every time until its six tasks are done (owner, 12 Dec 2026), even when he was sent to sign in
+     here (its setup is waited for; not known, the setup page says so): the store setup every time until its six tasks are done (owner, 12 Dec 2026), even when he was sent to sign in
      from another dashboard page; once they are, that page (?next=) or the dashboard. A new account always starts with
      its setup. A visit with a session still open is not a sign-in: the dashboard never sends him to the setup by itself. */
-  const afterSignIn = () => ((loadSetup()?.done ?? []).filter((d) => d === true).length >= SETUP_STEPS ? nextPage ?? "/dashboard" : "/onboarding");
+  const afterSignIn = async () => {
+    setBusy(true);
+    const known = await kindsReady("setup");
+    setBusy(false);
+    return known && (loadSetup()?.done ?? []).filter(Boolean).length >= SETUP_STEPS ? nextPage ?? "/dashboard" : "/onboarding";
+  };
 
   /* Creates the account (or signs in) on the server, then goes to first-time setup or the dashboard */
   const onSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (busy || !ready) return;
     sentForm.current = true;
+    setFormErr(null);
     let valid = loginValid;
     if (tab === "create") {
       const found = check();
@@ -295,7 +317,6 @@ export function SignupForm({ initialTab = "create" }: { initialTab?: Tab } = {})
     const phone = savedMobile(form.phone);
     if (valid && tab === "create") {
       setBusy(true);
-      setFormErr(null);
       let r: Awaited<ReturnType<typeof createAccount>> | "cancel" = await createAccount({ email, name, phone, password: form.password, lang });
       if (r === "code") {
         r = await askCode("signup", email);
@@ -338,7 +359,7 @@ export function SignupForm({ initialTab = "create" }: { initialTab?: Tab } = {})
         document.getElementById("s-password")?.focus();
         return;
       }
-      goTo = afterSignIn();
+      goTo = await afterSignIn();
     }
     if (valid) enter(tab, { name, email, phone }, goTo);
   };
@@ -351,31 +372,12 @@ export function SignupForm({ initialTab = "create" }: { initialTab?: Tab } = {})
       if (kind === "create") {
         /* A new account starts from the starter template (the default design). The tour was ended before this page
            could sign up (see above), so this is his real store. */
-        resetToStarterDesign();
-        sessionStorage.setItem("seen-account-phone", p.phone);
+        void refreshTemplate(true);
+        pageTab.setItem("seen-account-phone", p.phone);
         /* Never the password, only what the settings page can show. */
-        sessionStorage.setItem("seen-account-profile", JSON.stringify({ name: p.name, email: p.email, phone: p.phone }));
-        /* The number he registered with is the starting contact number of his store, until he changes it in setup or the
-           designer. His own name is the account's name only: the store name starts empty in setup, for him to type. */
-        const prev = loadSetup();
-        if (!prev?.phone) {
-          saveSetup({
-            name: prev?.name ?? "",
-            description: prev?.description ?? "",
-            color: prev?.color ?? "#ae72ff",
-            phone: prev?.phone || p.phone,
-            slug: prev?.slug ?? "",
-            done: prev?.done ?? Array.from({ length: SETUP_STEPS }, () => false),
-            pickup: prev?.pickup,
-            logo: prev?.logo,
-            product: prev?.product ?? null,
-            shipping: prev?.shipping ?? null,
-            /* a new store takes no way to pay until he turns one on (setup or Delivery options); an older one keeps its choice */
-            pays: prev ? prev.pays : [],
-          });
-        }
+        pageTab.setItem("seen-account-profile", JSON.stringify({ name: p.name, email: p.email, phone: p.phone }));
       }
-      else sessionStorage.removeItem("seen-account-phone");
+      else pageTab.removeItem("seen-account-phone");
     } catch {
       /* storage unavailable: setup just won't offer the registered number */
     }
@@ -411,12 +413,12 @@ export function SignupForm({ initialTab = "create" }: { initialTab?: Tab } = {})
     if (r === "suspended") return router.push(SUSPENDED_PATH);
     if (r !== "ok") return back();
     try {
-      sessionStorage.removeItem("seen-account-phone");
+      pageTab.removeItem("seen-account-phone");
       sessionStorage.setItem("seen-signed-in", "1");
     } catch {
       /* storage unavailable */
     }
-    router.push(tour ? "/demo" : afterSignIn());
+    router.push(tour ? "/demo" : await afterSignIn());
   };
 
   const creating = tab === "create";
@@ -467,6 +469,7 @@ export function SignupForm({ initialTab = "create" }: { initialTab?: Tab } = {})
                 title={w.confirmTitle}
                 to={codeStep.to}
                 sent={codeStep.sent}
+                long={signupCodeLong}
                 backLabel={w.changeDetails}
                 onSubmit={async (code) => {
                   const r = await signupCode(code);
@@ -533,6 +536,7 @@ export function SignupForm({ initialTab = "create" }: { initialTab?: Tab } = {})
             />
           ) : (
           <>
+          <div ref={hold} className="flex flex-col">
           {/* the page's own heading for readers and search engines; the tabs below already say it on screen */}
           <h1 className="sr-only">{c.tabs[tab]}</h1>
           {/* switching between Sign in and Create account glides (owner, 18 Dec 2026: "should have nice switching"): the
@@ -548,7 +552,7 @@ export function SignupForm({ initialTab = "create" }: { initialTab?: Tab } = {})
                 key={id}
                 role="tab"
                 aria-selected={tab === id}
-                onClick={() => setTab(id)}
+                onClick={() => changeTab(id)}
                 className={`relative h-12 text-sm font-semibold transition-colors ${tab === id ? "text-fg" : "text-muted hover:text-fg"}`}
               >
                 {c.tabs[id]}
@@ -574,7 +578,7 @@ export function SignupForm({ initialTab = "create" }: { initialTab?: Tab } = {})
                   <input id="s-name" maxLength={ACCOUNT_LIMITS.name * 2} value={form.name} onChange={set("name")} placeholder={c.fullNamePh} autoComplete="name" aria-required aria-invalid={!!errors.name} className={`${inputClass} ps-11 ${errors.name ? bad : ""}`} />
                 </Field>
                 <Field label={c.email} icon={icons.mail} error={er("email")}>
-                  <input id="s-email" type="email" maxLength={254} value={form.email} onChange={set("email")} placeholder={c.emailPh} autoComplete="email" aria-required aria-invalid={!!errors.email} className={`${inputClass} ps-11 ${errors.email ? bad : ""}`} />
+                  <input id="s-email" type="email" maxLength={EMAIL_MAX} value={form.email} onChange={set("email")} placeholder={c.emailPh} autoComplete="email" aria-required aria-invalid={!!errors.email} className={`${inputClass} ps-11 ${errors.email ? bad : ""}`} />
                 </Field>
                 <Field label={c.phone} error={er("phone")}>
                   <span dir="ltr" className={`flex h-12 items-center overflow-hidden rounded-xl border border-control bg-card text-sm transition focus-within:border-primary focus-within:ring-2 focus-within:ring-primary/25 ${errors.phone ? "!border-rose-500 focus-within:!ring-rose-500/25" : ""}`}>
@@ -600,7 +604,7 @@ export function SignupForm({ initialTab = "create" }: { initialTab?: Tab } = {})
             ) : (
               <>
                 <Field label={c.loginId} icon={icons.user} error={er("loginId")}>
-                  <input id="s-loginId" maxLength={254} value={form.loginId} onChange={set("loginId")} placeholder={c.loginIdPh} autoComplete="username" aria-required aria-invalid={!!errors.loginId} className={`${inputClass} ps-11 ${errors.loginId ? bad : ""}`} />
+                  <input id="s-loginId" maxLength={EMAIL_MAX} value={form.loginId} onChange={set("loginId")} placeholder={c.loginIdPh} autoComplete="username" aria-required aria-invalid={!!errors.loginId} className={`${inputClass} ps-11 ${errors.loginId ? bad : ""}`} />
                 </Field>
                 {passwordField}
                 <div>
@@ -625,7 +629,7 @@ export function SignupForm({ initialTab = "create" }: { initialTab?: Tab } = {})
             {tab === "login" && (
               <p className="text-center text-xs text-muted">
                 {lang === "ar" ? "ليس لديك حساب؟" : "Don't have an account?"}{" "}
-                <button type="button" onClick={() => setTab("create")} className="font-semibold text-primary underline-offset-2 hover:underline">
+                <button type="button" onClick={() => changeTab("create")} className="font-semibold text-primary underline-offset-2 hover:underline">
                   {lang === "ar" ? "أنشئ حسابًا" : "Create one"}
                 </button>
               </p>
@@ -679,13 +683,14 @@ export function SignupForm({ initialTab = "create" }: { initialTab?: Tab } = {})
             onClick={() =>
               out.start(() => {
                 try {
-                  sessionStorage.removeItem("seen-account-phone");
+                  pageTab.removeItem("seen-account-phone");
                   sessionStorage.setItem("seen-signed-in", "1");
                 } catch {
                   /* ignore */
                 }
                 /* after the log out above, which ends any guest mode before it: this one starts now */
                 startGuest();
+                sendAgain();
                 router.push(tour ? "/demo" : "/onboarding");
               })
             }
@@ -693,6 +698,7 @@ export function SignupForm({ initialTab = "create" }: { initialTab?: Tab } = {})
           >
             {c.guest}
           </button>
+          </div>
           {out.dialog}
           </>
           )}

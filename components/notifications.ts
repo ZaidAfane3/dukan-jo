@@ -1,11 +1,18 @@
+import { countNum, spanText, arForm } from "./arCount";
+import { merchantCall } from "./merchantApi";
+import { onAccountChange } from "./accountChange";
 import { content, type Lang } from "./content";
 import { demoActive, signedInAs } from "./demoSandbox";
+import { pageTab } from "./pageStorage";
 import { bounceIfSuspended } from "./suspended";
-import { merchantMoney } from "./moneyText";
+import { jodText, MERCHANT_MONEY } from "./moneyText";
+import { dateText } from "./jordanTime";
+import { howPaid } from "./orderWords";
 
 /* The bell's list. Two sources, shown as one list:
    - this browser session: pages add to it when something happens here (a task is finished, a coupon is created, ...).
-     Kept in sessionStorage; nothing leaves the browser.
+     Kept in sessionStorage; nothing leaves the browser. What names an order, a customer or a code of a signed-in store is
+     kept in no storage at all (HERE_ONLY): it goes when the page loads again.
    - the server, when a merchant is signed in (never in the tour): what Bastah sent this shop (a ticket answered, a
      paper checked, a payment received, ... see server/notify.ts) and Bastah's announcements meant for it. Fetched
      from /api/notifications when the bell opens and every minute while the page is in view; read marks go back to the
@@ -14,9 +21,9 @@ import { merchantMoney } from "./moneyText";
 /* remindAllSent: «ذكّر الكل» / "Remind all" sent reminders ({n}: how many carts) */
 export type LocalKind = "taskDone" | "couponCreated" | "reminderSent" | "remindAllSent" | "ticketCreated" | "orderCreated";
 /* supportViewed is no longer sent ("Log in as merchant" was removed on 2026-11-16); kept so older messages still read */
-export type ServerKind =
+type ServerKind =
   | "ticketReplied" | "ticketStatus" | "documentStatus" | "shopSuspended" | "shopReactivated"
-  | "paymentReceived" | "supportViewed" | "announcement" | "orderPlaced" | "shipDelivered" | "shipFailed" | "shipCityGone" | "payOff" | "twoStepOff" | "twoStepOn" | "lowStock" | "outOfStock" | "campaignStopped" | "storeBusy" | "commissionConfirmed" | "commissionRejected" | "objectionAnswered" | "contactMessage";
+  | "paymentReceived" | "supportViewed" | "announcement" | "orderPlaced" | "shipDelivered" | "shipFailed" | "shipCityGone" | "payOff" | "twoStepOff" | "twoStepOn" | "lowStock" | "outOfStock" | "campaignStopped" | "storeBusy" | "contactMessage" | "freeUsed" | "freePaused" | "planEnding" | "planLate" | "planPaused" | "returnRequested";
 export type NotificationKind = LocalKind | ServerKind;
 
 /** Which filter tab a notification belongs to (matches the tab order in content.ts). */
@@ -44,10 +51,13 @@ export const NOTIFICATION_TAB: Record<NotificationKind, 1 | 2 | 3 | 4 | 5> = {
   outOfStock: 1, /* an order took a product's last piece */
   campaignStopped: 1, /* Bastah stopped one of his marketing campaigns */
   contactMessage: 5, /* a visitor wrote from his store's contact form (Store activity) */
+  freeUsed: 1, /* his last free order came: he has some days to choose a plan */
+  returnRequested: 2, /* a customer asked to return products of an order (Orders) */
+  freePaused: 1, /* those days ended with no plan: new orders are paused */
+  planEnding: 1, /* his plan ends soon, its paid time ended, or new orders paused for it */
+  planLate: 1,
+  planPaused: 1,
   storeBusy: 1, /* his store took as many orders as it can in an hour: new customers are asked to try again */
-  commissionConfirmed: 4, /* Bastah confirmed the commission he paid (Payments) */
-  commissionRejected: 4, /* Bastah could not confirm it */
-  objectionAnswered: 4, /* Bastah answered his objection to the commission */
   supportViewed: 1,
   announcement: 1,
 };
@@ -66,25 +76,36 @@ export type AppNotification = {
 const KEY = "seen-notifications";
 const EVENT = "seen-notifications";
 
+const HERE_ONLY: readonly NotificationKind[] = ["orderCreated", "couponCreated"];
+let hereOnly: AppNotification[] = [];
+
 function localList(): AppNotification[] {
   try {
-    const raw = sessionStorage.getItem(KEY);
+    const raw = pageTab.getItem(KEY);
     /* the old local welcome is now an announcement from Diwan: one saved before has no words any more, so it is left out */
-    return raw ? (JSON.parse(raw) as AppNotification[]).filter((n) => (n.kind as string) !== "welcome") : [];
+    const kept = raw ? (JSON.parse(raw) as AppNotification[]).filter((n) => (n.kind as string) !== "welcome") : [];
+    return hereOnly.length ? [...hereOnly, ...kept].sort((a, b) => b.ts - a.ts) : kept;
   } catch {
-    return [];
+    return hereOnly;
   }
 }
 
 /* ---------------- from the server ---------------- */
 
-const SERVER_KINDS = new Set<string>(["ticketReplied", "ticketStatus", "documentStatus", "shopSuspended", "shopReactivated", "paymentReceived", "supportViewed", "announcement", "orderPlaced", "shipDelivered", "shipFailed", "shipCityGone", "payOff", "twoStepOff", "twoStepOn", "lowStock", "outOfStock", "campaignStopped", "storeBusy", "commissionConfirmed", "commissionRejected", "objectionAnswered", "contactMessage"]);
+const SERVER_KINDS = new Set<string>(["ticketReplied", "ticketStatus", "documentStatus", "shopSuspended", "shopReactivated", "paymentReceived", "supportViewed", "announcement", "orderPlaced", "shipDelivered", "shipFailed", "shipCityGone", "payOff", "twoStepOff", "twoStepOn", "lowStock", "outOfStock", "campaignStopped", "storeBusy", "freeUsed", "freePaused", "planEnding", "planLate", "planPaused", "contactMessage", "returnRequested"]);
 let serverList: AppNotification[] = [];
 /* the server's list has been answered at least once since the page loaded (an empty answer counts) */
 let serverAnswered = false;
 let loading: Promise<void> | null = null;
 /* a request asked for after the one on its way (refreshServerNotifications `again`) */
 let again: Promise<void> | null = null;
+/* another account: the list of the one before goes, and a request still on its way for it is not used */
+onAccountChange(() => {
+  serverList = hereOnly = [];
+  serverAnswered = false;
+  loading = again = null;
+  changed();
+});
 
 /* a notice as the server sends it (GET /api/notifications, GET /api/notifications/<id>) */
 type ServerItem = { id: string; kind: string; params: Record<string, unknown>; ts: number; read: boolean };
@@ -115,18 +136,23 @@ const changed = () => window.dispatchEvent(new Event(EVENT));
 export function refreshServerNotifications(o: { again?: boolean } = {}): Promise<void> {
   if (!serverMode()) return Promise.resolve();
   if (o.again && loading) {
+    const who = signedInAs();
     again ??= loading.then(() => {
+      if (signedInAs() !== who) return;
       again = null;
       return refreshServerNotifications();
     });
     return again;
   }
-  loading ??= fetch("/api/notifications", { credentials: "same-origin", cache: "no-store" })
+  if (loading) return loading;
+  const mine: Promise<void> = fetch("/api/notifications", { credentials: "same-origin", cache: "no-store" })
     .then(async (r) => {
+      if (loading !== mine) return;
       /* signed out while the page was open: if Bastah suspended the store, the merchant is shown why */
       if (r.status === 401) void bounceIfSuspended();
       if (!r.ok) return;
       const j = (await r.json()) as { items?: ServerItem[] };
+      if (loading !== mine) return;
       serverList = (j.items ?? []).filter((x) => SERVER_KINDS.has(x.kind)).map(fromServer);
       serverAnswered = true;
       changed();
@@ -135,9 +161,10 @@ export function refreshServerNotifications(o: { again?: boolean } = {}): Promise
       /* offline: the bell keeps what it has */
     })
     .finally(() => {
-      loading = null;
+      if (loading === mine) loading = null;
     });
-  return loading;
+  loading = mine;
+  return mine;
 }
 
 /** One message from the store's contact form by its server id (digits), for its email's "Reply in Bastah" link when
@@ -157,15 +184,8 @@ export async function fetchContactNotice(id: string): Promise<AppNotification | 
 
 /* (in parts of up to 100 ids, what the server takes at once: "mark all as read" may hold more) */
 function markServer(body: { ids: string[] }) {
-  for (let i = 0; i < body.ids.length; i += 100)
-    fetch("/api/notifications/read", {
-      method: "POST",
-      credentials: "same-origin",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ ids: body.ids.slice(i, i + 100) }),
-    }).catch(() => {
-      /* offline: it shows as unread again on the next fetch */
-    });
+  /* (offline: it shows as unread again on the next fetch) */
+  for (let i = 0; i < body.ids.length; i += 100) void merchantCall("/api/notifications/read", "POST", { ids: body.ids.slice(i, i + 100) }, { fresh: true });
 }
 
 /* ---------------- the list ---------------- */
@@ -184,9 +204,12 @@ export function getNotifications(): AppNotification[] {
 /** The live announcements from the server that are not read yet (the dashboard shows those with a banner) */
 export const unreadAnnouncements = () => serverList.filter((n) => n.kind === "announcement" && !n.read);
 
-function save(list: AppNotification[]) {
+function save(all: AppNotification[]) {
+  const list = all.slice(0, 50);
+  const here = (n: AppNotification) => serverMode() && HERE_ONLY.includes(n.kind);
+  hereOnly = list.filter(here);
   try {
-    sessionStorage.setItem(KEY, JSON.stringify(list.slice(0, 50)));
+    pageTab.setItem(KEY, JSON.stringify(list.filter((n) => !here(n))));
   } catch {
     /* storage unavailable: notifications just won't persist */
   }
@@ -225,14 +248,10 @@ export function markAllRead() {
   save(localList().map((n) => ({ ...n, read: true })));
 }
 
-/** Run a callback whenever the list changes (from this page or another tab). */
+/** Run a callback whenever the list changes. */
 export function onNotificationsChange(callback: () => void): () => void {
   window.addEventListener(EVENT, callback);
-  window.addEventListener("storage", callback);
-  return () => {
-    window.removeEventListener(EVENT, callback);
-    window.removeEventListener("storage", callback);
-  };
+  return () => window.removeEventListener(EVENT, callback);
 }
 
 /* ---------------- wording ---------------- */
@@ -250,14 +269,16 @@ export function notificationLink(item: AppNotification): string | null {
   if (item.kind === "twoStepOff" || item.kind === "twoStepOn") return "/settings#two-step";
   /* a product running low or out: Products opens it, where he adds stock */
   if ((item.kind === "lowStock" || item.kind === "outOfStock") && /^-?\d+$/.test(item.params.id ?? "")) return `/products?open=${item.params.id}`;
+  /* an order from his own store preview, kept in this browser: Orders opens it */
+  if (item.kind === "orderCreated" && /^\d+$/.test(item.params.id ?? "")) return `/orders?open=${item.params.id}`;
+  if (item.kind === "reminderSent" || item.kind === "remindAllSent") return "/marketing/abandoned-carts";
+  if (item.kind === "couponCreated") return "/marketing/discounts";
   /* one of his campaigns was stopped: his campaigns, where it shows as stopped */
   if (item.kind === "campaignStopped") return "/marketing/campaigns";
   /* his store was turning customers away for an hour's worth of orders: Orders, where they all are */
   if (item.kind === "storeBusy") return "/orders";
-  /* his commission payment was confirmed or not: his Wallet, where what he owes and the reason show */
-  if (item.kind === "commissionConfirmed" || item.kind === "commissionRejected") return "/wallet";
-  /* his objection to the commission was answered: his Wallet, with the case's stub open (each order's answer) */
-  if (item.kind === "objectionAnswered") return "/wallet/objection";
+  if (item.kind === "returnRequested") return "/orders/returns";
+  if (["freeUsed", "freePaused", "planEnding", "planLate", "planPaused"].includes(item.kind)) return "/settings#plan";
   /* "Support ticket #1008 was created": Support, with that ticket open when it was sent to Bastah */
   if (item.kind === "ticketCreated") {
     const n = /^#(\d+)$/.exec(item.params.id ?? "")?.[1];
@@ -270,9 +291,7 @@ export function notificationLink(item: AppNotification): string | null {
     form (content.ts notifications.remindAllSent; in Arabic سلة واحدة, سلتين, 3 to 10 سلات, 11 and up سلة) */
 function remindAllText(n: number, lang: Lang): string {
   const w = content[lang].notifications.remindAllSent;
-  const rest = n % 100;
-  const t = n === 1 ? w.one : n === 2 ? w.two : rest >= 3 && rest <= 10 ? w.few : w.many;
-  return t.split("{n}").join(String(n));
+  return w[arForm(n)].split("{n}").join(countNum(n));
 }
 
 /** The text of a notification from the server, in the merchant's language (content.ts, notifications.server), and of
@@ -288,7 +307,7 @@ export function serverNotificationText(item: AppNotification, lang: Lang): strin
   const note = p.note ? `${w.sep}${iso(p.note)}` : "";
   /* an amount the server sent ("14.475", or "22.000" in older notices) written as on the merchant's other pages ("14.475",
      "22.00") */
-  const amount = (v: string | undefined) => iso(v !== undefined && /^\d+(\.\d+)?$/.test(v) ? merchantMoney(Number(v)) : v ?? "");
+  const amount = (v: string | undefined) => iso(v !== undefined && /^\d+(\.\d+)?$/.test(v) ? jodText(Number(v), lang, MERCHANT_MONEY) : v ?? "");
   switch (item.kind) {
     case "remindAllSent":
       return remindAllText(Math.max(0, Math.floor(Number(p.n) || 0)), lang);
@@ -309,8 +328,8 @@ export function serverNotificationText(item: AppNotification, lang: Lang): strin
     case "supportViewed":
       return w.supportViewed;
     case "orderPlaced": {
-      /* how it is paid: cash on delivery (or on pickup), or waiting for a card or CliQ payment; nothing in older notices */
-      const how = p.pay === "cash" ? w.orderHow[p.fulfil === "pickup" ? "pickup" : "cash"] : p.pay === "card" || p.pay === "cliq" ? w.orderHow[p.pay] : "";
+      /* how it is paid: cash on delivery (on pickup, or just cash with nothing to deliver), or waiting for a card or CliQ payment; nothing in older notices */
+      const how = howPaid(p.pay, p.fulfil, lang);
       return fill(w.orderPlaced, { total: amount(p.total), how: how ? `${lang === "ar" ? "، " : ", "}${how}` : "" });
     }
     case "shipDelivered":
@@ -331,18 +350,29 @@ export function serverNotificationText(item: AppNotification, lang: Lang): strin
       return fill(w.outOfStock);
     case "campaignStopped":
       return fill(w.campaignStopped);
-    case "commissionConfirmed":
-      return fill(w.commissionConfirmed, { amount: amount(p.amount) });
-    case "commissionRejected":
-      return fill(w.commissionRejected, { reason: p.reason ? `${w.sep}${iso(p.reason)}` : "" });
-    case "objectionAnswered":
-      return fill(p.result === "accepted" ? w.objectionAccepted : p.result === "partly" ? w.objectionPartly : w.objectionRejected);
     case "contactMessage":
       /* who wrote and how to reach him; the message itself shows under it (DashboardBar body) */
       return fill(w.contactMessage, { contact: p.subject ? `${w.sep}${iso(p.subject)}` : "" });
+    case "freeUsed": {
+      const days = Number(p.days) || 0;
+      return fill(w.freeUsed, { orders: p.orders ?? "", days: spanText(days, "day", lang, { subject: true, alone: true }) });
+    }
+    case "returnRequested":
+      return fill(w.returnRequested);
+    case "freePaused":
+      return w.freePaused;
+    case "planEnding":
+    case "planLate": {
+      const day = (d: unknown) => dateText(String(d ?? ""), lang, "dayMonth");
+      const stops = p.stops ? w.planStops.replace("{date}", day(p.stops)) : "";
+      const days = Number(p.days) || 0;
+      return (item.kind === "planLate" ? w.planLate : days === 0 ? w.planEndsToday : w.planEnding).replace("{date}", day(p.until)) + stops;
+    }
+    case "planPaused":
+      return w.planPaused;
     case "storeBusy":
       /* the limit as a number with its thousands comma ("1,000"); 1,000 in a notice that somehow has none */
-      return fill(w.storeBusy, { max: (Number(p.max) || 1000).toLocaleString("en-US") });
+      return fill(w.storeBusy, { max: countNum(Number(p.max) || 1000) });
     default:
       return "";
   }

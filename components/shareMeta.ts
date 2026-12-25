@@ -7,10 +7,10 @@ import type { Metadata } from "next";
    - A store, and each of its products: a card drawn for that store (app/[slug]/og.png/route.tsx).
    Addresses are relative: the root layout's metadataBase makes them absolute on the site's address. */
 
-export const DUKKAN_CARD = { url: "/opengraph-image.png", width: 1200, height: 630, alt: "بسطة: متجرك الإلكتروني، جاهز في دقائق" };
+const BASTAH_CARD = { url: "/opengraph-image.png", width: 1200, height: 630, alt: "بسطة: متجرك الإلكتروني، جاهز في دقائق" };
 
 export function shareMeta(o: { title: string; description: string; url: string; image?: { url: string; width: number; height: number; alt: string }; siteName?: string; locale?: "ar_JO" | "en_US" }): Pick<Metadata, "openGraph" | "twitter"> {
-  const image = o.image ?? DUKKAN_CARD;
+  const image = o.image ?? BASTAH_CARD;
   return {
     openGraph: {
       type: "website",

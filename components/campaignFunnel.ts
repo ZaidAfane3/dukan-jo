@@ -1,6 +1,8 @@
+import { ratePercent, wholePercent } from "./storeNumbers";
+
 /* The funnel on a sent campaign's card (components/Campaigns.tsx, components/campaignsList.css): one SVG path, 720 by 64,
    a ribbon that narrows from everyone it was sent to, to those who opened it, to those who clicked. The owner's
-   cmFunnelPath of 19 Dec 2026 (Downloads/Bastah-campaigns-prompt.md section 6), as written. opened and clicked are
+   cmFunnelPath of 19 Dec 2026, as written. opened and clicked are
    percentages (38 and 4.1, not 0.38); the thin end never goes below 5 units, so a very small "Clicked" stays visible. */
 export function cmFunnelPath(opened: number, clicked: number): string {
   const W = 720, H = 64, c = H / 2;
@@ -18,7 +20,4 @@ export function cmFunnelPath(opened: number, clicked: number): string {
 }
 
 /* a share of the readers as the cards write it: whole at 10% and above (38), one decimal below (4.1) */
-export const sharePct = (part: number, whole: number) => {
-  const p = (part / whole) * 100;
-  return p >= 10 ? Math.round(p) : Math.round(p * 10) / 10;
-};
+export const sharePct = (part: number, whole: number) => (part * 10 >= whole ? wholePercent(part, whole) : ratePercent(part, whole));

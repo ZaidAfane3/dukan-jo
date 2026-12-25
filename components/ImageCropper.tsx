@@ -9,8 +9,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { cropBox, cropPicture, fitZoom, type Crop } from "./designer/image";
-import { holdPictureSaves } from "./serverSync";
-import { DitherScan } from "./DitherUpload";
+import { cancelCut, inCut, newHand, openCut } from "./designer/hand";
 
 type Lang = "en" | "ar";
 export type CropShape = "square" | "wide" | "tall" | "original";
@@ -48,7 +47,6 @@ export function ImageCropper({
   onDone,
   onCancel,
   onLive,
-  scan = false,
   popup = false,
   start,
   zoom = true,
@@ -67,9 +65,6 @@ export function ImageCropper({
   onCancel: () => void;
   /* the picture as it is cut right now (smaller, to stay quick), to show it in its real place while he crops */
   onLive?: (url: string) => void;
-  /* a picture just chosen: it arrives in the frame as a dither scan (components/DitherUpload.tsx), with the zoom and turn
-     already there, so nothing changes size when it ends */
-  scan?: boolean;
   /* inside the product form's «قصّ الصورة» pop-up (the mock-up): the shapes as one rounded bar, the frame on a checkered
      stage, zoom with a quarter turn and Reset under it (no turn slider or degrees box), then Cancel and Done */
   popup?: boolean;
@@ -91,25 +86,21 @@ export function ImageCropper({
   const fills = type === "image/jpeg";
   const [crop, setCrop] = useState<Crop>(() => (before ? { ...before.crop, zoom: !zoom ? 1 : fills ? Math.max(1, before.crop.zoom) : before.crop.zoom } : { x: 0, y: 0, zoom: 1 }));
   const [busy, setBusy] = useState(false);
-  /* while a just-chosen picture arrives as a dither scan, nothing can be moved, zoomed, turned or used yet (only Cancel) */
-  const [scanning, setScanning] = useState(() => scan && !before);
-  const off = "disabled:cursor-not-allowed disabled:opacity-50";
-  /* never locked for long, even if the scan could not play */
-  useEffect(() => {
-    if (!scanning) return;
-    const t = setTimeout(() => setScanning(false), 4000);
-    return () => clearTimeout(t);
-  }, [scanning]);
   const grab = useRef<{ px: number; py: number; x: number; y: number } | null>(null);
   const live = useRef(onLive);
   live.current = onLive;
-  /* each cut shown while he works must not be sent to the server as a file: the save waits until he is done */
-  useEffect(() => holdPictureSaves(), []);
+  /* the page's newest answer to "Done": what he changed while the last cut was drawn stays */
+  const done = useRef(onDone);
+  done.current = onDone;
+  /* the whole cut is one Undo step in the designer, and Cancel leaves none (designer/hand.ts) */
+  const [hand] = useState(newHand);
+  useEffect(() => openCut(hand), [hand]);
+  const cancel = () => cancelCut(hand, onCancel);
 
   useEffect(() => {
     const img = new Image();
     img.onload = () => setSize({ w: img.naturalWidth || 1, h: img.naturalHeight || 1 });
-    img.onerror = onCancel;
+    img.onerror = cancel;
     img.src = src;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [src]);
@@ -138,7 +129,7 @@ export function ImageCropper({
         again.current = false;
         const { crop: c, shape: sh } = latest.current;
         const url = await cropPicture(src, sh === "original" ? size.w / size.h : RATIO[sh], c, Math.min(out, 320), type);
-        if (open.current && url) live.current?.(url);
+        if (open.current && url) inCut(hand, () => live.current?.(url));
       } while (again.current && open.current);
       drawing.current = false;
       /* once his hand stops, the store gets the picture at its full size, so leaving without pressing Done keeps it sharp */
@@ -149,11 +140,11 @@ export function ImageCropper({
         void cropPicture(src, sh === "original" ? size.w / size.h : RATIO[sh], c, out, type).then((url) => {
           if (!open.current || !url || drawing.current) return;
           remember(url, { src, shape: sh, crop: c });
-          live.current?.(url);
+          inCut(hand, () => live.current?.(url));
         });
       }, 400);
     })();
-  }, [size, shape, crop, src, out, type]);
+  }, [size, shape, crop, src, out, type, hand]);
 
   if (!size) return null;
   const ratio = shape === "original" ? size.w / size.h : RATIO[shape];
@@ -170,10 +161,12 @@ export function ImageCropper({
   const use = async () => {
     setBusy(true);
     const url = await cropPicture(src, ratio, crop, out, type);
+    /* cancelled, or its card removed, while the last cut was drawn: nothing is put in place */
+    if (!open.current) return;
     setBusy(false);
     if (url) {
       remember(url, { src, shape, crop });
-      onDone(url);
+      inCut(hand, () => done.current(url));
     }
   };
 
@@ -187,11 +180,10 @@ export function ImageCropper({
         width: `min(100%, 16rem, ${Math.max(ratio, 0.01) * 16}rem)`,
         aspectRatio: `${ratio}`,
         borderRadius: round ? "999px" : "10px",
-        cursor: scanning ? "progress" : grab.current ? "grabbing" : "grab",
+        cursor: grab.current ? "grabbing" : "grab",
         background: "repeating-conic-gradient(#e5e7eb 0% 25%, #fff 0% 50%) 50% / 16px 16px",
       }}
       onPointerDown={(e) => {
-        if (scanning) return;
         e.currentTarget.setPointerCapture(e.pointerId);
         grab.current = { px: e.clientX, py: e.clientY, x: box.x, y: box.y };
       }}
@@ -204,7 +196,6 @@ export function ImageCropper({
       onPointerUp={() => (grab.current = null)}
       onPointerCancel={() => (grab.current = null)}
       onKeyDown={(e) => {
-        if (scanning) return;
         const step = e.shiftKey ? 10 : 2;
         const move: Record<string, [number, number]> = { ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -step], ArrowDown: [0, step] };
         const m = move[e.key];
@@ -217,7 +208,6 @@ export function ImageCropper({
     >
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img src={src} alt="" draggable={false} className="pointer-events-none absolute max-w-none" style={{ left: `${box.left}%`, top: `${box.top}%`, width: `${box.width}%`, height: `${box.height}%`, rotate: `${r}deg` }} />
-      {scan && !before && <DitherScan src={src} onDone={() => setScanning(false)} />}
     </div>
   );
 
@@ -225,23 +215,22 @@ export function ImageCropper({
     return (
       <div className="min-w-0 max-w-full" data-cropper>
         <p className="mt-1 text-[12.5px] leading-relaxed text-muted">{hint}</p>
-        {/* PARITY: use Pill (the gliding pill between the shapes) */}
         <div role="radiogroup" aria-label={w.shape} className="mt-3 inline-flex flex-wrap gap-0.5 rounded-full bg-dk-soft p-[3px]">
           {shapes.map((s) => (
-            <button key={s} type="button" role="radio" aria-checked={s === shape} disabled={scanning} onClick={() => { setShape(s); setCrop({ x: 0, y: 0, zoom: 1 }); }} className={`rounded-full px-[13px] py-1.5 text-[12.5px] transition-colors duration-200 ${off} ${s === shape ? "bg-white font-semibold text-fg shadow-[0_1px_2px_rgb(var(--dark)/.12)]" : "text-muted"}`}>
+            <button key={s} type="button" role="radio" aria-checked={s === shape} onClick={() => { setShape(s); setCrop({ x: 0, y: 0, zoom: 1 }); }} className={`rounded-full px-[13px] py-1.5 text-[12.5px] transition-colors duration-200 ${s === shape ? "bg-white font-semibold text-fg shadow-[0_1px_2px_rgb(var(--dark)/.12)]" : "text-muted"}`}>
               {w[s]}
             </button>
           ))}
         </div>
         <div className="mt-3 grid min-h-[250px] place-items-center rounded-[18px] p-[18px]" style={{ background: "repeating-conic-gradient(rgb(var(--dk-soft)) 0 25%, #fff 0 50%) 0 0 / 18px 18px" }}>{frame}</div>
-        <div className={`mt-3.5 flex flex-wrap items-center gap-3 ${scanning ? "opacity-50" : ""}`}>
+        <div className="mt-3.5 flex flex-wrap items-center gap-3">
           {zoom && (
             <label className="flex min-w-[180px] flex-1 items-center gap-2 text-[12.5px] font-semibold">
               {w.zoom}
-              <input type="range" min={Math.round(minZoom * 100)} max={400} value={Math.round(crop.zoom * 100)} onChange={(e) => set({ ...crop, zoom: Number(e.target.value) / 100 })} disabled={scanning} aria-label={w.zoom} className="min-w-0 flex-1 accent-ink" />
+              <input type="range" min={Math.round(minZoom * 100)} max={400} value={Math.round(crop.zoom * 100)} onChange={(e) => set({ ...crop, zoom: Number(e.target.value) / 100 })} aria-label={w.zoom} className="min-w-0 flex-1 accent-ink" />
             </label>
           )}
-          <button type="button" disabled={scanning} onClick={() => turn(r + 90)} className="inline-flex items-center gap-1.5 rounded-full border border-dk-line bg-white px-3 py-1.5 text-xs font-semibold transition hover:border-dk-ink-2">
+          <button type="button" onClick={() => turn(r + 90)} className="inline-flex items-center gap-1.5 rounded-full border border-dk-line bg-white px-3 py-1.5 text-xs font-semibold transition hover:border-dk-ink-2">
             {/* the turn icon, two-tone (the icon rule) */}
             <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="var(--icon-line)" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
               <circle cx="12" cy="12" r="9" fill="var(--icon-tint)" stroke="none" />
@@ -252,9 +241,8 @@ export function ImageCropper({
           <button type="button" onClick={() => setCrop({ x: 0, y: 0, zoom: 1 })} className="text-[12.5px] font-semibold text-primary hover:underline">{w.reset}</button>
         </div>
         <div className="mt-4 flex flex-wrap justify-end gap-2">
-          <button type="button" onClick={onCancel} className="rounded-full border border-dk-line bg-white px-4 py-[9px] text-[13px] font-semibold transition hover:border-dk-ink-2">{w.cancel}</button>
-          {/* PARITY: use the shared ink button */}
-          <button type="button" disabled={busy || scanning} onClick={() => void use()} className="rounded-full bg-btn-ink px-4 py-[9px] text-[13px] font-semibold text-white transition enabled:hover:bg-btn-ink-hover disabled:opacity-50">{busy ? "…" : w.done}</button>
+          <button type="button" onClick={cancel} className="rounded-full border border-dk-line bg-white px-4 py-[9px] text-[13px] font-semibold transition hover:border-dk-ink-2">{w.cancel}</button>
+          <button type="button" disabled={busy} onClick={() => void use()} className="rounded-full bg-btn-ink px-4 py-[9px] text-[13px] font-semibold text-white transition enabled:hover:bg-btn-ink-hover disabled:opacity-50">{busy ? "…" : w.done}</button>
         </div>
       </div>
     );
@@ -265,7 +253,7 @@ export function ImageCropper({
       {shapes.length > 1 && (
         <div role="radiogroup" aria-label={w.shape} className="flex flex-wrap gap-1.5">
           {shapes.map((s) => (
-            <button key={s} type="button" role="radio" aria-checked={s === shape} disabled={scanning} onClick={() => { setShape(s); setCrop({ x: 0, y: 0, zoom: 1 }); }} className={`rounded-lg border px-2.5 py-1 text-xs font-semibold transition ${off} ${s === shape ? "border-ink bg-ink text-onink" : "border-fg/20 hover:bg-soft"}`}>
+            <button key={s} type="button" role="radio" aria-checked={s === shape} onClick={() => { setShape(s); setCrop({ x: 0, y: 0, zoom: 1 }); }} className={`rounded-lg border px-2.5 py-1 text-xs font-semibold transition ${s === shape ? "border-ink bg-ink text-onink" : "border-fg/20 hover:bg-soft"}`}>
               {w[s]}
             </button>
           ))}
@@ -273,27 +261,27 @@ export function ImageCropper({
       )}
       {frame}
       {zoom && (
-        <label className={`flex items-center gap-3 text-xs font-semibold text-fg/80 transition-opacity ${scanning ? "opacity-50" : ""}`}>
+        <label className="flex items-center gap-3 text-xs font-semibold text-fg/80">
           {w.zoom}
-          <input type="range" min={Math.round(minZoom * 100)} max={400} value={Math.round(crop.zoom * 100)} onChange={(e) => set({ ...crop, zoom: Number(e.target.value) / 100 })} disabled={scanning} aria-label={w.zoom} className="h-2 min-w-0 flex-1 accent-primary disabled:cursor-not-allowed" />
+          <input type="range" min={Math.round(minZoom * 100)} max={400} value={Math.round(crop.zoom * 100)} onChange={(e) => set({ ...crop, zoom: Number(e.target.value) / 100 })} aria-label={w.zoom} className="h-2 min-w-0 flex-1 accent-primary disabled:cursor-not-allowed" />
           <span className="w-10 text-end tabular-nums" dir="ltr">{Math.round(crop.zoom * 100)}%</span>
         </label>
       )}
       {/* the turn: a slider, the degrees to type, and a quarter turn at a press */}
-      <div className={`flex items-center gap-3 text-xs font-semibold text-fg/80 transition-opacity ${scanning ? "opacity-50" : ""}`}>
+      <div className="flex items-center gap-3 text-xs font-semibold text-fg/80">
         <span>{w.turn}</span>
-        <input type="range" min={-180} max={180} value={r} onChange={(e) => turn(Number(e.target.value))} disabled={scanning} aria-label={w.turn} className="h-2 min-w-0 flex-1 accent-primary disabled:cursor-not-allowed" />
+        <input type="range" min={-180} max={180} value={r} onChange={(e) => turn(Number(e.target.value))} aria-label={w.turn} className="h-2 min-w-0 flex-1 accent-primary disabled:cursor-not-allowed" />
         <span className="flex items-center rounded-md border border-control pe-1.5" dir="ltr">
-          <input type="number" min={-180} max={180} value={r} onChange={(e) => { const n = Number(e.target.value); if (e.target.value.trim() !== "" && Number.isFinite(n)) turn(n); }} disabled={scanning} aria-label={w.turn} className="w-10 bg-transparent py-1 text-end tabular-nums outline-none [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none" />
+          <input type="number" min={-180} max={180} value={r} onChange={(e) => { const n = Number(e.target.value); if (e.target.value.trim() !== "" && Number.isFinite(n)) turn(n); }} aria-label={w.turn} className="w-10 bg-transparent py-1 text-end tabular-nums outline-none [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none" />
           <span>°</span>
         </span>
-        <button type="button" disabled={scanning} onClick={() => turn(r + 90)} title={w.turn90} aria-label={w.turn90} className="grid h-7 w-7 shrink-0 place-items-center rounded-md border border-fg/15 transition hover:bg-soft disabled:cursor-not-allowed">
+        <button type="button" onClick={() => turn(r + 90)} title={w.turn90} aria-label={w.turn90} className="grid h-7 w-7 shrink-0 place-items-center rounded-md border border-fg/15 transition hover:bg-soft disabled:cursor-not-allowed">
           <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M21 12a9 9 0 1 1-3-6.7L21 8" /><path d="M21 3v5h-5" /></svg>
         </button>
       </div>
       <div className="flex flex-wrap items-center gap-2">
-        <button type="button" disabled={busy || scanning} onClick={() => void use()} className="rounded-lg bg-ink px-4 py-2 text-sm font-semibold text-onink transition hover:bg-deep disabled:opacity-50">{busy ? "…" : onLive ? w.done : w.use}</button>
-        <button type="button" onClick={onCancel} className="rounded-lg border border-fg/20 px-4 py-2 text-sm font-semibold transition hover:bg-soft">{w.cancel}</button>
+        <button type="button" disabled={busy} onClick={() => void use()} className="rounded-lg bg-ink px-4 py-2 text-sm font-semibold text-onink transition hover:bg-deep disabled:opacity-50">{busy ? "…" : onLive ? w.done : w.use}</button>
+        <button type="button" onClick={cancel} className="rounded-lg border border-fg/20 px-4 py-2 text-sm font-semibold transition hover:bg-soft">{w.cancel}</button>
         {(crop.x !== 0 || crop.y !== 0 || crop.zoom !== 1 || r !== 0) && (
           <button type="button" onClick={() => setCrop({ x: 0, y: 0, zoom: 1 })} className="text-sm font-semibold text-primary hover:underline">{w.reset}</button>
         )}

@@ -2,10 +2,9 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { usePrefs } from "./Prefs";
-import { loadSetup } from "./setup";
+import { useKind } from "./store/memory";
 import { StorefrontTheme } from "./storefront/StorefrontTheme";
-import { composeDesign, DEFAULT_THEME_ID, lookOf, previewProducts, themeAddress, type ThemeInfo } from "./themes";
-import { loadConfig } from "./storefront/storage";
+import { DEFAULT_THEME_ID, designWith, previewProducts, themeAddress, type ThemeInfo } from "./themes";
 import { storeAddress } from "./siteAddress";
 import { pictureProps } from "./picture";
 import { Glyph } from "./themeIcons";
@@ -20,8 +19,8 @@ const SPEED = 28; /* px a second, while it scrolls by itself */
     leaves it.
     With `scroll` the picture is a plain scrolling area (the preview window). */
 /* With `sample` the theme is always shown on its own made-up store, never on the store of whoever is looking (Diwan). */
-/* With `still` it is the merchant pages' picture (My themes, the theme store, the payment window: the redesign mock-up,
-   themes-account.js .ta-pic): no browser frame, 18px corners, the top of the page standing still; on hover the page slides
+/* With `still` it is the merchant pages' picture (My themes, the theme store, the payment window: the redesign
+   mock-up): no browser frame, 18px corners, the top of the page standing still; on hover the page slides
    down slowly (7 seconds) and, with `onOpen`, a dark «معاينة» label with an eye fades in at the corner. Pressing it opens
    the preview window. */
 export function ThemePreview({
@@ -51,10 +50,8 @@ export function ThemePreview({
   const box = useRef<HTMLDivElement>(null);
   const [w, setW] = useState(380);
   /* The address of the merchant's own store: his store link (every store lives at Bastah's address) */
-  const [address, setAddress] = useState("");
-  useEffect(() => {
-    setAddress(storeAddress(sample ? themeAddress(theme.id) : loadSetup()?.slug || "your-store"));
-  }, [sample, theme.id]);
+  const setup = useKind("setup", !sample);
+  const address = sample ? storeAddress(themeAddress(theme.id)) : setup.state === "ready" ? storeAddress(setup.value.slug || "your-store") : "";
 
   /* React 18 does not know the inert attribute yet, so it is set by hand */
   const inertRef = useRef<HTMLDivElement>(null);
@@ -187,9 +184,9 @@ export function ThemePreview({
   const config = useMemo(() => {
     if (theme.shot) return null;
     /* A design the merchant saved is shown on his own store (his logo and his products) */
-    if (theme.look && !sample) return composeDesign(loadConfig(), theme.look);
+    if (theme.look && !sample) return theme.build(lang, { samples: false });
     /* Bastah's default design is shown on his own store too, so he sees what going back to it looks like */
-    if (theme.id === DEFAULT_THEME_ID && !sample) return composeDesign(loadConfig(), lookOf(theme.build(lang, { samples: false })));
+    if (theme.id === DEFAULT_THEME_ID && !sample) return designWith(theme, lang);
     const c = theme.build(lang, { samples: true });
     c.identity.logo = { kind: "image", sample: "star", image: "/demo/perfume/logo.png" };
     return c;

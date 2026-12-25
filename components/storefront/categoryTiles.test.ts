@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { SectionConfig } from "./config";
-import { categoryTiles, emptyForCustomers, type PartData, type Sells } from "./sections";
+import { categoryTiles } from "./Banners";
+import { emptyForCustomers, type PartData, type Sells } from "./sections";
 
 /* A theme's category row (settings.auto) has no pictures of its own: on a merchant's store it shows his categories, so the
    check that leaves empty blocks out must not drop it. */

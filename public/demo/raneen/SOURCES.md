@@ -42,7 +42,7 @@ others are CC0.
 | `real-mini-yellow`, `real-mini-yellow-b` | [Yellow Portable Speaker](https://www.shopify.com/stock-photos/photos/yellow-portable-speaker) | Matthew Henry | CC0 1.0 (Burst "Creative Commons Photo") |
 | `real-mini-orange`, `real-mini-orange-b` | [Orange Portable Speaker](https://www.shopify.com/stock-photos/photos/orange-portable-speaker) | Matthew Henry | CC0 1.0 (Burst "Creative Commons Photo") |
 | `real-mini-green` | [Green Portable Speaker](https://www.shopify.com/stock-photos/photos/green-portable-speaker) | Matthew Henry | CC0 1.0 (Burst "Creative Commons Photo") |
-| `real-story` | Made by AI, 25 Dec 2026 | Canva's image generator | made by AI: check that the Canva plan used allows commercial use |
+| `real-story` | [Smart Phone Cases Stack](https://www.shopify.com/stock-photos/photos/smart-phone-cases-stack) | Matthew Henry | CC0 1.0 (Burst "Creative Commons Photo") |
 | `real-cases-row` | [Colorful Cellphone Cases](https://www.shopify.com/stock-photos/photos/colorful-cellphone-cases) | Matthew Henry | CC0 1.0 (Burst "Creative Commons Photo") |
 | `real-cover` | `real-mini-yellow` and `real-shower-blue` together | as above | CC0 1.0 (Burst "Creative Commons Photo") |
 | `real-side-olive` | `real-case-ocean`, `real-case-gold` and `real-case-pink-check` together | as above | CC0 1.0 (Burst "Creative Commons Photo") |
@@ -69,3 +69,12 @@ Our own drawings from the first version of the theme; the real photos took their
 `speaker-sand-b`, `speaker-teal`, `stand`, `stand-b`, `story`, `t-audio`, `t-cases`, `t-chargers`, `t-glass`,
 `t-phones`, `t-repairs`, `t-used`, `t-watches`, `used-a`, `used-a-b`, `used-b`, `used-b-b`, `watch-black`,
 `watch-sand`, `watch-sand-b`
+
+## Made by AI
+
+These pictures were **made by AI** (Canva's image generator, December 2026) from a description in words, and replace the
+earlier ones of the same name, whatever is said about that name above. The people are made up; there is no logo or brand.
+They are used only in the theme's preview, never on a merchant's store. `<name>-new` stands beside a free picture that
+merchants' stores start with. Before publishing: check that the Canva plan used allows commercial use of its AI pictures.
+
+`real-cable-black`, `real-cable-black-b`, `real-cable-gold`, `real-cable-gold-b`, `real-cable-white`, `real-cable-white-b`, `real-case-dots`, `real-case-dots-b`, `real-case-flowers-blue`, `real-case-flowers-blue-b`, `real-case-flowers-red`, `real-case-flowers-red-b`, `real-case-geometric`, `real-case-geometric-b`, `real-case-gold`, `real-case-gold-b`, `real-case-leaves`, `real-case-leaves-b`, `real-case-ocean`, `real-case-ocean-b`, `real-case-pink-check`, `real-case-pink-check-b`, `real-case-pink-paint`, `real-case-pink-paint-b`, `real-cover`, `real-earphones`, `real-earphones-b`, `real-mini-yellow`, `real-mini-yellow-b`, `real-shower-blue`, `real-shower-pink`, `real-side-olive`, `real-side-teal`, `real-slide-speakers`, `real-story`

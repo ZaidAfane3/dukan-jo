@@ -9,6 +9,7 @@
    Ported from the mock-up's reveal-added.js. */
 
 import { useEffect } from "react";
+import { calm } from "./playOnce";
 
 const ADD = /^\s*[+＋]|(^|\s)(add|new)\b|إضاف|أضف|اضف|جديد/i;
 /* not "added items": things that pop up over the page, and the bar around it */
@@ -28,7 +29,6 @@ function isAdd(b: Element | null): b is HTMLElement {
 export function RevealAdded() {
   useEffect(() => {
     const timers: ReturnType<typeof setTimeout>[] = [];
-    const reduced = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     const headerBottom = () => {
       const h = document.querySelector<HTMLElement>("[data-dash-header]");
       return h && getComputedStyle(h).position === "sticky" ? Math.max(0, h.getBoundingClientRect().bottom) : 0;
@@ -86,7 +86,7 @@ export function RevealAdded() {
         const prev = { t: el.style.scrollMarginTop, b: el.style.scrollMarginBottom };
         el.style.scrollMarginTop = `${(underHeader ? headerBottom() : 0) + 16}px`;
         el.style.scrollMarginBottom = "24px";
-        el.scrollIntoView({ block: "nearest", behavior: reduced() ? "auto" : "smooth" });
+        el.scrollIntoView({ block: "nearest", behavior: calm() ? "auto" : "smooth" });
         timers.push(
           setTimeout(() => {
             el.style.scrollMarginTop = prev.t;

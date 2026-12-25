@@ -49,7 +49,7 @@ export function souqConfig(lang: Lang, o: { samples: boolean; storeName?: string
   const sided = (f: string) => photo(`${f}-${lang}`);
   const SHOP = bi("Shop now", "تسوّق الآن");
 
-  c.theme = { ...c.theme, primary: SOUQ_ORANGE, background: "#ffffff", text: SOUQ_INK, titleColor: "", radius: "md", font: "readex", headingFont: "readex", accent: SOUQ_ORANGE, titleStyle: "bold", titleAlign: "start", hairlines: false, spacing: "normal", buttonShape: "soft", saleColor: SOUQ_RED, sectionTitleSize: 30, reveal: true, fx: ["buyPair", "phoneMenu", "ownInk", "squareForms", "twoLineNames", "plainOffers", "lineTabs", "evenWords", "tileCount", "whiteInk", "souq"] };
+  c.theme = { ...c.theme, primary: SOUQ_ORANGE, background: "#ffffff", text: SOUQ_INK, titleColor: "", radius: "md", font: "vazir", headingFont: "vazir", accent: SOUQ_ORANGE, titleStyle: "bold", titleAlign: "start", hairlines: false, spacing: "normal", buttonShape: "soft", saleColor: SOUQ_RED, sectionTitleSize: 30, reveal: true, fx: ["buyPair", "phoneMenu", "ownInk", "squareForms", "twoLineNames", "plainOffers", "lineTabs", "evenWords", "tileCount", "whiteInk", "souq", "cartPick", "cartCards"] };
   c.texture = { pattern: "none", watermark: NONE };
   /* over the cover the header is see-through; it turns white once the page moves */
   c.header = { ...c.header, showMenu: false, showSearch: true, showUser: true, showCart: true, showLanguage: S, ...(S ? { storeLanguage: "both" as const } : {}), sticky: true, background: "#ffffff", text: SOUQ_INK, overCover: true };
@@ -184,7 +184,7 @@ export function souqConfig(lang: Lang, o: { samples: boolean; storeName?: string
       border: "none",
       items: [
         { icon: "gift", title: S ? bi("Good prices", "أسعار جيدة") : bi("Chosen with care", "مختارة بعناية"), desc: S ? bi("Offers in every section", "عروض في كل قسم") : bi("Every product we sell", "كل منتج نبيعه") },
-        { icon: "truck", title: bi("Fast delivery", "توصيل سريع"), desc: S ? bi("1 working day in Amman", "يوم عمل واحد في عمّان") : bi("To your door", "حتى باب بيتك") },
+        { icon: "truck", title: S ? bi("Fast delivery", "توصيل سريع") : bi("Delivery", "التوصيل"), desc: S ? bi("1 working day in Amman", "يوم عمل واحد في عمّان") : bi("To your door", "حتى باب بيتك") },
         { icon: "shield", title: bi("Secure payment", "دفع آمن"), desc: bi("Choose what suits you", "اختر ما يناسبك") },
         { icon: "chat", title: bi("Here to help", "جاهزون للمساعدة"), desc: bi("Ask us before you buy", "اسألنا قبل أن تشتري") },
       ],
@@ -246,8 +246,8 @@ export function souqConfig(lang: Lang, o: { samples: boolean; storeName?: string
   };
 
   const stripeSlide = (image: string): Slide[] => [{ image, title: bi("Stripes go with\neverything", "الخطوط تناسب\nكل شيء"), subtitle: bi("One T-shirt for jeans, for shorts and for under the checked shirt.", "تيشيرت واحد مع الجينز ومع الشورت وتحت قميص الكاروهات."), button: SHOP, link: kind("tops") }];
-  const stripes = cover("stripes", stripeSlide(sided("ph-cover-stripe")), { height: 800, ink: "#ffffff", size: 48, full: true, showOn: "computer" });
-  const stripesPhone = cover("stripes-phone", stripeSlide(photo("ph-cover-stripe-m")), { height: 800, ink: "#ffffff", size: 34, full: true, showOn: "phone", low: true });
+  const stripes = cover("stripes", stripeSlide(sided("ph-cover-stripe")), { height: 800, ink: SOUQ_INK, size: 48, full: true, showOn: "computer" });
+  const stripesPhone = cover("stripes-phone", stripeSlide(photo("ph-cover-stripe-m")), { height: 800, ink: SOUQ_INK, size: 34, full: true, showOn: "phone", low: true });
 
   const beside = (id: string, image: string, side: "start" | "end", title: Bi, body: Bi, to: string, band?: string): SectionConfig => ({ id, type: "text", visible: true, ...(band ? { bg: band } : {}), settings: { title, body, align: "start", tint: false, image: photo(image), imageSide: side, button: SHOP, link: to, sizes: { title: 36, body: 16 } } });
   const lookOne = beside("look-one", "ph-look-loafers", "start", bi("Loafers for work and for visits", "لوفر للعمل وللزيارات"), bi("Slip them on and go. The leather softens after a few days and keeps its shape for years.", "البسه وانطلق. يلين الجلد بعد أيام قليلة ويحافظ على شكله سنوات."), kind("shoes"));

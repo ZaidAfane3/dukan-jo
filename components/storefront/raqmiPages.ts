@@ -16,7 +16,7 @@ export type RaqmiPage = keyof typeof raqmiPageId;
 export const raqmiLink = (k: RaqmiPage) => `page:${raqmiPageId[k]}`;
 
 /** The sand of the theme's boxes */
-const SAND = "#ead8b1";
+const COCOA = "#3f2823";
 
 /** Words beside a picture */
 const beside = (id: string, image: string, side: "start" | "end", title: Bi, body: Bi, more?: { button: Bi; link: string }): SectionConfig => ({
@@ -30,7 +30,7 @@ const boxes = (id: string, items: { icon: "shield" | "returns" | "gift" | "clock
   id,
   type: "perks",
   visible: true,
-  settings: { align: "center", cardBg: SAND, border: "none", items },
+  settings: { align: "center", cardBg: COCOA, border: "none", items },
 });
 
 export function raqmiPages(): InfoPage[] {

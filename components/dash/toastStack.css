@@ -106,7 +106,6 @@
   transition: background-color .16s, scale .16s var(--dk-ease);
 }
 .tst-act:hover { background: rgb(var(--lavender-wash-2)); }
-.tst-act:active { scale: .96; }
 
 .tst-x {
   flex: none;

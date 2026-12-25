@@ -128,8 +128,8 @@ export function wahjPages(): InfoPage[] {
       "sizes",
       bi("Size guide", "دليل المقاسات"),
       bi(
-        "S: chest 92–96 cm · waist 74–78 cm\nM: chest 98–102 cm · waist 80–84 cm\nL: chest 104–110 cm · waist 86–92 cm\nXL: chest 112–118 cm · waist 94–100 cm\nMeasure a shirt you like, laid flat, and compare.",
-        "S: الصدر ٩٢–٩٦ سم · الخصر ٧٤–٧٨ سم\nM: الصدر ٩٨–١٠٢ سم · الخصر ٨٠–٨٤ سم\nL: الصدر ١٠٤–١١٠ سم · الخصر ٨٦–٩٢ سم\nXL: الصدر ١١٢–١١٨ سم · الخصر ٩٤–١٠٠ سم\nقِس قميصًا يعجبك وهو مفرود، وقارن.",
+        "S: chest 92-96 cm · waist 74-78 cm\nM: chest 98-102 cm · waist 80-84 cm\nL: chest 104-110 cm · waist 86-92 cm\nXL: chest 112-118 cm · waist 94-100 cm\nMeasure a shirt you like, laid flat, and compare.",
+        "S: الصدر ٩٢-٩٦ سم · الخصر ٧٤-٧٨ سم\nM: الصدر ٩٨-١٠٢ سم · الخصر ٨٠-٨٤ سم\nL: الصدر ١٠٤-١١٠ سم · الخصر ٨٦-٩٢ سم\nXL: الصدر ١١٢-١١٨ سم · الخصر ٩٤-١٠٠ سم\nقِس قميصًا يعجبك وهو مفرود، وقارن.",
       ),
       [beside("wahj-sizes-photo", "shirt", "end", bi("BETWEEN TWO SIZES?", "بين مقاسين؟"), bi("Take the smaller for noon and the larger if a knit goes under it at night.", "خذ الأصغر للظهيرة، والأكبر إن كنت ستلبس كنزة تحته ليلًا."), { button: bi("ASK US", "اسألنا"), link: wahjLink("contact") })],
     ),

@@ -31,3 +31,12 @@ All are public domain (CC0 1.0), from Wikimedia Commons, fetched on 23 Dec 2026.
 | board-flower.jpg | Zachary Staines antibodies | https://commons.wikimedia.org/wiki/File:Colorful_skateboard_(Unsplash).jpg |
 | trousers.jpg | Andrea Junqueira musiua | https://commons.wikimedia.org/wiki/File:Person_doing_skateboard_trick_(Unsplash).jpg |
 | street.jpg | Arnaud Mesureur tbzr | https://commons.wikimedia.org/wiki/File:Sneakers_hang_over_street_(Unsplash).jpg |
+
+## Made by AI
+
+These pictures were **made by AI** (Canva's image generator, December 2026) from a description in words, and replace the
+earlier ones of the same name, whatever is said about that name above. The people are made up; there is no logo or brand.
+They are used only in the theme's preview, never on a merchant's store. `<name>-new` stands beside a free picture that
+merchants' stores start with. Before publishing: check that the Canva plan used allows commercial use of its AI pictures.
+
+`board-flower`, `board-green`, `board-long`, `bowl-new`, `camera-new`, `denim`, `jeans-blue`, `jeans-cuffed`, `park-new`, `rack`, `rail`, `shirt`, `shirt-print`, `shoes-blue`, `skirt-black`, `tee-stripe`, `trousers`, `trousers-camo`, `wardrobe-new`

@@ -10,13 +10,13 @@ import { audit, staffRoute } from "@/server/staff";
 import { forgetConfirmation, hasRealPassword, staffConfirmed } from "@/server/staffConfirm";
 import { inTransaction } from "@/server/tickets";
 import { notify } from "@/server/notify";
-import type { Bi, CommissionSettings, BastahShip, PaymentMethods } from "@/components/diwan/platformSettings";
+import type { Bi, BastahShip, PaymentMethods } from "@/components/diwan/platformSettings";
 import { orderPays } from "@/components/safeOrder";
 import { storePaysFrom } from "@/server/storeOrders";
 import { plainParams } from "@/server/crypto";
-import { gatePays, keepCliq, keepOrderTerms, termsChanged, onlyCliq, publishedPayState } from "@/server/commission";
-import { readSettings } from "@/server/settings";
-import { CLIQ_LEVEL, levelOf } from "@/components/commission";
+import { sameFields } from "@/server/sameSetting";
+import { publishedPayState } from "@/server/wallet";
+import { isObj } from "@/components/isObj";
 
 export const dynamic = "force-dynamic";
 
@@ -28,7 +28,7 @@ export const GET = staffRoute("settings", async (_req, me) => {
     [SETTING_KEYS],
   );
   const tpl = await (await db()).query(
-    `SELECT p.updated_at, s.name AS by FROM platform_settings p LEFT JOIN staff s ON s.id = p.updated_by WHERE p.key = 'starter_template'`,
+    `SELECT p.updated_at, s.name AS by, md5(p.value::text) AS version FROM platform_settings p LEFT JOIN staff s ON s.id = p.updated_by WHERE p.key = 'starter_template'`,
   );
   const settings = Object.fromEntries(
     SETTING_KEYS.map((k) => {
@@ -39,16 +39,15 @@ export const GET = staffRoute("settings", async (_req, me) => {
     }),
   );
   const legal = { owner: me.role === "owner", hasPassword: await hasRealPassword(me.id) };
-  return answer({ settings, template: tpl.rows[0] ? { updatedAt: tpl.rows[0].updated_at, by: tpl.rows[0].by } : null, legal });
+  return answer({ settings, template: tpl.rows[0] ? { updatedAt: tpl.rows[0].updated_at, by: tpl.rows[0].by, version: tpl.rows[0].version } : null, legal });
 });
 
 /** Saves one setting: { key, value, reason? }, or only some fields of it: { key, part, reason? }. Checked against its rules; the log keeps what it was and what it became.
+    Each sends `was`, what the card loaded (the whole value, or the same fields as `part`): when the saved one is another
+    by now, it is refused (409 "changed", with the `value` saved now, `updatedAt` and `by`) and nothing is saved.
     The ways to pay: switching all three off is refused (400 "all-off"); a change that would leave published stores with
     no way to pay is answered 409 "confirm" with how many (`stores`) until it is sent again with `confirm: true`, and those
     stores' merchants are told in their bell once it is saved.
-    The card thresholds: a higher Silver takes CliQ away from stores below it. A published store whose only way to pay is
-    CliQ keeps it (server/commission.ts keepCliqIfOnlyWay, cliq_kept), so its checkout still works; the save is answered
-    409 "confirm" with how many such stores (`stores`, `why: "cliq"`) until it is sent again with `confirm: true`.
     Bastah Ship's cities: the Cities card sends `renamed` ([{ from, to }], English names) with a city renamed in place;
     a city deleted and written again with the same Arabic name is a rename too (platformSettings cityMoves). A renamed
     city (either language) keeps its old names in the setting (`former`, platformSettings shipCityOf), the stores picking
@@ -60,7 +59,7 @@ export const GET = staffRoute("settings", async (_req, me) => {
     The legal pages new stores start with are locked: only an owner who typed his password again in the last 10 minutes
     (POST ./unlock) can save them (403 "owner-only" / "locked"), and the save locks them again. */
 export const PUT = staffRoute("settings", async (req: NextRequest, me) => {
-  const body = await readJson(req, 50_000);
+  const body = await readJson(req, 200_000);
   const key = body?.key as SettingKey;
   if (!SETTING_KEYS.includes(key)) return answer({ result: "invalid" }, 400);
   if (key === "store_legal_templates") {
@@ -69,7 +68,6 @@ export const PUT = staffRoute("settings", async (req: NextRequest, me) => {
   }
   /* { part } instead of { value }: only these fields of an object setting change, merged into what is saved now (read
      and written under a row lock), so two cards of one setting saved close together never undo each other */
-  const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
   const part = isObj(body?.part) ? body.part : null;
   if (body?.part !== undefined && (!part || !isObj(SETTING_DEFAULTS[key]))) return answer({ result: "invalid" }, 400);
   /* Bastah Ship's short line is refused when it is too long, never saved cut short (merchants read it whole): counted as
@@ -90,7 +88,7 @@ export const PUT = staffRoute("settings", async (req: NextRequest, me) => {
   const BAD = new Error("invalid");
   /* the ways to pay: all three off, or published stores left with none and not confirmed (refusal says which) */
   const REFUSED = new Error("refused");
-  let refusal: { result: "all-off" } | { result: "confirm"; stores: number; why?: "cliq" } | { result: "speed-cities"; speeds: FastLevel[] } | null = null;
+  let refusal: { result: "all-off" } | { result: "confirm"; stores: number } | { result: "speed-cities"; speeds: FastLevel[] } | { result: "changed"; value: unknown; updatedAt: unknown; by: unknown } | null = null;
   let payOff: string[] = [];
   /* Bastah Ship: what each city of the list saved before became (cityMoves) */
   let moves: { from: Bi; to: Bi | null }[] = [];
@@ -100,13 +98,21 @@ export const PUT = staffRoute("settings", async (req: NextRequest, me) => {
       `INSERT INTO platform_settings (key, value, updated_by, updated_at) VALUES ($1, $2, NULL, now()) ON CONFLICT (key) DO NOTHING`,
       [key, JSON.stringify(SETTING_DEFAULTS[key])],
     );
-    const { rows } = await c.query(`SELECT value, updated_by FROM platform_settings WHERE key = $1 FOR UPDATE`, [key]);
+    const { rows } = await c.query(`SELECT value, updated_by, updated_at, (SELECT name FROM staff WHERE id = updated_by) AS by FROM platform_settings WHERE key = $1 FOR UPDATE`, [key]);
     const saved = rows[0]?.value ?? null;
     const now = cleanSetting(key, saved) ?? SETTING_DEFAULTS[key];
     const sent = part ? { ...(now as Record<string, unknown>), ...part } : body?.value;
     let value = cleanSetting(key, sent);
     /* thrown, so the transaction is rolled back and nothing (not even the starting row above) is kept */
     if (value === null) throw BAD;
+    /* changed since the card loaded it. The same save sent again (its first answer was lost) is already kept. */
+    const fields = part ? Object.keys(part) : null;
+    const ship = key === "dukkan_ship" ? (now as BastahShip) : null;
+    if (!sameFields(body?.was, now, fields, ship)) {
+      if (sameFields(value, now, fields, ship)) return { before: now, first: false, value: now, again: true };
+      refusal = { result: "changed", value: now, updatedAt: rows[0]?.updated_at ?? null, by: rows[0]?.by ?? null };
+      throw REFUSED;
+    }
     if (key === "dukkan_ship") {
       /* what each city became (kept, renamed in either language, or taken off), and the old names of the renamed ones:
          worked out here from what was saved, never taken from the browser */
@@ -138,39 +144,23 @@ export const PUT = staffRoute("settings", async (req: NextRequest, me) => {
         throw REFUSED;
       }
     }
-    /* a new default commission rate, hours to pay or grace days: orders placed before keep the ones they had */
-    if (key === "commission") {
-      const was = now as CommissionSettings;
-      const to = value as CommissionSettings;
-      if (termsChanged(was, to)) await keepOrderTerms(c, was);
-      /* a higher Silver: the published stores it takes below Silver whose only way to pay is CliQ keep CliQ */
-      if (to.silver > was.silver) {
-        /* through this transaction's connection, never a second one while it is held (r3 PR #47) */
-        const { payment_methods } = await readSettings(["payment_methods"] as const, c);
-        const bastahOn = storePaysFrom(payment_methods as unknown as Record<string, { on: boolean }>);
-        const keep = (await publishedPayState(c))
-          .filter((st) => !st.kept && levelOf(st.delivered, was) >= CLIQ_LEVEL && levelOf(st.delivered, to) < CLIQ_LEVEL && onlyCliq(orderPays(bastahOn, st.chosen)))
-          .map((st) => st.id);
-        if (keep.length && body?.confirm !== true) {
-          refusal = { result: "confirm", stores: keep.length, why: "cliq" };
-          throw REFUSED;
-        }
-        await keepCliq(c, keep);
-      }
-    }
     await c.query(`UPDATE platform_settings SET value = $2, updated_by = $3, updated_at = now() WHERE key = $1`, plainParams([key, JSON.stringify(value), me.id]));
     /* the stores picking up from a renamed city: its new name, in the language they saved it in (Diwan's counts) */
     if (key === "dukkan_ship") await carryRenamedCities(c, moves);
     /* the log keeps the value that was in effect before the save (the starting one on a first save, flagged "first"), so
        every change can be told from what to what, e.g. Bastah Ship's price history */
-    return { before: now, first: rows[0]?.updated_by == null, value };
+    return { before: now, first: rows[0]?.updated_by == null, value, again: false };
   }).catch((e) => {
     if (e === BAD || e === REFUSED) return null;
     throw e;
   });
-  if (refusal) return answer(refusal, (refusal as { result: string }).result === "confirm" ? 409 : 400);
+  if (refusal) return answer(refusal, ["confirm", "changed"].includes((refusal as { result: string }).result) ? 409 : 400);
   if (!out) return answer({ result: "invalid" }, 400);
   const value = out.value;
+  if (out.again) {
+    if (key === "store_legal_templates") await forgetConfirmation(req);
+    return answer({ result: "ok", value });
+  }
   await audit(req, me.id, "settings.change", { type: "setting", id: key }, cleanLine(body?.reason ?? "", 300) || null, {
     before: out.before,
     after: value,
@@ -223,18 +213,13 @@ async function tellCityGone(before: BastahShip, moves: { from: Bi; to: Bi | null
 }
 
 /* The published stores that can take a way to pay now (their own choice of the ways Bastah has on: safeOrder orderPays;
-   shops.store_pays null: never chosen, every way; CliQ only while it is open to the store: its Silver card or kept,
-   server/commission.ts) and could take none after this change */
+   shops.store_pays null: never chosen, every way) and could take none after this change */
 async function storesLeftWithoutPay(c: { query: (sql: string, values?: unknown[]) => Promise<{ rows: QueryResultRow[] }> }, before: PaymentMethods, after: PaymentMethods): Promise<string[]> {
   const was = storePaysFrom(before);
   const will = storePaysFrom(after);
   /* through the caller's transaction, never a second connection while it is held (r3 PR #47) */
-  const { commission } = await readSettings(["commission"] as const, c);
   return (await publishedPayState(c))
-    .filter((st) => {
-      const cliq = st.kept || levelOf(st.delivered, commission) >= CLIQ_LEVEL;
-      return gatePays(orderPays(was, st.chosen), cliq).length > 0 && gatePays(orderPays(will, st.chosen), cliq).length === 0;
-    })
+    .filter((st) => orderPays(was, st.chosen).length > 0 && orderPays(will, st.chosen).length === 0)
     .map((st) => st.id);
 }
 

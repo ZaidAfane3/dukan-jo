@@ -2,6 +2,7 @@
    before today, like every other report period (components/storeNumbers.ts periodSpans lastDays), not 168 / 720 hours
    back from now. The SQL itself runs only on a developer's own Postgres (LOCAL_PG=1, a DATABASE_URL on 127.0.0.1 /
    localhost from .env.local), in a read-only SELECT. */
+import { JORDAN_TODAY, jordanMoment, jordanStart } from "./jordanSql";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
@@ -33,9 +34,9 @@ describe("abandoned carts: the range starts on a Jordan day", () => {
   it("counts whole Jordan days back, never a rolling number of hours", () => {
     const sql = cartsSince("$2::int");
     expect(sql).not.toMatch(/now\(\)\s*-\s*interval '(7|30) days'/);
-    expect(sql).toContain("date_trunc('day', now() AT TIME ZONE 'Asia/Amman') - interval '6 days') AT TIME ZONE 'Asia/Amman'");
-    expect(sql).toContain("date_trunc('day', now() AT TIME ZONE 'Asia/Amman') - interval '29 days') AT TIME ZONE 'Asia/Amman'");
-    expect(sql).toContain("date_trunc('month', now() AT TIME ZONE 'Asia/Amman') AT TIME ZONE 'Asia/Amman'");
+    /* Jordan's midnight 6 or 29 days back, or the first of its month (server/jordanSql.ts) */
+    for (const back of [6, 29]) expect(sql).toContain(jordanMoment(`${JORDAN_TODAY} - ${back}`));
+    expect(sql).toContain(jordanStart("month"));
   });
 
   it.skipIf(!URL_)("on a local Postgres: the same start as periodSpans for last 7 / 30 days and this month", async () => {

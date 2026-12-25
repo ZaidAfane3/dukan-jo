@@ -1,13 +1,18 @@
 "use client";
 
+import { STAFF_TEXT } from "../limits";
 import Link from "next/link";
 import { useEffect, useId, useState } from "react";
 import { askConfirm, Dialog } from "./dialogs";
 import { area, Badge, Btn, card, Empty, field, ListBar, Loaded, LoadMore, refusedWords, send, useFmt, useMore, useT, type Tone } from "./ui";
 import { ShipOrderCardsSkeleton } from "./skeletons";
 import { LEVEL_NAMES, SHIP_LEVELS, type ShipLevel } from "./platformSettings";
+import { arCount } from "../arCount";
 import { SpeedBadge } from "../ShipSpeed";
+import { useLeaveGuard } from "../leaveGuard";
 import { usePrefs } from "../Prefs";
+import { cityName, MethodBadge } from "./shopBits";
+import { merchantStatuses, SHIP_STATE_WORDS } from "../orderWords";
 
 /* Bastah Ship's orders: every customer order of a store that delivers with Bastah Ship, for Bastah's staff to pick up
    at the store and deliver. Staff mark each one delivered or not delivered (with the reason). Marking it delivered
@@ -19,7 +24,7 @@ type ShipOrder = {
   id: string;
   number: number;
   createdAt: string;
-  status: "pending" | "review" | "processing" | "shipping" | "delivered" | "cancelled" | "refunded";
+  status: "pending" | "processing" | "shipping" | "delivered" | "cancelled" | "refunded";
   ship: { state: ShipState; note: string | null; at: string | null; by: string | null };
   /* courierNote: the merchant's standing note for the courier at pickup (his Delivery options), "" when none */
   store: { id: string; name: string; slug: string | null; phone: string; pickupCity: string; pickupAddress: string; courierNote?: string };
@@ -36,22 +41,11 @@ type ShipOrder = {
 type Tab = "waiting" | "delivered" | "failed" | "cancelled" | "all";
 type Data = { result: "ok"; rows: ShipOrder[]; next: string | null; total: number; counts: Record<Tab, number> };
 
-/* the merchant's own words for their order's status, as their Orders page shows them (components/ordersContent.ts) */
-const MERCHANT_STATUS: Record<ShipOrder["status"], { en: string; ar: string }> = {
-  pending: { en: "Awaiting payment", ar: "بانتظار الدفع" },
-  review: { en: "Awaiting review", ar: "بانتظار المراجعة" },
-  processing: { en: "Processing", ar: "قيد التنفيذ" },
-  shipping: { en: "Out for delivery", ar: "جاري التوصيل" },
-  delivered: { en: "Delivered", ar: "تم التوصيل" },
-  cancelled: { en: "Cancelled", ar: "ملغي" },
-  refunded: { en: "Refunded", ar: "مسترجع" },
-};
-
 /* Bastah's delivery state as one word; an order the merchant cancelled or refunded before delivery is its own state */
 const STATE: Record<Tab, { en: string; ar: string; tone: Tone }> = {
-  waiting: { en: "To deliver", ar: "بانتظار التوصيل", tone: "amber" },
-  delivered: { en: "Delivered", ar: "تم التوصيل", tone: "green" },
-  failed: { en: "Not delivered", ar: "لم يُسلَّم", tone: "red" },
+  waiting: { ...SHIP_STATE_WORDS.waiting, tone: "amber" },
+  delivered: { ...SHIP_STATE_WORDS.delivered, tone: "green" },
+  failed: { ...SHIP_STATE_WORDS.failed, tone: "red" },
   cancelled: { en: "Cancelled by store", ar: "ألغاه المتجر", tone: "grey" },
   all: { en: "All", ar: "الكل", tone: "grey" },
 };
@@ -63,7 +57,7 @@ const REASONS = [
   { en: "Wrong address", ar: "العنوان غير صحيح" },
   { en: "Customer refused the order", ar: "العميل رفض الطلب" },
 ];
-const REASON_MAX = 300;
+const REASON_MAX = STAFF_TEXT.shipNote;
 
 const stopped = (o: ShipOrder) => o.status === "cancelled" || o.status === "refunded";
 /* what the badge says: cancelled only while Bastah hadn't marked it yet (a delivered or failed mark stays shown) */
@@ -118,8 +112,8 @@ export function ShipOrders() {
           <p className="mt-0.5 text-sm text-muted">
             {counts
               ? tab === "waiting"
-                ? t(`${f.num(counts.waiting)} ${counts.waiting === 1 ? "order" : "orders"} to deliver. Same day first, then express.`, `${f.num(counts.waiting)} طلب بانتظار التوصيل. «في نفس اليوم» أولًا، ثم «سريع».`)
-                : t(`${f.num(counts.waiting)} ${counts.waiting === 1 ? "order" : "orders"} to deliver. Newest first.`, `${f.num(counts.waiting)} طلب بانتظار التوصيل. الأحدث أولًا.`)
+                ? t(`${f.num(counts.waiting)} ${counts.waiting === 1 ? "order" : "orders"} to deliver. Same day first, then express.`, `${f.count(counts.waiting, ["order", "orders"], { one: "طلب واحد", two: "طلبان", few: "طلبات", many: "طلبًا" })} بانتظار التوصيل. «في نفس اليوم» أولًا، ثم «سريع».`)
+                : t(`${f.num(counts.waiting)} ${counts.waiting === 1 ? "order" : "orders"} to deliver. Newest first.`, `${f.count(counts.waiting, ["order", "orders"], { one: "طلب واحد", two: "طلبان", few: "طلبات", many: "طلبًا" })} بانتظار التوصيل. الأحدث أولًا.`)
               : t("Newest first.", "الأحدث أولًا.")}
           </p>
         </div>
@@ -245,22 +239,22 @@ function OrderCard({ o, open, onToggle, onChanged, onStale }: { o: ShipOrder; op
         <div className="mt-3 grid gap-3 text-sm sm:grid-cols-3">
           <div className="min-w-0">
             <p className="text-xs text-muted">{t("Pick up from", "الاستلام من")}</p>
-            <Link href={`/diwan/shops/${o.store.id}`} className="font-semibold text-primary [overflow-wrap:anywhere] hover:underline">{storeName}</Link>
-            <p className="text-xs text-muted">{o.store.pickupCity || "—"}</p>
+            <Link href={`/diwan/shops/${o.store.id}`} className="font-semibold text-primary [overflow-wrap:anywhere] hover:underline"><bdi>{storeName}</bdi></Link>
+            <p className="text-xs text-muted">{cityName(t, o.store.pickupCity) || "-"}</p>
             {/* the merchant's note for the courier, on every pickup of his store (read-only) */}
             {o.store.courierNote && (
               <p dir="auto" className="mt-1 line-clamp-2 text-xs font-semibold text-amber-800 [overflow-wrap:anywhere]">
-                {t("Merchant's note: ", "ملاحظة التاجر: ")}{o.store.courierNote}
+                {t("Merchant's note: ", "ملاحظة التاجر: ")}<bdi>{o.store.courierNote}</bdi>
               </p>
             )}
           </div>
           <div className="min-w-0">
             <p className="text-xs text-muted">{t("Deliver to", "التوصيل إلى")}</p>
-            <p className="text-start font-semibold [overflow-wrap:anywhere]"><bdi>{o.customer.name || "—"}</bdi></p>
-            <p className="text-xs text-muted">{o.customer.city || "—"}</p>
+            <p className="text-start font-semibold [overflow-wrap:anywhere]"><bdi>{o.customer.name || "-"}</bdi></p>
+            <p className="text-xs text-muted">{cityName(t, o.customer.city) || "-"}</p>
           </div>
           <div className="min-w-0">
-            <p className="text-xs text-muted">{t(`${f.num(pieces)} ${pieces === 1 ? "piece" : "pieces"}`, `${f.num(pieces)} ${pieces === 1 ? "قطعة" : "قطع"}`)}</p>
+            <p className="text-xs text-muted">{t(`${f.num(pieces)} ${pieces === 1 ? "piece" : "pieces"}`, arCount(pieces, { one: "قطعة واحدة", two: "قطعتان", few: "قطع", many: "قطعة" }, f.num(pieces)))}</p>
             <p className="font-semibold tabular-nums">{f.jod(o.total)}</p>
             {o.pay === "cash" && (
               <p className="text-xs font-semibold text-amber-800">
@@ -290,26 +284,26 @@ function Row({ label, children }: { label: string; children: React.ReactNode }) 
   );
 }
 
-const dash = <span className="text-muted">—</span>;
+const dash = <span className="text-muted">-</span>;
 
 /* everything a courier needs: where to pick up, where to drop off, what is in it, what to collect */
 function Details({ o }: { o: ShipOrder }) {
+  const { lang } = usePrefs();
   const t = useT();
   const f = useFmt();
   const box = "rounded-xl bg-soft/60 p-4 ring-1 ring-fg/[0.06]";
   const head = "mb-1 text-sm font-bold";
-  const pay = o.pay === "cash" ? t("Cash on delivery", "الدفع عند الاستلام") : o.pay === "cliq" ? t("CliQ", "كليك") : t("Card", "بطاقة");
   return (
     <div className="grid gap-4 text-sm lg:grid-cols-2">
       <section className={box}>
         <h3 className={head}>{t("Pick up", "الاستلام")}</h3>
         <dl>
           <Row label={t("Store", "المتجر")}>
-            <Link href={`/diwan/shops/${o.store.id}`} className="text-primary hover:underline">{o.store.name || t("Store with no name", "متجر بلا اسم")}</Link>
+            <Link href={`/diwan/shops/${o.store.id}`} className="text-primary hover:underline"><bdi>{o.store.name || t("Store with no name", "متجر بلا اسم")}</bdi></Link>
             {o.store.slug && <code dir="ltr" className="ms-2 text-xs text-muted">/{o.store.slug}</code>}
           </Row>
           <Row label={t("Phone", "الهاتف")}>{o.store.phone ? <a dir="ltr" href={tel(o.store.phone)} className="text-primary hover:underline">{o.store.phone}</a> : dash}</Row>
-          <Row label={t("City", "المدينة")}>{o.store.pickupCity || dash}</Row>
+          <Row label={t("City", "المدينة")}>{cityName(t, o.store.pickupCity) || dash}</Row>
           <Row label={t("Address", "العنوان")}><span dir="auto">{o.store.pickupAddress || dash}</span></Row>
           {o.store.courierNote && <Row label={t("Notes for the courier", "ملاحظات لمندوب التوصيل")}><span dir="auto" className="whitespace-pre-line">{o.store.courierNote}</span></Row>}
         </dl>
@@ -320,7 +314,7 @@ function Details({ o }: { o: ShipOrder }) {
           <Row label={t("Customer", "العميل")}><span dir="auto">{o.customer.name || dash}</span></Row>
           <Row label={t("Phone", "الهاتف")}>{o.customer.phone ? <a dir="ltr" href={tel(o.customer.phone)} className="text-primary hover:underline">{o.customer.phone}</a> : dash}</Row>
           <Row label={t("Email", "البريد")}>{o.customer.email ? <a dir="ltr" href={`mailto:${o.customer.email}`} className="text-primary hover:underline">{o.customer.email}</a> : dash}</Row>
-          <Row label={t("City", "المدينة")}>{o.customer.city || dash}</Row>
+          <Row label={t("City", "المدينة")}>{cityName(t, o.customer.city) || dash}</Row>
           <Row label={t("Address", "العنوان")}><span dir="auto">{o.customer.address || dash}</span></Row>
           {o.customer.note && <Row label={t("Customer's note", "ملاحظة العميل")}><span dir="auto" className="whitespace-pre-line">{o.customer.note}</span></Row>}
           {o.customer.deliveryNote && <Row label={t("Delivery notes", "ملاحظات التوصيل")}><span dir="auto" className="whitespace-pre-line">{o.customer.deliveryNote}</span></Row>}
@@ -347,7 +341,7 @@ function Details({ o }: { o: ShipOrder }) {
         <dl className="mt-2 border-t border-fg/10 pt-2">
           <Row label={t("Delivery fee", "رسوم التوصيل")}><span className="tabular-nums">{f.jod(o.delivery)}</span></Row>
           <Row label={t("Total", "المجموع")}><span className="font-bold tabular-nums">{f.jod(o.total)}</span></Row>
-          <Row label={t("Payment", "الدفع")}>{pay}</Row>
+          <Row label={t("Payment", "الدفع")}><MethodBadge method={o.pay} /></Row>
         </dl>
         {o.pay === "cash" && (
           <p className="mt-2 rounded-lg bg-amber-500/10 px-3 py-2 font-semibold text-amber-800 ring-1 ring-amber-500/25">
@@ -359,7 +353,7 @@ function Details({ o }: { o: ShipOrder }) {
       <section className={box}>
         <h3 className={head}>{t("Status", "الحالة")}</h3>
         <dl>
-          <Row label={t("The store's status", "حالة الطلب عند المتجر")}>{t(MERCHANT_STATUS[o.status].en, MERCHANT_STATUS[o.status].ar)}</Row>
+          <Row label={t("The store's status", "حالة الطلب عند المتجر")}>{merchantStatuses(lang)[o.status]}</Row>
           <Row label={t("Bastah delivery", "توصيل بسطة")}><Badge tone={STATE[stateOf(o)].tone}>{t(STATE[stateOf(o)].en, STATE[stateOf(o)].ar)}</Badge></Row>
           {o.ship.state !== "waiting" && (
             <Row label={t("Marked", "عُلِّم")}>
@@ -383,7 +377,8 @@ function useWhy() {
   return (r: { ok: boolean; status: number; data: any }) => {
     if (r.ok) return null;
     const res = r.data?.result;
-    if (res === "review") return t("Not saved: the store hasn't reviewed this big order yet.", "لم يُحفظ: لم يراجع المتجر هذا الطلب الكبير بعد.");
+    if (res === "return-open") return t("Not saved: the customer returned products of this order and the store hasn't finished the return yet.", "لم يُحفظ: أرجع العميل منتجات من هذا الطلب ولم ينهِ المتجر الإرجاع بعد.");
+    if (res === "changed") return t("Not saved: another staff member marked this order meanwhile. The list shows it as it is now.", "لم يُحفظ: علّم عضو آخر هذا الطلب في هذه الأثناء. تعرضه القائمة الآن كما هو.");
     if (res === "cancelled" || r.status === 409) return t("Not saved: the store cancelled or refunded this order.", "لم يُحفظ: ألغى المتجر هذا الطلب أو استرجعه.");
     if (res === "none" || r.status === 404) return t("Not saved: this order is no longer there.", "لم يُحفظ: هذا الطلب لم يعد موجودًا.");
     const refused = refusedWords(t, r);
@@ -401,14 +396,12 @@ function Actions({ o, onChanged, onStale }: { o: ShipOrder; onChanged: (words: s
   const [err, setErr] = useState("");
   const [failing, setFailing] = useState(false);
   const locked = stopped(o);
-  /* a big order the merchant has not reviewed yet: the server refuses any mark until he accepts it */
-  const inReview = o.status === "review";
 
   /* one change; a 404 or 409 means the list is out of date, so it is loaded again too */
   const mark = async (state: ShipState, note?: string): Promise<string | null> => {
     setBusy(true);
     setErr("");
-    const r = await send(`/api/diwan/ship/orders/${encodeURIComponent(o.id)}`, "PATCH", note === undefined ? { state } : { state, note });
+    const r = await send(`/api/diwan/ship/orders/${encodeURIComponent(o.id)}`, "PATCH", { state, was: o.ship.state, ...(note === undefined ? {} : { note }) });
     setBusy(false);
     const w = why(r);
     if (w) {
@@ -451,8 +444,6 @@ function Actions({ o, onChanged, onStale }: { o: ShipOrder; onChanged: (words: s
     <div className="mt-4">
       {locked ? (
         <p className="text-sm text-muted">{t("The store cancelled or refunded this order, so it can't be marked.", "ألغى المتجر هذا الطلب أو استرجعه، فلا يمكن تعليمه.")}</p>
-      ) : inReview ? (
-        <p className="text-sm text-muted">{t("The store hasn't reviewed this big order yet, so it can't be marked.", "لم يراجع المتجر هذا الطلب الكبير بعد، فلا يمكن تعليمه.")}</p>
       ) : (
         <div className="flex flex-wrap gap-2">
           {o.ship.state !== "delivered" && <Btn onClick={delivered} disabled={busy}>{t("Mark delivered", "تم التوصيل")}</Btn>}
@@ -474,6 +465,9 @@ function NotDelivered({ o, onClose, mark }: { o: ShipOrder; onClose: () => void;
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
   const ok = note.trim().length > 0 && note.trim().length <= REASON_MAX;
+  /* asks before the reason typed is lost */
+  const leave = useLeaveGuard(!!note.trim(), busy);
+  const close = () => leave(onClose);
   const submit = async () => {
     if (busy) return;
     if (!ok) return setErr(t("Write the reason first.", "اكتب السبب أولًا."));
@@ -487,12 +481,12 @@ function NotDelivered({ o, onClose, mark }: { o: ShipOrder; onClose: () => void;
     <Dialog
       title={t(`Order #${o.number} not delivered`, `الطلب #${o.number} لم يُسلَّم`)}
       body={t("Why couldn't it be delivered? The reason is kept with the order.", "لماذا لم يُسلَّم؟ يُحفظ السبب مع الطلب.")}
-      onClose={onClose}
+      onClose={close}
       onSubmit={submit}
       busy={busy}
       footer={
         <>
-          <Btn type="button" kind="ghost" onClick={onClose} disabled={busy}>{t("Cancel", "إلغاء")}</Btn>
+          <Btn type="button" kind="ghost" onClick={close} disabled={busy}>{t("Cancel", "إلغاء")}</Btn>
           <Btn type="submit" kind="danger" disabled={busy}>{busy ? t("Saving…", "جارٍ الحفظ…") : t("Mark not delivered", "تعليمه بأنه لم يُسلَّم")}</Btn>
         </>
       }

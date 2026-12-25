@@ -1,13 +1,16 @@
-import { randomInt, timingSafeEqual } from "node:crypto";
+import { randomInt } from "node:crypto";
 import { headers } from "next/headers";
 import type { NextRequest } from "next/server";
 import { countTry, limitReached, tooMany, visitorIp } from "./auth";
 import { blind, emailKey, phoneKey, seal } from "./crypto";
 import { db } from "./db";
-import { codeMailLimited, type EmailPart, emailOn, freshCodeMail, noteCodeMail, sendEmail } from "./email";
+import { codeMailLimited, emailOn, freshCodeMail, noteCodeMail, sendEmail } from "./email";
 import { codeEmail } from "./emailWords";
 import { cookieLang } from "./lang";
+import { isLong, LONG_LEFT, LONG_MINUTES, newLongCode, shownLong } from "./longCodes";
+import { sameHex } from "./tokenHash";
 import { sendWhatsAppCode, whatsappOn } from "./whatsapp";
+import { langOr } from "@/components/langs";
 
 /* 6-digit codes sent by email, for three things (while Bastah can send email, server/email.ts emailOn):
    - "signup": creating an account. Nothing is made until the code is typed (app/api/auth/signup/*): an address nobody
@@ -66,27 +69,29 @@ import { sendWhatsAppCode, whatsappOn } from "./whatsapp";
      asked for. A code just used answers "ok" again (a second tab) only to the connection that used it. */
 
 export const CODE_MINUTES = 10;
-export const CODE_TRIES = 5;
-export const REF_TRIES = 10;
-export const SEND_PER_REF = { max: 3, minutes: 15 };
-export const SEND_PER_IP = { max: 20, minutes: 60 };
+const CODE_TRIES = 5;
+const REF_TRIES = 10;
+const SEND_PER_REF = { max: 3, minutes: 15 };
+const SEND_PER_IP = { max: 20, minutes: 60 };
 /** A shopper's code: the tries of all the connections that didn't ask for it, together (see the top of this file) */
-export const SHOPPER_SHARED_TRIES = 10;
+const SHOPPER_SHARED_TRIES = 10;
 /** A shopper's code: every try on it, its asker's included */
-export const SHOPPER_CODE_MAX = SHOPPER_SHARED_TRIES + CODE_TRIES;
-const isShopperRef = (ref: string) => ref.startsWith("sh:");
+const SHOPPER_CODE_MAX = SHOPPER_SHARED_TRIES + CODE_TRIES;
+/* "rt:<order id>": the code that opens an order's return page (server/returns.ts), held back the same way: anyone can type
+   an order's number, so a stranger's wrong codes must never keep its customer out */
+const isShopperRef = (ref: string) => ref.startsWith("sh:") || ref.startsWith("rt:");
 
 /* "change-old": with 2-step sign-in on, a new email is first approved from the current one (app/api/account/email).
    "staff-login" / "staff-change": Diwan staff's sign-in code and a new email in Diwan (server/staffSignin.ts); their
-   words come with them (CodeEmailWords), in the member's saved language or both. */
+   words come with them (CodeEmailWords), in the member's saved language. */
 /* "close": asking Bastah to close the account (app/api/account/close), so a session someone else got hold of can't. */
 export type MerchantCodePurpose = "signup" | "login" | "change" | "twostep" | "change-old" | "close";
 /* "shopper-login": a shopper signing in to his account on the stores (server/shoppers.ts), always by phone, with its own words */
-export type CodePurpose = MerchantCodePurpose | "staff-login" | "staff-change" | "staff-change-old" | "shopper-login";
+export type CodePurpose = MerchantCodePurpose | "staff-login" | "staff-change" | "staff-change-old" | "shopper-login" | "order-return";
 /** The approvals from the current email (merchants' and staff's): each code row names the new address it approves */
 const isApproval = (purpose: string) => purpose === "change-old" || purpose === "staff-change-old";
-/** An email's own words, for codes whose words aren't in codeWords (parts: both languages, server/emailWords.ts bothLangs) */
-export type CodeEmailWords = { subject: string; heading: string; text: string; parts?: EmailPart[] };
+/** An email's own words, for codes whose words aren't in codeWords */
+export type CodeEmailWords = { subject: string; heading: string; text: string };
 export type CodeLang = "ar" | "en";
 
 /** The language of the email: what the page asked for, else the page's saved language (server/lang.ts), else the
@@ -96,13 +101,13 @@ export function verifyLang(req: NextRequest, asked?: unknown): CodeLang {
   const saved = cookieLang(req);
   if (saved) return saved;
   const first = (req.headers.get("accept-language") ?? "").trim().slice(0, 2).toLowerCase();
-  return first === "en" ? "en" : "ar";
+  return langOr(first);
 }
 
 /** The words of each email (server/emailWords.ts codeEmail, with every other email's words) */
-export function codeWords(purpose: MerchantCodePurpose, lang: CodeLang, approves = "") {
+export function codeWords(purpose: MerchantCodePurpose, lang: CodeLang, approves = "", minutes = CODE_MINUTES) {
   /* an approval names the address it approves (partly hidden), so the owner sees at once a change to an address not his */
-  return codeEmail(purpose, lang, CODE_MINUTES, approves ? maskEmail(approves) : "");
+  return codeEmail(purpose, lang, minutes, approves ? maskEmail(approves) : "");
 }
 
 /* a "change-old" code also covers the new address it approves (`approves`: its emailKey), so it approves that one only */
@@ -111,10 +116,9 @@ const approvesOf = (purpose: string, newEmail: string | null | undefined) => (is
 /** The hash a code row must have for `code`: its ref, its address and, for an approval, the address it approves */
 const rowHash = (ref: string, row: { purpose: string; email_hash: string; new_email: string | null }, code: string) =>
   codeHash(ref, row.email_hash, code, approvesOf(row.purpose, row.new_email));
-const sameHex = (a: string, b: string) => a.length === b.length && timingSafeEqual(Buffer.from(a), Buffer.from(b));
 
 /** True while this ref had REF_TRIES wrong tries in the last hour: no checking and no new codes until it passes */
-export async function refLocked(ref: string): Promise<boolean> {
+async function refLocked(ref: string): Promise<boolean> {
   const { rows } = await (await db()).query(
     `SELECT COALESCE(sum(attempts), 0)::int AS n FROM email_codes WHERE ref = $1 AND created_at > now() - interval '1 hour'`,
     [ref],
@@ -260,7 +264,9 @@ export async function sendCodeWhatsApp(req: NextRequest, purpose: "login" | "two
 }
 
 /** Either way, by where the code goes */
-export async function sendCodeTo(req: NextRequest, purpose: CodePurpose, ref: string, dest: CodeDest, lang: CodeLang, approves = "", words?: CodeEmailWords): Promise<SendResult> {
+export async function sendCodeTo(req: NextRequest, purpose: CodePurpose, ref: string, dest: CodeDest, lang: CodeLang, approves = "", words?: CodeEmailWords, note?: { reused?: boolean }): Promise<SendResult> {
+  /* `note.reused` becomes true when nothing was sent because the code sent less than a minute ago is still good (for a
+     caller that counts the emails) */
   /* one at a time for each ref, each address and each connection: many clicks at the same moment (or many sign-ups with
      one address) wait for each other instead of all passing the caps before the first send is counted. Always taken in
      this order (ref, address, connection), so two sends can never each wait for the other. */
@@ -281,7 +287,10 @@ export async function sendCodeTo(req: NextRequest, purpose: CodePurpose, ref: st
             [ref, destKey(dest), RESEND_SECONDS, mine],
           )
         : { rows: [] };
-      if (recent.length) return "sent";
+      if (recent.length) {
+        if (note) note.reused = true;
+        return "sent";
+      }
       return sendNewCode(req, purpose, ref, dest, lang, approves, false, words);
     }
     const { rows } = await pool.query(
@@ -291,7 +300,10 @@ export async function sendCodeTo(req: NextRequest, purpose: CodePurpose, ref: st
     );
     const want = isApproval(purpose) ? emailKey(approves) : "";
     /* an approval is reused only for the same new address */
-    if (rows[0] && approvesOf(String(rows[0].purpose), rows[0].new_email) === want) return "sent";
+    if (rows[0] && approvesOf(String(rows[0].purpose), rows[0].new_email) === want) {
+      if (note) note.reused = true;
+      return "sent";
+    }
     /* an approval asked for another new address: the codes still good for the one before end as soon as the new one is
        written (even if its email can't be sent), so no code approves an address the page no longer shows */
     let endOthers = false;
@@ -308,7 +320,7 @@ export const RESEND_SECONDS = 60;
 
 /* on globalThis, like the wrong tries above: a sign-up and its "send a new code" come through different routes */
 const queues = ((globalThis as { __dukkanCodeQueues?: Map<string, Promise<unknown>> }).__dukkanCodeQueues ??= new Map());
-async function oneAtATime<T>(key: string, fn: () => Promise<T>): Promise<T> {
+export async function oneAtATime<T>(key: string, fn: () => Promise<T>): Promise<T> {
   const before = queues.get(key) ?? Promise.resolve();
   const run = before.catch(() => {}).then(fn);
   const tail = run.catch(() => {});
@@ -362,8 +374,6 @@ async function sendNewCode(req: NextRequest, purpose: CodePurpose, ref: string, 
   );
   const id = String(rows[0].id);
   if (endOthers) await pool.query(`UPDATE email_codes SET used_at = now() WHERE ref = $1 AND used_at IS NULL AND id <> $2`, [ref, id]);
-  /* now and then, clear out what ran out more than a day ago */
-  if (Math.random() < 0.05) pool.query(`DELETE FROM email_codes WHERE expires_at < now() - interval '1 day'`).catch(() => {});
   /* the staff codes always bring their words (server/staffSignin.ts) */
   const w = words ?? codeWords(purpose as MerchantCodePurpose, lang, purpose === "change-old" ? approves : "");
   try {
@@ -372,7 +382,7 @@ async function sendNewCode(req: NextRequest, purpose: CodePurpose, ref: string, 
     /* a shopper's code takes only the shoppers' share of the day's WhatsApp messages (server/whatsapp.ts) */
     else if (dest.by === "phone") await sendWhatsAppCode(email, code, lang, purpose === "shopper-login" ? { shopper: visitorIp(req) } : undefined);
     /* a staff member's code points to the owners on the team for help, a merchant's to Bastah's contact page */
-    else await sendEmail({ to: email, subject: w.subject, heading: w.heading, text: w.text, lang, code, parts: words?.parts, ...(purpose.startsWith("staff-") ? { help: "staff" as const } : {}) });
+    else await sendEmail({ to: email, subject: w.subject, heading: w.heading, text: w.text, lang, code, ...(purpose.startsWith("staff-") ? { help: "staff" as const } : {}) });
   } catch (e) {
     /* logged without the code. Nobody got this code, so it stays ended. The ones before it stay good when they went to
        this same address (the person still has that email); one sent to another address ends, since the person moved on
@@ -568,6 +578,80 @@ export async function checkCodeFor(ref: string, code: string): Promise<CheckResu
     return { result: (shopper ? shopper.mine.n : r.attempts) >= CODE_TRIES ? "too-many" : "wrong" };
   }
   return signIn(r);
+}
+
+/* Codes a stranger can ask for with only an address or an order's number: signing up (each try has its own "s:" ref, all
+   to one address) and an order's return page. The day's 6-digit ones can be used up by strangers from many connections;
+   a long code (server/longCodes.ts) goes then, under a ref of its own that names the address or the order itself:
+   - "sa:<address fingerprint>": right for any sign-up waiting for that address, in the browser it is typed in (it shows
+     who reads the mailbox; a stranger's sign-up with the same address never sees it);
+   - "rl:<order id>": right for that order.
+   So nobody is refused a code because of what others asked for, and one mailbox gets at most one an hour. */
+export const longSignupRef = (emailHash: string) => `sa:${emailHash}`;
+export const longReturnRef = (orderId: string | number) => `rl:${orderId}`;
+
+/** The code asked for (`short`), or, when the 6-digit ones are used up for now, a long one to the same address.
+    `words`: the long one's email (it says how long it works). */
+export async function sendCodeOrLong(
+  req: NextRequest, purpose: "signup" | "order-return", short: () => Promise<SendResult>, longRef: string, email: string, lang: CodeLang, words: CodeEmailWords,
+): Promise<{ sent: SendResult; long: boolean }> {
+  const sent = await short();
+  if (sent !== "slow-down") return { sent, long: false };
+  return { sent: await sendLongCode(req, purpose, longRef, email, lang, words), long: true };
+}
+
+async function sendLongCode(req: NextRequest, purpose: CodePurpose, ref: string, email: string, lang: CodeLang, w: CodeEmailWords): Promise<SendResult> {
+  if (!emailOn() && process.env.NODE_ENV !== "development") return "off";
+  return oneAtATime(`ref:${ref}`, async () => {
+    const pool = await db();
+    const key = emailKey(email);
+    const { rows: there } = await pool.query(`SELECT 1 FROM email_codes WHERE ${LIVE} AND email_hash = $2 AND expires_at > now() + make_interval(mins => $3) LIMIT 1`, [ref, key, LONG_LEFT]);
+    if (there.length) return "sent";
+    /* this connection's own sends of the hour, whatever they were for */
+    if (tooManyIpSends(req)) return "slow-down";
+    const code = newLongCode();
+    /* written first and ended until its email went out, as a 6-digit one: a failed one is never "already sent" */
+    const { rows } = await pool.query(
+      `INSERT INTO email_codes (ref, purpose, email_hash, code_hash, expires_at, used_at) VALUES ($1, $2, $3, $4, now() + make_interval(mins => $5), now()) RETURNING id`,
+      [ref, purpose, key, codeHash(ref, key, code), LONG_MINUTES],
+    );
+    try {
+      if (!emailOn()) console.info(`[email] (dev, no email provider) the ${purpose} code for ${email}: ${shownLong(code)}`);
+      else await sendEmail({ to: email, subject: w.subject, heading: w.heading, text: w.text, lang, code: shownLong(code) });
+    } catch (e) {
+      console.error(`[email] the ${purpose} code could not be sent:`, (e as Error)?.message ?? e);
+      return "failed";
+    }
+    await pool.query(`UPDATE email_codes SET used_at = NULL, expires_at = now() + make_interval(mins => $2) WHERE id = $1`, [rows[0].id, LONG_MINUTES]);
+    countIpSend(req);
+    return "sent";
+  });
+}
+
+/** Checks a typed code: a long one against `longRef`'s, 6 digits against `ref`'s (checkCodeFor). A long one can't be
+    guessed, so its tries aren't counted; the right one is "ok" again for 5 minutes (a second tab, a lost answer). */
+export async function checkCodeOrLong(ref: string, longRef: string, code: string): Promise<CheckResult> {
+  if (!isLong(code)) return checkCodeFor(ref, code);
+  const pool = await db();
+  const { rows } = await pool.query(
+    `SELECT id, email_hash, code_hash, confirmed_at IS NOT NULL AS again FROM email_codes WHERE (${LIVE}) OR (ref = $1 AND confirmed_at > now() - interval '5 minutes')`,
+    [longRef],
+  );
+  if (!rows.length) return { result: "expired" };
+  const r = rows.find((x) => sameHex(codeHash(longRef, String(x.email_hash), code), String(x.code_hash)));
+  if (!r) return { result: "wrong" };
+  /* used: the others of its ref end with it */
+  if (!r.again) await pool.query(`UPDATE email_codes SET used_at = now(), confirmed_at = CASE WHEN id = $2 THEN now() ELSE confirmed_at END WHERE ${LIVE}`, [longRef, r.id]);
+  return { result: "ok", emailHash: String(r.email_hash), newEmail: null, again: !!r.again };
+}
+
+/** Whether what waits to be typed for `ref` is `longRef`'s long code: none of its own is good, and a long one is */
+export async function waitsForLong(ref: string, longRef: string): Promise<boolean> {
+  const { rows } = await (await db()).query(
+    `SELECT ref FROM email_codes WHERE ref = ANY($1) AND used_at IS NULL AND cancelled_at IS NULL AND expires_at > now()`,
+    [[ref, longRef]],
+  );
+  return rows.length > 0 && rows.every((r) => r.ref === longRef);
 }
 
 /** Ends every code still good for `ref`. `cancel`: given up (an email change cancelled), so nothing is waiting any more. */

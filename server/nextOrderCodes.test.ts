@@ -144,6 +144,20 @@ describe("giveNextCode (on delivery)", () => {
     expect(insert.values[6]).toBe(insert.values[7]);
   });
 
+  it("its days count from the day its email goes: made shortly before midnight, a 1-day code works through the next day", async () => {
+    const make = async (at: string, validDays: number) => {
+      vi.setSystemTime(new Date(at));
+      const q = fakeDb([[{ number: 7, next_coupon: "n1", customer_phone_hash: "ph", customer_email_hash: null }], saved([{ validDays }]), [{ code: "x" }]]);
+      await giveNextCode(q, "1", "o1");
+      return insertOf(q.asked).values.slice(6);
+    };
+    /* 23:45, 23:24 and 00:10 in Amman (UTC+3) */
+    expect(await make("2026-12-17T20:45:00Z", 1)).toEqual(["2026-12-17", "2026-12-18"]);
+    expect(await make("2026-12-17T20:24:00Z", 1)).toEqual(["2026-12-17", "2026-12-17"]);
+    expect(await make("2026-12-17T21:10:00Z", 1)).toEqual(["2026-12-18", "2026-12-18"]);
+    expect(await make("2026-12-31T20:45:00Z", 30)).toEqual(["2026-12-31", "2027-01-30"]);
+  });
+
   it("a code that clashes is tried again, at most 6 times", async () => {
     const q = fakeDb([[{ number: 7, next_coupon: "n1", customer_phone_hash: "ph", customer_email_hash: null }], saved([{}])]);
     expect(await giveNextCode(q, "1", "o1")).toBe(false);

@@ -4,12 +4,9 @@ import { db } from "@/server/db";
 import { MERCHANT_ACTIONS } from "@/server/merchantLog";
 import { MERCHANT_LOG_SELECT, merchantLines } from "@/server/merchantLogRead";
 import { staffRoute } from "@/server/staff";
+import { addDays, ID, PAGE, shopName } from "../logFilters";
 
 export const dynamic = "force-dynamic";
-
-const PAGE = 50;
-const DAY = /^\d{4}-\d{2}-\d{2}$/;
-const ID = /^\d{1,18}$/;
 
 /* The merchant log (server/merchantLog.ts): what merchants did with their accounts and stores, newest first, 50 at a
    time ("Load more" asks for the lines before the last one shown, ?before=). Filters: ?shop= (one store), ?action=
@@ -30,28 +27,21 @@ export const GET = staffRoute("shops.read", async (req: NextRequest) => {
   if ((MERCHANT_ACTIONS as readonly string[]).includes(action)) add("l.action = ?", action);
   else if (kind === "store") add("l.action = ANY(?)", MERCHANT_ACTIONS.filter((a) => a.startsWith("store.")));
   else if (kind === "account") add("l.action = ANY(?)", MERCHANT_ACTIONS.filter((a) => !a.startsWith("store.")));
-  const realDay = (v: string) =>
-    DAY.test(v) && v >= "1970-01-01" && !isNaN(Date.parse(`${v}T00:00:00Z`)) && new Date(`${v}T00:00:00Z`).toISOString().slice(0, 10) === v;
-  const from = q.get("from") ?? "";
-  const to = q.get("to") ?? "";
-  if ((from && !realDay(from)) || (to && !realDay(to))) return answer({ result: "invalid" }, 400);
-  /* days in Jordan time (Diwan's dates are Amman's), not the database's own time zone */
-  if (from) add("l.at >= ((?::date)::timestamp AT TIME ZONE 'Asia/Amman')", from);
-  if (to) add("l.at < ((?::date + 1)::timestamp AT TIME ZONE 'Asia/Amman')", to);
+  if (!addDays(q, "l.at", add)) return answer({ result: "invalid" }, 400);
   const before = q.get("before") ?? "";
   if (ID.test(before)) add("l.id < ?", before);
 
   const pool = await db();
   const { rows } = await pool.query(`${MERCHANT_LOG_SELECT} ${where.length ? `WHERE ${where.join(" AND ")}` : ""} ORDER BY l.id DESC LIMIT ${PAGE + 1}`, params);
   const page = rows.slice(0, PAGE);
-  const [lines, shopRow] = await Promise.all([
+  const [lines, store] = await Promise.all([
     merchantLines(pool, page),
-    ID.test(shop) ? pool.query(`SELECT COALESCE(NULLIF(s.name, ''), a.name) AS name FROM accounts a LEFT JOIN shops s ON s.account_id = a.id WHERE a.id = $1`, [shop]) : null,
+    shopName(shop),
   ]);
   return answer({
     rows: lines,
     next: rows.length > PAGE ? String(page[page.length - 1].id) : null,
     actions: MERCHANT_ACTIONS,
-    shopName: shopRow?.rows[0]?.name ?? null,
+    shopName: store,
   });
 });

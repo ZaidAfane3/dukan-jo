@@ -3,7 +3,7 @@
    and the «يحتاج ترجمة» / "Needs English" tags when only one language of a text changes. */
 import { describe, expect, it } from "vitest";
 import { defaultConfig, type Bi, type StorefrontConfig } from "../storefront/config";
-import type { Draft } from "./panels";
+import type { Draft } from "./panelParts";
 import { arabicUpdate, arabicView, inView, markNeeds, needsTexts, oneSided, textsNow } from "./translations";
 
 type Section = { id: string; type: string; settings: { title: Bi } };

@@ -1,3 +1,4 @@
+import { STAFF_TEXT } from "@/components/limits";
 import { checkImageBytes, cleanLine, cleanLines, safeStoredImage, safeUrl } from "@/components/safe";
 import { POPUP_IMAGE_MAX } from "@/components/popupRules";
 import { CODE_THEME_IDS } from "@/components/themeListing";
@@ -5,6 +6,7 @@ import { isBiKind, isTemplateId, PLACEMENTS, templateRule, type PopupPlacement, 
 import type { Audience } from "./announce";
 import { cleanAudience, cleanWhen } from "./audience";
 import { db } from "./db";
+import { isObj } from "@/components/isObj";
 
 /* Pop-ups Bastah's team shows merchants in their dashboard (Diwan: /diwan/popups; merchants: components/MerchantPopup.tsx).
    This checks what Diwan's form sends: the template and its slots against the template's definition
@@ -21,7 +23,7 @@ export type PopupInput = {
 
 /** The picture: a PNG, JPEG or WebP sent as picture data (its bytes checked, at most 400 KB), a picture on Bastah itself
     (/...), or an https address. "" for none; null when it is none of these. */
-export function cleanPopupImage(v: unknown): string | null {
+function cleanPopupImage(v: unknown): string | null {
   if (v === undefined || v === null || v === "") return "";
   if (typeof v !== "string") return null;
   if (v.startsWith("data:")) {
@@ -41,9 +43,9 @@ const httpsOnly = (v: string): string | null => {
 };
 
 /** Where the button goes: a page of Bastah itself (/...) or an https address. "" for none; null when it is neither. */
-export function cleanPopupLink(v: unknown): string | null {
+function cleanPopupLink(v: unknown): string | null {
   if (v === undefined || v === null || v === "") return "";
-  if (typeof v !== "string" || v.length > 300) return null;
+  if (typeof v !== "string" || v.length > STAFF_TEXT.popupLink) return null;
   const s = v.trim();
   if (s.startsWith("/")) return /^\/(?![/\\])[\w\-./?=&%#~+]*$/.test(s) && !s.includes("..") ? s : null;
   return httpsOnly(s);
@@ -59,7 +61,6 @@ async function cleanTheme(v: unknown): Promise<string | null> {
   return rowCount ? v : null;
 }
 
-const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
 /** Whether a cleaned slot has anything in it (a slot in both languages: in either one) */
 const filled = (v: SlotValues[string] | undefined) =>
   typeof v === "string" ? v !== "" : !!v && (Array.isArray(v.en) ? v.en.length > 0 || (v.ar as string[]).length > 0 : v.en !== "" || v.ar !== "");
@@ -67,7 +68,7 @@ const filled = (v: SlotValues[string] | undefined) =>
 /** Checks a template's slots: each one as its kind says, nothing the template does not have. A slot in both languages is
     filled in both or in neither; a required one in both. Slots that go together (a button's words and its link) are all
     filled or all empty. Gives the cleaned slots, or the key of the first wrong one. */
-export async function cleanSlots(template: TemplateId, raw: unknown): Promise<{ slots: SlotValues } | { bad: string }> {
+async function cleanSlots(template: TemplateId, raw: unknown): Promise<{ slots: SlotValues } | { bad: string }> {
   const rule = templateRule(template);
   const b = isObj(raw) ? raw : {};
   const out: SlotValues = {};

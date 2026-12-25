@@ -8,10 +8,9 @@ import { isMediaUrl } from "../safe";
 
    Today this is where the page background waits while it is being cut, and where it stays for a store that is not on
    the server (signed out, the tour). A signed-in store keeps it on Bastah's server instead, and the design names it by
-   its address ("/media/<id>", see components/media.ts); a background kept here before that is sent there the next
-   time the store is opened (serverSync.ts resendOldPictures). useMediaUrl shows both. */
+   its address ("/media/<id>", see components/media.ts sendBackground). useMediaUrl shows both. */
 
-const DB = "dukkan-media";  /* kept through the Bastah rename (legacyNames.ts): a new name would be a new, empty database in every browser */
+const DB = "dukkan-media";  /* kept through the Bastah rename: a new name would be a new, empty database in every browser */
 const STORE = "media";
 
 function open(): Promise<IDBDatabase> {
@@ -36,9 +35,70 @@ function run<T>(mode: IDBTransactionMode, fn: (s: IDBObjectStore) => IDBRequest<
   );
 }
 
-export const putMedia = (id: string, blob: Blob) => run("readwrite", (s) => s.put(blob, id)).then(() => true).catch(() => false);
+export const putMedia = (id: string, blob: Blob) =>
+  run("readwrite", (s) => s.put(blob, id))
+    .then(() => true)
+    .catch(() => false);
 export const getMedia = (id: string) => run<Blob | undefined>("readonly", (s) => s.get(id) as IDBRequest<Blob | undefined>).catch(() => undefined);
+/** Whether a background's file is not here any more; false when the browser's storage could not be read */
+export const mediaGone = (id: string): Promise<boolean> => run<number>("readonly", (s) => s.count(id)).then((n) => !n, () => false);
 export const deleteMedia = (id: string) => run("readwrite", (s) => s.delete(id)).catch(() => undefined);
+
+/* ---------------- background files no design names any more ----------------
+   A background replaced or removed keeps its file here, as the designer's Undo can bring it back. The files are cleared
+   when a designer opens, only while no other tab of this browser has one open (each holds DESIGNERS while it is, so no
+   Undo history is left that names one), and only those older than a day that nothing kept in this browser names: the
+   designs, drafts, saved themes and unsaved work of every account, the tour's too. A browser without locks clears
+   nothing. */
+const DESIGNERS = "bastah-designer-files";
+const LEFT_OVER_MS = 24 * 60 * 60_000;
+
+/** The files among `ids` to clear: a background's ("bg-" and when it was chosen), old enough, named nowhere in `texts` */
+function leftOverFiles(ids: string[], texts: string[], now: number): string[] {
+  return ids.filter((id) => {
+    const at = /^bg-[0-9a-z]{9,}$/.test(id) ? parseInt(id.slice(3, 11), 36) : NaN;
+    return now - at > LEFT_OVER_MS && !texts.some((t) => t.includes(id));
+  });
+}
+
+async function clearLeftOver() {
+  const texts: string[] = [];
+  for (const s of [window.localStorage, window.sessionStorage]) for (const [, v] of Object.entries(s)) texts.push(String(v));
+  const ids = (await run<IDBValidKey[]>("readonly", (s) => s.getAllKeys())).filter((k): k is string => typeof k === "string");
+  for (const id of leftOverFiles(ids, texts, Date.now())) await deleteMedia(id);
+}
+
+/** Called while a designer is open: clears the left over files if it is the only one, then keeps every file until the
+    way back is called */
+export function holdDesignerFiles(): () => void {
+  const locks = typeof navigator !== "undefined" ? navigator.locks : undefined;
+  if (!locks) return () => {};
+  let letGo: () => void = () => {};
+  const closed = new Promise<void>((r) => (letGo = r));
+  let over = false;
+  void locks
+    .request(DESIGNERS, { ifAvailable: true }, (l) => (l && !over ? clearLeftOver().catch(() => {}) : undefined))
+    .then(() => (over ? undefined : locks.request(DESIGNERS, { mode: "shared" }, () => closed)))
+    .catch(() => {});
+  return () => {
+    over = true;
+    letGo();
+  };
+}
+
+/** Whether a background's file is known to be gone from this browser */
+export function useMediaGone(id: string): boolean {
+  const [gone, setGone] = useState("");
+  useEffect(() => {
+    if (!id.startsWith("bg-")) return;
+    let alive = true;
+    void mediaGone(id).then((g) => alive && setGone(g ? id : ""));
+    return () => {
+      alive = false;
+    };
+  }, [id]);
+  return !!id && gone === id;
+}
 
 /* While a picture is being cropped, the page shows the cut picture as it is right now (a data URL) in place of the stored
    file; when the crop is done (or cancelled) the stored file is read again. */

@@ -26,7 +26,7 @@ const isFile = (p: string) => existsSync(path.join(process.cwd(), "public", p));
 const both = [true, false] as const;
 /* the row of a photo in the list of sources (the old drawings under it have no rows) */
 const sources = readFileSync(path.join(process.cwd(), "public/demo/farha/SOURCES.md"), "utf8");
-const rowOf = (p: string) => sources.split("\n").find((l) => l.startsWith("|") && l.includes(`\`${path.basename(p, ".jpg")}\``)) ?? "";
+const rowOf = (p: string) => sources.split(/\r?\n/).find((l) => l.startsWith("|") && l.includes(`\`${path.basename(p, ".jpg")}\``)) ?? "";
 
 describe("Farha", () => {
   it.each(both)("every link leads to a block of the page, the footer, one of its pages or a category it fills (samples: %s)", (samples) => {

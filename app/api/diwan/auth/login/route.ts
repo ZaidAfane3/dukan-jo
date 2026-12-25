@@ -8,6 +8,7 @@ import { dataKeyWorks } from "@/server/dataKey";
 import { maskEmail } from "@/server/emailVerify";
 import { audit, startStaffSession } from "@/server/staff";
 import { deviceKnown, deviceRemembered, sendSigninCode, staffCodesOn, startSignin } from "@/server/staffSignin";
+import { PASSWORD } from "@/components/safe";
 
 export const dynamic = "force-dynamic";
 
@@ -33,7 +34,7 @@ export const POST = guarded(async (req: NextRequest) => {
   if (!formOk("staffLogin", body)) return answer({ result: "invalid" }, 400);
   const email = emailOf(body?.email);
   const password = body?.password;
-  if (!email || typeof password !== "string" || !password || password.length > 128) return answer({ result: "invalid" }, 400);
+  if (!email || typeof password !== "string" || !password || password.length > PASSWORD.max) return answer({ result: "invalid" }, 400);
 
   const pool = await db();
   /* the server's data key is missing or wrong (server/dataKey.ts): the server's problem, not a wrong password, and not

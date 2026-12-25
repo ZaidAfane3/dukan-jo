@@ -24,3 +24,12 @@ All are public domain (CC0 1.0), found through Openverse (source: StockSnap) on 
 | spoons-wood.jpg | Mira Bozhko | https://stocksnap.io/photo/wooden-ladle-URN8E7KDE7 |
 
 The `-close` pictures are closer cuts of the photos of the same name.
+
+## Made by AI
+
+These pictures were **made by AI** (Canva's image generator, December 2026) from a description in words, and replace the
+earlier ones of the same name, whatever is said about that name above. The people are made up; there is no logo or brand.
+They are used only in the theme's preview, never on a merchant's store. `<name>-new` stands beside a free picture that
+merchants' stores start with. Before publishing: check that the Canva plan used allows commercial use of its AI pictures.
+
+`bowls-blue`, `bowls-blue-close`, `candle-jar`, `candle-tin`, `cat-bowls`, `cat-candles`, `cat-cups`, `cat-vases`, `cover-new`, `cup-saucer`, `cups-rustic`, `cups-rustic-close`, `cups-white`, `cups-white-close`, `mug-black`, `mug-black-close`, `spoons-wood`, `story-new`, `vase-ribbed`, `vase-ribbed-close`, `vase-white`, `vase-white-close`

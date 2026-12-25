@@ -1,6 +1,6 @@
 import type { NextRequest } from "next/server";
 import { latin } from "@/components/digits";
-import { answer, checkPassword, currentAccount, guarded, readJson, sameOrigin, tooMany, tooManyFor } from "@/server/auth";
+import { answer, checkPassword, currentAccount, guarded, readJson, sameOrigin, signedOut, tooMany, tooManyFor, otherAccount } from "@/server/auth";
 import { db } from "@/server/db";
 import { checkCodeFor, verifyLang } from "@/server/emailVerify";
 import { sendTwoStepCode, sendTwoStepCodeByEmail, twoStepDest } from "@/server/twoStep";
@@ -26,7 +26,8 @@ export const dynamic = "force-dynamic";
 export const POST = guarded(async (req: NextRequest) => {
   if (!sameOrigin(req)) return answer({ result: "forbidden" }, 403);
   const a = await currentAccount(req);
-  if (!a) return answer({ result: "none" }, 401);
+  if (!a) return signedOut(req);
+  if (otherAccount(req, a)) return answer({ result: "other-account" }, 409);
   const body = await readJson(req, 1_000);
   const ref = `t:${a.id}`;
   if (body?.send === true) {

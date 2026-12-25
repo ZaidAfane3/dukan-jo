@@ -53,3 +53,12 @@ They are never put on a merchant's store and never offered as downloads.
 Not shown anywhere since the photos came: 3D scenes made in code for Bastah, free to use and change.
 
 `bestie`, `blush-coral`, `blush-rose`, `cleanser`, `cleansing-oil`, `col-gifts`, `col-hair`, `col-makeup`, `col-water`, `community`, `cover-lilac`, `cover-pink`, `cover-sky`, `day-cream`, `featured`, `hair-mask`, `hair-oil`, `in-blush`, `in-cleanser`, `in-cleansing-oil`, `in-day-cream`, `in-hair-mask`, `in-hair-oil`, `in-lipstick`, `in-mascara`, `in-mist`, `in-night-cream`, `in-perfume-night`, `in-perfume-peach`, `in-serum-calm`, `in-serum-glow`, `in-shampoo`, `in-sun-cream`, `in-tint`, `lipstick-berry`, `lipstick-coral`, `lipstick-rose`, `mascara`, `mist`, `night-cream`, `pack`, `perfume-night`, `perfume-peach`, `plain-lilac`, `plain-pink`, `plain-sale`, `plain-sky`, `promo-daily`, `promo-new`, `promo-sets`, `sale`, `serum-calm`, `serum-glow`, `shampoo`, `shelf`, `story-hair`, `story-makeup`, `story-skin`, `sun-cream`, `texture-coral`, `texture-dew`, `texture-gold`, `texture-lime`, `texture-milk`, `texture-swirl`, `textures`, `tint-deep`, `tint-fair`, `tint-sand`, `type-cleansers`, `type-creams`, `type-hair`, `type-makeup`, `type-new`, `type-offers`, `type-perfume`, `type-serums`
+
+## Made by AI
+
+These pictures were **made by AI** (Canva's image generator, December 2026) from a description in words, and replace the
+earlier ones of the same name, whatever is said about that name above. The people are made up; there is no logo or brand.
+They are used only in the theme's preview, never on a merchant's store. `<name>-new` stands beside a free picture that
+merchants' stores start with. Before publishing: check that the Canva plan used allows commercial use of its AI pictures.
+
+`banner-gift`, `banner-lips`, `banner-soap`, `bomb-blue`, `bomb-green`, `bomb-three`, `bomb-three-side`, `bomb-yellow`, `cover-hands-ar`, `cover-hands-en`, `cover-pink-ar`, `cover-pink-en`, `cover-sky-ar`, `cover-sky-en`, `lip-balm`, `mood-bath`, `mood-gift`, `mood-lips`, `mood-sink`, `read-journal`, `soap-orange`, `soap-plate`, `soap-three`, `soap-white`, `soap-yellow`, `story-bath`, `story-evening`, `story-soap`

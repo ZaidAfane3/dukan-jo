@@ -6,7 +6,7 @@ import { latin } from "./digits";
 import { merchantMoney, moneyText, percentOf, roundFils } from "./moneyText";
 import { anyPhone, isJordanMobile, jordanMobile, jordanNumber, savedMobile, typedAnyPhone, typedPhone } from "./phone";
 import {
-  cleanCount, cleanDate, cleanEmail, cleanFileName, cleanHandle, cleanLine, cleanLines, cleanMoney, cleanText, dashboardNext, emailOf, hasArabic,
+  cleanCount, cleanDate, cleanEmail, cleanFileName, cleanLine, cleanLines, cleanMoney, cleanText, dashboardNext, emailOf, hasArabic,
   initialOf, isBlank, isNewSlug, isSlug, isWeakPassword, latinName, mayBeRude, normalizeHex, pageAccess, passwordProblem, safeColor, safeImage,
   safeStoredImage, safeUrl, slugProblem, typedSlug, visibleLength,
 } from "./safe";
@@ -22,7 +22,6 @@ describe("text cleaners", () => {
       expect(cleanEmail(v)).toBe("");
       expect(emailOf(v)).toBe("");
       expect(safeUrl(v)).toBe("");
-      expect(cleanHandle(v)).toBe("");
       expect(visibleLength(v)).toBe(0);
     }
   });
@@ -203,6 +202,23 @@ describe("phone numbers", () => {
     expect(anyPhone("")).toBe("");
     expect(anyPhone("   ")).toBe("");
     for (const bad of ["123", "1234567890123456", "+44++123456789", "call me", "<script>", "1".repeat(100)]) expect(anyPhone(bad), bad).toBeNull();
+  });
+
+  it("reads a 0 kept after the country code, pasted or typed key by key, and never changes a local number", () => {
+    /* what a +962 field ends up with when a text is pasted, and when it is typed one key at a time */
+    const pasted = (s: string) => typedPhone(s);
+    const typed = (s: string) => [...s].reduce((now, k) => typedPhone(now + k), "");
+    const code = ["+962 079 123 4567", "+962 (0)79 123 4567", "+962 (0) 79 123 4567", "00962 079 123 4567", "00962 0 79 123 4567", "962 0791234567", "+962 79 123 4567", "9620791234567"];
+    const local = ["0791234567", "791234567", "079 123 4567", "7 9 1 2 3 4 5 6 7", "0771234567", "0781234567"];
+    for (const s of [...code, ...local]) {
+      const want = s.includes("77") ? "771234567" : s.includes("78") ? "781234567" : "791234567";
+      for (const way of [(x: string) => x, pasted, typed]) expect(jordanMobile(way(s)), s).toBe(want);
+      expect(savedMobile(s), s).toBe(`+962${want}`);
+    }
+    for (const s of ["06 123 4567", "061234567", "+962 6 123 4567", "+962 06 123 4567", "+962 (0)6 123 4567", "00962 06 123 4567", "962 06 123 4567", "96261234567"])
+      for (const way of [(x: string) => x, pasted, typed, typedAnyPhone]) expect(jordanNumber(way(s)), s).toBe("61234567");
+    /* one digit short or over is still not a number, with the code or without */
+    for (const s of ["962 079 123 456", "962 079 123 45678", "+962 00 79 123 4567", "96279123456", "962791234"]) expect(jordanNumber(s), s).toBe("");
   });
 
   it("typing filters keep digits only (and one leading +)", () => {

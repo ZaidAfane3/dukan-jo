@@ -33,7 +33,7 @@ export function lamsaConfig(lang: Lang, o: { samples: boolean; storeName?: strin
   const S = o.samples;
   const photo = (f: string) => `/demo/lamsa/${f}.jpg`;
 
-  c.theme = { ...c.theme, primary: LAMSA_INK, background: "#ffffff", text: TEXT, titleColor: LAMSA_INK, radius: "none", font: "plex", headingFont: "plex", accent: LAMSA_INK, titleStyle: "bold", titleAlign: "center", hairlines: false, spacing: "normal", buttonShape: "square", reveal: true, fx: ["buyPair", "cartFoot", "squareForms", "phoneMenu", "ownInk", "bareIcons", "barAdd", "bottomBar", "evenCards", "cartInk", "midFooter", "roundAdd", "twoLineNames", "lamsa"], sectionTitleSize: 24, buttonColor: LAMSA_INK, saleColor: SALE };
+  c.theme = { ...c.theme, primary: LAMSA_INK, background: "#ffffff", text: TEXT, titleColor: LAMSA_INK, radius: "none", font: "plex", headingFont: "plex", accent: LAMSA_INK, titleStyle: "bold", titleAlign: "center", hairlines: false, spacing: "normal", buttonShape: "square", reveal: true, fx: ["buyPair", "cartFoot", "squareForms", "phoneMenu", "ownInk", "bareIcons", "barAdd", "bottomBar", "evenCards", "cartInk", "midFooter", "roundAdd", "twoLineNames", "lamsa", "cartPick", "cartCards"], sectionTitleSize: 24, buttonColor: LAMSA_INK, saleColor: SALE };
   c.texture = { pattern: "none", watermark: NONE };
   /* white, with a menu button at the start, the name in the middle and the basket at the end. The sample store is written in
      both languages, so it has the language button; on a merchant's store the button follows his own store language */

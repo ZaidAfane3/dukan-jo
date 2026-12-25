@@ -4,7 +4,7 @@ import { MERCHANT_ACTIONS } from "./merchantLog";
    details, a theme's id given its name from the theme store. */
 
 type Q = { query: (sql: string, v?: unknown[]) => Promise<{ rows: Record<string, unknown>[] }> };
-export type Bi = { en: string; ar: string };
+type Bi = { en: string; ar: string };
 export type MerchantLine = { id: string; at: string; action: string; meta: Record<string, unknown>; shop: { id: string; name: string } | null; themes?: Record<string, Bi> };
 
 export const MERCHANT_LOG_SELECT = `SELECT l.id, l.at, l.action, l.meta, l.account_id, COALESCE(NULLIF(s.name, ''), a.name) AS shop_name

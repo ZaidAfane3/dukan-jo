@@ -1,4 +1,4 @@
-import { PACE_MS as RESEND_PACE_MS, resendTurn } from "./resendPace";
+import { PACE_MS as RESEND_PACE_MS } from "./resendPace";
 import { randomUUID, timingSafeEqual } from "node:crypto";
 import type { Pool, PoolClient } from "pg";
 import {
@@ -6,14 +6,21 @@ import {
   MERCHANT_CAMPAIGNS_PER_DAY, UNSUB_REASONS, UNSUB_TEXT_DEFAULT, type MerchantAudience, type MerchantCampaignContent,
   type MerchantCampaignProblem, type UnsubReason, type UnsubText,
 } from "@/components/merchantCampaignRules";
+import { cutText } from "@/components/safe";
 import { SITE_HOST } from "@/components/siteAddress";
 import { reserveTry } from "./auth";
 import { blind, plainParams } from "./crypto";
 import { db } from "./db";
-import { emailOn, sendEmail, sendEmailBatch, type Email } from "./email";
+import { emailOn, sendEmail, type Email } from "./email";
 import { bastahCampaignFoot } from "./emailWords";
-import { readSetting } from "./settings";
-import { STORE_ORDERS_SQL } from "./shops";
+import { readSetting, type Reader } from "./settings";
+import { changedMeanwhile, sameValue } from "./sameSetting";
+import { inTransaction } from "./tickets";
+import { jordanStart } from "./jordanSql";
+import { langOr } from "@/components/langs";
+import { STORE_ORDERS_SQL } from "./orderSql";
+import { iso, text } from "./rowValues";
+import { sendUnderKey, sleep, verdictOf } from "./sendUnderKey";
 
 /* Bastah's own campaigns to merchants (Diwan > Marketing > Campaigns to merchants; tables merchant_campaigns,
    merchant_campaign_recipients and accounts.marketing_off_at in server/schema.ts; the rules of the texts and the
@@ -72,7 +79,7 @@ type Lang = "ar" | "en";
 
 /* the link's signature: a keyed fingerprint of the account and of the email's language, so a link can't be made up for
    another merchant, nor its language changed */
-/* "dukkan-" stays in these two signatures: the links of emails already sent were signed with it (legacyNames.ts) */
+/* "dukkan-" stays in these two signatures: the links of emails already sent were signed with it */
 const unsubSig = (accountId: string, lang: Lang) => blind(`dukkan-marketing-unsub:${accountId}:${lang}`).slice(0, 32);
 const TOKEN = /^(\d{1,18})-(ar|en)-([0-9a-f]{32})$/;
 const tokenOf = (accountId: string, lang: Lang) => `${accountId}-${lang}-${unsubSig(accountId, lang)}`;
@@ -120,25 +127,28 @@ export async function marketingUnsubInfo(t: unknown): Promise<MarketingState | n
 
 /** The message at the top of the unsubscribe page, as Bastah's team set it in Diwan (the default for a language left
     empty) */
-export async function readUnsubText(): Promise<UnsubText> {
-  const { rows } = await (await db()).query(`SELECT value FROM platform_settings WHERE key = 'dukkan_unsub_page'`);
+export async function readUnsubText(q?: Reader, lock = false): Promise<UnsubText> {
+  const { rows } = await (q ?? (await db())).query(`SELECT value FROM platform_settings WHERE key = 'dukkan_unsub_page'${lock ? " FOR UPDATE" : ""}`, []);
   const v = cleanUnsubText(rows[0]?.value) ?? { en: "", ar: "" };
   return { en: v.en || UNSUB_TEXT_DEFAULT.en, ar: v.ar || UNSUB_TEXT_DEFAULT.ar };
 }
 
 /** Diwan's edit of that message: what was set before and after (for the activity log), or null when one language is
-    too long. Saving a language empty (or as the default) puts the default back. */
-export async function saveUnsubText(staffId: string, v: unknown): Promise<{ before: UnsubText; after: UnsubText } | null> {
+    too long. Saving a language empty (or as the default) puts the default back. `was`: the message he opened; another
+    one saved since is not written over (`newer`: it). The same save sent again changes nothing (before = after). */
+export async function saveUnsubText(staffId: string, v: unknown, was: unknown): Promise<{ before: UnsubText; after: UnsubText } | { newer: UnsubText } | null> {
   const typed = cleanUnsubText(v);
   if (!typed) return null;
-  const before = await readUnsubText();
   const keep = { en: typed.en === UNSUB_TEXT_DEFAULT.en ? "" : typed.en, ar: typed.ar === UNSUB_TEXT_DEFAULT.ar ? "" : typed.ar };
-  await (await db()).query(
-    `INSERT INTO platform_settings (key, value, updated_by, updated_at) VALUES ('dukkan_unsub_page', $1, $2, now())
-     ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_by = EXCLUDED.updated_by, updated_at = now()`,
-    plainParams([JSON.stringify(keep), staffId]),
-  );
-  return { before, after: await readUnsubText() };
+  const after = { en: keep.en || UNSUB_TEXT_DEFAULT.en, ar: keep.ar || UNSUB_TEXT_DEFAULT.ar };
+  return inTransaction(async (c) => {
+    /* the row exists before it is locked, so a first save is locked too */
+    await c.query(`INSERT INTO platform_settings (key, value) VALUES ('dukkan_unsub_page', '{"en":"","ar":""}') ON CONFLICT (key) DO NOTHING`, []);
+    const before = await readUnsubText(c as Reader, true);
+    if (!sameValue(was, before)) return sameValue(after, before) ? { before, after } : { newer: before };
+    await c.query(`UPDATE platform_settings SET value = $1, updated_by = $2, updated_at = now() WHERE key = 'dukkan_unsub_page'`, plainParams([JSON.stringify(keep), staffId]));
+    return { before, after };
+  });
 }
 
 /** For Diwan: how many merchants have these emails stopped and paused now, and why (counts per reason, "none" when they
@@ -271,7 +281,7 @@ export async function countMerchants(audience: unknown): Promise<{ count: number
 
 /* ---------------- the campaigns ---------------- */
 
-export type MerchantCampaignStatus = "draft" | "sending" | "sent" | "failed" | "stopped";
+type MerchantCampaignStatus = "draft" | "sending" | "sent" | "failed" | "stopped";
 export type MerchantCampaign = MerchantCampaignContent & {
   id: string;
   status: MerchantCampaignStatus;
@@ -294,8 +304,6 @@ export type MerchantCampaign = MerchantCampaignContent & {
   finishedAt: string | null;
 };
 
-const iso = (v: unknown) => (v ? new Date(v as string).toISOString() : null);
-const text = (v: unknown) => (v == null ? "" : String(v));
 const STATUSES: MerchantCampaignStatus[] = ["draft", "sending", "sent", "failed", "stopped"];
 
 const COLUMNS = `c.id, c.status, c.subject_en, c.subject_ar, c.heading_en, c.heading_ar, c.body_en, c.body_ar, c.button_label_en,
@@ -337,7 +345,7 @@ function rowOf(r: Record<string, unknown>): MerchantCampaign {
 }
 
 /* the start of today in Jordan, where the daily allowance starts again */
-const TODAY = `(date_trunc('day', now() AT TIME ZONE 'Asia/Amman') AT TIME ZONE 'Asia/Amman')`;
+const TODAY = jordanStart("day");
 
 /** The campaigns: view "now" (drafts and those sending, newest first, all of them) or "past" (sent, failed, stopped,
     the last to start first, LIST_PAGE a page), with how many the team started today and whether email is set up */
@@ -376,9 +384,16 @@ export type SaveResult =
   | { status: 200; body: { result: "ok"; campaign: MerchantCampaign } }
   | { status: 400; body: { result: "invalid"; problems: MerchantCampaignProblem[] } }
   | { status: 404; body: { result: "none" } }
-  | { status: 409; body: { result: "not-draft" | "too-many-drafts" } };
+  | { status: 409; body: { result: "not-draft" | "too-many-drafts" } }
+  /* another staff member saved the draft since the form was filled: nothing saved; the draft as it is now */
+  | { status: 409; body: { result: "changed"; campaign: MerchantCampaign } };
 
-/** Saves a draft: a new one (id null) or a draft, from its texts and { audience }. One that started can't change. */
+/* what a draft's form holds, as saved */
+const wordsOf = ({ subjectEn, subjectAr, headingEn, headingAr, bodyEn, bodyAr, buttonLabelEn, buttonLabelAr, buttonUrl, audience }: MerchantCampaign) =>
+  ({ subjectEn, subjectAr, headingEn, headingAr, bodyEn, bodyAr, buttonLabelEn, buttonLabelAr, buttonUrl, audience });
+
+/** Saves a draft: a new one (id null) or a draft, from its texts and { audience }. One that started can't change.
+    `was` in the body: the texts and audience the form was filled from ("changed" when another is saved by now). */
 export async function saveMerchantDraft(staffId: string, id: string | null, body: Record<string, unknown>): Promise<SaveResult> {
   const c = cleanMerchantContent(body);
   const audience = cleanMerchantAudience(body.audience);
@@ -389,15 +404,25 @@ export async function saveMerchantDraft(staffId: string, id: string | null, body
   const values = plainParams([c.subjectEn, c.subjectAr, c.headingEn, c.headingAr, c.bodyEn, c.bodyAr, c.buttonLabelEn, c.buttonLabelAr, c.buttonUrl, JSON.stringify(audience)]);
   if (id !== null) {
     if (!/^\d{1,18}$/.test(id)) return { status: 404, body: { result: "none" } };
-    const { rowCount } = await pool.query(
-      `UPDATE merchant_campaigns SET subject_en = $1, subject_ar = $2, heading_en = $3, heading_ar = $4, body_en = $5, body_ar = $6,
-              button_label_en = $7, button_label_ar = $8, button_url = $9, audience = $10::jsonb, updated_at = now()
-        WHERE id = $11 AND status = 'draft'`,
-      [...values, id],
-    );
-    const now = await merchantCampaignOf(id);
-    if (rowCount && now) return { status: 200, body: { result: "ok", campaign: now } };
-    return now ? { status: 409, body: { result: "not-draft" } } : { status: 404, body: { result: "none" } };
+    const out = await inTransaction(async (q) => {
+      const { rows } = await q.query(`SELECT ${COLUMNS} ${FROM} WHERE c.id = $1 FOR UPDATE OF c`, [id]);
+      if (!rows[0]) return "none";
+      const cur = rowOf(rows[0]);
+      if (cur.status !== "draft") return "not-draft";
+      /* the same save sent again after a lost answer is already there: ok */
+      if (changedMeanwhile(body.was, wordsOf(cur))) return sameValue({ ...c, audience }, wordsOf(cur)) ? "ok" : "changed";
+      await q.query(
+        `UPDATE merchant_campaigns SET subject_en = $1, subject_ar = $2, heading_en = $3, heading_ar = $4, body_en = $5, body_ar = $6,
+                button_label_en = $7, button_label_ar = $8, button_url = $9, audience = $10::jsonb, updated_at = now()
+          WHERE id = $11`,
+        [...values, id],
+      );
+      return "ok";
+    });
+    const now = out === "none" ? null : await merchantCampaignOf(id);
+    if (!now) return { status: 404, body: { result: "none" } };
+    if (out === "ok") return { status: 200, body: { result: "ok", campaign: now } };
+    return out === "changed" ? { status: 409, body: { result: "changed", campaign: now } } : { status: 409, body: { result: "not-draft" } };
   }
   const { rows } = await pool.query(
     `INSERT INTO merchant_campaigns (subject_en, subject_ar, heading_en, heading_ar, body_en, body_ar, button_label_en, button_label_ar, button_url, audience, created_by)
@@ -410,11 +435,21 @@ export async function saveMerchantDraft(staffId: string, id: string | null, body
   return made ? { status: 200, body: { result: "ok", campaign: made } } : { status: 409, body: { result: "too-many-drafts" } };
 }
 
-/** Deletes a draft (one that started stays, with its numbers). Gives its subject for the log. */
-export async function deleteMerchantDraft(id: string): Promise<{ result: "ok"; subject: string } | { result: "none" | "not-draft" }> {
+/** What the staff log calls a campaign: its subject, else its heading, else its first words (a draft may have only some
+    of them, in one language) */
+export const campaignTitle = (c: Pick<MerchantCampaignContent, "subjectEn" | "subjectAr" | "headingEn" | "headingAr" | "bodyEn" | "bodyAr">): string =>
+  c.subjectEn || c.subjectAr || c.headingEn || c.headingAr || cutText((c.bodyEn || c.bodyAr).replace(/\s+/g, " ").trim(), 60);
+
+/** Deletes a draft (one that started stays, with its numbers). Gives its name for the log. */
+export async function deleteMerchantDraft(id: string): Promise<{ result: "ok"; title: string } | { result: "none" | "not-draft" }> {
   if (!/^\d{1,18}$/.test(id)) return { result: "none" };
-  const { rows } = await (await db()).query(`DELETE FROM merchant_campaigns WHERE id = $1 AND status = 'draft' RETURNING subject_en`, [id]);
-  if (rows[0]) return { result: "ok", subject: text(rows[0].subject_en) };
+  const { rows } = await (await db()).query(`DELETE FROM merchant_campaigns WHERE id = $1 AND status = 'draft' RETURNING subject_en, subject_ar, heading_en, heading_ar, body_en, body_ar`, [id]);
+  const r = rows[0];
+  if (r)
+    return {
+      result: "ok",
+      title: campaignTitle({ subjectEn: text(r.subject_en), subjectAr: text(r.subject_ar), headingEn: text(r.heading_en), headingAr: text(r.heading_ar), bodyEn: text(r.body_en), bodyAr: text(r.body_ar) }),
+    };
   return (await merchantCampaignOf(id)) ? { result: "not-draft" } : { result: "none" };
 }
 
@@ -424,13 +459,16 @@ export type StartResult =
   | { status: 404; body: { result: "none" } }
   /* not-draft: it started already (a second press, another tab); no-recipients: the audience reaches nobody */
   | { status: 409; body: { result: "not-draft" | "no-recipients"; status?: MerchantCampaignStatus } }
+  /* another staff member changed the draft after `was` was saved: nothing sent */
+  | { status: 409; body: { result: "changed"; campaign: MerchantCampaign } }
   | { status: 429; body: { result: "daily-limit"; max: number } }
   /* email is not set up on this server (RESEND_API_KEY / EMAIL_FROM) */
   | { status: 503; body: { result: "no-sender" } };
 
 /** "Send": starts a draft (see the top of this file). Everything is checked and the recipients fixed in one transaction,
-    under one lock, so two presses (or two staff at once) start it once and can't pass the daily allowance together. */
-export async function startMerchantCampaign(id: string, staffId: string): Promise<StartResult> {
+    under one lock, so two presses (or two staff at once) start it once and can't pass the daily allowance together.
+    `was`: the texts and audience the staff member confirmed; other ones saved since are never sent in their name. */
+export async function startMerchantCampaign(id: string, staffId: string, was?: unknown): Promise<StartResult> {
   if (!/^\d{1,18}$/.test(id)) return { status: 404, body: { result: "none" } };
   const pool = await db();
   const c = await pool.connect();
@@ -443,6 +481,7 @@ export async function startMerchantCampaign(id: string, staffId: string): Promis
     if (!rows[0]) return await done({ status: 404 as const, body: { result: "none" as const } });
     const cur = rowOf(rows[0]);
     if (cur.status !== "draft") return await done({ status: 409 as const, body: { result: "not-draft" as const, status: cur.status } });
+    if (changedMeanwhile(was, wordsOf(cur))) return await done({ status: 409 as const, body: { result: "changed" as const, campaign: cur } });
     const problems = merchantCampaignProblems(cur, true);
     if (problems.length) return await done({ status: 400 as const, body: { result: "invalid" as const, problems } });
     if (!emailOn()) return await done({ status: 503 as const, body: { result: "no-sender" as const } });
@@ -528,7 +567,7 @@ export async function sendMerchantTest(me: { id: string; email: string }, body: 
   let lang: Lang | null = body.lang === "ar" || body.lang === "en" ? body.lang : null;
   if (!lang) {
     const { rows } = await (await db()).query(`SELECT lang FROM staff WHERE id = $1`, [me.id]).catch(() => ({ rows: [] as { lang?: string }[] }));
-    lang = rows[0]?.lang === "en" ? "en" : "ar";
+    lang = langOr(rows[0]?.lang);
   }
   const problems = merchantCampaignProblems(c, true, lang);
   if (problems.length) return { status: 400, body: { result: "invalid", problems } };
@@ -554,7 +593,6 @@ export async function sendMerchantTest(me: { id: string; email: string }, body: 
 
 /* ---------------- the worker ---------------- */
 
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 /* the wait before the next request to Resend; every request also waits for its own turn on the clock shared with the
    stores' campaigns and «ذكّر الكل» (server/resendPace.ts, in sendUnderKey), so the three together stay under Resend's limit */
 async function paceNext(): Promise<void> {
@@ -583,6 +621,18 @@ export function kickMerchantCampaigns(): void {
     });
 }
 
+/* Nothing is sending, but a stopped campaign's last batch may still be 'sending' (no clear answer when it was stopped):
+   the worker ends and wakes once, when the oldest of them is old enough for resumeStale to settle it. None left: no
+   timer. (Two servers may both wake: resumeStale's claim lets only one settle a batch.) */
+async function lookAgain(pool: Pool): Promise<void> {
+  const { rows } = await pool.query(
+    `SELECT EXTRACT(EPOCH FROM min(claimed_at) + make_interval(mins => ${STALE_MINUTES}) - now())::float8 AS wait FROM merchant_campaign_recipients WHERE status = 'sending'`,
+  );
+  const wait = rows[0]?.wait;
+  if (wait == null || run.retry) return;
+  run.retry = setTimeout(() => ((run.retry = null), kickMerchantCampaigns()), Math.min(STALE_MINUTES * 60, Math.max(5, Number(wait) + 1)) * 1000);
+}
+
 async function work(): Promise<void> {
   const pool = await db();
   let quiet = 0;
@@ -590,7 +640,7 @@ async function work(): Promise<void> {
     run.again = false;
     await resumeStale(pool);
     const { rows } = await pool.query(`SELECT id FROM merchant_campaigns WHERE status = 'sending' ORDER BY started_at, id`);
-    if (!rows.length) return;
+    if (!rows.length) return lookAgain(pool);
     let sentAny = false;
     let wait = 0;
     for (const r of rows) {
@@ -737,45 +787,6 @@ async function sendBatch(pool: Pool, id: string): Promise<Outcome> {
   return deliver(pool, s, key, rows.filter((r) => !skip.includes(r.account_id)), false);
 }
 
-/* an answer that doesn't say whether the emails went out: none came (a timeout, no connection, or the same key still
-   being answered) or Resend's own trouble */
-const unclear = (status: number) => status === 0 || status >= 500;
-
-/** Sends one request under its key, and again under the same key (which Resend answers without sending twice) while the
-    answer is unclear, a few times; every try on its turn of the shared clock (resendTurn), as the stores' campaigns do,
-    the first batch after the worker wakes and each try again included. `maybe`: whether any try under this key, this
-    time or before, may have gone out. */
-async function sendUnderKey(emails: Email[], key: string, maybe: boolean): Promise<{ status: number; maybe: boolean }> {
-  await resendTurn();
-  let status = await sendEmailBatch(emails, key);
-  maybe ||= unclear(status);
-  for (let i = 0; i < 2 && unclear(status); i++) {
-    await sleep(5_000 * (i + 1));
-    await resendTurn();
-    status = await sendEmailBatch(emails, key);
-  }
-  return { status, maybe };
-}
-
-/* What an answer means for the merchants of one request, as for the stores' campaigns (server/campaigns.ts verdictOf):
-   - "sent": Resend took it. A 409 after a try that may have gone out means the key already carried a request with
-     other content (Resend's invalid_idempotent_request: the email's look changed with a deploy while the batch waited
-     to be sent again): that first request is taken as accepted; sending it under another key could send it twice.
-     (Resend's 409 concurrent_idempotent_requests comes back from sendEmailBatch as 0: unclear, tried again later);
-   - "keep": it may have gone out and it can't be settled now: it stays in its batch under the same key for resumeStale;
-   - "back": nothing went out (too many for now, or email turned off): back in line, a new key next time;
-   - "refused": refused, and nothing of it ever went out (a refusal of the request itself, 400 / 422: under the same key
-     Resend answers a request it took with its first answer, so a refusal means it never took one);
-   - "failed": refused after a try that may have gone out, by a refusal that says nothing of that try (401 / 403, or one
-     not understood): never sent under another key, counted failed. */
-function verdictOf(status: number, maybe: boolean): "sent" | "keep" | "back" | "failed" | "refused" {
-  if (status >= 200 && status < 300) return "sent";
-  if (status === 409) return maybe ? "sent" : "keep";
-  if (status === 429 || status === -1 || unclear(status)) return maybe ? "keep" : "back";
-  if (!maybe) return "refused";
-  return status >= 400 && status < 500 && status !== 401 && status !== 403 ? "refused" : "failed";
-}
-
 /** Hands one batch to Resend under its key and notes what became of each merchant. `again`: the batch was handed to
     Resend before (resumeStale), so it may have gone out already. Once any try of a batch may have gone out, its
     merchants are never put back in line nor sent under another key: only the same key again, so nobody gets it twice. */
@@ -784,7 +795,7 @@ async function deliver(pool: Pool, s: MerchantCampaign, key: string, rows: Taken
   /* always in the same order: a batch sent again must be the very same request, or Resend refuses its key (409) */
   rows = [...rows].sort((a, b) => Number(a.account_id) - Number(b.account_id));
   const ids = rows.map((r) => r.account_id);
-  const emails = rows.map((r) => emailOf(s, String(r.email), r.account_id, r.lang === "en" ? "en" : "ar", false, s.opensCounted));
+  const emails = rows.map((r) => emailOf(s, String(r.email), r.account_id, langOr(r.lang), false, s.opensCounted));
   const { status, maybe } = await sendUnderKey(emails, key, again);
   const verdict = verdictOf(status, maybe);
   if (verdict === "sent") return (await settle(pool, s.id, ids, "sent"), "sent");

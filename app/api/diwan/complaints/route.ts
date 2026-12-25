@@ -6,6 +6,7 @@ import { emailKey, seal } from "@/server/crypto";
 import { db } from "@/server/db";
 import { audit, staffRoute } from "@/server/staff";
 import { readStoreNumber } from "@/server/storeNumber";
+import { EMAIL_MAX } from "@/components/limits";
 
 export const dynamic = "force-dynamic";
 
@@ -14,7 +15,8 @@ export const dynamic = "force-dynamic";
    (customer / staff), and shop (one store's account id). Newest first, 100 at a time: "Load more" asks for the reports
    after the last one shown (?before=, its id), so a report sent meanwhile never shows one twice; `next` is the id to ask
    with, or null at the end. The counts per status are for the tabs.
-   POST adds a report found by staff: { shop (the shop's number, its owner's email or its store link), reason, body }. */
+   POST adds a report found by staff: { shop (the shop's number, its owner's email or its store link), reason, body }
+   (server/onceKey.ts). */
 
 const STATUSES = ["new", "checking", "closed"];
 const PAGE = 100;
@@ -84,7 +86,7 @@ export const GET = staffRoute("complaints", async (req: NextRequest) => {
 
 export const POST = staffRoute("complaints", async (req: NextRequest, me) => {
   const body = await readJson(req, 6_000);
-  const shop = cleanLine(body?.shop ?? "", 254).toLowerCase();
+  const shop = cleanLine(body?.shop ?? "", EMAIL_MAX).toLowerCase();
   const reason = REPORT_REASONS.includes(body?.reason as ReportReason) ? (body!.reason as ReportReason) : null;
   const text = cleanLines(body?.body, REPORT_LIMITS.body);
   if (!shop || !reason || visibleLength(text) < REPORT_LIMITS.min) return answer({ result: "invalid" }, 400);

@@ -1,4 +1,5 @@
 import { cleanSetting, SETTING_DEFAULTS, shipCityOf, type BastahShip } from "@/components/diwan/platformSettings";
+import { inLang, KNOWN_CITIES } from "@/components/safeOrder";
 import { answer } from "@/server/auth";
 import { db } from "@/server/db";
 import { prepareShops, SHIP_SQL } from "@/server/shops";
@@ -44,7 +45,11 @@ export const GET = staffRoute("settings", async (req, me) => {
     const city = shipCityOf(value, name);
     const i = city ? value.cities.findIndex((x) => x.en === city.en) : -1;
     if (i >= 0) cityCounts[i] += c.n;
-    else gone.set(name, (gone.get(name) ?? 0) + c.n);
+    else {
+      /* saved in Arabic by one store and in English by another: one city, one line */
+      const key = inLang(name, KNOWN_CITIES, "en");
+      gone.set(key, (gone.get(key) ?? 0) + c.n);
+    }
   }
   return answer({
     result: "ok",

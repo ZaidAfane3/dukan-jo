@@ -1,6 +1,7 @@
 "use client";
 
 import "./carts.css";
+import { arManyAt, countNum, spanText, arForm, arProducts } from "./arCount";
 import "./cartsFrames.css";
 import "./cartsList.css";
 import Link from "next/link";
@@ -8,9 +9,10 @@ import { demoActive } from "./demoSandbox";
 import { readTourCarts, type TourCart } from "./demoData";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { brandName, content } from "./content";
+import { hoursAgoText } from "./jordanTime";
 import { DashboardBar } from "./DashboardBar";
 import { usePrefs } from "./Prefs";
-import { cleanOrder, parseList } from "./records";
+import { kindNow, reload } from "./store/memory";
 import { initialOf } from "./safe";
 import { usePageTitle } from "./pageTitle";
 import { merchantCall, onServer } from "./merchantApi";
@@ -19,11 +21,14 @@ import { CART_REMINDER_DEFAULTS } from "./diwan/platformSettings";
 import { PIC_SIZES, pictureProps } from "./picture";
 import { maskEmail } from "./safeEmail";
 import { merchantMoney } from "./moneyText";
+import { cartRangeStart, wholePercent } from "./storeNumbers";
 import { EmptyState } from "./dash/EmptyState";
 import { ArtLeft, ArtReminded, ArtReturned, Arrow, Cog, Tick } from "./cartsFramesArt";
 import { InfoNote, marketingNotes } from "./dash/InfoNote";
+import { calm, usePlay } from "./playOnce";
+import { Jod } from "./Jod";
 
-/* Marketing > Abandoned carts, as the owner's mock-up of 8 Dec 2026 draws it (redesign/wip/carts-redesign.js), with the
+/* Marketing > Abandoned carts, as the owner's mock-up of 8 Dec 2026 draws it, with the
    owner's top card of 16 Dec 2026 ("three frames", components/cartsFrames.css): the money waiting in carts on a Dark side,
    and the road a cart takes (left → reminded → came back) as three framed pictures with their counts; then the owner's
    list of carts of 18 Dec 2026 (components/cartsList.css): a filter by stage, and one row per cart with its customer,
@@ -66,7 +71,7 @@ type Filter = "all" | Stage;
 const stageOf = (c: Cart): Stage => (c.recovered ? "is-returned" : c.reminders > 0 ? "is-reminded" : "is-left");
 /* which counted form a number takes, as Arabic counts (components/notifications.ts remindAllText): 1, 2, 3 to 10, and
    11 and up (by the last two digits: 103 is "few"). English uses "one" for 1 and the same words for the rest */
-type Form = "one" | "two" | "few" | "many";
+type Form = ReturnType<typeof arForm>;
 
 /* the page's words, the mock-up's own in both languages */
 const words = {
@@ -88,7 +93,6 @@ const words = {
     ],
     /* the numbers in those lines, in their counted form */
     nReminders: { one: "1 reminder", two: "{n} reminders", few: "{n} reminders", many: "{n} reminders" },
-    nHours: { one: "1 hour", two: "{n} hours", few: "{n} hours", many: "{n} hours" },
     sub: "Customers who added products and didn't finish. A reminder at the right time brings many of them back.",
     period: "Period",
     waiting: "Sales waiting in carts",
@@ -100,6 +104,7 @@ const words = {
       few: "{n} carts your customers left, {k} never got a reminder.",
       many: "{n} carts your customers left, {k} never got a reminder.",
     },
+    leftTwo: "2 carts your customers left, 2 never got a reminder.",
     leftK: { one: "{n}", two: "{n}", few: "{n}", many: "{n}" },
     leftAll: {
       one: "1 cart your customers left, and it got a reminder.",
@@ -114,6 +119,8 @@ const words = {
     autoOff: "Automatic reminders are off",
     /* on, but held back as the server's sweep holds them: the store is closed (paused, not opened yet, suspended), or it
        sent its most reminders for these 24 hours */
+    autoPlan: "Automatic reminders are paused: they aren't in your plan",
+    autoOrders: "Automatic reminders wait: new orders in your store are paused",
     autoClosed: "Automatic reminders wait: your store is closed",
     autoFull: "Your store sent its most reminders for today: the rest go later",
     auto: "Automatic reminders",
@@ -157,16 +164,17 @@ const words = {
       "السلة التي لا تتغير 30 يومًا تُحذف.",
     ],
     nReminders: { one: "تذكير واحد", two: "تذكيران", few: "{n} تذكيرات", many: "{n} تذكيرًا" },
-    nHours: { one: "ساعة", two: "ساعتان", few: "{n} ساعات", many: "{n} ساعة" },
     sub: "عملاء أضافوا منتجات ولم يكملوا الطلب. تذكير في الوقت المناسب يعيد كثيرًا منهم.",
     period: "الفترة",
     waiting: "مبيعات تنتظر في السلات",
     leftSome: {
       one: "سلة واحدة تركها عملاؤك، ولم يصلها أي تذكير.",
       two: "سلتان تركهما عملاؤك، {k} منهما لم يصلها أي تذكير.",
-      few: "{n} سلات تركها عملاؤك، {k} منها لم يصلها أي تذكير.",
-      many: "{n} سلة تركها عملاؤك، {k} منها لم يصلها أي تذكير.",
+      few: "{n} سلات تركها عملاؤك، {k} منها لم {reached} أي تذكير.",
+      many: "{n} سلة تركها عملاؤك، {k} منها لم {reached} أي تذكير.",
     },
+    /* two carts, neither with a reminder */
+    leftTwo: "سلتان تركهما عملاؤك، ولم يصلهما أي تذكير.",
     leftK: { one: "واحدة", two: "اثنتان", few: "{n}", many: "{n}" },
     leftAll: {
       one: "سلة واحدة تركها عملاؤك، ووصلها تذكير.",
@@ -178,6 +186,8 @@ const words = {
     allDone: "كل السلات وصلها تذكير",
     autoOn: "التذكيرات التلقائية تعمل",
     autoOff: "التذكيرات التلقائية متوقفة",
+    autoPlan: "التذكيرات التلقائية متوقفة: ليست ضمن باقتك",
+    autoOrders: "التذكيرات التلقائية تنتظر: الطلبات الجديدة في متجرك متوقفة مؤقتًا",
     autoClosed: "التذكيرات التلقائية تنتظر: متجرك مغلق",
     autoFull: "أرسل متجرك أقصى عدد من التذكيرات لليوم: البقية تُرسل لاحقًا",
     auto: "التذكيرات التلقائية",
@@ -185,7 +195,7 @@ const words = {
     steps: [
       ["تُركت", "أضاف العميل منتجات ولم يُكمل الطلب"],
       ["وصلها تذكير", "بريد إلكتروني باسم متجرك"],
-      ["عادت واشترت", "أكمل العميل طلبه بعد التذكير"],
+      ["عادت واشترت", "أكمل العميل طلبه"],
     ],
     all: "الكل",
     stages: "السلات حسب المرحلة",
@@ -226,7 +236,6 @@ const SAMPLE_CARTS: { c: [string, string]; h: number; p: [number, number][]; sen
   { c: ["عمّان", "Amman"], h: 410, p: [[2, 1], [4, 1]], sent: 1, back: true },
 ];
 /* the days each period reaches back, for the samples (the real carts are picked by the server) */
-const RANGE_DAYS = [7, 30, 31];
 
 /* ---------- icons ---------- */
 const P = {
@@ -235,7 +244,7 @@ const P = {
   wheels: "M10.5 20.5C10.5 21.3284 9.8284 22 9 22C8.1716 22 7.5 21.3284 7.5 20.5C7.5 19.6716 8.1716 19 9 19C9.8284 19 10.5 19.6716 10.5 20.5ZM18.5 20.5C18.5 21.3284 17.8284 22 17 22C16.1716 22 15.5 21.3284 15.5 20.5C15.5 19.6716 16.1716 19 17 19C17.8284 19 18.5 19.6716 18.5 20.5Z",
 };
 
-/* the list's icons, the owner's (Bastah-carts-list-prompt.md): the three steps (a cart, an envelope, a tick), and the
+/* the list's icons, the owner's: the three steps (a cart, an envelope, a tick), and the
    person in the circle of a customer with no name */
 const StepCart = () => (
   <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -282,14 +291,9 @@ function TT({ d, tint, size = 20, fill }: { d: string; tint: string; size?: numb
 /** An amount as the merchant's pages write it (moneyText.ts merchantMoney): at least two decimals, all three when it has
     fils ("14.475", never "14.48", as the Abandoned carts file writes it), thousands with commas, Latin digits */
 export const money = (n: number) => merchantMoney(Number(n) || 0);
-const fill = (s: string, v: Record<string, string | number>) => s.replace(/\{(\w+)\}/g, (_, k: string) => String(v[k] ?? ""));
-const formOf = (n: number): Form => {
-  const rest = n % 100;
-  return n === 1 ? "one" : n === 2 ? "two" : rest >= 3 && rest <= 10 ? "few" : "many";
-};
+const fill = (s: string, v: Record<string, string | number>) => s.replace(/\{(\w+)\}/g, (_, k: string) => { const x = v[k] ?? ""; return typeof x === "number" ? countNum(x) : x; });
 /** A count in its counted form (the page's words), {n} filled with it, and any other {name} from `v` */
-const counted = (w: Record<Form, string>, n: number, v: Record<string, string | number> = {}) => fill(w[formOf(n)], { n, ...v });
-const calm = () => typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+const counted = (w: Record<Form, string>, n: number, v: Record<string, string | number> = {}) => fill(w[arForm(n)], { n: countNum(n), ...v });
 
 /* «?» beside the title: opens the list of limits under it; Esc or a press outside closes it */
 function LimitsHelp({ label, lines }: { label: string; lines: readonly string[] }) {
@@ -336,9 +340,8 @@ function LimitsHelp({ label, lines }: { label: string; lines: readonly string[] 
    whose count is 0). The entrance (is-waiting, then is-playing for 4.9 s) plays the first time the card is on screen and
    again each time `replay` changes (a new period's numbers are in); with less motion asked for, nothing moves. The
    owner's script did it with classList; here the same classes are React state, so a render never wipes them. */
-function HeroFrames({ lang, cur, top, rate, line, status, statusOn, autoLabel, replay }: {
+function HeroFrames({ lang, top, rate, line, status, statusOn, autoLabel, replay }: {
   lang: "ar" | "en";
-  cur: string;
   top: Stats;
   rate: number;
   /* the line under the amount (the carts left and how many never got a reminder), when there are carts */
@@ -351,26 +354,7 @@ function HeroFrames({ lang, cur, top, rate, line, status, statusOn, autoLabel, r
 }) {
   const t = words[lang];
   const ref = useRef<HTMLElement>(null);
-  const [phase, setPhase] = useState<"" | "is-waiting" | "is-playing">("");
-  const [go, setGo] = useState(0);
-  const pending = useRef(false);
-  const timer = useRef(0);
-  const play = useCallback(() => {
-    if (calm()) return;
-    pending.current = true;
-    setPhase("is-waiting");
-    setGo((n) => n + 1);
-  }, []);
-  /* afPlay: from waiting (nothing shown) to playing, with a layout read between, so the animations start again */
-  useLayoutEffect(() => {
-    if (!pending.current || phase !== "is-waiting") return;
-    pending.current = false;
-    void ref.current?.getBoundingClientRect();
-    setPhase("is-playing");
-    window.clearTimeout(timer.current);
-    timer.current = window.setTimeout(() => setPhase(""), 2500);
-  }, [phase, go]);
-  useEffect(() => () => window.clearTimeout(timer.current), []);
+  const { phase, setPhase, play } = usePlay(ref, 2500);
   /* afWatch: hidden until the card is 40% on screen the first time, then played once */
   useLayoutEffect(() => {
     const root = ref.current;
@@ -386,7 +370,7 @@ function HeroFrames({ lang, cur, top, rate, line, status, statusOn, autoLabel, r
     );
     io.observe(root);
     return () => io.disconnect();
-  }, [play]);
+  }, [play, setPhase]);
   /* a new period's numbers: played again */
   const firstReplay = useRef(replay);
   useEffect(() => {
@@ -402,20 +386,7 @@ function HeroFrames({ lang, cur, top, rate, line, status, statusOn, autoLabel, r
     <section ref={ref} className={cls} dir={ar ? "rtl" : "ltr"} lang={lang} aria-label={t.road}>
       <div className="af-side">
         <p className="af-label">{t.waiting}</p>
-        {/* the amount and its currency, kept left to right (Arabic: «د.أ 386.50» at the line's start; English: "386.50 JOD") */}
-        <p className="af-amount" dir="ltr">
-          {ar ? (
-            <>
-              <span>{cur}</span>
-              <b>{money(top.openValue)}</b>
-            </>
-          ) : (
-            <>
-              <b>{money(top.openValue)}</b>
-              <span>{cur}</span>
-            </>
-          )}
-        </p>
+        <Jod num={money(top.openValue)} lang={lang} className="af-amount" numAs="b" curAs="span" />
         <p className="af-none">{t.leftNone}</p>
         {n[0] > 0 && line && <p className="af-line">{line}</p>}
         <p className={`af-status${statusOn ? "" : " af-status-off"}`}>
@@ -456,13 +427,12 @@ function HeroFrames({ lang, cur, top, rate, line, status, statusOn, autoLabel, r
    plays the first time the list is on screen and again each time the filter changes; with less motion asked for,
    nothing moves. The owner's clPlay/clWatch did it with classList; here the same classes are React state. No reminder
    button and no arrow: reminders are automatic only (owner, 16 Dec 2026), and a cart has no page of its own. */
-function CartsList({ lang, carts, counts, cur, ago, pieces, hoursOf, footer }: {
+function CartsList({ lang, carts, counts, ago, pieces, hoursOf, footer }: {
   lang: "ar" | "en";
   /* the carts loaded so far (the first page, and any "Show more" added) */
   carts: Cart[];
   /* the period's carts at each stage, and all of them */
   counts: Record<Filter, number>;
-  cur: string;
   ago: (hours: number) => string;
   pieces: (n: number) => string;
   hoursOf: (c: Cart) => number;
@@ -473,27 +443,7 @@ function CartsList({ lang, carts, counts, cur, ago, pieces, hoursOf, footer }: {
   const ar = lang === "ar";
   const [filter, setFilter] = useState<Filter>("all");
   const ref = useRef<HTMLElement>(null);
-  const [phase, setPhase] = useState<"" | "is-waiting" | "is-playing">("");
-  const [go, setGo] = useState(0);
-  const pending = useRef(false);
-  const timer = useRef(0);
-  /* clPlay */
-  const play = useCallback(() => {
-    if (calm()) return;
-    pending.current = true;
-    setPhase("is-waiting");
-    setGo((n) => n + 1);
-  }, []);
-  /* from waiting to playing, with a layout read between, so the transitions start again */
-  useLayoutEffect(() => {
-    if (!pending.current || phase !== "is-waiting") return;
-    pending.current = false;
-    void ref.current?.getBoundingClientRect();
-    setPhase("is-playing");
-    window.clearTimeout(timer.current);
-    timer.current = window.setTimeout(() => setPhase(""), 1600);
-  }, [phase, go]);
-  useEffect(() => () => window.clearTimeout(timer.current), []);
+  const { phase, setPhase, play } = usePlay(ref, 1600);
   /* clWatch: hidden until the list is 10% on screen the first time, then played once */
   useLayoutEffect(() => {
     const root = ref.current;
@@ -513,7 +463,7 @@ function CartsList({ lang, carts, counts, cur, ago, pieces, hoursOf, footer }: {
     );
     io.observe(root);
     return () => io.disconnect();
-  }, [play]);
+  }, [play, setPhase]);
 
   const shown = filter === "all" ? carts : carts.filter((c) => stageOf(c) === filter);
   const name = (f: Filter) => (f === "all" ? t.all : t.steps[STAGES.indexOf(f)][0]);
@@ -568,15 +518,13 @@ function CartsList({ lang, carts, counts, cur, ago, pieces, hoursOf, footer }: {
                     <span className="cl-thumbs">
                       {pics.map((src, k) => (
                         // eslint-disable-next-line @next/next/no-img-element
-                        <img key={k} className="cl-thumb" alt="" {...pictureProps(src, PIC_SIZES.small)} loading="lazy" decoding="async" onError={(e) => { e.currentTarget.style.display = "none"; }} />
+                        <img key={k} className="cl-thumb" alt="" {...pictureProps(src, PIC_SIZES.thumb)} loading="lazy" decoding="async" onError={(e) => { e.currentTarget.style.display = "none"; }} />
                       ))}
                     </span>
                   )}
                   <span className="cl-count">{pieces(c.items)}</span>
                 </div>
-                <span className="cl-amount" dir="ltr">
-                  <b>{money(c.total)}</b> {cur}
-                </span>
+                <Jod num={money(c.total)} lang={lang} className="cl-amount" numAs="b" curAs="span" />
                 <span className="cl-time">{ago(hoursOf(c))}</span>
                 <div className="cl-journey">
                   <span className="cl-steps">
@@ -604,7 +552,6 @@ export function AbandonedCarts() {
   const r = content[lang].reports;
   const t = words[lang];
   const ar = lang === "ar";
-  const cur = ar ? "د.أ" : "JOD";
   /* Diwan's switch and limits for reminders (an older copy without the limits: the starting ones) */
   const rem = { ...CART_REMINDER_DEFAULTS, ...usePublicSettings().cart_reminders };
 
@@ -620,9 +567,11 @@ export function AbandonedCarts() {
   const [carts, setCarts] = useState<Cart[] | null>(null);
   const [stats, setStats] = useState<Stats>(NO_STATS);
   /* whether the store's automatic reminders are on (its switch and Diwan's), and while on, whether they wait: the store
-     is closed, or it sent its most for today */
+     is closed, its new orders are paused by his plan, or it sent its most for today */
   const [autoOn, setAutoOn] = useState(false);
-  const [autoHeld, setAutoHeld] = useState<"closed" | "full" | null>(null);
+  /* he turned them on, but his plan has none: they are paused, and the page says why */
+  const [autoPlan, setAutoPlan] = useState(false);
+  const [autoHeld, setAutoHeld] = useState<"closed" | "paused" | "full" | null>(null);
   const [loading, setLoading] = useState(false);
   const [failed, setFailed] = useState(false);
   /* where the next page of carts starts (null: all are shown), and its loading */
@@ -644,12 +593,7 @@ export function AbandonedCarts() {
     if (demoActive()) {
       setTour(true);
       setTourCarts(readTourCarts());
-      try {
-        const orders = parseList(localStorage.getItem("seen-orders"), cleanOrder);
-        setTourNames(orders.map((o) => o.customer).slice(0, 9));
-      } catch {
-        /* the sample names stay */
-      }
+      void reload(["orders"]).then(() => setTourNames((kindNow("orders") ?? []).map((o) => o.customer).slice(0, 9)));
     } else setLive(onServer());
     return () => window.clearInterval(id);
   }, []);
@@ -683,7 +627,8 @@ export function AbandonedCarts() {
       setNext(typeof res.data.next === "string" ? res.data.next : null);
       setStats(statsOf(res.data));
       setAutoOn(res.data.auto?.on === true);
-      setAutoHeld(res.data.auto?.closed === true ? "closed" : res.data.auto?.full === true ? "full" : null);
+      setAutoPlan(res.data.auto?.plan === true);
+      setAutoHeld(res.data.auto?.paused === true ? "paused" : res.data.auto?.closed === true ? "closed" : res.data.auto?.full === true ? "full" : null);
       shown(rg);
     } else {
       /* nothing of the period shown before stays: its sums and reminder state would show under the new period's pill */
@@ -724,8 +669,8 @@ export function AbandonedCarts() {
   /* the tour's sample carts for the period picked, their reminders acted out as automatic ones */
   const samples: Cart[] = useMemo(() => {
     if (!tour || !now) return [];
+    const since = cartRangeStart(range, now);
     if (tourCarts.length) {
-      const since = range === 2 ? new Date(new Date(now).getFullYear(), new Date(now).getMonth(), 1).getTime() : now - RANGE_DAYS[range] * 86_400_000;
       return tourCarts
         .filter((b) => b.at >= since)
         .map((b) => {
@@ -750,7 +695,7 @@ export function AbandonedCarts() {
         total: b.p.reduce((a, [k, q]) => a + SAMPLE_PRODUCTS[k][2] * q, 0),
         createdAt: at, updatedAt: at, reminders: b.sent, remindedAt: null, auto, recovered: !!b.back, order: null,
       };
-    }).filter((_, i) => SAMPLE_CARTS[i].h <= RANGE_DAYS[range] * 24);
+    }).filter((_, i) => now - SAMPLE_CARTS[i].h * 3_600_000 >= since);
   }, [tour, now, tourNames, tourCarts, m.names, ar, range]);
 
   const all = tour ? samples : (carts ?? []);
@@ -776,42 +721,33 @@ export function AbandonedCarts() {
     "is-reminded": Math.max(0, top.open - top.notReminded),
     "is-returned": top.recoveredCarts,
   };
-  const rate = top.count ? Math.round((top.recoveredCarts / top.count) * 100) : 0;
+  const rate = wholePercent(top.recoveredCarts, top.count);
   const on = tour || (autoOn && rem.on);
 
   /* how long ago a cart was left, as the mock-up says it */
-  const ago = (h: number) => {
-    if (h < 24) {
-      const n = Math.max(1, Math.floor(h));
-      return ar ? (n <= 1 ? "قبل ساعة" : n === 2 ? "قبل ساعتين" : `قبل ${n}${formOf(n) === "few" ? " ساعات" : " ساعة"}`) : n <= 1 ? "1 hour ago" : `${n} hours ago`;
-    }
-    const d = Math.round(h / 24);
-    return ar ? (d === 1 ? "أمس" : d === 2 ? "قبل يومين" : `قبل ${d}${formOf(d) === "few" ? " أيام" : " يومًا"}`) : d === 1 ? "Yesterday" : `${d} days ago`;
-  };
-  const pieces = (n: number) => (ar ? (n === 1 ? "منتج واحد" : n === 2 ? "منتجان" : `${n} ${formOf(n) === "few" ? "منتجات" : "منتجًا"}`) : `${n} ${n === 1 ? "product" : "products"}`);
+  const ago = (h: number) => hoursAgoText(now - h * 3_600_000, lang, now);
+  const pieces = (n: number) => (ar ? arProducts(n) : `${countNum(n)} ${n === 1 ? "product" : "products"}`);
   /* the «?» lines, with Diwan's numbers */
   /* (Arabic says «100 تذكير», «101 تذكير», not «تذكيرًا», after a whole hundred) */
-  const reminders = (n: number) => (ar && n >= 100 && n % 100 <= 2 ? `${n} تذكير` : counted(t.nReminders, n));
-  const limits = t.limits.map((l) => fill(l, { max: reminders(rem.max), gap: counted(t.nHours, rem.gapHours), store: reminders(rem.storeDay), address: reminders(rem.addressDay) }));
+  const reminders = (n: number) => (ar && (n === 0 || n >= 100) && n % 100 <= 2 ? `${countNum(n)} ${arManyAt(n, "تذكيرًا")}` : counted(t.nReminders, n));
+  const limits = t.limits.map((l) => fill(l, { max: reminders(rem.max), gap: spanText(rem.gapHours, "hour", lang, { subject: true }), store: reminders(rem.storeDay), address: reminders(rem.addressDay) }));
 
   const firstLoad = !tour && (!live || (loading && carts === null));
-  const leftLine = top.open ? (top.notReminded ? counted(t.leftSome, top.open, { k: counted(t.leftK, top.notReminded) }) : counted(t.leftAll, top.open)) : "";
+  const left = top.notReminded;
+  const leftLine = !top.open ? "" : !left ? counted(t.leftAll, top.open) : top.open === 2 && left === 2 ? t.leftTwo : counted(t.leftSome, top.open, { k: counted(t.leftK, left), reached: left === 2 ? "يصلهما" : "يصلها" });
   /* the status under the amount: every open cart reminded (as before), else whether the automatic reminders are going.
      With no open cart (none at all, or every one came back with an order) «every cart got a reminder» would be true only
      in words, so the real state shows then. A closed store comes first: its reminders wait, whatever else is true */
   const allDone = top.open > 0 && top.notReminded === 0;
   const held = on && !tour ? autoHeld : null;
-  const status = held === "closed" ? t.autoClosed : allDone ? t.allDone : held === "full" ? t.autoFull : on ? t.autoOn : t.autoOff;
-  const statusOn = held !== "closed" && (allDone || on);
+  const status = !tour && autoPlan ? t.autoPlan : held === "paused" ? t.autoOrders : held === "closed" ? t.autoClosed : allDone ? t.allDone : held === "full" ? t.autoFull : on ? t.autoOn : t.autoOff;
+  const statusOn = !(autoPlan && !tour) && held !== "closed" && held !== "paused" && (allDone || on);
 
   return (
     <div className="dash min-h-screen bg-page">
-      {/* PARITY: use <Pill> (the mock-up puts «السلات المتروكة / التذكيرات التلقائية» in the page, above the heading, as a
-          gliding pill shared with the reminders page; until it lands they stay the top bar's tabs) */}
-      <DashboardBar active="marketing" subtabs={m.tabs} subHrefs={["/marketing/abandoned-carts", "/marketing/reminders"]} activeSub={0} />
+      <DashboardBar active="marketing" subtabs={m.tabs} activeSub={0} />
 
       <main data-lang-fade className="cz mx-auto max-w-[1720px] px-5 py-8 md:px-10">
-        {/* PARITY: use <PageHead> (eyebrow with the page's icon, the title with its accent words, the line under it) */}
         <div className="cz-head">
           <div>
             <span className="cz-eyebrow">
@@ -826,7 +762,7 @@ export function AbandonedCarts() {
             </h1>
             <p>{t.sub}</p>
           </div>
-          {/* the period (PARITY: use <Pill>) */}
+          {/* the period */}
           <div className="cz-seg cz-range" role="radiogroup" aria-label={t.period}>
             {r.ranges.map((name, i) => (
               <button key={name} type="button" role="radio" aria-checked={range === i} onClick={() => setRange(i)}>
@@ -845,7 +781,7 @@ export function AbandonedCarts() {
           <>
             {/* the money waiting in carts, and the road a cart takes (the owner's three frames); not while the period's
                 carts could not be read (its sums are not known: the box under it says so and offers to try again) */}
-            {(tour || !failed) && <HeroFrames lang={lang} cur={cur} top={top} rate={rate} line={leftLine} status={status} statusOn={statusOn} autoLabel={t.auto} replay={replay} />}
+            {(tour || !failed) && <HeroFrames lang={lang} top={top} rate={rate} line={leftLine} status={status} statusOn={statusOn} autoLabel={t.auto} replay={replay} />}
 
             {/* the carts: none at all (and the list did come), the app's one empty state on its own, exactly as before;
                 else the owner's list (CartsList), the filter and one row per cart, with "Show more" under it */}
@@ -863,7 +799,6 @@ export function AbandonedCarts() {
                 lang={lang}
                 carts={all}
                 counts={counts}
-                cur={cur}
                 ago={ago}
                 pieces={pieces}
                 hoursOf={hoursOf}

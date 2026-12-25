@@ -67,7 +67,7 @@ describe("Wahj", () => {
   });
   it("turns each sample piece to night under the cursor", () => {
     expect(wahjConfig("en", { samples: true }).cards.hoverImage).toBe(true);
-    for (const p of wahjProducts("en")) expect(p.images).toEqual([p.image, String(p.image).replace(".jpg", "-late.jpg")]);
+    for (const p of wahjProducts("en")) expect(p.images).toEqual([p.image, String(p.image).replace("-new", "").replace(".jpg", "-late.jpg")]);
   });
   it("the sample shop opens with its clothing types, each with something in it, in both languages", () => {
     for (const lang of ["en", "ar"] as const) {

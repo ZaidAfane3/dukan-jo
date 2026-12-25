@@ -84,8 +84,8 @@ export function zayyPages(): InfoPage[] {
       "sizes",
       bi("Size guide", "دليل المقاسات"),
       bi(
-        "S: bust 84–88 cm · waist 66–70 cm · hips 92–96 cm\nM: bust 89–94 cm · waist 71–76 cm · hips 97–102 cm\nL: bust 95–101 cm · waist 77–83 cm · hips 103–108 cm\nXL: bust 102–108 cm · waist 84–91 cm · hips 109–115 cm\nShoes: measure your foot from heel to toe. 38 is 24 cm, and each size adds about 0.7 cm.",
-        "S: الصدر ٨٤–٨٨ سم · الخصر ٦٦–٧٠ سم · الأرداف ٩٢–٩٦ سم\nM: الصدر ٨٩–٩٤ سم · الخصر ٧١–٧٦ سم · الأرداف ٩٧–١٠٢ سم\nL: الصدر ٩٥–١٠١ سم · الخصر ٧٧–٨٣ سم · الأرداف ١٠٣–١٠٨ سم\nXL: الصدر ١٠٢–١٠٨ سم · الخصر ٨٤–٩١ سم · الأرداف ١٠٩–١١٥ سم\nالأحذية: قيسي القدم من الكعب إلى الأصابع. مقاس ٣٨ يساوي ٢٤ سم، وكل مقاس يزيد نحو ٠٫٧ سم.",
+        "S: bust 84-88 cm · waist 66-70 cm · hips 92-96 cm\nM: bust 89-94 cm · waist 71-76 cm · hips 97-102 cm\nL: bust 95-101 cm · waist 77-83 cm · hips 103-108 cm\nXL: bust 102-108 cm · waist 84-91 cm · hips 109-115 cm\nShoes: measure your foot from heel to toe. 38 is 24 cm, and each size adds about 0.7 cm.",
+        "S: الصدر ٨٤-٨٨ سم · الخصر ٦٦-٧٠ سم · الأرداف ٩٢-٩٦ سم\nM: الصدر ٨٩-٩٤ سم · الخصر ٧١-٧٦ سم · الأرداف ٩٧-١٠٢ سم\nL: الصدر ٩٥-١٠١ سم · الخصر ٧٧-٨٣ سم · الأرداف ١٠٣-١٠٨ سم\nXL: الصدر ١٠٢-١٠٨ سم · الخصر ٨٤-٩١ سم · الأرداف ١٠٩-١١٥ سم\nالأحذية: قيسي القدم من الكعب إلى الأصابع. مقاس ٣٨ يساوي ٢٤ سم، وكل مقاس يزيد نحو ٠٫٧ سم.",
       ),
       [beside("zayy-sizes-photo", "pair-1", "end", bi("How to measure", "كيف تقيسين"), bi("Use a soft tape over light clothes. Keep it level and do not pull it tight.", "استخدمي شريطًا مرنًا فوق ملابس خفيفة، واجعليه مستويًا من دون شد."), { button: bi("Ask us", "اسألينا"), link: zayyLink("contact") })],
     ),

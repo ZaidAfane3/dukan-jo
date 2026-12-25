@@ -1,90 +1,8 @@
-/* The Liquid Glass checkbox and switch (components/dash/Checkbox.tsx, components/dash/Switch.tsx), rebuilt from the
-   redesign mock-up (wip/glass-checkbox.js, wip/glass-switch.js), whose look and motion are adapted from Liquid Glass UI
+/* The Liquid Glass switch (components/dash/Switch.tsx), rebuilt from the
+   redesign mock-up, whose look and motion are adapted from Liquid Glass UI
    (https://liquidglass.onemorethink.dev), MIT License, Copyright (c) 2026 Bilal Abdullah Gürşen:
    licenses/liquidglass-LICENSE.txt. In the Bastah brand colours, light only. */
 
-/* ======================= Checkbox ======================= */
-/* The springs of the original (fill: speed 18, critical damping, 587 ms; press: speed 16, damping .6, 867 ms, so it
-   bounces back), sampled once into CSS linear() curves: no animation loop runs. Browsers without linear() get the
-   mock-up's own cubic-bezier fallbacks. */
-.dk-gc {
-  --dk-gc-on: rgb(var(--brand));
-  --dk-gc-s: 20px;
-  --dk-gc-fill: 587ms cubic-bezier(.3, .05, .2, 1);
-  --dk-gc-press: 867ms cubic-bezier(.34, 1.56, .64, 1);
-  /* the light on the glass cap */
-  --dk-gc-hi: .46; --dk-gc-lo: .22; --dk-gc-rim: rgba(255, 255, 255, .7); --dk-gc-rim2: rgb(var(--dark) / .12);
-  --dk-gc-sh: rgb(var(--dark) / .10); --dk-gc-sh2: rgb(var(--dark) / .15); --dk-gc-bend: .9px;
-  position: relative; display: inline-block; flex: none; width: var(--dk-gc-s); height: var(--dk-gc-s);
-  vertical-align: middle; line-height: 0; isolation: isolate; direction: ltr;
-}
-@supports (transition-timing-function: linear(0, 1)) {
-  .dk-gc {
-    --dk-gc-fill: 587ms linear(0,0.0369,0.0979,0.2002,0.2826,0.3908,0.467,0.5591,0.6204,0.6916,0.7374,0.7894,0.8222,0.8587,0.8815,0.9066,0.922,0.9389,0.9492,0.9604,0.9692,0.9745,0.9803,0.9837,0.9874,0.9897,0.992,0.9935,0.995,0.9959,0.9968,0.9974,0.998,0.9984,0.9988,0.999,0.9992,0.9994,0.9995,0.9996,1);
-    --dk-gc-press: 867ms linear(0,0.0484,0.1672,0.3553,0.5205,0.6747,0.8076,0.9141,1.006,1.055,1.0828,1.094,1.0929,1.0813,1.067,1.0514,1.0362,1.0228,1.0098,1.0018,0.9963,0.9929,0.9913,0.9911,0.9919,0.9931,0.9946,0.996,0.9976,0.9987,0.9996,1.0002,1.0006,1.0008,1.0009,1.0008,1.0007,1.0006,1.0004,1.0003,1);
-  }
-}
-.dk-gc--sm { --dk-gc-s: 16px; }
-.dk-gc--lg { --dk-gc-s: 22px; }
-
-/* the real input: invisible, on top, takes the clicks, keeps focus, the keyboard and forms working */
-.dk-gc > .dk-gc-in {
-  -webkit-appearance: none; appearance: none; position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; padding: 0;
-  border: 0; opacity: 0; cursor: pointer; z-index: 3; background: none; box-shadow: none; outline: none;
-}
-.dk-gc > .dk-gc-in:disabled { cursor: not-allowed; }
-
-/* the recessed box (the well) */
-.dk-gc-box {
-  position: absolute; inset: 0; border-radius: calc(var(--dk-gc-s) * .3); overflow: hidden; background: rgb(var(--dk-soft));
-  box-shadow: inset 0 0 0 1.5px rgb(var(--control)), inset 0 1.5px 2.5px rgb(var(--dark) / .10);
-}
-/* the Lavender fill and the Dark tick, beneath the glass (white on Lavender is 3.16:1) */
-.dk-gc-fill { position: absolute; inset: 0; background: var(--dk-gc-on); opacity: 0; transition: opacity var(--dk-gc-fill); }
-.dk-gc-fill svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
-.dk-gc-fill path {
-  fill: none; stroke: rgb(var(--dark)); stroke-width: 13; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 1 2;
-  stroke-dashoffset: 1; transition: stroke-dashoffset var(--dk-gc-fill);
-}
-.dk-gc-in:checked ~ .dk-gc-box .dk-gc-fill, .dk-gc-in:indeterminate ~ .dk-gc-box .dk-gc-fill { opacity: 1; }
-.dk-gc-in:checked:not(:indeterminate) ~ .dk-gc-box .dk-gc-tick, .dk-gc-in:indeterminate ~ .dk-gc-box .dk-gc-dash { stroke-dashoffset: 0; }
-.dk-gc-dash, .dk-gc-in:indeterminate ~ .dk-gc-box .dk-gc-tick { opacity: 0; }
-.dk-gc-in:indeterminate ~ .dk-gc-box .dk-gc-dash { opacity: 1; }
-
-/* the cap of clear glass, 1.2 × the box and always on top, so the box always reads as glass: a soft shadow under it,
-   its bevel bending what is beneath near the edge (::before, a ring of backdrop blur), and the light on it: the top
-   reflection, a caustic below and the rim (::after) */
-.dk-gc-cap {
-  position: absolute; inset: calc(var(--dk-gc-s) * -.1); border-radius: calc(var(--dk-gc-s) * .36); pointer-events: none; z-index: 2;
-  box-shadow: 0 calc(var(--dk-gc-s) * .11) calc(var(--dk-gc-s) * .22) var(--dk-gc-sh), 0 0 0 .5px var(--dk-gc-rim2);
-  transform: scale(1); transition: transform var(--dk-gc-press), box-shadow var(--dk-gc-press);
-}
-.dk-gc-cap::before, .dk-gc-cap::after { content: ""; position: absolute; inset: 0; border-radius: inherit; }
-.dk-gc-cap::before {
-  -webkit-backdrop-filter: blur(var(--dk-gc-bend)) saturate(1.6) brightness(1.04); backdrop-filter: blur(var(--dk-gc-bend)) saturate(1.6) brightness(1.04);
-  -webkit-mask: radial-gradient(closest-side, transparent 58%, #000 96%); mask: radial-gradient(closest-side, transparent 58%, #000 96%);
-}
-.dk-gc-cap::after {
-  background:
-    radial-gradient(95% 58% at 50% 0%, rgba(255, 255, 255, var(--dk-gc-hi)), rgba(255, 255, 255, calc(var(--dk-gc-hi) * .2)) 60%, rgba(255, 255, 255, 0) 72%),
-    radial-gradient(80% 42% at 50% 104%, rgba(255, 255, 255, var(--dk-gc-lo)), rgba(255, 255, 255, 0) 70%);
-  box-shadow: inset 0 0 0 .75px var(--dk-gc-rim), inset 0 1px .5px var(--dk-gc-rim), inset 0 -1px 1.5px var(--dk-gc-rim2);
-}
-/* pressed (mouse, touch, a label around it held, or Space held): the cap swells to 1.18 × and lifts */
-.dk-gc-in:active:not(:disabled) ~ .dk-gc-cap, label:active .dk-gc-in:not(:disabled) ~ .dk-gc-cap, .dk-gc.dk-gc-press .dk-gc-cap {
-  transform: scale(1.18);
-  box-shadow: 0 calc(var(--dk-gc-s) * .22) calc(var(--dk-gc-s) * .38) var(--dk-gc-sh2), 0 0 0 .5px var(--dk-gc-rim2);
-}
-.dk-gc--circle .dk-gc-box, .dk-gc--circle .dk-gc-cap { border-radius: 50%; }
-/* the focus ring, for the keyboard only */
-.dk-gc-in:focus-visible ~ .dk-gc-cap { outline: 2px solid rgb(var(--primary)); outline-offset: 1.5px; }
-.dk-gc-in:disabled ~ .dk-gc-box, .dk-gc-in:disabled ~ .dk-gc-cap { opacity: .45; }
-
-/* the box with its words beside it */
-.dk-gc-row { display: inline-flex; align-items: center; gap: 10px; cursor: pointer; }
-.dk-gc-row:has(.dk-gc-in:disabled) { cursor: not-allowed; }
-
-/* ======================= Switch ======================= */
 /* At rest it is pure CSS: an iOS-proportioned track (46 × 22, lg 50 × 24) and a white pill knob 1.2 × .85 of the track's
    height. On is Lavender, off is the line colour. While it is pressed or moving, Switch.tsx lays a small canvas over it
    with the glass lens (see there), and hides these drawings. */
@@ -118,11 +36,7 @@
 .dk-gs[data-disabled] > .dk-gs-in { cursor: not-allowed; }
 .dk-gs-row { display: inline-flex; align-items: center; gap: 10px; cursor: pointer; }
 .dk-gs-row:has(.dk-gs-in:disabled) { cursor: not-allowed; }
-
-@media (prefers-reduced-motion: reduce) {
-  .dk-gc *, .dk-gc-cap { transition: none !important; }
-}
 @media (forced-colors: active) {
-  .dk-gc > .dk-gc-in, .dk-gs > .dk-gs-in { appearance: auto; -webkit-appearance: checkbox; opacity: 1; }
-  .dk-gc-box, .dk-gc-cap, .dk-gs::before, .dk-gs::after, .dk-gs-cv { display: none; }
+  .dk-gs > .dk-gs-in { appearance: auto; -webkit-appearance: checkbox; opacity: 1; }
+  .dk-gs::before, .dk-gs::after, .dk-gs-cv { display: none; }
 }

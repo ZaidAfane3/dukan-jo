@@ -2,11 +2,13 @@
 
 import { useEffect, useId, useMemo, useState } from "react";
 import type { Lang } from "../content";
-import { latin } from "../digits";
+import { plainAmount } from "../digits";
+import { typedMoney } from "../records";
 import { categoryPageOf, choicesOf, filterProducts, NOTHING_PICKED, pickedCount, sortProducts, SORT_KEYS, type CategoryPageConfig, type Choice, type FilterKey, type Picked, type SortKey } from "./filters";
-import { currency, icons, money } from "./parts";
+import { icons } from "./parts";
 import { productCount } from "./search";
 import type { StoreProduct } from "./useStoreData";
+import { currencyWord } from "../moneyText";
 
 /* The shopper's filters and sorting above (and, on a wide screen, beside) the products of a category page or of the
    search results (filters.ts holds the rules). The merchant decides in the designer whether they show and which filters
@@ -44,9 +46,13 @@ const words = {
   },
 } satisfies Record<Lang, unknown>;
 
+/** The price boxes' hints: whole amounts with no thousands comma, so a hint typed back as shown is read the same ("1,200"
+    is 1.200 there: digits.ts plainAmount) */
+export const priceHint = (range: { lo: number; hi: number }) => ({ from: String(Math.floor(range.lo)), to: String(Math.ceil(range.hi)) });
+
 /** A typed amount ("12", "١٢٫٥", "12,5") as a number, or null for an empty or unreadable box */
 const amount = (s: string): number | null => {
-  const t = latin(s).replace(",", ".").trim();
+  const t = plainAmount(s);
   if (!t) return null;
   const n = Number(t);
   return Number.isFinite(n) && n >= 0 ? n : null;
@@ -147,10 +153,10 @@ export function ShopTools({ items, lang, compact, pageCat, cfg, count = true, ke
         <fieldset key={k}>
           <legend className="contents">{title}</legend>
           <div className="flex items-center gap-2">
-            <input aria-label={`${t.titles.price} ${t.from}`} inputMode="decimal" value={minText} onChange={(e) => setMinText(e.target.value.slice(0, 9))} placeholder={`${t.from} ${money(Math.floor(ch.price!.lo))}`} className={box} />
-            <span aria-hidden className="opacity-50">–</span>
-            <input aria-label={`${t.titles.price} ${t.to}`} inputMode="decimal" value={maxText} onChange={(e) => setMaxText(e.target.value.slice(0, 9))} placeholder={`${t.to} ${money(Math.ceil(ch.price!.hi))}`} className={box} />
-            <span className="shrink-0 text-xs font-bold opacity-60">{currency(priceLanguage ?? lang)}</span>
+            <input aria-label={`${t.titles.price} ${t.from}`} inputMode="decimal" value={minText} onChange={(e) => setMinText(typedMoney(e.target.value))} placeholder={`${t.from} ${priceHint(ch.price!).from}`} className={box} />
+            <span aria-hidden className="opacity-50">-</span>
+            <input aria-label={`${t.titles.price} ${t.to}`} inputMode="decimal" value={maxText} onChange={(e) => setMaxText(typedMoney(e.target.value))} placeholder={`${t.to} ${priceHint(ch.price!).to}`} className={box} />
+            <span className="shrink-0 text-xs font-bold opacity-60">{currencyWord(priceLanguage ?? lang)}</span>
           </div>
         </fieldset>
       );
@@ -215,13 +221,13 @@ export function ShopTools({ items, lang, compact, pageCat, cfg, count = true, ke
           </p>
         )}
         <div className="flex flex-wrap items-center gap-2">
+          {/* the filter mark alone, without its word (owner, 22 Dec 2026); how many are on beside it */}
           {tools && compact && (
-            <button type="button" aria-expanded={open} onClick={() => setOpen((o) => !o)} className={`${pill} ${n > 0 ? onPill : offPill}`}>
+            <button type="button" aria-label={t.filter} title={t.filter} aria-expanded={open} onClick={() => setOpen((o) => !o)} className={`${pill} ${n > 0 ? onPill : offPill}`}>
               <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden>
                 <path d="M4 6h16M7 12h10M10 18h4" />
               </svg>
-              {t.filter}
-              {n > 0 && <span className="tabular-nums">({n})</span>}
+              {n > 0 && <span className="tabular-nums">{n}</span>}
             </button>
           )}
           {set.sort && items.length > 1 && (

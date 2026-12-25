@@ -10,8 +10,8 @@ export const dynamic = "force-dynamic";
      GET                              the store's setting: { on, hours, chosen, fallback }
      POST { ids: [serverId…], archived: true | false }
                                       moves delivered, cancelled or refunded orders to the archive, or back onto the
-                                      board: { moved }; 409 "not-delivered" when one of them is none of these (nothing
-                                      changes), 404 when one is not his. Cancelled and refunded orders go to the archive
+                                      board: { moved, stayed }; one that is none of these any more stays, and comes
+                                      in `stayed` as it is now; 404 when one is not his. Cancelled and refunded orders go to the archive
                                       by themselves (components/orderArchive.ts); this puts one back.
      PUT { hours }                    the time delivered orders leave the board by themselves (one of ARCHIVE_HOURS;
                                       null: Diwan's default): the setting as it is now */
@@ -24,9 +24,8 @@ export const POST = merchantRoute(async (req, me) => {
   if (!body) return answer({ result: "invalid" }, 400);
   const r = await archiveStoreOrders(me.id, body.ids, body.archived);
   if (r.result === "off") return answer({ result: "off" }, 403);
-  if (r.result === "not-delivered") return answer({ result: "not-delivered" }, 409);
   if (r.result !== "ok") return answer({ result: "none" }, 404);
-  return answer({ result: "ok", moved: r.moved });
+  return answer({ result: "ok", moved: r.moved, stayed: r.stayed });
 });
 
 export const PUT = merchantRoute(async (req, me) => {

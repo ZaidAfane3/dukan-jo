@@ -34,7 +34,7 @@ export function anaqaConfig(lang: Lang, o: { samples: boolean; storeName?: strin
   /* a link to one of the sample departments (the preview builds the sample again when its language changes) */
   const type = (t: Bi) => `cat:${lang === "ar" ? t.ar : t.en}`;
 
-  c.theme = { ...c.theme, primary: ANAQA_PURPLE, background: "#ffffff", text: TEXT, titleColor: ANAQA_PURPLE, radius: "none", font: "cairo", headingFont: "cairo", accent: ANAQA_PURPLE, titleStyle: "light", titleAlign: "center", hairlines: false, spacing: "airy", buttonShape: "round", titleWeight: "medium", sectionTitleSize: 30, buttonColor: ANAQA_PURPLE, saleColor: SALE, fx: ["anaqa", "buyStack", "addToast", "sideMenu", "phoneMenu", "pillAdd", "stripBadge", "midLabel", "plainOffers", "flush", "pillForms", "midTabs", "evenCards", "noViewAll", "evenWords", "veilNames", "midFooter"] };
+  c.theme = { ...c.theme, primary: ANAQA_PURPLE, background: "#ffffff", text: TEXT, titleColor: ANAQA_PURPLE, radius: "none", font: "cairo", headingFont: "cairo", accent: ANAQA_PURPLE, titleStyle: "light", titleAlign: "center", hairlines: false, spacing: "airy", buttonShape: "round", titleWeight: "medium", sectionTitleSize: 30, buttonColor: ANAQA_PURPLE, saleColor: SALE, fx: ["anaqa", "buyStack", "addToast", "sideMenu", "phoneMenu", "pillAdd", "stripBadge", "midLabel", "plainOffers", "flush", "pillForms", "midTabs", "evenCards", "noViewAll", "evenWords", "veilNames", "midFooter", "cartPick"] };
   c.texture = { pattern: "none", watermark: NONE };
   /* the sample store is written in both languages, so it has the language button; on a merchant's store the button follows
      his own store language */
@@ -86,7 +86,7 @@ export function anaqaConfig(lang: Lang, o: { samples: boolean; storeName?: strin
   c.cart = { style: "luxe", full: true, page: true, after: "box" };
   c.productPage = { style: "classic", buyNow: true };
   c.categoryPage = { ...c.categoryPage, titleSize: 30, titleAlign: "start", rows: "start" };
-  c.footer = { ...c.footer, style: "full", background: "#ffffff", text: TEXT, showLogo: true, showLinks: true, showContact: true, showSocial: true };
+  c.footer = { ...c.footer, style: "full", background: "#ffffff", text: TEXT, showLogo: true, showLinks: true, showContact: true, showSocial: true, sizes: { title: 20, name: 34 } };
   c.footer.about = S ? bi("Coats, dresses and jackets for women and men, with the bags and scarves that finish the look.", "معاطف وفساتين وجاكيتات للنساء والرجال، مع الحقائب والأوشحة التي تكمل الإطلالة.") : NONE;
   c.footer.columns = [
     { id: "about", kind: "about", visible: true },
@@ -236,6 +236,7 @@ export function anaqaConfig(lang: Lang, o: { samples: boolean; storeName?: strin
       : bi("✓ Clear photos and prices\n✓ Easy to order from your phone\n✓ Questions are always welcome", "✓ صور وأسعار واضحة\n✓ الطلب سهل من هاتفك\n✓ أسئلتك مرحّب بها دائمًا"),
     NONE,
     "",
+    { size: 34 },
   );
 
   /* one piece on its own (the sample only) */
@@ -271,7 +272,7 @@ export function anaqaConfig(lang: Lang, o: { samples: boolean; storeName?: strin
     types,
     products,
     season,
-    picks("exclusive", bi("Exclusive products", "منتجات حصرية"), [-11, -15, -16], 3),
+    picks("exclusive", S ? bi("Exclusive products", "منتجات حصرية") : bi("Worth a closer look", "تستحق نظرة أقرب"), [-11, -15, -16], 3),
     set,
     winter,
     picks("selected", bi("Selected products", "منتجات مختارة"), [-18, -7, -19, -8, -20, -10], 6),

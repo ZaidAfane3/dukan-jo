@@ -3,15 +3,10 @@
    nothing of the theme's sample store comes along. Every theme of the code is checked, so a new one is too. */
 import { beforeEach, describe, expect, it } from "vitest";
 
-const store = new Map<string, string>();
-Object.assign(globalThis, {
-  localStorage: { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => void store.set(k, String(v)), removeItem: (k: string) => void store.delete(k), clear: () => store.clear(), key: (i: number) => [...store.keys()][i] ?? null, get length() { return store.size; } },
-  window: { dispatchEvent: () => true, addEventListener: () => {}, removeEventListener: () => {}, setTimeout: () => 0 },
-});
+const { applyTheme, customizeTheme, resetCopy, loadConfig, store } = await import("./themeFixture");
 
 const { cartAfterOf, defaultConfig, footerColumns, pageIdOf } = await import("./storefront/config");
-const { adoptTheme, applyTheme, baseTheme, composeDesign, customizeTheme, defaultTheme, loadThemeState, lookOf, resetCopy, themes } = await import("./themes");
-const { loadConfig } = await import("./storefront/storage");
+const { adoptTheme, baseTheme, composeDesign, defaultTheme, loadThemeState, lookOf, themes } = await import("./themes");
 const { sanitizeDesign } = await import("./safeDesign");
 const { cleanProduct } = await import("./records");
 const { resolveLogo } = await import("./storefront/parts");
@@ -58,8 +53,8 @@ const fresh = (): Config => clone(defaultConfig);
 const words = (v: unknown): string[] => (typeof v === "string" ? [v] : Array.isArray(v) ? v.flatMap(words) : v && typeof v === "object" ? Object.values(v).flatMap(words) : []);
 const links = (v: unknown): string[] => words(v).filter((w) => /^page:\d+$/.test(w));
 const base = new Set(words(defaultConfig));
-/** A design without the random keys its rows get when it is built */
-const noKeys = (c: Config) => JSON.parse(JSON.stringify(sanitizeDesign(clone(c)), (k, v) => (k === "key" ? undefined : v)));
+/** A design without the random keys its rows get when it is built, and the marks of a theme's links */
+const noKeys = (c: Config) => JSON.parse(JSON.stringify(sanitizeDesign(clone(c)), (k, v) => (k === "key" || k === "by" || k === "made" ? undefined : v)));
 /* Known, from before this test: a theme whose neutral words still promise an offer (tell the owner before changing it) */
 const KNOWN_OFFERS: Record<string, string[]> = { mada: ["Up to 50% off", "خصم حتى ٥٠٪"] };
 
@@ -101,21 +96,21 @@ const offers = (c: Config) => [...new Set(words([c.sections, c.announcement]).fi
 
 const cases = all.flatMap((t) => langs.map((lang) => [t.id, lang, t] as const));
 
-beforeEach(() => {
-  store.clear();
-  store.set("seen-setup", JSON.stringify(setup));
-  store.set("seen-pages", JSON.stringify(pages));
-  store.set("seen-products", JSON.stringify(products));
+beforeEach(async () => {
+  await store.clear();
+  await store.set("seen-setup", JSON.stringify(setup));
+  await store.set("seen-pages", JSON.stringify(pages));
+  await store.set("seen-products", JSON.stringify(products));
   /* the paid ones were bought (the purchase itself is the server's: app/api/themes/purchase) */
-  store.set("seen-themes", JSON.stringify({ owned: themes.map((t) => ({ id: t.id, at: 1, paid: 0 })), custom: [], active: "dukkan" }));
+  await store.set("seen-themes", JSON.stringify({ owned: themes.map((t) => ({ id: t.id, at: 1, paid: 0 })), custom: [], active: "dukkan" }));
 });
 
 describe("a merchant puts a theme on his store", () => {
-  it.each(themes.map((t) => [t.id, t] as const))("%s: its kind of cart (a page of its own or not) arrives, is saved, and goes with the theme", (_id, t) => {
+  it.each(themes.map((t) => [t.id, t] as const))("%s: its kind of cart (a page of its own or not) arrives, is saved, and goes with the theme", async (_id, t) => {
     const kind = (c: Config["cart"]) => [c?.style ?? "drawer", !!c?.full, !!c?.page];
     const theirs = t.build("ar", { samples: false, storeName: setup.name });
-    store.set("seen-storefront", JSON.stringify({ ...full(), cart: { style: "luxe", full: true, page: true, after: "stay" } }));
-    expect(applyTheme(t, "ar")).toBe(true);
+    await store.set("seen-storefront", JSON.stringify({ ...full(), cart: { style: "luxe", full: true, page: true, after: "stay" } }));
+    expect(await applyTheme(t, "ar")).toBe(true);
     const got = loadConfig();
     expect(kind(got.cart)).toEqual(kind(theirs.cart));
     expect(kind(sanitizeDesign(clone(got))?.cart)).toEqual(kind(theirs.cart));
@@ -125,18 +120,18 @@ describe("a merchant puts a theme on his store", () => {
     if (theirs.theme.fx?.includes("cartFoot")) expect(cartAfterOf({ ...got, cart: { style: got.cart?.style ?? "drawer" } })).toBe("open");
     if (theirs.cart?.page) expect(theirs.cart).toMatchObject({ style: "luxe", full: true });
   });
-  it.each(cases)("%s (%s): all that is his stays, whichever way it is put on", (_id, lang, t) => {
+  it.each(cases)("%s (%s): all that is his stays, whichever way it is put on", async (_id, lang, t) => {
     const cur = full();
     const built = () => t.build(lang, { samples: false, storeName: setup.name });
-    store.set("seen-storefront", JSON.stringify(cur));
-    expect(applyTheme(t, lang)).toBe(true);
+    await store.set("seen-storefront", JSON.stringify(cur));
+    expect(await applyTheme(t, lang)).toBe(true);
     const applied = loadConfig();
     /* the theme itself, or his copy of it with what he had changed (themes.ts keepWork) */
     expect(baseTheme(loadThemeState().active)).toBe(t.id);
-    store.set("seen-storefront", JSON.stringify(cur));
-    expect(customizeTheme(t, lang)).toBe("ok");
+    await store.set("seen-storefront", JSON.stringify(cur));
+    expect(await customizeTheme(t, lang)).toBe("ok");
     const ways: [string, Config][] = [["used", applied], ["customized", loadConfig()], ["composed", composeDesign(cur, lookOf(built()), pages)], ["adopted", adoptTheme(cur, built(), pages)]];
-    store.set("seen-storefront", JSON.stringify(cur));
+    await store.set("seen-storefront", JSON.stringify(cur));
     const before = his(loadConfig());
     expect(before.logo).toMatchObject({ kind: "image", image: PIC });
     for (const [way, out] of ways) {
@@ -150,9 +145,9 @@ describe("a merchant puts a theme on his store", () => {
     expect(products.map((p) => cleanProduct(p)?.name)).toEqual(products.map((p) => p.name));
   });
 
-  it.each(cases)("%s (%s): a store just set up shows its setup logo, and no words or offers it did not write", (_id, lang, t) => {
-    store.set("seen-storefront", JSON.stringify(fresh()));
-    expect(applyTheme(t, lang)).toBe(true);
+  it.each(cases)("%s (%s): a store just set up shows its setup logo, and no words or offers it did not write", async (_id, lang, t) => {
+    await store.set("seen-storefront", JSON.stringify(fresh()));
+    expect(await applyTheme(t, lang)).toBe(true);
     const out = loadConfig();
     expect(out.identity.logo.kind).toBe("auto");
     expect(out.identity.showLogo).toBe(true);
@@ -161,14 +156,14 @@ describe("a merchant puts a theme on his store", () => {
     expect([out.footer.email, out.footer.whatsapp, out.footer.telegram, ...Object.values(out.footer.social)].filter(Boolean)).toEqual([]);
   });
 
-  it.each(cases)("%s (%s): a store with one product and no logo shows its name, and nothing it does not have", (_id, lang, t) => {
+  it.each(cases)("%s (%s): a store with one product and no logo shows its name, and nothing it does not have", async (_id, lang, t) => {
     const plain: Record<string, unknown> = { ...setup };
     delete plain.logo;
-    store.set("seen-setup", JSON.stringify(plain));
-    store.set("seen-pages", "[]");
-    store.set("seen-products", JSON.stringify(products.slice(0, 1)));
-    store.set("seen-storefront", JSON.stringify(fresh()));
-    expect(applyTheme(t, lang)).toBe(true);
+    await store.set("seen-setup", JSON.stringify(plain));
+    await store.set("seen-pages", "[]");
+    await store.set("seen-products", JSON.stringify(products.slice(0, 1)));
+    await store.set("seen-storefront", JSON.stringify(fresh()));
+    expect(await applyTheme(t, lang)).toBe(true);
     const out = loadConfig();
     /* no logo of the theme or of another store in its place: the first letter of his name, or his name alone */
     const logo = resolveLogo(out.identity.logo, "");
@@ -199,45 +194,45 @@ describe("a merchant puts a theme on his store", () => {
     expect(covered).toEqual([]);
   });
 
-  it.each(cases)("%s (%s): no two footer columns with the same title", (_id, lang, t) => {
-    store.set("seen-storefront", JSON.stringify(full()));
-    applyTheme(t, lang);
+  it.each(cases)("%s (%s): no two footer columns with the same title", async (_id, lang, t) => {
+    await store.set("seen-storefront", JSON.stringify(full()));
+    await applyTheme(t, lang);
     const titles = loadConfig().footer.columns!.filter((c) => c.visible !== false && c.id !== "his-col").map((c) => (c.kind === "custom" ? c.title?.[lang] : c.kind === "pages" ? { en: "Important links", ar: "روابط مهمة" }[lang] : c.kind));
     expect(titles.length).toBe(new Set(titles).size);
   });
 
-  it("a link he renamed keeps the theme's dropdown beside it, and is not lost with the block it led to", () => {
+  it("a link he renamed keeps the theme's dropdown beside it, and is not lost with the block it led to", async () => {
     const get = (id: string) => all.find((x) => x.id === id)!;
     const start = full();
     start.nav.links = [];
-    store.set("seen-storefront", JSON.stringify(start));
-    applyTheme(get("souq"), "en");
+    await store.set("seen-storefront", JSON.stringify(start));
+    await applyTheme(get("souq"), "en");
     const mine = loadConfig();
     mine.nav.links = mine.nav.links.map((l) => (l.to === "deals" ? { ...l, en: "My offers", ar: "عروضي" } : l));
-    store.set("seen-storefront", JSON.stringify(mine));
-    applyTheme(get("anaqa"), "en");
+    await store.set("seen-storefront", JSON.stringify(mine));
+    await applyTheme(get("anaqa"), "en");
     const out = loadConfig();
     const kept = out.nav.links.find((l) => l.en === "My offers");
     expect(kept).toBeTruthy();
     expect(kept!.to === "products" || out.sections.some((s) => s.id === kept!.to)).toBe(true);
-    applyTheme(get("nabd"), "en");
+    await applyTheme(get("nabd"), "en");
     expect(loadConfig().nav.links.some((l) => l.menu)).toBe(true);
   });
 
-  it("a trip through every theme and back leaves nothing behind", () => {
+  it("a trip through every theme and back leaves nothing behind", async () => {
     const left: string[] = [];
     const themesNow = store.get("seen-themes")!;
     /* a new store each time, with none of the designs kept from the one before */
-    const begin = (c: Config) => (store.set("seen-storefront", JSON.stringify(c)), store.set("seen-themes", themesNow));
+    const begin = async (c: Config) => (await store.set("seen-storefront", JSON.stringify(c)), await store.set("seen-themes", themesNow));
     for (const start of [full, fresh]) {
       for (const t of all) {
-        begin(start());
-        applyTheme(t, "ar");
+        await begin(await start());
+        await applyTheme(t, "ar");
         const once = noKeys(loadConfig()) as Record<string, unknown>;
         for (const other of all) {
-          begin(start());
-          applyTheme(other, "ar");
-          applyTheme(t, "ar");
+          await begin(await start());
+          await applyTheme(other, "ar");
+          await applyTheme(t, "ar");
           const back = noKeys(loadConfig()) as Record<string, unknown>;
           for (const k of Object.keys(back)) if (JSON.stringify(back[k]) !== JSON.stringify(once[k])) left.push(`${start.name}: ${other.id} left its ${k} in ${t.id}`);
         }
@@ -253,12 +248,12 @@ describe("a merchant leaves a theme and comes back to it", () => {
   const save = (c: Config) => store.set("seen-storefront", JSON.stringify(sanitizeDesign(clone(c))));
   const themesNow = () => JSON.stringify({ owned: themes.map((t) => ({ id: t.id, at: 1, paid: 0 })), custom: [], active: "dukkan" });
   /** The theme on a store whose menu is still the theme's own */
-  const start = (t: Theme, lang: "ar" | "en"): Config => {
-    store.set("seen-themes", themesNow());
+  const start = async (t: Theme, lang: "ar" | "en"): Promise<Config> => {
+    await store.set("seen-themes", themesNow());
     const c = full();
     c.nav.links = [];
-    save(c);
-    expect(applyTheme(t, lang)).toBe(true);
+    await save(c);
+    expect(await applyTheme(t, lang)).toBe(true);
     return loadConfig();
   };
   /** The ways out and back: through one theme, through a few (with a change in a block too: `block`), and, for the first link
@@ -268,7 +263,7 @@ describe("a merchant leaves a theme and comes back to it", () => {
     const turned = [...others.slice(at), ...others.slice(0, at)];
     return [[[turned[0]], false], [turned.slice(1, 4), true], ...(first ? [[turned, false] as [Theme[], boolean]] : [])];
   };
-  const go = (way: Theme[], lang: "ar" | "en", each?: (on: Theme) => void) => way.forEach((x) => (expect(applyTheme(x, lang)).toBe(true), each?.(x)));
+  const go = async (way: Theme[], lang: "ar" | "en", each?: (on: Theme) => void) => { for (const x of way) { expect(await applyTheme(x, lang)).toBe(true); each?.(x); } };
   const plain = (l: Link) => JSON.stringify([l.en, l.ar, l.to ?? "", l.menu?.kind ?? ""]);
   /** A change in a block too: then the theme is kept as his copy (themes.ts keepWork), the other way back */
   const alsoBlock = (c: Config) => { const s = c.sections.find((x) => "title" in x.settings); if (s) Object.assign(s.settings, { title: bi("My own title", "عنواني أنا") }); };
@@ -276,30 +271,30 @@ describe("a merchant leaves a theme and comes back to it", () => {
   const NAMES = /^(categories|shop by category|الأقسام|التصنيفات|تسوّق حسب القسم)$/i;
   const doors = (c: Config) => c.nav.links.filter((l) => l.menu?.kind === "categories" || NAMES.test(l.en.trim()) || NAMES.test(l.ar.trim()) || c.sections.some((s) => s.id === l.to && s.type === "tiles" && s.settings.auto));
 
-  it.each(cases)("%s (%s): a menu link he renamed leads where it did, once, and the theme's own is not back beside it", (_id, lang, t) => {
-    const theirs = start(t, lang).nav.links.length;
+  it.each(cases)("%s (%s): a menu link he renamed leads where it did, once, and the theme's own is not back beside it", async (_id, lang, t) => {
+    const theirs = (await start(t, lang)).nav.links.length;
     for (let i = 0; i < theirs; i++) {
       for (const [way, block] of routes(t, i === 0)) {
-        const c = start(t, lang);
+        const c = await start(t, lang);
         c.nav.links[i] = { ...c.nav.links[i], en: "My words", ar: "كلماتي" };
         if (block) alsoBlock(c);
-        save(c);
+        await save(c);
         const before = loadConfig().nav.links.map(plain).sort();
-        go(way, lang, (on) => {
+        await go(way, lang, (on) => {
           const now = loadConfig();
           const mine = now.nav.links.filter((l) => l.en === "My words");
           expect(mine.length, on.id).toBe(1);
           /* it leads to something that is there */
           if (mine[0].to && !["products", "footer"].includes(mine[0].to)) expect(now.sections.map((s) => s.id), on.id).toContain(mine[0].to);
         });
-        go([t], lang);
+        await go([t], lang);
         expect(loadConfig().nav.links.map(plain).sort(), `${way.map((x) => x.id)} ${block}`).toEqual(before);
       }
     }
   });
 
   /* Lamsa and the default design have no menu: after them the next theme's links were gone for good */
-  it.each(cases)("%s (%s): its menu is whole beside his own links after a theme with no menu, and a link he deleted stays deleted", (_id, lang, t) => {
+  it.each(cases)("%s (%s): its menu is whole beside his own links after a theme with no menu, and a link he deleted stays deleted", async (_id, lang, t) => {
     const none = all.filter((x) => x.id !== t.id && !x.build(lang, { samples: false }).nav.links.length);
     expect(none.length).toBeGreaterThan(0);
     const own: Link[] = [{ en: "Wholesale", ar: "جملة", to: "page:77" }, { en: "Soap", ar: "صابون", to: "cat:Soap" }];
@@ -307,46 +302,46 @@ describe("a merchant leaves a theme and comes back to it", () => {
     const other = themes.find((x) => x.id === (t.id === "souq" ? "atyab" : "souq"))!;
     for (const empty of none) {
       /* he wrote his links beside another theme's, then: that theme, the one with no menu, this one */
-      const begin = () => { const c = start(other, lang); c.nav.links.push(...clone(own)); save(c); };
-      begin();
-      go([t], lang);
+      const begin = async () => { const c = await start(other, lang); c.nav.links.push(...clone(own)); await save(c); };
+      await begin();
+      await go([t], lang);
       const straight = menu();
-      begin();
-      go([empty], lang);
+      await begin();
+      await go([empty], lang);
       expect(menu(), empty.id).toEqual(own.map(plain).sort());
       /* one more of his, written there */
       const c = loadConfig();
       c.nav.links.push({ en: "Third", ar: "ثالث", to: "page:78" });
-      save(c);
-      go([t], lang);
+      await save(c);
+      await go([t], lang);
       const third = plain({ en: "Third", ar: "ثالث", to: "page:78" });
       expect(menu().filter((l) => l !== third), empty.id).toEqual(straight);
-      go([empty, t], lang);
+      await go([empty, t], lang);
       expect(menu().filter((l) => l !== third), `${empty.id} twice`).toEqual(straight);
       /* what he deletes from this theme's menu: one link, then all of the theme's */
       const theirs = t.build(lang, { samples: false }).nav.links;
       for (const gone of [theirs.slice(0, 1), theirs]) {
-        const d = start(t, lang);
+        const d = await start(t, lang);
         d.nav.links = [...d.nav.links.filter((l) => !gone.some((g) => plain(g) === plain(l))), ...clone(own)];
-        save(d);
+        await save(d);
         const left = menu();
-        go([empty, t], lang);
+        await go([empty, t], lang);
         expect(menu(), `${empty.id}: ${gone.length} deleted`).toEqual(left);
-        go([other, empty, t], lang);
+        await go([other, empty, t], lang);
         expect(menu(), `${other.id}, ${empty.id}: ${gone.length} deleted`).toEqual(left);
       }
     }
   });
 
-  it.each(cases)("%s (%s): a categories link he renamed never stands beside another theme's own", (_id, lang, t) => {
-    const from = doors(start(t, lang))[0];
+  it.each(cases)("%s (%s): a categories link he renamed never stands beside another theme's own", async (_id, lang, t) => {
+    const from = doors(await start(t, lang))[0];
     if (!from) return;
     const twice: string[] = [];
     for (const on of all.filter((x) => x.id !== t.id)) {
-      const c = start(t, lang);
+      const c = await start(t, lang);
       c.nav.links = c.nav.links.map((l) => (plain(l) === plain(from) ? { ...l, en: "My shelves", ar: "رفوفي" } : l));
-      save(c);
-      go([on], lang);
+      await save(c);
+      await go([on], lang);
       const now = loadConfig();
       expect(now.nav.links.filter((l) => l.en === "My shelves").length).toBe(1);
       if (doors(now).filter((l) => l.en !== "My shelves" && (NAMES.test(l.en) || NAMES.test(l.ar))).length) twice.push(on.id);
@@ -354,23 +349,23 @@ describe("a merchant leaves a theme and comes back to it", () => {
     expect(twice).toEqual([]);
   });
 
-  it.each(cases)("%s (%s): a footer link he added to the theme's column is there on every theme and when he comes back", (_id, lang, t) => {
-    const own = footerColumns(start(t, lang).footer).filter((x) => x.kind === "custom" && x.id !== "his-col").map((x) => x.id);
+  it.each(cases)("%s (%s): a footer link he added to the theme's column is there on every theme and when he comes back", async (_id, lang, t) => {
+    const own = footerColumns((await start(t, lang)).footer).filter((x) => x.kind === "custom" && x.id !== "his-col").map((x) => x.id);
     for (const id of own) {
       for (const [way, block] of routes(t, id === own[0])) {
-        const c = start(t, lang);
+        const c = await start(t, lang);
         const col = c.footer.columns!.find((x) => x.id === id)!;
         col.links!.push({ id: "mine-1", label: bi("Big orders", "طلبات كبيرة"), link: "page:77", visible: true });
         if (block) alsoBlock(c);
-        save(c);
+        await save(c);
         const before = clone(loadConfig().footer.columns);
         const count = (label: string) => footerColumns(loadConfig().footer).flatMap((x) => x.links ?? []).filter((l) => l.label.en === label).length;
-        go(way, lang, (on) => expect(count("Big orders"), on.id).toBe(1));
+        await go(way, lang, (on) => expect(count("Big orders"), on.id).toBe(1));
         /* one more, added while the last theme is on */
         const there = loadConfig();
         there.footer.columns!.find((x) => x.id === id)!.links!.push({ id: "mine-2", label: bi("Gift boxes", "علب هدايا"), link: "page:77", visible: true });
-        save(there);
-        go([t], lang);
+        await save(there);
+        await go([t], lang);
         expect([count("Big orders"), count("Gift boxes")], `${way.map((x) => x.id)} ${block}`).toEqual([1, 1]);
         const back = loadConfig().footer.columns!;
         expect(back.map((x) => x.id)).toEqual(before!.map((x) => x.id));
@@ -379,14 +374,14 @@ describe("a merchant leaves a theme and comes back to it", () => {
     }
   });
 
-  it.each(cases)("%s (%s): \"Reset\" on his copy gives the theme's own footer columns back", (_id, lang, t) => {
-    start(t, lang);
-    expect(customizeTheme(t, lang)).toBe("ok");
+  it.each(cases)("%s (%s): \"Reset\" on his copy gives the theme's own footer columns back", async (_id, lang, t) => {
+    await start(t, lang);
+    expect(await customizeTheme(t, lang)).toBe("ok");
     const first = clone(loadConfig().footer.columns);
     const c = loadConfig();
     for (const col of c.footer.columns!) if (col.kind === "custom" && col.id !== "his-col") Object.assign(col, { title: bi("Mine", "لي"), links: [...col.links!, { id: "mine-1", label: bi("Big orders", "طلبات كبيرة"), link: "page:77", visible: true }] });
-    save(c);
-    expect(resetCopy(loadThemeState().active, lang)).toBe("ok");
+    await save(c);
+    expect(await resetCopy(loadThemeState().active, lang)).toBe("ok");
     expect(loadConfig().footer.columns).toEqual(first);
     expect(adoptTheme(c, t.build(lang, { samples: false, storeName: setup.name }), pages).footer.columns).toEqual(first);
   });

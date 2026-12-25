@@ -1,41 +1,37 @@
-/* The words, links and pictures of Bastah's own landing page (the page at "/"), its nav and its footer. Since 2026-11-16
-   this file is the only source of the website's copy: to change the website, edit SITE_DEFAULTS below and ship the code.
-   Diwan no longer has a Website page, and the old platform_settings row 'site_content' it saved is gone (server/schema.ts),
-   so nothing in the database can change what the public site says.
-   Since the redesign (PR #33, Dec 2026) the page is the approved new landing: its sections, in order, are drawn by
-   components/Nav.tsx (header and phone menu), Hero.tsx, and Sections.tsx (payment strip, features, buying / delivery /
-   dashboard, themes, industries, the registration, FAQ, final banner, footer), styled by components/home.css.
+import { isObj } from "./isObj";
+
+/* The words, links and pictures of Bastah's own landing page (the page at "/"), its nav and its footer. This
+   file is the only source of the website's copy (nothing in the database or Diwan changes it): to change the website, edit
+   SITE_DEFAULTS below and ship the code. The page's sections, in order, are drawn by components/Nav.tsx (header and phone
+   menu), Hero.tsx, and Sections.tsx (payment strip, features, buying / delivery / dashboard, themes, industries, the
+   registration, FAQ, final banner, footer), styled by components/home.css.
 
    Plain TypeScript with no browser or server APIs, so the server and the browser draw the same page
    (components/useSiteContent.ts reads it for the landing page's sections). */
 
 export type Bi = { en: string; ar: string };
 /** A link: its words in both languages and where it goes. An empty `href` hides the link instead of a dead "#".
-    `soon`: a part that does not exist yet (pricing): it gets a «قريبًا» / "Coming soon" badge (home.css a[data-pricing]). */
-export type SiteLink = { label: Bi; href: string; soon?: boolean };
+    `soon`: a part that does not exist yet (none today): it gets a «قريبًا» / "Coming soon" badge (home.css a[data-pricing]). */
+type SiteLink = { label: Bi; href: string; soon?: boolean };
 /** A heading with one word in the purple calligraphic hand: before, the word, after (partGap puts the spaces) */
 export type Headline = { before: Bi; highlight: Bi; after: Bi };
 
 /** A link's address that stands for Bastah support's email as staff set it in Diwan (Platform settings > Support
     contact): the page puts in the address there is now (platformPublic.ts supportLinks), so a change in Diwan reaches
     these links too, and with no email set the link is left out like any link with no address */
-export const SUPPORT_EMAIL = "support:email";
+const SUPPORT_EMAIL = "support:email";
 export const withSupport = (href: string, mailto: string) => (href === SUPPORT_EMAIL ? mailto : href);
 
 /* The pictures each menu item, feature, industry and social link can have. They are drawn in code (components/Nav.tsx,
    components/Sections.tsx), and each item below picks one by name. */
-export const MENU_ICONS = ["card", "truck", "brush", "megaphone", "help", "book", "building", "mail"] as const;
-export type MenuIcon = (typeof MENU_ICONS)[number];
-export const INDUSTRY_ICONS = ["fashion", "perfume", "jewelry", "digital", "electronics", "beauty", "home"] as const;
-export type IndustryIcon = (typeof INDUSTRY_ICONS)[number];
+export type MenuIcon = "card" | "truck" | "brush" | "megaphone" | "help" | "book" | "building" | "mail";
+export type IndustryIcon = "fashion" | "perfume" | "jewelry" | "digital" | "electronics" | "beauty" | "home";
 /** The features grid's tiles; each kind has its own picture or live card (Sections.tsx Features) */
-export const FEATURE_KINDS = ["launch", "design", "payments", "shipping", "marketing", "reports", "invoices"] as const;
-export type FeatureKind = (typeof FEATURE_KINDS)[number];
+export type FeatureKind = "launch" | "design" | "payments" | "shipping" | "marketing" | "reports" | "invoices";
 /** Bastah's commercial registration number: written once here, used by the hero's note and the footer and legal line */
-export const REGISTRATION_NUMBER = "016703";
+const REGISTRATION_NUMBER = "016703";
 
-export const SOCIAL_KINDS = ["tiktok", "x", "youtube", "instagram", "facebook", "linkedin"] as const;
-export type SocialKind = (typeof SOCIAL_KINDS)[number];
+export type SocialKind = "tiktok" | "x" | "youtube" | "instagram" | "facebook" | "linkedin";
 export const SOCIAL_NAMES: Record<SocialKind, Bi> = {
   tiktok: { en: "TikTok", ar: "تيك توك" },
   x: { en: "X", ar: "إكس" },
@@ -46,19 +42,19 @@ export const SOCIAL_NAMES: Record<SocialKind, Bi> = {
 };
 
 /** A link in a header menu: its words, a short line under them and its icon */
-export type MenuLink = SiteLink & { desc: Bi; icon: MenuIcon };
-export type SiteIndustry = { icon: IndustryIcon; name: Bi; blurb: Bi };
+type MenuLink = SiteLink & { desc: Bi; icon: MenuIcon };
+type SiteIndustry = { icon: IndustryIcon; name: Bi; blurb: Bi };
 /** `wide`: two columns of the grid; `tone`: the dark or the Lavender tile; `more`: the "More on ..." line of a small tile;
     `alt`: what its picture shows */
-export type SiteFeature = { kind: FeatureKind; title: Bi; body: Bi; href: string; wide: boolean; tone: "" | "dark" | "brand"; more: Bi; alt: Bi };
+type SiteFeature = { kind: FeatureKind; title: Bi; body: Bi; href: string; wide: boolean; tone: "" | "dark" | "brand"; more: Bi; alt: Bi };
 /** One of the three rows under the features (buying, delivery, the dashboard) */
 export type SiteRow = { eyebrow: Bi; title: Headline; points: Bi[]; link: SiteLink };
-/** A theme card. `src` per language (a picture with words in it has one per language) */
-export type SiteTheme = { name: Bi; href: string; src: Bi; width: number; height: number; alt: Bi };
+/** A theme card. `src` per language (a picture with words in it has one per language), kept in `widths` (landingPicture.ts) */
+type SiteTheme = { name: Bi; href: string; src: Bi; widths: number[]; width: number; height: number; alt: Bi };
 /** One question of the FAQ section (/#faq) and its answer. `pending`: a part of the answer still to be confirmed,
     marked on the page and left out of the search engines' copy (components/jsonLd.tsx) */
 export type SiteQuestion = { q: Bi; a: Bi; pending?: Bi };
-export type PaymentLogo = { name: Bi; src: string; width: number; height: number };
+type PaymentLogo = { name: Bi; src: string; width: number; height: number };
 
 export type SiteContent = {
   nav: {
@@ -161,8 +157,36 @@ const LOGIN = link("Log in", "تسجيل الدخول", "/signup?tab=login");
 const CREATE = link("Create your store for free", "أنشئ متجرك مجانًا", "/signup");
 const DEMO = link("Try the demo", "تجربة المنصة", "/demo");
 const THEMES = link("Themes", "الثيمات", "/solutions/themes");
-/* no pricing page yet: the tab leads to the FAQ on the landing page and wears the "Coming soon" badge */
-const PRICING: SiteLink = { ...link("Pricing", "الأسعار", "#faq"), soon: true };
+const PRICING = link("Pricing", "الأسعار", "/pricing");
+
+/* Questions the FAQ page and the solutions pages ask too (components/site). The ones the landing page doesn't ask are in
+   components/site/questions.ts, so it doesn't load them. */
+export const WHAT_Q = {
+  q: bi("What is Bastah?", "ما هي بسطة؟"),
+  a: bi(
+    "Bastah is a Jordanian platform for building online stores. You build your store in minutes and connect payments, shipping, inventory and marketing in one place, with no technical fuss.",
+    "بسطة منصة أردنية لإنشاء المتاجر الإلكترونية. تنشئ متجرك في دقائق، وتربط المدفوعات والشحن والمخزون والتسويق في مكانٍ واحد، بدون أي تعقيد تقني.",
+  ),
+};
+export const PAY_Q = {
+  q: bi("Which payment methods can my customers use?", "ما طرق الدفع التي يستطيع عملائي استخدامها؟"),
+  a: bi(
+    "Visa, Apple Pay, CliQ and cash on delivery: cards, wallets and local payment methods your customers already know and trust.",
+    "فيزا وآبل باي وكليك والدفع عند الاستلام، أي بطاقات ومحافظ إلكترونية ووسائل دفع محلية يعرفها عملاؤك ويثقون بها.",
+  ),
+};
+export const MONEY_Q = {
+  q: bi("When do I get my sales money?", "متى تصلني المبيعات؟"),
+  a: bi("Right away. Customers pay you directly: a CliQ transfer goes to your own account, and cash is paid on delivery.", "مباشرةً. يدفع لك الزبون دون وسيط: تحويل كليك يصل إلى حسابك أنت، والنقد يُدفع عند الاستلام."),
+};
+export const DELIVERY_Q = {
+  q: bi("How are orders delivered?", "كيف يتم توصيل الطلبات؟"),
+  a: bi(
+    "Bastah Ship is our own delivery at a flat price per order. Already have a courier? Add them and keep working together. Every order is tracked from pickup to the doorstep. The flat price and the cities covered",
+    "شحن بسطة هو توصيلنا الخاص بسعر ثابت لكل طلب. وإذا كانت لديك شركة توصيل، أضفها وواصل العمل معها. وتتبّع كل طلب من الاستلام حتى باب البيت. سعر الشحن الثابت والمدن المشمولة",
+  ),
+  pending: bi("To confirm with Bastah", "بانتظار التأكيد من بسطة"),
+};
 
 /** Today's landing page, word for word. Links that pointed nowhere ("#") have an empty address, so they stay hidden until
     an address is added here. */
@@ -237,7 +261,7 @@ export const SITE_DEFAULTS: SiteContent = {
         wide: true,
         tone: "dark",
         more: none,
-        alt: bi("The Bastah store designer with the Bastah Founders theme", "مصمّم المتجر في بسطة بثيم مؤسسو بسطة"),
+        alt: bi("The Bastah store designer with the Bastah Founders theme", "مصمّم المتجر في بسطة بثيم «مؤسسو بسطة»"),
       },
       {
         kind: "payments",
@@ -301,7 +325,7 @@ export const SITE_DEFAULTS: SiteContent = {
       points: [
         bi("Buy directly, with no account needed.", "شراء مباشر دون تعقيد أو إنشاء حساب."),
         bi("Sign in with a mobile number or email.", "تسجيل دخول برقم الجوال أو بالبريد الإلكتروني."),
-        bi("Visa, Apple Pay, CliQ and cash on delivery.", "فيزا وابل باي وكليك والدفع عند الاستلام."),
+        bi("Visa, Apple Pay, CliQ and cash on delivery.", "فيزا وآبل باي وكليك والدفع عند الاستلام."),
       ],
       link: link("Explore payments", "تعرّف على المدفوعات", "#payments"),
       phoneAlt: bi("Buying from your store on Bastah, step by step", "شراء من متجرك على بسطة خطوة بخطوة"),
@@ -321,7 +345,7 @@ export const SITE_DEFAULTS: SiteContent = {
       title: head(bi("Orders, products and reports in one dashboard.", "الطلبات والمنتجات والتقارير في لوحة واحدة."), none, none),
       points: [
         bi("See discounted products, and what is sold out or running low.", "تابع المنتجات المخفّضة والتي نفدت أو قاربت على النفاد."),
-        bi("Every order’s status: new, awaiting review, processing, out for delivery.", "حالة كل طلب: جديد، بانتظار المراجعة، قيد التنفيذ، جاري التوصيل."),
+        bi("Every order’s status: new, processing, out for delivery.", "حالة كل طلب: جديد، قيد التنفيذ، جاري التوصيل."),
         bi("Explore a ready demo store before you start.", "جرّب متجرًا تجريبيًا جاهزًا قبل أن تبدأ."),
       ],
       link: link("Open the demo dashboard", "افتح لوحة التحكم التجريبية", "/demo"),
@@ -343,9 +367,9 @@ export const SITE_DEFAULTS: SiteContent = {
       "اختر ثيمًا واستخدمه، ثم اجعله لك في مصمّم المتجر: غيّر كل نص وكل صورة وكل لون، وتُستورد منتجاتك الحالية فيه تلقائيًا.",
     ),
     items: [
-      { name: bi("Bastah Founders", "مؤسسو بسطة"), href: "/store?theme=mada", src: bi("/landing/themes/mada-card.jpg", "/landing/themes/mada-card.jpg"), width: 1440, height: 1440, alt: bi("The Bastah Founders theme on Bastah", "ثيم مؤسسو بسطة على بسطة") },
-      { name: bi("Lamma", "لَمّة"), href: "/store?theme=lamma", src: bi("/landing/themes/lamma-store-en.jpg", "/landing/themes/lamma-store-ar.jpg"), width: 2360, height: 1622, alt: bi("The Lamma theme on Bastah", "ثيم لَمّة على بسطة") },
-      { name: bi("Misk", "مِسك"), href: "/store?theme=atelier", src: bi("/landing/themes/atelier-card.jpg", "/landing/themes/atelier-card.jpg"), width: 1440, height: 900, alt: bi("The Misk theme on Bastah", "ثيم مِسك على بسطة") },
+      { name: bi("Bastah Founders", "مؤسسو بسطة"), href: "/store?theme=mada", src: bi("/landing/themes/mada-card", "/landing/themes/mada-card"), widths: [800, 1200, 1440], width: 1440, height: 1440, alt: bi("The Bastah Founders theme on Bastah", "ثيم «مؤسسو بسطة» على بسطة") },
+      { name: bi("Lamma", "لَمّة"), href: "/store?theme=lamma", src: bi("/landing/themes/lamma-store-en", "/landing/themes/lamma-store-ar"), widths: [800, 1200, 1600, 2360], width: 2360, height: 1622, alt: bi("The Lamma theme on Bastah", "ثيم لَمّة على بسطة") },
+      { name: bi("Misk", "مِسك"), href: "/store?theme=atelier", src: bi("/landing/themes/atelier-card", "/landing/themes/atelier-card"), widths: [800, 1200, 1440], width: 1440, height: 900, alt: bi("The Misk theme on Bastah", "ثيم مِسك على بسطة") },
     ],
   },
   industries: {
@@ -368,13 +392,7 @@ export const SITE_DEFAULTS: SiteContent = {
     eyebrow: bi("FAQ", "الأسئلة الشائعة"),
     title: bi("Straight answers before you start.", "إجابات مباشرة قبل أن تبدأ."),
     items: [
-      {
-        q: bi("What is Bastah?", "ما هي بسطة؟"),
-        a: bi(
-          "Bastah is a Jordanian platform for building online stores. You build your store in minutes and connect payments, shipping, inventory and marketing in one place, with no technical fuss.",
-          "بسطة منصة أردنية لإنشاء المتاجر الإلكترونية. تنشئ متجرك في دقائق، وتربط المدفوعات والشحن والمخزون والتسويق في مكانٍ واحد، بدون أي تعقيد تقني.",
-        ),
-      },
+      WHAT_Q,
       {
         q: bi("Do I need technical skills?", "هل أحتاج إلى خبرة تقنية؟"),
         a: bi(
@@ -385,29 +403,13 @@ export const SITE_DEFAULTS: SiteContent = {
       {
         q: bi("How much does it cost to create a store on Bastah?", "كم تكلفة إنشاء متجر على بسطة؟"),
         a: bi(
-          "You can start free, and your first 5 orders are free. Some ready made themes in the theme store are paid.",
-          "يمكنك أن تبدأ مجانًا، وأول 5 طلبات مجانية. بعض الثيمات الجاهزة في متجر الثيمات مدفوعة.",
+          "You can start free, and your first 5 orders are free. After that, plans start at 9.99 JOD a month. Some ready made themes in the theme store are paid.",
+          "يمكنك أن تبدأ مجانًا، وأول 5 طلبات مجانية. بعدها تبدأ الباقات من 9.99 د.أ شهريًا. بعض الثيمات الجاهزة في متجر الثيمات مدفوعة.",
         ),
       },
-      {
-        q: bi("Which payment methods can my customers use?", "ما طرق الدفع التي يستطيع عملائي استخدامها؟"),
-        a: bi(
-          "Visa, Apple Pay, CliQ and cash on delivery: cards, wallets and local payment methods your customers already know and trust.",
-          "فيزا وابل باي وكليك والدفع عند الاستلام، أي بطاقات ومحافظ إلكترونية ووسائل دفع محلية يعرفها عملاؤك ويثقون بها.",
-        ),
-      },
-      {
-        q: bi("When do I get my sales money?", "متى تصلني المبيعات؟"),
-        a: bi("After the customer’s return period ends, or after one day.", "بعد انتهاء فترة الإرجاع لدى الزبون، أو بعد يوم واحد."),
-      },
-      {
-        q: bi("How are orders delivered?", "كيف يتم توصيل الطلبات؟"),
-        a: bi(
-          "Bastah Ship is our own delivery at a flat price per order. Already have a courier? Add them and keep working together. Every order is tracked from pickup to the doorstep. The flat price and the cities covered",
-          "شحن بسطة هو توصيلنا الخاص بسعر ثابت لكل طلب. وإذا كانت لديك شركة توصيل، أضفها وواصل العمل معها. وتتبّع كل طلب من الاستلام حتى باب البيت. سعر الشحن الثابت والمدن المشمولة",
-        ),
-        pending: bi("To confirm with Bastah", "بانتظار التأكيد من بسطة"),
-      },
+      PAY_Q,
+      MONEY_Q,
+      DELIVERY_Q,
     ],
     all: link("All questions", "كل الأسئلة", "/faq"),
   },
@@ -470,7 +472,7 @@ export const SITE_DEFAULTS: SiteContent = {
 /* ---------------- links and pictures ---------------- */
 
 /** Whether a link leaves Bastah's site, so it opens in a new tab */
-export const isOutside = (href: string) => /^https?:\/\//i.test(href);
+const isOutside = (href: string) => /^https?:\/\//i.test(href);
 
 /** The attributes of a link: one that leaves the site opens in a new tab, without giving that site a hold on this page */
 export const linkAttrs = (href: string) => (isOutside(href) ? { href, target: "_blank", rel: "noreferrer" } : { href });
@@ -484,8 +486,6 @@ export function partGap(a: string, b: string): string {
 
 /* ---------------- one language ---------------- */
 
-type Obj = Record<string, unknown>;
-const isObj = (v: unknown): v is Obj => !!v && typeof v === "object" && !Array.isArray(v);
 
 /** The same shape with every { en, ar } pair turned into the text of one language */
 export type Localized<T> = T extends Bi ? string : T extends (infer U)[] ? Localized<U>[] : T extends object ? { [K in keyof T]: Localized<T[K]> } : T;

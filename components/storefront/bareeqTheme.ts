@@ -36,7 +36,7 @@ export function bareeqConfig(lang: Lang, o: { samples: boolean; storeName?: stri
   /* a link to one of the sample kinds (the preview builds the sample again when its language changes) */
   const type = (t: Bi) => `cat:${lang === "ar" ? t.ar : t.en}`;
 
-  c.theme = { ...c.theme, primary: BAREEQ_DARK, background: PAGE, text: INK, titleColor: "#000000", radius: "md", font: "rubik", headingFont: "rubik", accent: ACCENT, titleStyle: "bold", titleWeight: "regular", titleAlign: "center", hairlines: false, spacing: "normal", buttonShape: "soft", reveal: false, fx: ["buyStack", "addToast", "phoneMenu", "ownInk", "squareForms", "twoLineNames", "lightNames", "veilNames", "noViewAll", "midFooter", "cartInk", "plainOffers", "bareeq", "cartTable"], sectionTitleSize: 30, buttonColor: BAREEQ_DARK, saleColor: "#c22a41" };
+  c.theme = { ...c.theme, primary: BAREEQ_DARK, background: PAGE, text: INK, titleColor: "#000000", radius: "md", font: "vazir", headingFont: "vazir", accent: ACCENT, titleStyle: "bold", titleWeight: "regular", titleAlign: "center", hairlines: false, spacing: "normal", buttonShape: "soft", reveal: false, fx: ["buyStack", "addToast", "phoneMenu", "ownInk", "squareForms", "twoLineNames", "lightNames", "veilNames", "noViewAll", "midFooter", "cartInk", "plainOffers", "bareeq", "cartTable", "cartPick"], sectionTitleSize: 30, buttonColor: BAREEQ_DARK, saleColor: "#c22a41" };
   c.texture = { pattern: "none", watermark: NONE };
   /* a white bar between two thin lines. The sample store is written in both languages, so it has the language
      button; on a merchant's store the button follows his own store language */
@@ -68,7 +68,7 @@ export function bareeqConfig(lang: Lang, o: { samples: boolean; storeName?: stri
   c.cart = { style: "luxe", full: true, page: true, after: "box" };
   c.productPage = { style: "classic", buyNow: true };
   c.categoryPage = { ...c.categoryPage, titleSize: 20, titleAlign: "start" };
-  c.footer = { ...c.footer, style: "full", background: "#fbfbfb", text: "#4b4b4b", showLogo: true, showLinks: true, showContact: true, showSocial: true, showPays: true, backToTop: true };
+  c.footer = { ...c.footer, style: "full", background: "#fbfbfb", text: "#4b4b4b", showLogo: true, showLinks: true, showContact: true, showSocial: true, showPays: true, backToTop: true, sizes: { title: 18, name: 40 } };
   c.footer.about = S ? bi("Make-up, brushes and nail polish, tried in our shop before they reach the shelf.", "مكياج وفرش وطلاء أظافر، نجرّبها في متجرنا قبل أن تصل إلى الرف.") : NONE;
   c.footer.columns = [
     { id: "about", kind: "about", visible: true },
@@ -143,7 +143,7 @@ export function bareeqConfig(lang: Lang, o: { samples: boolean; storeName?: stri
   };
 
   /* ---- the rows of products, one for each kind, each with a cut of its own (globals.css, by the block's id) ---- */
-  const row = (id: string, arrange: "slide" | "rows", title: Bi, sub: Bi, productIds: number[], extra: { source?: "pinned" } = {}): SectionConfig => ({ id, type: "collection", visible: true, titleLook: { sub }, settings: { title, productIds, count: Math.max(6, productIds.length), columns: 3, phoneColumns: 1, arrange, ...extra } });
+  const row = (id: string, arrange: "slide" | "rows", title: Bi, sub: Bi, productIds: number[], extra: { source?: "pinned" } = {}): SectionConfig => ({ id, type: "collection", visible: true, titleLook: { sub }, settings: { title, productIds, count: Math.max(6, productIds.length), /* (two wide ones in a sliding row; three products stand still) */ columns: arrange === "slide" && productIds.length !== 3 ? 2 : 3, phoneColumns: 1, arrange, ...extra } });
   /* the ids are the ones the cuts are drawn by, so "face" stays the name of the second row whatever it holds */
   const lips = row("lips", "slide", bi("Lipsticks", "أحمر الشفاه"), bi("Six shades, from soft peach to deep violet", "ست درجات، من الخوخي الناعم إلى البنفسجي الداكن"), [-1, -2, -3, -4, -5, -6]);
   const face = row("face", "rows", bi("Lip gloss", "ملمّع الشفاه"), bi("Alone, or over your lipstick", "وحده أو فوق أحمر الشفاه"), [-7, -8, -9]);
@@ -153,7 +153,7 @@ export function bareeqConfig(lang: Lang, o: { samples: boolean; storeName?: stri
   const gifts = row("gifts", "slide", bi("Sets", "المجموعات"), bi("Pieces that go well together, ready to give", "قطع متناسقة وجاهزة للإهداء"), [-23, -24, -25, -26]);
 
   /* on his store: all his products, then the ones he pinned, then what is on offer */
-  const products: SectionConfig = { id: "products", type: "products", visible: true, titleLook: { sub: bi("Everything we have now", "كل ما لدينا الآن") }, settings: { title: bi("Our products", "منتجاتنا"), columns: 3, phoneColumns: 1, arrange: "slide", showFilters: false, limit: 12 } };
+  const products: SectionConfig = { id: "products", type: "products", visible: true, titleLook: { sub: bi("Everything we have now", "كل ما لدينا الآن") }, settings: { title: bi("Our products", "منتجاتنا"), columns: 2, phoneColumns: 1, arrange: "slide", showFilters: false, limit: 12 } };
   const picks = row("picks", "rows", bi("Our picks", "اختياراتنا"), bi("A few pieces to start with", "بعض القطع لتبدأ بها"), [], { source: "pinned" });
   const deals: SectionConfig = { id: "deals", type: "discounts", visible: true, titleLook: { sub: bi("While they last", "حتى نفاد الكمية") }, settings: { title: bi("On offer", "عروض"), count: 6, columns: 3, phoneColumns: 1, arrange: "rows" } };
 
@@ -276,7 +276,7 @@ export function bareeqConfig(lang: Lang, o: { samples: boolean; storeName?: stri
     type: "text",
     visible: true,
     bg: "#ffffff",
-    settings: { title: bi("Pay when it reaches you", "ادفعي عند الاستلام"), body: bi("Open the box, check the shades, then pay the driver in cash or by card.", "افتحي العلبة وتفقدي الدرجات، ثم ادفعي للمندوب نقدًا أو بالبطاقة."), align: "start", tint: false, image: photo("real-nail-plum"), imageSide: "end", button: bi("Read more", "اقرئي المزيد"), link: bareeqLink("delivery"), sizes: { title: 24, body: 16, button: 14 } },
+    settings: { title: bi("Pay when it reaches you", "ادفعي عند الاستلام"), body: bi("Open the box, check the shades, then pay the driver in cash or by card.", "افتحي العلبة وتفقدي الدرجات، ثم ادفعي للمندوب نقدًا أو بالبطاقة."), align: "start", tint: false, image: photo("real-nail-plum"), imageSide: "end", button: bi("Read more", "اقرئي المزيد"), link: bareeqLink("delivery"), sizes: { title: 28, body: 16, button: 14 } },
   };
 
   c.sections = S ? [bar1, slides, welcome, lips, types, special, face, perks, numbers, sale, news, brushes, reasons, wide1, eyes, bar2, nails, gift, gifts, bar3, makers, pay, wide2] : [bar1, slides, welcome, products, types, picks, perks, wide1, deals, bar2, gift];

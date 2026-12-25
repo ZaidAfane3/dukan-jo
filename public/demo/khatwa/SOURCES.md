@@ -35,3 +35,12 @@ The .webp files are smaller copies of the same pictures.
 | city.jpg | But wherever I go, I'll be looking for you. (Unsplash).jpg | Sirotorn Sumpunkulpak ninkvip | CC0 | https://commons.wikimedia.org/wiki/File:But_wherever_I_go,_I%27ll_be_looking_for_you._(Unsplash).jpg |
 | cover-mosaic.jpg | made of tall-1, brogue-rose and shoe-black above | | | |
 | strip.jpg | made of canvas-navy-b, tall-4 and brogue-rose-b above | | | |
+
+## Made by AI
+
+These pictures were **made by AI** (Canva's image generator, December 2026) from a description in words, and replace the
+earlier ones of the same name, whatever is said about that name above. The people are made up; there is no logo or brand.
+They are used only in the theme's preview, never on a merchant's store. `<name>-new` stands beside a free picture that
+merchants' stores start with. Before publishing: check that the Canva plan used allows commercial use of its AI pictures.
+
+`bag-olive`, `bag-stone`, `bag-stone-b`, `bag-tan`, `bag-tan-b`, `bench`, `brogue-rose`, `brogue-rose-b`, `canvas-navy`, `canvas-navy-b`, `cover-canvas`, `cover-mosaic`, `shoe-black`, `shoe-black-b`, `sneaker-brown`, `sneaker-cream`, `sneaker-cream-b`, `stitched`, `stitched-b`, `story`, `strip`, `tall-1`, `tall-2`, `tall-3`

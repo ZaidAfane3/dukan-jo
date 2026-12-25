@@ -25,13 +25,16 @@ const PAPER = "#fdfdfd";
 /* the kinds of the sample store */
 const KIND = { tops: bi("Shirts", "قمصان"), bottoms: bi("Bottoms", "بناطيل وتنانير"), shoes: bi("Shoes", "أحذية"), boards: bi("Boards", "ألواح تزلج") };
 
+/** The sample store shows a newer photo of these (<name>-new.jpg); a merchant's store starts with the free one, as made-up photos are for the preview only */
+export const NEW_PHOTOS = new Set(["bowl", "camera", "park", "wardrobe"]);
+
 export function masarConfig(lang: Lang, o: { samples: boolean; storeName?: string }): StorefrontConfig {
   const c = JSON.parse(JSON.stringify(defaultConfig)) as StorefrontConfig;
   const S = o.samples;
-  const photo = (f: string) => `/demo/masar/${f}.jpg`;
+  const photo = (f: string) => `/demo/masar/${S && NEW_PHOTOS.has(f) ? `${f}-new` : f}.jpg`;
   const kind = (t: Bi) => `cat:${lang === "ar" ? t.ar : t.en}`;
 
-  c.theme = { ...c.theme, primary: MASAR_INK, background: PAPER, text: MASAR_INK, titleColor: "", radius: "none", font: "mono", headingFont: "newsreader", accent: MASAR_RED, titleStyle: "light", titleAlign: "start", titleWeight: "regular", sectionTitleSize: 36, hairlines: true, spacing: "airy", buttonShape: "slight", buttonText: "spaced", buttonColor: "#f5f5f5", reveal: true, fx: ["cartFoot", "cartTable", "masar", "phoneMenu", "ownInk", "evenWords", "hideHeader", "wideBanners", "lowBanner", "squareForms", "veilNames", "barAdd", "twoLineNames"], saleColor: MASAR_INK };
+  c.theme = { ...c.theme, primary: MASAR_INK, background: PAPER, text: MASAR_INK, titleColor: "", radius: "none", font: "mono", headingFont: "newsreader", accent: MASAR_RED, titleStyle: "light", titleAlign: "start", titleWeight: "regular", sectionTitleSize: 36, hairlines: true, spacing: "airy", buttonShape: "slight", buttonText: "spaced", buttonColor: "#f5f5f5", reveal: true, fx: ["cartFoot", "cartTable", "masar", "phoneMenu", "ownInk", "evenWords", "hideHeader", "wideBanners", "lowBanner", "squareForms", "veilNames", "barAdd", "twoLineNames", "cartFree", "cartClear"], saleColor: MASAR_INK };
   c.texture = { pattern: "none", watermark: NONE };
   c.header = { ...c.header, showMenu: false, showSearch: true, showUser: true, showCart: true, showLanguage: S, ...(S ? { storeLanguage: "both" as const } : {}), sticky: true, background: PAPER };
   c.texts = { ...c.texts, search: bi("Search", "بحث") };
@@ -197,7 +200,7 @@ export function masarConfig(lang: Lang, o: { samples: boolean; storeName?: strin
   /* his own pictures: until he adds them only the designer shows this row */
   const limited = tiles(
     "limited",
-    S ? bi("Shop limited edition", "تسوّق الإصدار المحدود") : bi("Your picks", "اختياراتك"),
+    S ? bi("Shop limited edition", "تسوّق الإصدار المحدود") : bi("Our picks", "اختياراتنا"),
     S ? bi("SMALL RUNS", "كميات قليلة") : NONE,
     S
       ? [
@@ -223,7 +226,7 @@ export function masarConfig(lang: Lang, o: { samples: boolean; storeName?: strin
       photoSide: "start",
       panelColor: MASAR_INK,
       title: S ? bi("Lower prices on selected pieces", "أسعار أقل على قطع مختارة") : bi("Have a look around", "تصفّح على مهلك"),
-      subtitle: S ? bi("See what is on sale now.", "شاهد القطع المخفّضة الآن.") : bi("A line about a product or a service you offer.", "سطر عن منتج أو خدمة تقدّمها."),
+      subtitle: S ? bi("See what is on sale now.", "شاهد القطع المخفّضة الآن.") : bi("Pick what suits you, and ask us about anything.", "اختر ما يناسبك، واسألنا عن أي شيء."),
       button: S ? bi("SHOP SALE", "تسوّق التنزيلات") : bi("SHOP NOW", "تسوّق الآن"),
       link: "products",
       backgrounds: [{ kind: "color", color: MASAR_INK, image: "" }],
@@ -236,7 +239,7 @@ export function masarConfig(lang: Lang, o: { samples: boolean; storeName?: strin
 
   const trending = tiles(
     "trending",
-    S ? bi("Trending street style", "الرائج في ملابس الشارع") : bi("Your collections", "مجموعاتك"),
+    S ? bi("Trending street style", "الرائج في ملابس الشارع") : bi("Our collections", "مجموعاتنا"),
     S ? bi("FEATURED COLLECTIONS", "مجموعات مختارة") : NONE,
     S
       ? [
@@ -270,7 +273,7 @@ export function masarConfig(lang: Lang, o: { samples: boolean; storeName?: strin
     image: photo("pier"),
     eyebrow: S ? bi("SEASONAL LOOKS", "إطلالات الموسم") : NONE,
     title: S ? bi("The warm season", "الموسم الدافئ") : bi("For every day", "لكل يوم"),
-    text: S ? bi("Light pieces for long days outside.", "قطع خفيفة للأيام الطويلة في الخارج.") : bi("A short line under your picture.", "سطر قصير تحت صورتك."),
+    text: S ? bi("Light pieces for long days outside.", "قطع خفيفة للأيام الطويلة في الخارج.") : bi("Simple pieces you will come back to.", "قطع بسيطة تعود إليها دائمًا."),
     button: bi("SHOP NOW", "تسوّق الآن"),
     link: "products",
   });

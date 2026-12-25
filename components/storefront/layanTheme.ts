@@ -20,7 +20,7 @@ const bi = (en: string, ar: string): Bi => ({ en, ar });
 const NONE = bi("", "");
 
 /** The theme's colors */
-export const LAYAN = { black: "#000000", sand: "#d4a574", footer: "#1d1f1f", page: "#ffffff", sale: "#c8323c" } as const;
+export const LAYAN = { black: "#000000", sand: "#d4a574", footer: "#1d1f1f", page: "#ffffff", sale: "#c8323c", /* small words: 4.6 to 1 on white */ grey: "#757575" } as const;
 /** The types the sample store sells */
 export const LAYAN_TYPES = { abayas: bi("Abayas", "عبايات"), sheilas: bi("Sheilas", "شيلات"), dresses: bi("Dresses", "فساتين"), sets: bi("Sets", "أطقم"), prayer: bi("Prayer wear", "ملابس صلاة") };
 const TYPES = LAYAN_TYPES;
@@ -32,7 +32,7 @@ export function layanConfig(lang: Lang, o: { samples: boolean; storeName?: strin
   /* a link to one of the sample types (the preview builds the sample again when its language changes) */
   const type = (t: Bi) => `cat:${lang === "ar" ? t.ar : t.en}`;
 
-  c.theme = { ...c.theme, primary: LAYAN.sand, background: LAYAN.page, text: LAYAN.black, titleColor: "", radius: "md", font: "plex", headingFont: "plex", accent: LAYAN.sand, titleStyle: "bold", titleAlign: "center", hairlines: false, spacing: "normal", reveal: true, fx: ["buyPair", "corners6", "flush", "squareForms", "phoneMenu", "ownInk", "bottomBar", "titleLine", "pillTabs", "twoLineNames", "cartInk", "evenWords", "layan"], sectionTitleSize: 36, buttonColor: LAYAN.sand, saleColor: LAYAN.sale };
+  c.theme = { ...c.theme, primary: LAYAN.sand, background: LAYAN.page, text: LAYAN.black, titleColor: "", radius: "md", font: "plex", headingFont: "plex", accent: LAYAN.sand, titleStyle: "bold", titleAlign: "center", hairlines: false, spacing: "normal", reveal: true, fx: ["buyPair", "corners6", "flush", "squareForms", "phoneMenu", "ownInk", "bottomBar", "titleLine", "pillTabs", "twoLineNames", "cartInk", "evenWords", "layan", "cartPick", "cartRewards", "cartNoteFold"], sectionTitleSize: 36, buttonColor: LAYAN.sand, saleColor: LAYAN.sale };
   c.texture = { pattern: "none", watermark: NONE };
   /* see-through over the cover, solid once the shopper scrolls. The sample store is written in both languages, so it has the
      language button; on a merchant's store the button follows his own store language */
@@ -73,7 +73,7 @@ export function layanConfig(lang: Lang, o: { samples: boolean; storeName?: strin
     ],
   };
   /* outlined cards, the words in the middle; under the mouse the second photo and the button on it */
-  c.cards = { ...c.cards, style: "outline", image: "portrait", info: "center", add: "hover", addColor: LAYAN.sand, showName: true, showCategory: false, showPrice: true, showOldPrice: true, showBadge: true, showStock: false, showHeart: false, showAdd: true, showNotes: false, showShort: false, showColours: true, hoverImage: true, openPage: true, priceColor: "#949494" };
+  c.cards = { ...c.cards, style: "outline", image: "portrait", info: "center", add: "hover", addColor: LAYAN.sand, showName: true, showCategory: false, showPrice: true, showOldPrice: true, showBadge: true, showStock: false, showHeart: false, showAdd: true, showNotes: false, showShort: false, showColours: true, hoverImage: true, openPage: true, priceColor: LAYAN.grey };
   c.cart = { style: "luxe", full: true, page: true, after: "box" };
   c.productPage = { style: "classic", buyNow: true };
   c.categoryPage = { ...c.categoryPage, titleSize: 30, titleAlign: "center" };
@@ -125,9 +125,9 @@ export function layanConfig(lang: Lang, o: { samples: boolean; storeName?: strin
       textPos: "bottom-center",
       orbs: false,
       shade: true,
-      title: S ? bi("The new abaya\ncollection", "تشكيلة العبايات\nالجديدة") : bi("New in store", "جديدنا بين يديك"),
-      subtitle: S ? bi("Crepe, linen, silk touch and wool, cut by hand in five lengths from 52 to 60.", "كريب وكتان وحرير ناعم وصوف، نقصّها يدويًا بخمسة أطوال من ٥٢ إلى ٦٠ لتنسدل كما تحبين.") : bi("Pieces we chose with care, one by one. Take your time and look around.", "قطع اخترناها بعناية واحدة واحدة، تصفّح على مهلك واختر ما يناسبك."),
-      button: S ? bi("Shop now", "تسوّقي الآن") : bi("Shop now", "تسوّق الآن"),
+      title: S ? NONE : bi("New in store", "جديدنا بين يديك"),
+      subtitle: S ? NONE : bi("Pieces we chose with care, one by one. Take your time and look around.", "قطع اخترناها بعناية واحدة واحدة، تصفّح على مهلك واختر ما يناسبك."),
+      button: S ? NONE : bi("Shop now", "تسوّق الآن"),
       link: "products",
       backgrounds: S ? [{ kind: "image", color: "", image: photo("cover"), pos: { x: 0, y: 0, zoom: 1 } }, cloth] : [cloth],
       autoplay: S,
@@ -150,8 +150,10 @@ export function layanConfig(lang: Lang, o: { samples: boolean; storeName?: strin
     },
   };
 
+  /* a grey line between a title and its mark */
+  const under = (en: string, ar: string) => ({ titleLook: { sub: bi(en, ar) } });
   /* four tall cards */
-  const fresh: SectionConfig = { id: "new", type: "products", visible: true, settings: { title: S ? bi("Made for you", "صُمّمت لأجلك") : bi("New in", "وصل حديثًا"), columns: 4, phoneColumns: 2, arrange: "rows", showFilters: false, limit: 4, ...(S ? { source: "picked" as const, productIds: [-1, -3, -5, -11] } : {}) } };
+  const fresh: SectionConfig = { id: "new", type: "products", visible: true, ...under("Pieces to keep for years", "قطع تبقى معك سنوات"), settings: { title: S ? bi("Made for you", "صُمّمت لأجلك") : bi("New in", "وصل حديثًا"), columns: 4, phoneColumns: 2, arrange: "rows", showFilters: false, limit: 4, ...(S ? { source: "picked" as const, productIds: [-1, -3, -5, -11] } : {}) } };
 
   /* the store's story: a picture beside words */
   const about: SectionConfig = {
@@ -167,7 +169,8 @@ export function layanConfig(lang: Lang, o: { samples: boolean; storeName?: strin
       imageSide: "end",
       sizes: { title: 36, eyebrow: 18 },
       eyebrow: S ? bi("About us", "من نحن؟") : NONE,
-      colors: { title: LAYAN.sand, eyebrow: "#949494" },
+      /* the title is in the store's colour, a shade that reads (globals.css, Layan: --sf-accword) */
+      colors: { eyebrow: LAYAN.grey },
       button: S ? bi("Read our story", "اقرئي قصتنا") : bi("Contact us", "تواصل معنا"),
       link: S ? layanLink("about") : "write",
     },
@@ -179,7 +182,8 @@ export function layanConfig(lang: Lang, o: { samples: boolean; storeName?: strin
     type: "products",
     visible: true,
     settings: {
-      title: S ? bi("Shop the collection", "تسوّقي التشكيلة") : bi("Our products", "منتجاتنا"),
+      /* the tabs of the sample stand in its place */
+      title: S ? NONE : bi("Our products", "منتجاتنا"),
       columns: 5,
       phoneColumns: 2,
       arrange: "slide",
@@ -198,9 +202,9 @@ export function layanConfig(lang: Lang, o: { samples: boolean; storeName?: strin
     },
   };
 
-  /* a row of tall close pictures (on his store it waits for his own) */
+  /* a row of tall pictures from edge to edge (on his store it waits for his own) */
   const plain = (f: string, t: Bi) => ({ image: photo(f), label: NONE, link: type(t) });
-  const looks: SectionConfig = { id: "looks", type: "tiles", visible: true, settings: { title: bi("A closer look", "عن قرب"), columns: 5, style: "classic", items: S ? [plain("abaya-vine-near", TYPES.abayas), plain("dress-evening-near", TYPES.dresses), plain("sheila-sand-near", TYPES.sheilas), plain("abaya-wool-near", TYPES.abayas), plain("set-kimono-near", TYPES.sets)] : [] } };
+  const looks: SectionConfig = { id: "looks", type: "tiles", visible: true, settings: { title: S ? NONE : bi("A closer look", "عن قرب"), columns: 5, style: "classic", items: S ? [plain("abaya-vine", TYPES.abayas), plain("dress-evening", TYPES.dresses), plain("sheila-sand", TYPES.sheilas), plain("abaya-wool", TYPES.abayas), plain("set-kimono", TYPES.sets)] : [] } };
 
   /* picked products (on his store he picks his own; until then only the designer shows it) */
   const best: SectionConfig = { id: "best", type: "collection", visible: true, settings: { title: bi("Best sellers", "الأكثر مبيعًا"), productIds: S ? [-5, -2, -6, -12] : [], count: 4, columns: 4, link: "products" } };
@@ -213,11 +217,45 @@ export function layanConfig(lang: Lang, o: { samples: boolean; storeName?: strin
     settings: { height: "normal", items: [{ image: photo("band"), title: S ? bi("Which length is yours?", "أي طول يناسبك؟") : bi("Need help choosing?", "تحتاج مساعدة في الاختيار؟"), text: S ? bi("Measure once from the shoulder and order with confidence.", "قيسي مرة واحدة من الكتف واطلبي باطمئنان.") : bi("Write to us and we will help you.", "اكتب لنا وسنساعدك."), button: S ? bi("Length guide", "دليل الأطوال") : bi("Contact us", "تواصل معنا"), link: S ? layanLink("sizes") : "write", ...words, titleSize: 40 }] },
   };
 
-  /* the wall of types: one big picture and four small ones */
+  /* the wall of types: a big picture, a wide one over two small ones, and a tall one (globals.css) */
   const cell = (f: string, t: Bi, more: { big?: boolean } = {}) => ({ image: photo(f), label: t, link: type(t), ...more });
-  const wall: SectionConfig = { id: "wall", type: "tiles", visible: true, settings: { title: NONE, columns: 4, style: "classic", nameLook: "shade", items: S ? [cell("look-evening", TYPES.abayas, { big: true }), cell("dress-evening", TYPES.dresses), cell("sheila-sand", TYPES.sheilas), cell("set-tunic", TYPES.sets), cell("prayer-sprig", TYPES.prayer)] : [] } };
+  const wall: SectionConfig = { id: "wall", type: "tiles", visible: true, settings: { title: NONE, columns: 4, style: "classic", nameLook: "shade", items: S ? [cell("abaya-farasha", TYPES.abayas, { big: true }), cell("look-day", TYPES.dresses), cell("sheila-black", TYPES.sheilas), cell("set-tunic", TYPES.sets), cell("prayer-sprig", TYPES.prayer)] : [] } };
 
-  const round: SectionConfig = { id: "types", type: "tiles", visible: true, settings: { auto: true, title: S ? bi("All categories", "جميع الأقسام") : bi("Categories", "الأقسام"), columns: 5, style: "circles", items: S ? [cell("abaya-daily", TYPES.abayas), cell("sheila-black-near", TYPES.sheilas), cell("dress-linen", TYPES.dresses), cell("set-kimono", TYPES.sets), cell("prayer-set", TYPES.prayer)] : [] } };
+  const round: SectionConfig = { id: "types", type: "tiles", visible: true, ...under("Something for every taste", "ما يناسب كل ذوق"), settings: { auto: true, title: S ? bi("All categories", "جميع الأقسام") : bi("Categories", "الأقسام"), columns: 5, style: "circles", items: S ? [cell("abaya-daily", TYPES.abayas), cell("sheila-black-near", TYPES.sheilas), cell("dress-linen", TYPES.dresses), cell("set-kimono", TYPES.sets), cell("prayer-set", TYPES.prayer)] : [] } };
+
+  /* one rounded picture with its words in the middle */
+  const offer: SectionConfig = {
+    id: "offer",
+    type: "banners",
+    visible: true,
+    settings: { height: "tall", items: [{ image: photo(S ? "look-evening" : "fabric-wool"), title: S ? bi("The evening collection", "تشكيلة المساء") : bi("Everything in store", "كل ما في المتجر"), text: S ? bi("Embroidery on black, ready for the season", "تطريز على الأسود، جاهز للموسم") : bi("Take your time and look around.", "تصفّح على مهلك."), button: bi("See the details", "عرض التفاصيل"), link: S ? type(TYPES.abayas) : "products", ...words, titleSize: 36 }] },
+  };
+
+  /* a dark panel with its own words beside products that slide; the second one mirrored. On his store the products are the
+     ones he pinned, and the block waits until he pins some */
+  const beside = (id: string, f: string, ids: number[], title: Bi, text: Bi, end: boolean): SectionConfig => ({
+    id,
+    type: "collection",
+    visible: true,
+    settings: { title: NONE, ...(S ? {} : { source: "pinned" as const }), productIds: S ? ids : [], count: S ? ids.length : 6, columns: 4, arrange: "slide", photo: photo(f), photoTitle: title, photoText: text, photoButton: bi("See more", S ? "اكتشفي المزيد" : "اكتشف المزيد"), photoLink: "products", ...(end ? { photoSide: "end" as const } : {}) },
+  });
+  const side1 = beside("side-1", "band", [-7, -6, -12, -13], S ? bi("Sheilas and prayer wear", "الشيلات وملابس الصلاة") : bi("Our picks", "اختياراتنا"), S ? bi("Light cloth that stays in place, in quiet colors that go with everything you wear.", "أقمشة خفيفة تثبت في مكانها، بألوان هادئة تناسب كل ما ترتدين.") : bi("The pieces we like best this season.", "القطع التي أحببناها أكثر هذا الموسم."), false);
+  const side2 = beside("side-2", S ? "look-day" : "fabric-linen", [-8, -10, -11, -9], S ? bi("Dresses and sets", "الفساتين والأطقم") : bi("Worth a second look", "تستحق نظرة ثانية"), S ? bi("Washed linen and soft crepe, cut wide for warm days and long evenings.", "كتان مغسول وكريب ناعم بقصّات واسعة للأيام الدافئة والأمسيات الطويلة.") : bi("Ask us about any of them.", "اسألنا عن أي قطعة منها."), true);
+
+  /* one open picture and narrow ones that open under the mouse (on his store it waits for his own pictures) */
+  const arrived: SectionConfig = { id: "arrived", type: "tiles", visible: true, titleLook: { eyebrow: bi("A new collection", "تشكيلة جديدة") }, settings: { title: bi("Just arrived", "وصل حديثًا"), columns: 5, style: "accordion", items: S ? [cell("abaya-wool", TYPES.abayas), cell("dress-linen", TYPES.dresses), cell("sheila-sand-near", TYPES.sheilas), cell("set-kimono", TYPES.sets), cell("prayer-set", TYPES.prayer)] : [] } };
+
+  /* the store in numbers (sample only: they are made up) */
+  const mark = (f: string, label: Bi, text: Bi) => ({ image: `/demo/layan/${f}.png`, label, text, link: "" });
+  const numbers: SectionConfig = {
+    id: "numbers",
+    type: "tiles",
+    visible: true,
+    settings: { title: NONE, columns: 4, style: "classic", nameLook: "under", items: [mark("count-pieces", bi("+120", "+120"), bi("Pieces in store", "قطعة في المتجر")), mark("count-customers", bi("+3,025", "+3,025"), bi("Customers", "عميلة")), mark("count-orders", bi("+8,400", "+8,400"), bi("Orders delivered", "طلب تم توصيله")), mark("count-cities", bi("+12", "+12"), bi("Cities we deliver to", "مدينة نوصل إليها"))] },
+  };
+
+  /* one product alone in a wide box. On his store: the first one he pinned, and nothing until he pins one */
+  const week: SectionConfig = { id: "week", type: "featured", visible: true, settings: { title: S ? bi("Piece of the week", "قطعة الأسبوع") : bi("Our pick", "اختيارنا"), count: 1, ...(S ? { source: "picked" as const, productIds: [-1] } : { source: "pinned" as const }), columns: 2, arrange: "rows" } };
 
   const two: SectionConfig = {
     id: "two",
@@ -290,7 +328,7 @@ export function layanConfig(lang: Lang, o: { samples: boolean; storeName?: strin
     settings: { inFooter: true, title: S ? bi("Join our newsletter", "اشتركي في نشرتنا البريدية") : bi("Join our newsletter", "اشترك في نشرتنا البريدية"), accentWord: NONE, text: S ? bi("Be the first to know what is new.", "كوني أول من يعرف جديدنا.") : bi("Be the first to know what is new.", "كن أول من يعرف جديدنا."), button: S ? bi("Subscribe", "اشتركي الآن") : bi("Subscribe", "اشترك الآن"), placeholder: bi("Your email", "البريد الإلكتروني"), thanks: bi("Thank you for joining us.", "شكرًا لانضمامك إلينا."), background: "", accent: LAYAN.sand, buttonColor: LAYAN.sand },
   };
 
-  c.sections = [hero, line, fresh, about, products, looks, best, band, wall, round, two, reasons, reviews, write, newsletter];
+  c.sections = [hero, line, fresh, about, products, looks, best, band, wall, round, offer, side1, side2, two, arrived, ...(S ? [numbers] : []), reasons, reviews, write, week, newsletter];
   return c;
 }
 

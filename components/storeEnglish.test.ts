@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { sanitizeDesign } from "./safeDesign";
-import { designLanguage, draftLanguage, formLangs, storeDesignLanguage, headerWithLanguage, storeArabicOnly, storeLanguage, storeOnlyLang } from "./storeEnglish";
+import { designLanguage, draftLanguage, formLangs, storeDesignLanguage, headerWithLanguage, storeLanguage, storeOnlyLang } from "./storeEnglish";
 
 describe("store language (owner, 18 Dec 2026)", () => {
   it("reads a design from before the choice as it meant: the language button on is both, off or no design is Arabic", () => {
@@ -21,8 +21,7 @@ describe("store language (owner, 18 Dec 2026)", () => {
     expect(storeLanguage(en, false)).toBe("both");
     expect(storeOnlyLang(en, false)).toBeNull();
     expect(storeOnlyLang(en, true)).toBe("en");
-    expect(storeArabicOnly(en, true)).toBe(false);
-    expect(storeArabicOnly(null, true)).toBe(true);
+    expect(storeOnlyLang(null, true)).toBe("ar");
   });
 
   it("setting it keeps the language button in step", () => {
@@ -61,19 +60,19 @@ describe("storeDesignLanguage", () => {
   const en = { header: { storeLanguage: "en" } };
   const both = { header: { storeLanguage: "both" } };
   it("a store with its own design: that design's language, whatever the draft says", () => {
-    expect(storeDesignLanguage(both, { config: en })).toBe("both");
-    expect(storeDesignLanguage(null, { config: en })).toBe("ar");
+    expect(storeDesignLanguage(both, { kept: { config: en } })).toBe("both");
+    expect(storeDesignLanguage(null, { kept: { config: en } })).toBe("ar");
   });
   it("a store not live yet: the draft's design, else the language kept alone in it, else Arabic", () => {
-    expect(storeDesignLanguage(undefined, { config: en })).toBe("en");
+    expect(storeDesignLanguage(undefined, { kept: { config: en }, work: { config: both } })).toBe("en");
     expect(storeDesignLanguage(undefined, { language: "en" })).toBe("en");
-    expect(storeDesignLanguage(undefined, { config: both, language: "en" })).toBe("both");
+    expect(storeDesignLanguage(undefined, { kept: { config: both }, language: "en" })).toBe("both");
     expect(storeDesignLanguage(undefined, { language: "fr" })).toBe("ar");
     expect(storeDesignLanguage(undefined, null)).toBe("ar");
   });
   it("draftLanguage: null when the draft keeps none", () => {
     expect(draftLanguage(null)).toBeNull();
-    expect(draftLanguage({ identity: {} })).toBeNull();
-    expect(draftLanguage({ config: {} })).toBe("ar");
+    expect(draftLanguage({ kept: null, work: { config: {} } })).toBeNull();
+    expect(draftLanguage({ kept: { config: {} } })).toBe("ar");
   });
 });

@@ -1,52 +1,42 @@
-/* The live Wallet's period figures (server/commission.ts walletOf), round 2 (owner's rules R15–R17, 19 Dec 2026), over a
-   fake database. Each case failed before the fix.
-   - R17: "Collected on delivery: cash orders not delivered yet" is Reports' "Still to collect" rule (storeNumbers
-     stillToCollect): open statuses only; a refunded or cancelled order never.
-   - #33: the commission in the period is dated by the order's moves in and out of owing (the statement's rule), so a
-     closed Wallet month never changes later.
-   - R15: commission paid in the period counts each payment on the day Bastah recorded it (the statement's rule).
-   - R16: a CliQ order marked paid after delivery is due counting from the paid moment, never late at once. */
+/* The live Wallet's period figures and its payments table (server/wallet.ts walletOf), over a fake database.
+   - R17 (owner, 19 Dec 2026): "Collected on delivery: cash orders not delivered yet" is Reports' "Still to collect" rule
+     (storeNumbers stillToCollect): open statuses only; a refunded or cancelled order never.
+   - The table: the orders sold in the period (on their sale day) and its cash still to collect (marked `due`), newest
+     first, so its rows add up to the two figures; one cancelled before it was sold, or a card/CliQ order nobody marked
+     paid, never; a refunded one is marked returned. */
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { SETTING_DEFAULTS } from "@/components/diwan/platformSettings";
+import { noPaymentsText, rowsCutText } from "@/components/walletRows";
 
 const t = (day: string, hm = "12:00") => new Date(`${day}T${hm}:00+03:00`).getTime();
 const iso = (ms: number) => new Date(ms).toISOString();
 
-type Db = { orders: Record<string, unknown>[]; hist: Record<string, unknown>[]; payments: Record<string, unknown>[] };
-const data: Db = { orders: [], hist: [], payments: [] };
-const query = async (sql: string, params?: unknown[]) => {
-  if (sql.includes("FROM order_status_history")) {
-    const ids = Array.isArray(params?.[1]) ? (params[1] as string[]).map(String) : null;
-    return { rows: data.hist.filter((h) => !ids || ids.includes(String(h.store_order_id))) };
-  }
-  if (sql.includes("FROM store_orders o") && sql.includes("o.status <> 'cancelled'"))
-    return { rows: data.orders.filter((o) => o.status !== "cancelled" && !((o.payment_method === "card" || o.payment_method === "cliq") && o.payment_status !== "paid")).map((o) => ({ ...o, delivered: o.status === "delivered" ? o.delivered : null })) };
+type Db = { orders: Record<string, unknown>[]; hist: Record<string, unknown>[]; refunds?: Record<string, unknown>[] };
+const data: Db = { orders: [], hist: [] };
+const query = async (sql: string) => {
+  if (sql.includes("FROM order_status_history")) return { rows: data.hist };
   if (sql.includes("FROM store_orders o") && sql.includes("count(*)")) return { rows: [{ n: 0 }] };
   if (sql.includes("FROM store_orders o")) return { rows: data.orders };
-  if (sql.includes("customer_name FROM store_orders")) return { rows: [] };
+  if (sql.includes("customer_name FROM store_orders")) return { rows: data.orders.map((o) => ({ id: o.id, customer_name: `Customer ${o.id}` })) };
+  if (sql.includes("FROM order_refunds")) return { rows: data.refunds ?? [] };
   if (sql.includes("FROM shops")) return { rows: [{ name: "S", store_number: 1 }] };
-  if (sql.includes("COALESCE(sum(amount), 0)")) return { rows: [{ paid: data.payments.reduce((n, p) => n + Number(p.amount), 0) }] };
-  if (sql.includes("FROM payments p")) return { rows: data.payments };
   return { rows: [] };
 };
 vi.mock("@/server/db", () => ({ db: async () => ({ query }) }));
 vi.mock("@/server/settings", () => ({
   readSettings: async () => ({
-    commission: { ...SETTING_DEFAULTS.commission, rateBp: 250, payHours: 72, graceDays: 7 },
-    commission_payee: {},
+    bastah_card: SETTING_DEFAULTS.bastah_card,
     payment_methods: { cod: { on: true }, cliq: { on: true }, card: { on: true } },
-    commission_objection: { on: true, reviewDays: 7 },
   }),
 }));
 vi.mock("@/server/storeNumber", () => ({ giveStoreNumber: async () => 1, storeNumberText: () => "1" }));
 
-import { walletOf } from "@/server/commission";
+import { walletOf } from "@/server/wallet";
 
 const row = (id: string, o: Record<string, unknown>) => ({
-  id, number: 1000 + Number(id), payment_method: "cash", payment_status: "unpaid", subtotal: "50.000", discount: "0.000", total: "52.500", commission_bp: 250, commission_hours: 72, commission_grace_days: 7, delivered: null, ...o,
+  id, number: 1000 + Number(id), payment_method: "cash", payment_status: "unpaid", total: "52.500", delivered: null, ...o,
 });
 const st = (id: string, from: string | null, to: string, at: number) => ({ store_order_id: id, field: "status", from_value: from, to_value: to, changed_at: iso(at) });
-const pay = (id: string, from: string, to: string, at: number) => ({ store_order_id: id, field: "payment", from_value: from, to_value: to, changed_at: iso(at) });
 const at = (when: number) => {
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(new Date(when));
@@ -55,7 +45,7 @@ afterEach(() => {
   vi.useRealTimers();
   data.orders = [];
   data.hist = [];
-  data.payments = [];
+  data.refunds = [];
 });
 
 describe("R17: cash still to collect = Reports' rule", () => {
@@ -64,9 +54,9 @@ describe("R17: cash still to collect = Reports' rule", () => {
       /* refunded before delivery */
       row("1", { status: "refunded", payment_status: "test", created_at: iso(t("2026-12-03")) }),
       /* delivered 6 Dec, refunded 9 Dec */
-      row("2", { status: "refunded", payment_status: "test", subtotal: "20.000", total: "22.500", created_at: iso(t("2026-12-05")), delivered: iso(t("2026-12-06")) }),
+      row("2", { status: "refunded", payment_status: "test", total: "22.500", created_at: iso(t("2026-12-05")), delivered: iso(t("2026-12-06")) }),
       /* still out for delivery */
-      row("3", { status: "shipping", subtotal: "30.000", total: "33.000", created_at: iso(t("2026-12-07")) }),
+      row("3", { status: "shipping", total: "33.000", created_at: iso(t("2026-12-07")) }),
     ];
     data.hist = [
       st("1", null, "pending", t("2026-12-03")), st("1", "pending", "refunded", t("2026-12-04")),
@@ -89,46 +79,90 @@ describe("R17: cash still to collect = Reports' rule", () => {
   });
 });
 
-describe("#33: the Wallet's commission in the period, by the moves in and out of owing", () => {
-  /* card 49.500 at 2.5% = 1.238: delivered 30 Nov 10:00, payment marked received 1 Dec 09:00 */
-  const card = () => {
-    data.orders = [row("1", { payment_method: "card", payment_status: "paid", status: "delivered", subtotal: "55.000", discount: "5.500", total: "52.500", created_at: iso(t("2026-11-29")), delivered: iso(t("2026-11-30", "10:00")) })];
-    data.hist = [st("1", null, "pending", t("2026-11-29")), st("1", "pending", "delivered", t("2026-11-30", "10:00")), pay("1", "test", "paid", t("2026-12-01", "09:00"))];
+describe("the payments table", () => {
+  /* the table's rows beside the figures above it: they add up exactly */
+  const sums = (w: Awaited<ReturnType<typeof walletOf>>) => {
+    const add = (due: boolean) => w.rows.filter((r) => !!r.due === due).reduce((n, r) => n + Math.round(r.amount * 1000), 0) / 1000;
+    expect([add(false), add(true)]).toEqual([w.period.sales, w.period.cashToCollect]);
   };
-  it("November stays 0 after the payment is marked on 1 Dec; December has it", async () => {
-    card();
+  it("lists what was sold in the period and the cash still to collect, and adds up to the figures", async () => {
+    data.orders = [
+      row("1", { status: "delivered", payment_status: "paid", created_at: iso(t("2026-12-02")), delivered: iso(t("2026-12-04")) }),
+      row("2", { status: "refunded", total: "20.000", created_at: iso(t("2026-12-05")), delivered: iso(t("2026-12-06")) }),
+      row("3", { status: "pending", payment_method: "cliq", payment_status: "paid", total: "10.250", created_at: iso(t("2026-12-07")) }),
+      /* placed in November, sold in December */
+      row("6", { status: "delivered", payment_status: "paid", total: "7.125", created_at: iso(t("2026-11-29")), delivered: iso(t("2026-12-01")) }),
+      /* not delivered yet */
+      row("7", { status: "shipping", total: "33.000", created_at: iso(t("2026-12-08")) }),
+      /* sold, then cancelled, and sold, then moved back: still in "Your sales" */
+      row("8", { status: "cancelled", total: "5.000", created_at: iso(t("2026-12-09")), delivered: iso(t("2026-12-10")) }),
+      row("9", { status: "shipping", total: "6.000", created_at: iso(t("2026-12-09")), delivered: iso(t("2026-12-11")) }),
+      /* sold, some of it given back */
+      row("10", { status: "delivered", payment_status: "paid", total: "30.000", created_at: iso(t("2026-12-11")), delivered: iso(t("2026-12-12")) }),
+      /* never listed: cancelled before it was sold, a CliQ order nobody marked paid, and one of another month */
+      row("4", { status: "cancelled", created_at: iso(t("2026-12-08")) }),
+      row("5", { status: "pending", payment_method: "cliq", payment_status: "test", created_at: iso(t("2026-12-09")) }),
+      row("11", { status: "delivered", payment_status: "paid", created_at: iso(t("2026-11-20")), delivered: iso(t("2026-11-22")) }),
+    ];
+    data.hist = [
+      st("2", null, "pending", t("2026-12-05")), st("2", "pending", "delivered", t("2026-12-06")), st("2", "delivered", "refunded", t("2026-12-09")),
+      st("4", null, "pending", t("2026-12-08")), st("4", "pending", "cancelled", t("2026-12-09")),
+      st("8", null, "pending", t("2026-12-09")), st("8", "pending", "delivered", t("2026-12-10")), st("8", "delivered", "cancelled", t("2026-12-11")),
+      st("9", null, "pending", t("2026-12-09")), st("9", "pending", "delivered", t("2026-12-11")), st("9", "delivered", "shipping", t("2026-12-12")),
+    ];
+    data.refunds = [{ store_order_id: "10", n: "12.500" }];
     at(t("2026-12-19"));
-    expect((await walletOf("9", "2026-11-01", "2026-11-30")).period.commission).toBe(0);
-    expect((await walletOf("9", "2026-12-01", "2026-12-31")).period.commission).toBe(1.238);
-  });
-  it("a refund in a later month takes it off there, never from the month it began to owe", async () => {
-    card();
-    data.orders[0] = { ...data.orders[0], status: "refunded", payment_status: "test" };
-    data.hist.push(st("1", "delivered", "refunded", t("2027-01-04")));
-    at(t("2027-01-19"));
-    expect((await walletOf("9", "2026-12-01", "2026-12-31")).period.commission).toBe(1.238);
-    expect((await walletOf("9", "2027-01-01", "2027-01-31")).period.commission).toBe(-1.238);
-  });
-});
-
-describe("R15: commission paid in the period, by the day Bastah recorded it", () => {
-  it("confirmed on 2 Dec with paid-on 28 Nov counts in December", async () => {
-    data.orders = [row("1", { status: "delivered", payment_status: "paid", created_at: iso(t("2026-11-09")), delivered: iso(t("2026-11-10")) })];
-    data.payments = [{ id: "5", paid_on: "2026-11-28", amount: "1.250", method: "cliq", reference: "", purpose: "commission", created_at: iso(t("2026-12-02")) }];
-    at(t("2026-12-19"));
-    expect((await walletOf("9", "2026-11-01", "2026-11-30")).period.commissionPaid).toBe(0);
-    expect((await walletOf("9", "2026-12-01", "2026-12-31")).period.commissionPaid).toBe(1.25);
-  });
-});
-
-describe("R16: a CliQ order marked paid after delivery", () => {
-  it("an hour after it was marked paid it is due (71 hours left), not late with no grace", async () => {
-    /* CliQ 40.000 (1.000), delivered 12 Nov, payment marked received 3 Dec 12:00 */
-    data.orders = [row("1", { payment_method: "cliq", payment_status: "paid", status: "delivered", subtotal: "40.000", total: "42.500", created_at: iso(t("2026-11-11")), delivered: iso(t("2026-11-12")) })];
-    data.hist = [st("1", null, "pending", t("2026-11-11")), st("1", "pending", "delivered", t("2026-11-12")), pay("1", "test", "paid", t("2026-12-03"))];
-    at(t("2026-12-03", "13:00"));
     const w = await walletOf("9", "2026-12-01", "2026-12-31");
-    expect(w.rows[0]).toMatchObject({ state: "due", hoursLeft: 71 });
-    expect([w.due.amount, w.due.late, w.due.payBy]).toEqual([1, 0, t("2026-12-06")]);
+    expect(w.rows).toEqual([
+      { n: 1010, customer: "Customer 10", pay: "cash", amount: 30, part: 12.5, at: t("2026-12-12") },
+      { n: 1009, customer: "Customer 9", pay: "cash", amount: 6, off: "shipping", at: t("2026-12-11") },
+      { n: 1008, customer: "Customer 8", pay: "cash", amount: 5, off: "cancelled", at: t("2026-12-10") },
+      { n: 1007, customer: "Customer 7", pay: "cash", amount: 33, due: true, at: t("2026-12-08") },
+      { n: 1003, customer: "Customer 3", pay: "cliq", amount: 10.25, at: t("2026-12-07") },
+      { n: 1002, customer: "Customer 2", pay: "cash", amount: 20, back: true, at: t("2026-12-06") },
+      { n: 1001, customer: "Customer 1", pay: "cash", amount: 52.5, at: t("2026-12-04") },
+      { n: 1006, customer: "Customer 6", pay: "cash", amount: 7.125, at: t("2026-12-01") },
+    ]);
+    expect(w.rowsCut).toBe(0);
+    sums(w);
+  });
+  it("an order still out at a month's end is to collect in that month and a sale in the next", async () => {
+    data.orders = [row("1", { status: "refunded", created_at: iso(t("2026-11-28")), delivered: iso(t("2026-12-02")) })];
+    data.hist = [st("1", null, "pending", t("2026-11-28")), st("1", "pending", "delivered", t("2026-12-02")), st("1", "delivered", "refunded", t("2026-12-05"))];
+    at(t("2026-12-19"));
+    const nov = await walletOf("9", "2026-11-01", "2026-11-30");
+    const dec = await walletOf("9", "2026-12-01", "2026-12-31");
+    expect(nov.rows).toEqual([{ n: 1001, customer: "Customer 1", pay: "cash", amount: 52.5, due: true, at: t("2026-11-28") }]);
+    expect(dec.rows).toEqual([{ n: 1001, customer: "Customer 1", pay: "cash", amount: 52.5, back: true, at: t("2026-12-02") }]);
+    sums(nov);
+    sums(dec);
+  });
+  it("past 300 orders the oldest are left out and counted", async () => {
+    data.orders = Array.from({ length: 305 }, (_, i) => row(String(i + 1), { status: "pending", created_at: iso(t("2026-12-02") + i * 60_000) }));
+    at(t("2026-12-19"));
+    const w = await walletOf("9", "2026-12-01", "2026-12-31");
+    expect([w.rows.length, w.rowsCut, w.rows[0].n, w.rows[299].n]).toEqual([300, 5, 1305, 1006]);
+  });
+  it("counts the ones left out of each way to pay, and each tab says its own", async () => {
+    /* the 7 oldest: 3 by CliQ, 4 cash */
+    data.orders = Array.from({ length: 307 }, (_, i) =>
+      row(String(i + 1), { ...(i < 3 ? { payment_method: "cliq", payment_status: "paid" } : {}), status: "pending", created_at: iso(t("2026-12-02") + i * 60_000) }),
+    );
+    at(t("2026-12-19"));
+    const w = await walletOf("9", "2026-12-01", "2026-12-31");
+    expect([w.rowsCut, w.rowsCutBy]).toEqual([7, { cash: 4, cliq: 3, card: 0 }]);
+    expect(w.rows.some((r) => r.pay === "cliq")).toBe(false);
+    expect(rowsCutText(w, "all", "ar")).toBe("لا يظهر هنا 7 طلبات من أوائل هذه الفترة.");
+    expect(rowsCutText(w, "cliq", "ar")).toBe("لا يظهر هنا 3 طلبات عبر كليك من أوائل هذه الفترة.");
+    expect(rowsCutText(w, "cliq", "en")).toBe("3 CliQ orders from earlier in this period aren't shown here.");
+    expect(rowsCutText({ rowsCut: 1, rowsCutBy: { cash: 1, cliq: 0, card: 0 } }, "cash", "en")).toBe("1 cash on delivery order from earlier in this period isn't shown here.");
+    expect(rowsCutText({ rowsCut: 1, rowsCutBy: { cash: 1, cliq: 0, card: 0 } }, "cliq", "en")).toBeNull();
+    /* an answer from a server before the counts by way */
+    expect([rowsCutText({ rowsCut: 7 }, "all", "en"), rowsCutText({ rowsCut: 7 }, "cliq", "en")]).toEqual(["7 orders from earlier in this period aren't shown here.", null]);
+  });
+  it("an empty tab names its way and its period", () => {
+    expect((["day", "month", "date", "range"] as const).map((k) => noPaymentsText("all", k, "ar"))).toEqual(["لا دفعات اليوم بعد.", "لا دفعات هذا الشهر بعد.", "لا دفعات في هذا اليوم.", "لا دفعات في هذه الفترة."]);
+    expect((["day", "month", "date", "range"] as const).map((k) => noPaymentsText("cliq", k, "en"))).toEqual(["No CliQ payments today yet.", "No CliQ payments this month yet.", "No CliQ payments on this day.", "No CliQ payments in this period."]);
+    expect(noPaymentsText("cash", "day", "ar")).toBe("لا دفعات نقدًا عند الاستلام اليوم بعد.");
   });
 });

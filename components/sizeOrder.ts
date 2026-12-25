@@ -1,4 +1,4 @@
-/* The order of a product's sizes, apart from the sizes editor so the store's product page (storefront/sections.tsx)
+/* The order of a product's sizes, apart from the sizes editor so the store's product page (storefront/ProductPage.tsx)
    reads it without the dashboard's upload code. */
 import { latin } from "./digits";
 

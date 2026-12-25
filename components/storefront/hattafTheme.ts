@@ -44,7 +44,7 @@ export function hattafConfig(lang: Lang, o: { samples: boolean; storeName?: stri
   /* a link to one kind of the sample products (the preview builds the sample again when its language changes) */
   const type = (t: Bi) => `cat:${L(t)}`;
 
-  c.theme = { ...c.theme, primary: HATTAF_BUTTON, background: PAPER, text: HATTAF_INK, titleColor: "", radius: "none", font: "rubik", headingFont: "oswald", accent: HATTAF_INK, titleStyle: "bold", titleAlign: "start", hairlines: false, spacing: "airy", buttonShape: "square", buttonColor: "#1f1f1f", saleColor: HATTAF_INK, sectionTitleSize: 44, fx: ["hattaf", "cartTable", "squareForms", "phoneMenu", "flush", "greyLinks", "barAdd", "hideHeader", "plainOffers", "evenWords", "cartFoot"] };
+  c.theme = { ...c.theme, primary: HATTAF_BUTTON, background: PAPER, text: HATTAF_INK, titleColor: "", radius: "none", font: "rubik", headingFont: "oswald", accent: HATTAF_INK, titleStyle: "bold", titleAlign: "start", hairlines: false, spacing: "airy", buttonShape: "square", buttonColor: "#1f1f1f", saleColor: HATTAF_INK, sectionTitleSize: 44, fx: ["hattaf", "cartTable", "squareForms", "phoneMenu", "flush", "greyLinks", "barAdd", "hideHeader", "plainOffers", "evenWords", "cartFoot", "cartWord"] };
   c.texture = { pattern: "none", watermark: NONE };
   /* the sample store is written in both languages, so it has the language button; on a merchant's store the button follows
      his own store language */
@@ -312,7 +312,7 @@ export function hattafConfig(lang: Lang, o: { samples: boolean; storeName?: stri
       align: "center",
       border: "none",
       items: [
-        { icon: "truck", title: bi("FAST DELIVERY", "توصيل سريع"), desc: S ? bi("Order before 14:00 and it leaves today.", "اطلب قبل 14:00 ويخرج اليوم.") : bi("To your door.", "حتى باب بيتك.") },
+        { icon: "truck", title: S ? bi("FAST DELIVERY", "توصيل سريع") : bi("DELIVERY", "التوصيل"), desc: S ? bi("Order before 14:00 and it leaves today.", "اطلب قبل 14:00 ويخرج اليوم.") : bi("To your door.", "حتى باب بيتك.") },
         { icon: "shield", title: bi("SECURE PAYMENT", "دفع آمن"), desc: bi("Choose what suits you.", "اختر ما يناسبك.") },
         { icon: "chat", title: bi("HERE TO HELP", "جاهزون للمساعدة"), desc: S ? bi("Ask us about your size.", "اسألنا عن مقاسك.") : bi("Ask us before you buy.", "اسألنا قبل أن تشتري.") },
       ],

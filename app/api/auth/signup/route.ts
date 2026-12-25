@@ -7,8 +7,8 @@ import { formOk } from "@/server/forms";
 import { emailKey, phoneKey } from "@/server/crypto";
 import { db } from "@/server/db";
 import { emailOn } from "@/server/email";
-import { endCodes, sendCodeEmail, verifyLang } from "@/server/emailVerify";
-import { makeAccount, signInMade, startPending } from "@/server/signup";
+import { endCodes, verifyLang } from "@/server/emailVerify";
+import { makeAccount, signInMade, sendSignupCode, startPending } from "@/server/signup";
 
 export const dynamic = "force-dynamic";
 
@@ -17,8 +17,9 @@ export const dynamic = "force-dynamic";
    "slow-down" (too many sign-ups from here, or too many different emails and mobiles tried from here: CONTACTS).
    While Bastah can send email (server/email.ts emailOn; on the dev server the code is shown in its console) nothing is
    made yet: the sign-up waits (server/signup.ts) and a 6-digit code goes to the email (in `lang`, else the page's
-   language). Answers "code" with the address; step 2 is app/api/auth/signup/code. "email-slow-down": too many codes
-   went to this address lately; "send-failed": the email could not be sent (often a mistyped address); "locked": too
+   language). Answers "code" with the address (long: true when the address's 6-digit codes are used up for now and a
+   long one goes instead: server/emailVerify.ts sendCodeOrLong); step 2 is app/api/auth/signup/code. "email-slow-down":
+   too many codes were asked for from this connection; "send-failed": the email could not be sent (often a mistyped address); "locked": too
    many wrong codes from this visitor in the last hour, so no code is sent (server/emailVerify.ts). All three leave
    nothing waiting.
    On a live server without email the account is made at once and signed in ("ok"), since nothing could confirm it. */
@@ -79,8 +80,13 @@ export const POST = guarded(async (req: NextRequest) => {
 
   const res = answer({ result: "code", email });
   const { id, ref } = await startPending(res, req, fields);
-  const sent = await sendCodeEmail(req, "signup", ref, email, verifyLang(req, body?.lang));
-  if (sent === "sent") return res;
+  const { sent, long } = await sendSignupCode(req, ref, email, verifyLang(req, body?.lang));
+  if (sent === "sent") {
+    if (!long) return res;
+    const late = answer({ result: "code", email, long });
+    res.cookies.getAll().forEach((c) => late.cookies.set(c));
+    return late;
+  }
   /* nothing was sent: nothing stays waiting */
   await pool.query(`DELETE FROM signup_pending WHERE id = $1`, [id]);
   await endCodes(ref);

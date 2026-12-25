@@ -1,10 +1,11 @@
 import { jordanNumber } from "./phone";
 import { createContext, useContext, useEffect, useState, useSyncExternalStore } from "react";
-import { arCount } from "./undo";
 import { cleanSetting, PUBLIC_KEYS, SETTING_DEFAULTS, shipCityOf, THEME_PAYS, type Bi, type PayMethod, type PublicSettings, type ThemePay } from "./diwan/platformSettings";
-import { moneyText } from "./moneyText";
+import { jodText } from "./moneyText";
+import { ammanFirst } from "./safeOrder";
+import { spanText } from "./arCount";
 
-export { THEME_PAYS, type ThemePay };
+export { type ThemePay };
 
 /* The platform settings Bastah's staff save in Diwan that the merchant pages and the stores read (GET
    /api/platform/settings): the ways to pay, Bastah Ship, Bastah support's contact and the legal pages a new
@@ -116,6 +117,8 @@ export function useSupportContact(): PublicSettings["support_contact"] {
   return seed && !heard ? seed : live.support_contact;
 }
 
+/** The same, for code that is not a component */
+export const settingsHeard = (): boolean => answered;
 /** true once the server has answered with the settings since this page opened (by any request, a later one too) */
 export function useSettingsHeard(): boolean {
   return useSyncExternalStore(subscribe, () => answered, () => false);
@@ -135,13 +138,13 @@ export const storePays = (s: Pick<PublicSettings, "payment_methods">): StorePay[
 export const themePays = (s: Pick<PublicSettings, "payment_methods">): ThemePay[] => THEME_PAYS.filter((p) => s.payment_methods[p].on);
 
 /** A note staff wrote in both languages, in the visitor's language; the other language when his is empty ("" when both are) */
-export const noteFor = (note: Bi, lang: "en" | "ar"): string => note[lang] || note[lang === "ar" ? "en" : "ar"];
+const noteFor = (note: Bi, lang: "en" | "ar"): string => note[lang] || note[lang === "ar" ? "en" : "ar"];
 
 /** The note Diwan wrote beside a way to pay, in the page's language ("" when none) */
 export const payNote = (s: Pick<PublicSettings, "payment_methods">, m: PayMethod, lang: "en" | "ar" = "en"): string => noteFor(s.payment_methods[m].note, lang);
 
-/** A price in JOD as the shipping pages write it: "JOD 3" / "3 د.أ" */
-export const jod = (n: number, lang: "en" | "ar") => (lang === "ar" ? `${moneyText(n)} د.أ` : `JOD ${moneyText(n)}`);
+/** A price in JOD as the shipping pages write it: "3 JOD" / "3 د.أ" */
+export const jod = (n: number, lang: "en" | "ar") => jodText(n, lang);
 
 /** Bastah Ship in the page's language: its price, the pickup cities, the line under the price and its points. A price of 0
     reads "Free", the word the store's customers see at checkout, and `free` tells the page to leave out "per order". */
@@ -158,7 +161,10 @@ export function shipWords(s: Pick<PublicSettings, "dukkan_ship">, lang: "en" | "
 }
 
 /** Bastah Ship's pickup cities in both languages, for turning a saved city into the page's language */
-export const shipCityLists = (s: Pick<PublicSettings, "dukkan_ship">) => ({ en: s.dukkan_ship.cities.map((c) => c.en), ar: s.dukkan_ship.cities.map((c) => c.ar) });
+export const shipCityLists = (s: Pick<PublicSettings, "dukkan_ship">) => {
+  const cities = ammanFirst(s.dukkan_ship.cities, (c) => c.en);
+  return { en: cities.map((c) => c.en), ar: cities.map((c) => c.ar) };
+};
 
 /** Whether Bastah Ship still picks up from a saved city (in either language, or a name Diwan renamed since:
     platformSettings shipCityOf); "" is no city, not a removed one */
@@ -184,7 +190,7 @@ export function useSettingsChecked(): boolean {
 
 /** A WhatsApp link for a number: wa.me wants the country code and digits only, so a local Jordanian 07... number gets 962
     in front and a leading 00 is dropped; "" when it is too short to be a number */
-export function waLink(n: string): string {
+function waLink(n: string): string {
   /* a Jordan mobile in any of its forms ("+962 079…", "00962…", "07…", Arabic digits): 962 and the number without its 0 */
   const jo = jordanNumber(n);
   if (jo) return `https://wa.me/962${jo}`;
@@ -205,6 +211,6 @@ export function supportLinks(s: Pick<PublicSettings, "support_contact">) {
     "We usually reply within 2 hours." / «نردّ عادةً خلال ساعتين.» (1 «ساعة واحدة», 2 «ساعتين», 3–10 «ساعات»). Diwan's
     settings page previews it with the same words. */
 export function replyWithin(hours: number, lang: "en" | "ar"): string {
-  if (lang === "ar") return `نردّ عادةً خلال ${arCount(hours, { one: "ساعة واحدة", two: "ساعتين", few: "ساعات", many: "ساعة" })}.`;
-  return `We usually reply within ${hours} ${hours === 1 ? "hour" : "hours"}.`;
+  const span = spanText(hours, "hour", lang, { alone: true });
+  return lang === "ar" ? `نردّ عادةً خلال ${span}.` : `We usually reply within ${span}.`;
 }

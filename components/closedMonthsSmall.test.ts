@@ -18,15 +18,14 @@ import { cleanFacts } from "./orderFacts";
 import { cleanProduct, type Product } from "./records";
 import { customersReport, type CountedOrder, type Period } from "./storeNumbers";
 import { sectionNumbers } from "./sectionNumbers";
-import { buildFile, columnsOf, formatFile, tourStatement, type ReportOrder } from "./reportColumns";
+import { buildFile, columnsOf, formatFile, type ReportOrder } from "./reportColumns";
 import * as CM from "./closedMonths";
 import { CLOSED_CARTS_NOTE, closeMonth, monthOf, monthPeriod, monthSpan, monthsStatus, periodFigures, periodFile, type ClosedMonthData, type MonthInput, type MonthKey, type MonthSource } from "./closedMonths";
 import { localRows, serverRows, withHandFacts } from "./storeOrderRows";
 import { browserSource } from "./tourClosedMonths";
 import { reportsCopy } from "./reportsContent";
-import { SETTING_DEFAULTS } from "./diwan/platformSettings";
 import type { VisitStats } from "./visitStats";
-import { F, memoryStorage, PAY_HOURS, RATE, t, TEA } from "./closedMonthsFixtures";
+import { F, memoryStorage, t, TEA } from "./closedMonthsFixtures";
 
 /* what may not exist in older code is read off the module, so a test fails on its own (never the whole file) */
 const cm = CM as unknown as Record<string, unknown>;
@@ -65,7 +64,7 @@ describe("C5 a month before the store opened", () => {
   it("says «قبل افتتاح متجرك» / 'Before your store opened', counts 0 visits and never a closing day (r5 #6, #26)", async () => {
     const NOW = t("2026-08-05");
     const kept = new Map<MonthKey, ClosedMonthData>();
-    const src = serverLike("2026-05", kept, () => ({ orders: [], products: TEA(), visits: statsOf([]), carts: [], statement: null, rateBp: RATE, now: NOW }));
+    const src = serverLike("2026-05", kept, () => ({ orders: [], products: TEA(), visits: statsOf([]), carts: [], now: NOW }));
     const april = await periodFigures({ kind: "month", year: 2026, month: 4 }, NOW, src);
     expect(april.months).toEqual([{ month: "2026-04", closedAt: null, before: true }]);
     expect(april.figures.visits).toBe(0);
@@ -85,9 +84,9 @@ describe("C5 a month before the store opened", () => {
     vi.useFakeTimers();
     vi.setSystemTime(NOW);
     const stats = statsOf([{ day: "2026-05-03", visits: 7 }, { day: "2026-06-04", visits: 5 }]);
-    const real = (m: MonthKey) => closeMonth(m, { orders: [], products: TEA(), visits: stats, carts: null, cartsNote: CLOSED_CARTS_NOTE, statement: tourStatement([], RATE, PAY_HOURS, `${m}-01`, day(monthSpan(m).to - 1 + 3 * 3_600_000), NOW), rateBp: RATE, now: NOW }, { hashKey: (k) => k });
+    const real = (m: MonthKey) => closeMonth(m, { orders: [], products: TEA(), visits: stats, carts: null, cartsNote: CLOSED_CARTS_NOTE, now: NOW }, { hashKey: (k) => k });
     const kept = new Map<MonthKey, ClosedMonthData>([["2026-05", real("2026-05")], ["2026-06", real("2026-06")]]);
-    const src = serverLike("2026-05", kept, () => ({ orders: [], products: TEA(), visits: stats, carts: [], statement: null, rateBp: RATE, now: NOW }));
+    const src = serverLike("2026-05", kept, () => ({ orders: [], products: TEA(), visits: stats, carts: [], now: NOW }));
     const q2: Period = { kind: "quarter", year: 2026, quarter: 2 };
     const { figures, months } = await periodFigures(q2, NOW, src);
     expect(figures.visits).toBe(12);
@@ -103,7 +102,7 @@ describe("C5 a month before the store opened", () => {
     for (let d = t("2026-08-10"); d < t("2026-10-01"); d += 86_400_000) history.push({ day: day(d + 3 * 3_600_000), visits: 100 });
     const visits = statsOf(history);
     const kept = new Map<MonthKey, ClosedMonthData>();
-    for (const m of ["2026-08", "2026-09"]) kept.set(m, closeMonth(m, { orders: [], products: [], visits, carts: null, cartsNote: CLOSED_CARTS_NOTE, statement: null, rateBp: 250, now: monthSpan(m).to + 3_600_000 }, { hashKey: (k) => k }));
+    for (const m of ["2026-08", "2026-09"]) kept.set(m, closeMonth(m, { orders: [], products: [], visits, carts: null, cartsNote: CLOSED_CARTS_NOTE, now: monthSpan(m).to + 3_600_000 }, { hashKey: (k) => k }));
     const src = serverLike("2026-08", kept, () => {
       throw new Error("no live month in Q3");
     });
@@ -121,10 +120,10 @@ describe("C5 a month before the store opened", () => {
   it("the year of a store made in March: its visits, and the Visitors file a year read whole has (r5 #26)", async () => {
     const NOW = t("2026-12-20");
     const visits = statsOf([{ day: "2026-03-10", visits: 40 }, { day: "2026-06-02", visits: 60 }]);
-    const full = (m: MonthKey) => closeMonth(m, { orders: [], products: [], visits, carts: null, cartsNote: CLOSED_CARTS_NOTE, statement: null, rateBp: 250, now: t("2026-12-01") }, { hashKey: (k) => k });
+    const full = (m: MonthKey) => closeMonth(m, { orders: [], products: [], visits, carts: null, cartsNote: CLOSED_CARTS_NOTE, now: t("2026-12-01") }, { hashKey: (k) => k });
     const kept = new Map<MonthKey, ClosedMonthData>();
     for (let m: MonthKey = "2026-03"; m < "2026-12"; m = CM.addMonths(m, 1)) kept.set(m, full(m));
-    const src = serverLike("2026-03", kept, () => ({ orders: [], products: [], visits, carts: [], statement: null, rateBp: 250, now: NOW }));
+    const src = serverLike("2026-03", kept, () => ({ orders: [], products: [], visits, carts: [], now: NOW }));
     const year: Period = { kind: "year", year: 2026 };
     const y = await periodFigures(year, NOW, src);
     expect(y.figures.visits).toBe(100);
@@ -133,7 +132,7 @@ describe("C5 a month before the store opened", () => {
     /* months before the store are neither "not closed" nor closed on the day looked at: closed months and this one */
     expect(monthsStatus(y.months, NOW, EN, day)).toBe(EN.someOpen);
     const vf = (await periodFile(year, 3, "en", NOW, src)).file;
-    const direct = buildFile(3, columnsOf(3).map((c) => c.id), year, { lang: "en", orders: [], products: [], visits, carts: null, statement: null, rateBp: 250, now: new Date(NOW) });
+    const direct = buildFile(3, columnsOf(3).map((c) => c.id), year, { lang: "en", orders: [], products: [], visits, carts: null, now: new Date(NOW) });
     expect(vf.top).toEqual(direct.top);
   });
 
@@ -196,7 +195,7 @@ describe("C6 a hand order saved after its month ended", () => {
   const hand = { id: 3, customer: "C3", phone: "0790000003", city: "Amman", total: 12, delivery: 1, items: [{ id: 1, name: "P", qty: 1, price: 11, cost: 4 }], created, status: "processing", channel: 0, pay: "cash" } as CountedOrder;
   const rows: HistoryRow[] = [{ field: "status", from: null, to: "pending", at: saved }, { field: "status", from: "pending", to: "processing", at: saved + 300_000 }];
   const facts = cleanFacts(JSON.parse(JSON.stringify(factsOf({ status: "processing", channel: 0, pay: "cash", created }, rows, [], false))))!;
-  const ctx = (lang: "ar" | "en", orders: ReportOrder[]) => ({ lang, orders, products: PRODUCTS, visits: null, carts: [], statement: null, rateBp: RATE, now: new Date(T) });
+  const ctx = (lang: "ar" | "en", orders: ReportOrder[]) => ({ lang, orders, products: PRODUCTS, visits: null, carts: [], now: new Date(T) });
 
   it("files show its own time as 'Date and time placed' with a 'saved late on' mark, and count it in December (r5 #12)", () => {
     vi.useFakeTimers();
@@ -250,7 +249,7 @@ describe("C7 a closed month keeps every day's visitors", () => {
     for (let d = 1; d <= 30; d++) if (d !== 5) rows.push({ day: `2026-11-${String(d).padStart(2, "0")}`, visitors: 8, visits: 9, views: 20 });
     const visits = closedVisits("2026-11", rows);
     expect(visits.days.length).toBe(30);
-    const d = closeMonth("2026-11", { orders: [], products: TEA(), visits, carts: null, cartsNote: CLOSED_CARTS_NOTE, statement: null, rateBp: RATE, now: T }, { hashKey: (k) => k });
+    const d = closeMonth("2026-11", { orders: [], products: TEA(), visits, carts: null, cartsNote: CLOSED_CARTS_NOTE, now: T }, { hashKey: (k) => k });
     const f = d.files.en[3];
     const v = f.ids.indexOf("visitors");
     const views = f.ids.indexOf("views");
@@ -284,10 +283,10 @@ describe("C7 a closed month keeps every day's visitors", () => {
 describe("C8 a period that has not begun", () => {
   it("periodFigures and periodFile refuse it with a clear error, not a crash (r5 #27)", async () => {
     const NOW = t("2026-12-20");
-    const src: MonthSource = { closed: async () => new Map(), live: async () => ({ orders: [], products: [], visits: null, carts: [], statement: null, rateBp: 250, now: NOW }), hashKey: (k) => k };
+    const src: MonthSource = { closed: async () => new Map(), live: async () => ({ orders: [], products: [], visits: null, carts: [], now: NOW }), hashKey: (k) => k };
     await expect(periodFigures({ kind: "year", year: 2027 }, NOW, src)).rejects.toThrow("no month of this period has begun");
     await expect(periodFile({ kind: "year", year: 2027 }, 0, "en", NOW, src)).rejects.toThrow("no month of this period has begun");
-    await expect(periodFile({ kind: "month", year: 2027, month: 2 }, 8, "en", NOW, src)).rejects.toThrow("no month of this period has begun");
+    await expect(periodFile({ kind: "month", year: 2027, month: 2 }, 7, "en", NOW, src)).rejects.toThrow("no month of this period has begun");
     await expect(periodFigures({ kind: "quarter", year: 2027, quarter: 1 }, NOW, src)).rejects.toThrow("no month of this period has begun");
   });
 
@@ -299,7 +298,7 @@ describe("C8 a period that has not begun", () => {
     for (const [period, rest] of [
       [{ kind: "year", year: 2027 }, "part=figures"],
       [{ kind: "quarter", year: 2027, quarter: 1 }, "part=file&section=0&lang=en"],
-      [{ kind: "month", year: 2027, month: 2 }, "part=file&section=8&lang=en"],
+      [{ kind: "month", year: 2027, month: 2 }, "part=file&section=7&lang=en"],
     ] as const) {
       const r = await ask(period, rest).catch((e: unknown) => ({ status: `threw ${String(e)}` }));
       expect(r.status).toBe(400);
@@ -311,7 +310,7 @@ describe("C8 a picked month left open past its end", () => {
   it("is read again once it has settled, and never says 'not all data could be read' meanwhile (r5 #28)", () => {
     const settle = cm.SETTLE_MS as number;
     expect(settle).toBe(30 * 60_000);
-    /* the parts of useClosedFigures's key that move (Reports.tsx): this month, and the month settled by now */
+    /* the parts of useClosedFigures's key that move (ReportsOverview.tsx): this month, and the month settled by now */
     const keyAt = (x: number) => `${monthOf(x)}|${monthOf(x - settle)}`;
     const k1 = keyAt(t("2026-12-31", "23:50"));
     const k2 = keyAt(t("2027-01-01", "00:01"));
@@ -332,7 +331,7 @@ describe("C8 the daily chart's dashed line of a period still running", () => {
     const T = t("2026-12-20");
     vi.useFakeTimers();
     vi.setSystemTime(T);
-    const src: MonthSource = { closed: async () => new Map(), live: async () => ({ orders: [], products: [], visits: null, carts: [], statement: null, rateBp: RATE, now: T }), hashKey: (k) => k };
+    const src: MonthSource = { closed: async () => new Map(), live: async () => ({ orders: [], products: [], visits: null, carts: [], now: T }), hashKey: (k) => k };
     /* what the line holds: 81 of Q3's 92 days, 20 of November's 30 */
     expect((await periodFigures({ kind: "quarter", year: 2026, quarter: 4 }, T, src)).prev.x.days.length).toBe(81);
     expect((await periodFigures({ kind: "month", year: 2026, month: 12 }, T, src)).prev.x.days.length).toBe(20);
@@ -343,29 +342,49 @@ describe("C8 the daily chart's dashed line of a period still running", () => {
 });
 
 describe("C8 a store kept only in this browser (not signed in, not the tour)", () => {
-  it("gets no invented commission statement or payments: the file says it is not tracked (r5 #23)", async () => {
+  it("gets no invented abandoned carts: the file says they are not tracked (r5 #23)", async () => {
     const NOW = t("2026-12-20");
     vi.useFakeTimers();
     vi.setSystemTime(NOW);
-    const o = { id: 5, customer: "A", phone: "0790000001", city: "X", total: 100, delivery: 0, items: [{ id: 1, name: "P", qty: 1, price: 100 }], created: t("2026-11-09"), channel: 1, store: true, pay: "cash", status: "delivered", payment: "paid", doneAt: t("2026-11-10") } as unknown as ReportOrder;
+    const o = { id: 5, customer: "A", phone: "0790000001", city: "X", total: 100, delivery: 0, items: [{ id: 1, name: "P", qty: 1, price: 100 }], created: t("2026-11-09"), channel: 1, pay: "cash", status: "delivered", payment: "paid", doneAt: t("2026-11-10") } as unknown as ReportOrder;
     const src = browserSource({ orders: [o], products: [], visits: null, now: NOW });
-    const nov = await periodFile({ kind: "month", year: 2026, month: 11 }, 8, "en", NOW, src);
-    expect(nov.file.note).not.toBeNull();
-    expect(nov.file.cells).toEqual([]);
-    expect(JSON.stringify(nov.file)).not.toContain("CliQ");
-    expect((await src.live("2026-12")).statement).toBeNull();
+    const dec = await periodFile({ kind: "month", year: 2026, month: 12 }, 4, "en", NOW, src);
+    expect(dec.file.note).not.toBeNull();
+    expect(dec.file.cells).toEqual([]);
     expect((await src.live("2026-12")).carts).toBeNull();
-    /* the tour's made-up store has its statement (the tour has its own storage: demoSandbox.ts) */
+    /* the tour's made-up store has its carts (the tour has its own storage: demoSandbox.ts) */
     mem.clear();
-    const tour = await periodFile({ kind: "month", year: 2026, month: 11 }, 8, "en", NOW, browserSource({ orders: [o], products: [], visits: null, now: NOW, tour: true }));
-    expect(tour.file.cells.length).toBe(1);
+    expect(Array.isArray((await browserSource({ orders: [o], products: [], visits: null, now: NOW, tour: true }).live("2026-12")).carts)).toBe(true);
+  });
+});
+
+/* ============================== a saved month in another shape ============================== */
+
+describe("a saved month in a shape no longer read counts as not closed, never a crash", () => {
+  const T = t("2026-12-20");
+  const good = () => JSON.parse(JSON.stringify(closeMonth("2026-11", { orders: [], products: TEA(), visits: null, carts: null, cartsNote: CLOSED_CARTS_NOTE, now: T }, { hashKey: (k) => k })));
+
+  it("cleanClosed reads only today's shape", () => {
+    expect(CM.cleanClosed(good())).toEqual(good());
+    const d = good();
+    const files = (ar: unknown[]) => ({ ...d, files: { ...d.files, ar } });
+    for (const odd of [null, "x", {}, { ...d, v: 1 }, { ...d, v: undefined }, { ...d, figures: {} }, { ...d, files: {} }, files(d.files.ar.slice(1)), files([...d.files.ar, d.files.ar[0]]), files([...d.files.ar].reverse()), files([null, ...d.files.ar.slice(1)])]) expect(CM.cleanClosed(odd)).toBeNull();
+  });
+
+  it("the tour works such a month out again and keeps it in today's shape", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(T);
+    const o = { id: 1, customer: "K1", phone: "0791111111", total: 30, delivery: 0, items: [{ id: 9, name: "Tea", qty: 1, price: 30, cost: 12 }], created: t("2026-11-05"), status: "delivered", channel: 1, pay: "cash", doneAt: t("2026-11-06") } as unknown as CountedOrder;
+    mem.set("seen-closed-months", JSON.stringify({ "2026-11": { ...good(), v: 1 } }));
+    const src = browserSource({ orders: localRows([o], new Map(), true) as ReportOrder[], products: TEA(), visits: null, now: T, tour: true });
+    expect(F((await periodFigures(monthPeriod("2026-11"), T, src)).figures.sum.figures.net)).toBe(30000);
+    expect(JSON.parse(mem.get("seen-closed-months") ?? "{}")["2026-11"].v).toBe(CM.CLOSED_VERSION);
   });
 });
 
 /* ============================== the tour's status log (C2 for the tour) ============================== */
 
 describe("the tour's status log: a change made after a month closed in the browser", () => {
-  const C = SETTING_DEFAULTS.commission;
   const base = { customer: "S", phone: "0790000001", city: "Amman", items: [{ id: 9, name: "Tea", qty: 1, price: 30, cost: 12 }], total: 30, delivery: 0, pay: "cash" as const };
   type Moves = typeof import("./tourMoves");
   const moves = async (): Promise<Moves> => import("./tourMoves");
@@ -392,7 +411,7 @@ describe("the tour's status log: a change made after a month closed in the brows
     const o = { id: 8, ...base, status: "delivered", channel: 1, created: t("2026-11-09"), doneAt: t("2026-11-10") } as CountedOrder;
     const first = await reports([o], t("2026-12-02"));
     expect(F(first.nov.sum.figures.net)).toBe(30000);
-    expect(F(first.nov.sum.commission.fee)).toBe(750);
+    expect(F(first.nov.sum.profit)).toBe(18000);
     const novSaved = JSON.stringify(kept());
     const after = await reports([await setStatus(o, "refunded", t("2026-12-05"))], t("2026-12-06"));
     expect(JSON.stringify(after.nov)).toBe(JSON.stringify(first.nov));
@@ -420,58 +439,12 @@ describe("the tour's status log: a change made after a month closed in the brows
     expect(F(after.dec.sum.figures.net)).toBe(30000);
   });
 
-  it("Undo takes the change back out of the log", async () => {
+  it("a change in the tour is in the log once", async () => {
     const o = { id: 12, ...base, status: "delivered", channel: 1, created: t("2026-11-09"), doneAt: t("2026-11-10") } as CountedOrder;
     vi.useFakeTimers();
     const m = await moves();
     vi.setSystemTime(t("2026-12-05"));
-    const noted = m.noteTourMove({ id: o.id, from: "delivered", to: "refunded", at: t("2026-12-05"), doneAt: o.doneAt });
+    m.noteTourMove({ id: o.id, from: "delivered", to: "refunded", at: t("2026-12-05"), doneAt: o.doneAt });
     expect(m.readTourMoves()).toHaveLength(1);
-    m.dropTourMove(noted);
-    expect(m.readTourMoves()).toEqual([]);
-  });
-
-  it("a refund in December of an order delivered 30 Nov: December's statement closes where the tour Wallet stands (r5 #22)", async () => {
-    const o = { id: 1, customer: "A", phone: "0790000001", city: "X", total: 100, delivery: 0, items: [{ id: 1, name: "P", qty: 1, price: 100 }], created: t("2026-11-29"), channel: 1, pay: "cash", status: "delivered", doneAt: t("2026-11-30", "20:00") } as CountedOrder;
-    /* November closed on 1 Dec 09:00: the order's 2.500 not due yet (72 hours) */
-    const first = await reports([o], t("2026-12-01", "09:00"));
-    const nov = (await first.src.closed(["2026-11"])).get("2026-11")!;
-    expect(F(nov.statement!.closing)).toBe(2500);
-    const refunded = await setStatus(o, "refunded", t("2026-12-02"));
-    const NOW = t("2026-12-20");
-    const after = await reports([refunded], NOW);
-    const dec = (await after.src.live("2026-12")).statement!;
-    expect(F(dec.opening)).toBe(2500);
-    /* the tour Wallet (and the tour's statement over all its days, read now) owes nothing for a refunded order */
-    const owedNow = tourStatement(after.rows, C.rateBp, C.payHours, "2026-11-01", "2026-12-20", NOW);
-    expect(F(owedNow.closing)).toBe(0);
-    expect(F(dec.closing)).toBe(F(owedNow.closing));
-    expect(F(dec.back)).toBe(2500);
-  });
-});
-
-describe("the commission statement's days stop at today (r1 PR #47)", () => {
-  it("a far end is cut to today, a reversed span is put in order, a span up to today is kept whole", () => {
-    const today = "2026-12-20";
-    /* 9999-12-31 had the server work out about 95,000 months live, one by one */
-    expect(CM.statementSpan("2026-12-01", "9999-12-31", today)).toEqual({ from: "2026-12-01", to: today });
-    expect(CM.statementSpan("9999-12-31", "2025-01-01", today)).toEqual({ from: "2025-01-01", to: today });
-    expect(CM.statementSpan("2020-01-01", "2026-11-30", today)).toEqual({ from: "2020-01-01", to: "2026-11-30" });
-    /* both days to come: today alone */
-    expect(CM.statementSpan("2027-01-01", "2027-03-31", today)).toEqual({ from: today, to: today });
-    /* the year 2026 asked to its last day: still whole months, the open one up to today (periodStatement) */
-    expect(CM.statementSpan("2026-01-01", "2026-12-31", today)).toEqual({ from: "2026-01-01", to: today });
-  });
-
-  /* r2 PR #47: 0001-01-01 had the server go through some 24,000 empty months before the store was made */
-  it("a far start begins at the store's first month; a span after it is kept as asked", () => {
-    const today = "2026-12-20";
-    expect(CM.statementSpan("0001-01-01", today, today, "2026-06")).toEqual({ from: "2026-06-01", to: today });
-    expect(CM.statementSpan(today, "0001-01-01", today, "2026-06")).toEqual({ from: "2026-06-01", to: today });
-    expect(CM.statementSpan("2026-06-15", "2026-07-10", today, "2026-06")).toEqual({ from: "2026-06-15", to: "2026-07-10" });
-    /* all of it before the store: one day, nothing in it */
-    expect(CM.statementSpan("2020-01-01", "2020-03-31", today, "2026-06")).toEqual({ from: "2020-03-31", to: "2020-03-31" });
-    /* the store not known: as before */
-    expect(CM.statementSpan("2020-01-01", "2026-11-30", today, null)).toEqual({ from: "2020-01-01", to: "2026-11-30" });
   });
 });

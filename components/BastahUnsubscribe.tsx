@@ -1,7 +1,11 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { sendChange } from "./sendChange";
 import { BastahLogo } from "./BastahLogo";
+import { brandName } from "./content";
+import { usePageTitle } from "./pageTitle";
+import { noteUndone, Problem, ReasonLine, undoneHere, useReason } from "./unsubscribeParts";
 import { UNSUB_REASONS, UNSUB_REASON_WORDS, type UnsubReason, type UnsubText } from "./merchantCampaignRules";
 import { LangSwitch, usePrefs } from "./Prefs";
 
@@ -56,28 +60,14 @@ const words = {
 
 type State = "working" | "off" | "on";
 type Action = "off" | "on";
-/* this tab's note that its reader pressed "Undo" for a link (sessionStorage: this tab only, gone when it closes) */
+/* this tab's note that its reader pressed "Undo" for a link (unsubscribeParts.tsx) */
 const undoneKey = (t: string) => `bastah-unsub-undone:${t}`;
-const note = (t: string, on: boolean) => {
-  try {
-    if (on) sessionStorage.setItem(undoneKey(t), "1");
-    else sessionStorage.removeItem(undoneKey(t));
-  } catch {
-    /* storage off: a reload stops them again, as the link says */
-  }
-};
-const undoneHere = (t: string) => {
-  try {
-    return sessionStorage.getItem(undoneKey(t)) === "1";
-  } catch {
-    return false;
-  }
-};
 
 export function BastahUnsubscribe(props: { token: string; linkLang: "ar" | "en"; text: UnsubText }) {
   const { token, linkLang, text } = props;
   const { lang, setLang } = usePrefs();
   const w = words[lang];
+  usePageTitle(`${brandName(lang)} | ${w.title}`);
   /* the email's language first (quietly: not kept as the visitor's choice); hidden until then, so it never flashes in
      another */
   const [shown, setShown] = useState(false);
@@ -92,36 +82,21 @@ export function BastahUnsubscribe(props: { token: string; linkLang: "ar" | "en";
   const [state, setState] = useState<State>("working");
   const [busy, setBusy] = useState<Action | null>(null);
   const [problem, setProblem] = useState<{ what: "fail" | "slow" | "bad"; retry: Action } | null>(null);
-  const [reason, setReason] = useState<UnsubReason | "">("");
-  const [thanked, setThanked] = useState(false);
 
   const post = (body: Record<string, unknown>) =>
-    fetch("/api/public/dukkan-unsubscribe", {
-      method: "POST",
-      credentials: "same-origin",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ t: token, ...body }),
-    });
+    sendChange("/api/public/dukkan-unsubscribe", "POST", { t: token, ...body });
+  const why = useReason<UnsubReason>(post);
 
   const send = async (action: Action) => {
+    why.changing();
     setBusy(action);
     setProblem(null);
-    try {
-      const r = await post({ action });
-      if (r.status === 429) return setProblem({ what: "slow", retry: action });
-      if (r.status === 404) return setProblem({ what: "bad", retry: action });
-      if (!r.ok) throw new Error(String(r.status));
-      note(token, action === "on");
-      setState(action);
-      if (action === "on") {
-        setReason("");
-        setThanked(false);
-      }
-    } catch {
-      setProblem({ what: "fail", retry: action });
-    } finally {
-      setBusy(null);
-    }
+    const r = await post({ action });
+    setBusy(null);
+    if (!r.ok) return setProblem({ what: r.status === 429 ? "slow" : r.status === 404 ? "bad" : "fail", retry: action });
+    noteUndone(undoneKey(token), action === "on");
+    setState(action);
+    if (action === "on") why.clear();
   };
 
   /* the one click: as the page opens, once (React's second run in development included) */
@@ -129,22 +104,14 @@ export function BastahUnsubscribe(props: { token: string; linkLang: "ar" | "en";
   useEffect(() => {
     if (!token || started.current) return;
     started.current = true;
-    if (undoneHere(token)) setState("on");
+    if (undoneHere(undoneKey(token))) setState("on");
     else void send("off");
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [token]);
 
-  const pick = async (v: UnsubReason | "") => {
-    setReason(v);
-    if (!v || thanked) return;
-    /* the latest one is kept by the server; a failure here is not worth troubling the merchant with */
-    const r = await post({ action: "reason", reason: v }).catch(() => null);
-    if (r?.ok) setThanked(true);
-  };
-
   const plain = "inline-flex min-h-11 w-full items-center justify-center rounded-xl border border-fg/20 px-5 py-2 text-sm font-semibold transition hover:bg-soft disabled:cursor-not-allowed disabled:opacity-60";
   return (
-    <main className={`grid min-h-screen place-items-center bg-page px-4 py-10 text-fg transition-opacity ${shown ? "opacity-100" : "opacity-0"}`}>
+    <main className={`grid min-h-screen grid-cols-[minmax(0,1fr)] place-items-center bg-page px-4 py-10 text-fg transition-opacity ${shown ? "opacity-100" : "opacity-0"}`}>
       <div className="w-full max-w-md rounded-3xl bg-card p-7 shadow-sm ring-1 ring-fg/10">
         <header className="flex items-center justify-between gap-3">
           {/* Bastah's full logo on the white card (components/BastahLogo.tsx), 56px as on the sign-in page; the name is never typed as the logo */}
@@ -167,33 +134,11 @@ export function BastahUnsubscribe(props: { token: string; linkLang: "ar" | "en";
                 {busy ? w.busy : state === "on" ? w.again : w.undo}
               </button>
             </div>
-            {state === "off" && (
-              <div className="mt-4 flex items-center gap-2 text-sm">
-                <label htmlFor="unsub-reason" className="shrink-0 text-muted">{w.reason}</label>
-                <select
-                  id="unsub-reason"
-                  value={reason}
-                  onChange={(e) => void pick(e.target.value as UnsubReason | "")}
-                  disabled={thanked}
-                  className="h-9 min-w-0 flex-1 rounded-lg border border-control bg-card px-2 text-sm text-fg outline-none focus:border-primary disabled:opacity-70"
-                >
-                  <option value="">{w.reasonNone}</option>
-                  {UNSUB_REASONS.map((x) => <option key={x} value={x}>{UNSUB_REASON_WORDS[x][lang]}</option>)}
-                </select>
-                {thanked && <span role="status" className="shrink-0 text-success">{w.thanks}</span>}
-              </div>
-            )}
+            {state === "off" && <ReasonLine why={why} reasons={UNSUB_REASONS.map((x) => ({ id: x, label: UNSUB_REASON_WORDS[x][lang] }))} w={w} box="bg-card" />}
           </>
         )}
         {problem && (
-          <div className="mt-3">
-            <p role="alert" className="text-sm text-rose-600">{w[problem.what]}</p>
-            {state === "working" && problem.what !== "bad" && (
-              <button type="button" onClick={() => void send(problem.retry)} disabled={!!busy} className={`${plain} mt-3`}>
-                {busy ? w.busy : w.retry}
-              </button>
-            )}
-          </div>
+          <Problem text={w[problem.what]} again={state === "working" && problem.what !== "bad" ? () => void send(problem.retry) : undefined} busy={!!busy} button={plain} w={w} />
         )}
       </div>
     </main>

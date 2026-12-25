@@ -56,7 +56,7 @@ export function masarPages(): InfoPage[] {
         3,
         NONE,
         [
-          { image: photo("camera"), label: bi("Dark layers", "طبقات داكنة"), link: "products" },
+          { image: photo("camera-new"), label: bi("Dark layers", "طبقات داكنة"), link: "products" },
           { image: photo("denim"), label: bi("Washed denim", "جينز فاتح"), link: "products" },
           { image: photo("puddle"), label: bi("After the rain", "بعد المطر"), link: "products" },
         ],

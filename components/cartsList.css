@@ -1,6 +1,5 @@
 /* Abandoned carts: the list of carts under the top card («الكل» and the three stages, then one row per cart with its
-   three steps: left, reminded, came back), components/AbandonedCarts.tsx CartsList. The owner's spec of 18 Dec 2026
-   (Downloads/Bastah-carts-list-prompt.md and its demo Bastah-carts-list-demo.html).
+   three steps: left, reminded, came back), components/AbandonedCarts.tsx CartsList. The owner's spec of 18 Dec 2026.
    The rules below are the owner's, byte for byte, with one change: the font, "Readex Pro" in the spec, is the app's own
    Readex Pro from next/font (app/layout.tsx --font-sans), as components/deliveryOptions.css does. The hex colours are the
    owner's art and stay as they are (CLAUDE.md: a hard-coded hex needs a comment; this is it). Everything is under .cl,
@@ -17,7 +16,7 @@
 .cl-tab.is-on { background: #FFFFFF; color: #1F0433; font-weight: 700; box-shadow: 0 1px 4px rgba(31, 4, 51, 0.12); }
 .cl-tab-count { font-size: 12px; font-weight: 700; color: #B9A9CC; }
 .cl-tab.is-on .cl-tab-count { color: #6D33D6; }
-.cl-tab:focus-visible, .cl-remind:focus-visible { outline: 2px solid #6D33D6; outline-offset: 2px; }
+.cl-tab:focus-visible { outline: 2px solid #6D33D6; outline-offset: 2px; }
 
 /* the list and one row */
 .cl-list { margin: 0; padding: 10px 0; list-style: none; border-radius: 28px; background: #FFFFFF; border: 1px solid #E8E4EB; }
@@ -37,12 +36,6 @@
 .cl-amount { grid-area: amount; font-size: 12px; line-height: 24px; color: #6A5C78; text-align: right; white-space: nowrap; }
 .cl-amount b { font-size: 16px; font-weight: 700; color: #1F0433; }
 .cl-time { grid-area: time; font-size: 13px; line-height: 20px; color: #6A5C78; white-space: nowrap; }
-.cl-act { grid-area: act; display: flex; align-items: center; justify-content: flex-end; gap: 12px; }
-.cl-remind { flex: none; display: inline-flex; align-items: center; gap: 7px; height: 38px; padding: 0 16px; border: 0; border-radius: 19px; background: #1F0433; color: #FFFFFF; font: inherit; font-size: 13px; font-weight: 700; white-space: nowrap; cursor: pointer; transition: opacity 0.15s ease; }
-.cl-remind svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
-.cl-remind.is-sending { opacity: 0.55; pointer-events: none; }
-.cl-remind[hidden] { display: none; }
-.cl-open { flex: none; width: 18px; height: 18px; fill: none; stroke: #B9A9CC; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 
 /* the three steps: left, reminded, came back */
 .cl-journey { grid-area: journey; min-width: 0; display: flex; align-items: center; gap: 14px; }
@@ -90,7 +83,7 @@
 .cl.is-playing .cl-link-2::before { transition-delay: calc(var(--i, 0) * 50ms + 440ms); }
 .cl.is-playing .cl-step-3::before { transition-delay: calc(var(--i, 0) * 50ms + 520ms); }
 @media (prefers-reduced-motion: reduce) {
-  .cl-step::before, .cl-link::before, .cl-remind { transition: none; }
+  .cl-step::before, .cl-link::before { transition: none; }
 }
 
 /* the English page (left to right): the email lines up with the name at the left, and the short lines fill from step 1,

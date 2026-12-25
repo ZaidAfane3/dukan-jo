@@ -49,3 +49,12 @@ Each photo also has .w480 and .w960 webp copies, the covers and wide ones a larg
 
 Drawn for this theme (no outside source): icon-ticket, icon-bed, icon-route, icon-sun, icon-boat, icon-tent, time-chat, time-desk,
 time-bag (white lines on the green of the theme) and day-07, 09, 12, 14, 21, 25, 28, 30 (calendar pages), all .png.
+
+## Made by AI
+
+These pictures were **made by AI** (Canva's image generator, December 2026) from a description in words, and replace the
+earlier ones of the same name, whatever is said about that name above. The people are made up; there is no logo or brand.
+They are used only in the theme's preview, never on a merchant's store. `<name>-new` stands beside a free picture that
+merchants' stores start with. Before publishing: check that the Canva plan used allows commercial use of its AI pictures.
+
+`balloon`, `camp`, `canada`, `cars`, `cover-1-new`, `cover-2-new`, `cover-3-new`, `dead-sea`, `forest`, `greece`, `guide`, `iceland`, `namibia`, `palms`, `petra`, `resort`, `room`, `sail`, `spain`, `tile-canada`, `tile-greece`, `tile-iceland`, `tile-jordan`, `tile-namibia`, `tile-spain`, `transfer`, `valley`, `villa`, `wadi-rum`

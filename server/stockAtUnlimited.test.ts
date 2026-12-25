@@ -14,7 +14,7 @@ type Row = { id: number; product_id: number; size: string; colour: string; chang
 function fakeDb(history: Row[], productsNow: unknown) {
   return {
     query: async (sql: string, values: unknown[]) => {
-      if (/seen-products/.test(sql)) return { rows: [{ value: JSON.stringify(productsNow) }] };
+      if (/FROM store_data/.test(sql) && values[1] === "seen-products") return { rows: [{ value: JSON.stringify(productsNow) }] };
       const at = (values[1] as Date).getTime();
       const before = /changed_at < \$2/.test(sql);
       const pick = history.filter((r) => (before ? r.changed_at.getTime() < at : r.changed_at.getTime() >= at)).sort((a, b) => (before ? b.id - a.id : a.id - b.id));

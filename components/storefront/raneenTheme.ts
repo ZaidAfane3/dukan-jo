@@ -53,7 +53,7 @@ export function raneenConfig(lang: Lang, o: { samples: boolean; storeName?: stri
   const type = (t: Bi) => `cat:${L(t.en, t.ar)}`;
   const SHOP = bi("Shop now", "تسوّق الآن");
 
-  c.theme = { ...c.theme, primary: RANEEN_INK, background: WHITE, text: RANEEN_INK, titleColor: "", radius: "md", font: "archivo", headingFont: "archivo", accent: RANEEN_BLUE, titleStyle: "bold", titleAlign: "start", hairlines: false, spacing: "normal", buttonShape: "round", saleColor: RANEEN_RED, sectionTitleSize: 32, reveal: true, fx: ["raneen", "wordPics", "tileCount", "flush", "phoneMenu", "zoom", "ownInk", "evenWords", "pillForms", "roundAdd", "cartFoot"] };
+  c.theme = { ...c.theme, primary: RANEEN_INK, background: WHITE, text: RANEEN_INK, titleColor: "", radius: "md", font: "archivo", headingFont: "archivo", accent: RANEEN_BLUE, titleStyle: "bold", titleAlign: "start", hairlines: false, spacing: "normal", buttonShape: "round", saleColor: RANEEN_RED, sectionTitleSize: 32, reveal: true, fx: ["raneen", "wordPics", "tileCount", "flush", "phoneMenu", "zoom", "ownInk", "evenWords", "pillForms", "roundAdd", "cartFoot", "cartFree", "cartNoteFold", "cartYours"] };
   c.texture = { pattern: "none", watermark: NONE };
   c.header = { ...c.header, showMenu: false, showSearch: true, showUser: true, showCart: true, showLanguage: S, ...(S ? { storeLanguage: "both" as const } : {}), sticky: true, background: RANEEN_INK, text: WHITE };
   /* the name, the wide search bar and the icons in one row, the menu in a row of its own under them (a phone gets the menu button); the first link opens the
@@ -161,10 +161,10 @@ export function raneenConfig(lang: Lang, o: { samples: boolean; storeName?: stri
       orbs: false,
       eyebrow: bi("New in store", "جديد في المتجر"),
       /* a title in both languages, never a copy of the store name (that would stay behind when he renames the store) */
-      title: S ? bi("Turn\nit up", "ارفع\nالصوت") : bi("Good things\njust came in", "أشياء جميلة\nوصلت الآن"),
-      subtitle: S ? bi("The size of a lemon,\nlouder than you think.", "بحجم ليمونة،\nوصوته أعلى مما تظن.") : bi("Find what you need,\nin a few steps.", "تجد ما تحتاجه\nبخطوات قليلة."),
-      button: S ? bi("Shop speakers", "تسوّق المكبّرات") : SHOP,
-      link: S ? type(TYPES.speakers) : "products",
+      title: S ? bi("Dress\nit up", "غطاء\nيشبهك") : bi("Good things\njust came in", "أشياء جميلة\nوصلت الآن"),
+      subtitle: S ? bi("Flowers, color and glitter,\nfor the phone in your hand.", "ورد وألوان ولمعة،\nللهاتف الذي في يدك.") : bi("Find what you need,\nin a few steps.", "تجد ما تحتاجه\nبخطوات قليلة."),
+      button: S ? bi("Shop cases", "تسوّق الأغطية") : SHOP,
+      link: S ? type(TYPES.cases) : "products",
       backgrounds: [{ kind: "image", color: "", image: photo(S ? "real-cover" : "free-cover"), pos: at }],
       autoplay: false,
       seconds: 6,
@@ -173,7 +173,7 @@ export function raneenConfig(lang: Lang, o: { samples: boolean; storeName?: stri
       colors: { button: RANEEN_INK },
     },
   };
-  const panel = (f: string, title: Bi, text: Bi, to: string): Banner => ({ image: photo(f), variant: "photo", panel: "none", position: "bottom-start", title, text, button: SHOP, link: to, titleColor: WHITE, textColor: WHITE, titleSize: 28, textSize: 15 });
+  const panel = (f: string, title: Bi, text: Bi, to: string): Banner => ({ image: photo(f), variant: "photo", panel: "none", position: "bottom-start", title, text, button: SHOP, link: to, titleColor: WHITE, textColor: WHITE, titleSize: 24, textSize: 15 });
   const sides: SectionConfig = {
     id: "sides",
     type: "banners",
@@ -195,7 +195,7 @@ export function raneenConfig(lang: Lang, o: { samples: boolean; storeName?: stri
       align: "start",
       border: "none",
       items: [
-        { icon: "truck", title: bi("Fast delivery", "توصيل سريع"), desc: S ? bi("Order before 14:00, it leaves today", "اطلب قبل 14:00 ويخرج اليوم") : bi("To your door", "حتى باب بيتك") },
+        { icon: "truck", title: S ? bi("Fast delivery", "توصيل سريع") : bi("Delivery", "التوصيل"), desc: S ? bi("Order before 14:00, it leaves today", "اطلب قبل 14:00 ويخرج اليوم") : bi("To your door", "حتى باب بيتك") },
         { icon: "returns", title: bi("Easy exchange", "استبدال سهل"), desc: S ? bi("14 days in the sealed box", "14 يومًا في العلبة المغلقة") : bi("Ask us how", "اسألنا كيف") },
         { icon: "chat", title: bi("Here to help", "جاهزون للمساعدة"), desc: bi("Ask us before you buy", "اسألنا قبل أن تشتري") },
         { icon: "shield", title: bi("Secure payment", "دفع آمن"), desc: bi("Choose what suits you", "اختر ما يناسبك") },
@@ -207,7 +207,7 @@ export function raneenConfig(lang: Lang, o: { samples: boolean; storeName?: stri
     id: "words",
     type: "text",
     visible: true,
-    settings: { style: "statement", eyebrow: NONE, title: S ? bi("A fresh case. A cable that lasts. Music in the shower.", "غطاء جديد. سلك يدوم طويلًا. وموسيقى حتى في الحمّام.") : bi("Picked with care. Priced fairly. Delivered fast.", "مختارة بعناية وبسعر عادل وتصلك بسرعة."), body: NONE, align: "center", tint: false, button: NONE, link: "", trust: [], sizes: { title: 40 } },
+    settings: { style: "statement", eyebrow: NONE, title: S ? bi("A fresh case. A cable that lasts. Music in the shower.", "غطاء جديد. سلك يدوم طويلًا. وموسيقى حتى في الحمّام.") : bi("Picked with care. Easy to order. Happy to help.", "مختارة بعناية وسهلة الطلب ونحن هنا لنساعدك."), body: NONE, align: "center", tint: false, button: NONE, link: "", trust: [], sizes: { title: 40 } },
   };
 
   /* his picks (none: only the designer shows the block) */
@@ -338,7 +338,7 @@ export function raneenConfig(lang: Lang, o: { samples: boolean; storeName?: stri
           ]
         : [
             { icon: "gift", title: bi("Picked with care", "مختارة بعناية"), desc: bi("Every product here", "كل منتج هنا") },
-            { icon: "chat", title: bi("Quick answers", "رد سريع"), desc: bi("We are a message away", "نحن على بعد رسالة") },
+            { icon: "chat", title: bi("Ask us anything", "اسألنا عن أي شيء"), desc: bi("We are a message away", "نحن على بعد رسالة") },
             { icon: "clock", title: bi("Always open", "مفتوح دائمًا"), desc: bi("Order at any hour", "اطلب في أي ساعة") },
           ],
     },

@@ -33,13 +33,16 @@ const ROOMS = {
   lights: bi("Lighting", "الإضاءة"),
 };
 
+/** The sample store shows a newer photo of these (<name>-new.jpg); a merchant's store starts with the free one, as made-up photos are for the preview only */
+export const NEW_PHOTOS = new Set(["cover"]);
+
 export function majlisConfig(lang: Lang, o: { samples: boolean; storeName?: string }): StorefrontConfig {
   const c = JSON.parse(JSON.stringify(defaultConfig)) as StorefrontConfig;
   const S = o.samples;
-  const photo = (f: string) => `/demo/majlis/${f}.jpg`;
+  const photo = (f: string) => `/demo/majlis/${S && NEW_PHOTOS.has(f) ? `${f}-new` : f}.jpg`;
   const room = (r: Bi) => `cat:${lang === "ar" ? r.ar : r.en}`;
 
-  c.theme = { ...c.theme, primary: MAJLIS_BLACK, background: WHITE, text: MAJLIS_BLACK, titleColor: "", radius: "none", font: "prompt", headingFont: "prompt", accent: MAJLIS_BLACK, titleStyle: "light", titleAlign: "start", sectionTitleSize: 26, hairlines: false, spacing: "airy", buttonShape: "square", saleColor: MAJLIS_RED, titleWeight: "regular", reveal: true, fx: ["cartFoot", "cartTable", "majlis", "sweep", "fill", "zoom", "squareForms", "phoneMenu", "ownInk", "evenWords", "midLabel", "iconAdd", "wideBanners", "flush"] };
+  c.theme = { ...c.theme, primary: MAJLIS_BLACK, background: WHITE, text: MAJLIS_BLACK, titleColor: "", radius: "none", font: "prompt", headingFont: "prompt", accent: MAJLIS_BLACK, titleStyle: "light", titleAlign: "start", sectionTitleSize: 26, hairlines: false, spacing: "airy", buttonShape: "square", saleColor: MAJLIS_RED, titleWeight: "regular", reveal: true, fx: ["cartFoot", "cartTable", "majlis", "sweep", "fill", "zoom", "squareForms", "phoneMenu", "ownInk", "evenWords", "midLabel", "iconAdd", "wideBanners", "flush", "cartFree", "cartNote"] };
   c.texture = { pattern: "none", watermark: NONE };
   /* on the home page the header sits over the dark cover, and turns white once the shopper scrolls */
   c.header = { ...c.header, showMenu: false, showSearch: true, showUser: true, showCart: true, showLanguage: S, ...(S ? { storeLanguage: "both" as const } : {}), sticky: true, overCover: true };

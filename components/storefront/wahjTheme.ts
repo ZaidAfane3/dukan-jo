@@ -30,12 +30,15 @@ const TYPES = { shirts: bi("Shirts", "قمصان"), trousers: bi("Trousers", "ب
 /* the moving strip above the header */
 const STRIP = "#b0a480";
 
+/** The sample store shows a newer photo of these (<name>-new.jpg); a merchant's store starts with the free one, as made-up photos are for the preview only */
+export const NEW_PHOTOS = new Set(["cover", "golden", "night", "noon"]);
+
 export function wahjConfig(lang: Lang, o: { samples: boolean; storeName?: string }): StorefrontConfig {
   const c = JSON.parse(JSON.stringify(defaultConfig)) as StorefrontConfig;
   const S = o.samples;
-  const photo = (f: string) => `/demo/wahj/${f}.jpg`;
+  const photo = (f: string) => `/demo/wahj/${S && NEW_PHOTOS.has(f) ? `${f}-new` : f}.jpg`;
 
-  c.theme = { ...c.theme, primary: WAHJ_GREEN, background: HOURS.sunrise, text: WAHJ_INK, titleColor: "", radius: "none", font: "geist", headingFont: "geist", accent: HOURS.dusk, titleStyle: "light", titleAlign: "start", hairlines: false, spacing: "airy", buttonShape: "square", buttonText: "spaced", titleWeight: "medium", reveal: true, fx: ["wahj", "tileRail", "cartTable", "flush", "squareForms", "phoneMenu", "zoom", "shrink", "shade", "greyLinks", "evenWords", "cartFoot"], sectionTitleSize: 44, buttonColor: WAHJ_GREEN, saleColor: SALE };
+  c.theme = { ...c.theme, primary: WAHJ_GREEN, background: HOURS.sunrise, text: WAHJ_INK, titleColor: "", radius: "none", font: "geist", headingFont: "geist", accent: HOURS.dusk, titleStyle: "light", titleAlign: "start", hairlines: false, spacing: "airy", buttonShape: "square", buttonText: "spaced", titleWeight: "medium", reveal: true, fx: ["wahj", "tileRail", "cartTable", "flush", "squareForms", "phoneMenu", "zoom", "shrink", "shade", "greyLinks", "evenWords", "cartFoot", "cartNote"], sectionTitleSize: 44, buttonColor: WAHJ_GREEN, saleColor: SALE };
   c.texture = { pattern: "none", watermark: bi("", "") };
   /* see-through over the cover, solid once the shopper scrolls. The sample store is written in both languages, so it has the
      language button; on a merchant's store the button follows his own store language */
@@ -287,7 +290,15 @@ export function wahjConfig(lang: Lang, o: { samples: boolean; storeName?: string
     },
   };
 
-  c.sections = [hero, types, clock, products, pair, evening, late, reviews, newsletter];
+  /* ---- more of the sample store: a wide picture with big words in its middle, four pictures with a button-like name, and
+     four with the name under them ---- */
+  const NONE = bi("", "");
+  const wide: SectionConfig = { id: "wide", type: "banners", visible: true, bg: HOURS.sunrise, settings: { height: "tall", items: [{ image: photo("band"), title: bi("SIX COLORS,\nONE WARDROBE", "ستة ألوان،\nخزانة واحدة"), text: bi("Pick the piece, then the color. They all go together.", "اختر القطعة ثم اللون، وكلها تناسب بعضها."), button: NONE, link: "products", variant: "photo", panel: "none", position: "center", titleColor: "#ffffff", textColor: "#ffffff", titleSize: 64 }] } };
+  const fit = (f: string, label: Bi, t: Bi) => ({ image: photo(f), label, link: type(t) });
+  const fits: SectionConfig = { id: "fits", type: "tiles", visible: true, bg: "#ffffff", settings: { title: NONE, columns: 4, style: "classic", nameLook: "label", items: [fit("shirt", bi("LINEN SHIRTS", "قمصان كتان"), TYPES.shirts), fit("jeans", bi("STRAIGHT JEANS", "جينز مستقيم"), TYPES.jeans), fit("lamp", bi("EVENING SHIRTS", "قمصان المساء"), TYPES.shirts), fit("shoes", bi("LOW SHOES", "أحذية خفيفة"), TYPES.shoes)] } };
+  const names: SectionConfig = { id: "names", type: "tiles", visible: true, bg: "#ffffff", settings: { title: NONE, columns: 4, style: "classic", nameLook: "under", items: [tile("overshirt", TYPES.shirts), tile("chinos", TYPES.trousers), tile("knit", TYPES.knitwear), tile("bag", TYPES.bags)] } };
+
+  c.sections = S ? [hero, types, clock, pair, wide, fits, products, names, evening, reviews, late, newsletter] : [hero, types, clock, products, pair, evening, late, reviews, newsletter];
   return c;
 }
 
@@ -310,8 +321,8 @@ export function wahjProducts(lang: Lang): StoreProduct[] {
     ...(sizes.length ? { sizes } : {}),
     notes: L(w.fabric.en, w.fabric.ar),
     description: L(w.about.en, w.about.ar),
-    image: `/demo/wahj/${photo}.jpg`,
-    images: [`/demo/wahj/${photo}.jpg`, `/demo/wahj/${photo}-late.jpg`],
+    image: `/demo/wahj/${NEW_PHOTOS.has(photo) ? `${photo}-new` : photo}.jpg`,
+    images: [`/demo/wahj/${NEW_PHOTOS.has(photo) ? `${photo}-new` : photo}.jpg`, `/demo/wahj/${photo}-late.jpg`],
     ...extra,
   });
   const fresh = L("New", "جديد");

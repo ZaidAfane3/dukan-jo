@@ -10,6 +10,8 @@ import { SITE_HOST } from "@/components/siteAddress";
 /* the stand-in database: account 7 exists (a store "Shop", and a merchant), nothing else.
    store_unsubscribes rows by contact_hash; the merchant's marketing_off_at as a yes/no */
 const asked: string[] = [];
+/* the database not answering (a server hiccup) */
+let down = false;
 const rows = new Map<string, { paused: boolean; reason: string | null }>();
 /* the reasons the merchant sees: counted from the rows there are now (server/campaigns.ts listCampaigns) */
 const reasons = () => [...rows.values()].flatMap((r) => (r.reason ? [r.reason] : []));
@@ -20,6 +22,7 @@ vi.mock("@/server/db", () => ({
   db: async () => ({
     query: async (sql: string, values: unknown[] = []) => {
       asked.push(sql);
+      if (down) throw new Error("database down");
       const id = String(values[0] ?? "");
       if (sql.includes("SELECT 1 FROM accounts WHERE id")) return { rows: id === "7" ? [{ "?column?": 1 }] : [] };
       if (sql.includes("FROM shops s LEFT JOIN store_data")) return { rows: id === "7" ? [{ slug: "shop", name: "Shop", status: "", setup: null }] : [] };
@@ -81,6 +84,7 @@ let ip = "";
 beforeEach(() => {
   ip = `40.0.${Math.floor(ipN / 250)}.${ipN++ % 250}`;
   asked.length = 0;
+  down = false;
   rows.clear();
   Object.assign(merchant, { off: false, paused: false, reason: null });
 });
@@ -178,6 +182,36 @@ describe("a store's campaign emails: GET changes nothing", () => {
   it("a page for a made-up link gets no token", async () => {
     const el = (await storePage.default({ searchParams: Promise.resolve({ t: "nope", l: "en" }) })) as { props: Record<string, unknown> };
     expect(el.props.token).toBe("");
+  });
+});
+
+describe("a server hiccup is not a bad link", () => {
+  const props = async (page: { default: (p: { searchParams: Promise<Record<string, string>> }) => Promise<unknown> }, t: string) =>
+    ((await page.default({ searchParams: Promise.resolve({ t, l: "en" }) })) as { props: Record<string, unknown> }).props;
+  const quiet = () => vi.spyOn(console, "error").mockImplementation(() => {});
+
+  it("a store's page keeps the link with no store name; its request answers 503, then works", async () => {
+    const said = quiet();
+    down = true;
+    expect(await props(storePage, tokenA)).toMatchObject({ token: tokenA, store: "", logo: "" });
+    expect((await store.POST(json("/api/public/unsubscribe", { t: tokenA }))).status).toBe(503);
+    /* a made-up link is still a bad one */
+    expect((await props(storePage, "nope")).token).toBe("");
+    down = false;
+    expect((await store.POST(json("/api/public/unsubscribe", { t: tokenA }))).status).toBe(200);
+    expect(rows.has(HASH_A)).toBe(true);
+    said.mockRestore();
+  });
+
+  it("Bastah's page keeps the link too, with the usual message", async () => {
+    const said = quiet();
+    const t = new URL(headerUrl(marketingUnsubHeaders("7", "en"))).searchParams.get("t") ?? "";
+    down = true;
+    const p = await props(bastahPage, t);
+    expect(p.token).toBe(t);
+    expect((p.text as { en: string; ar: string }).en).not.toBe("");
+    expect((await props(bastahPage, "nope")).token).toBe("");
+    said.mockRestore();
   });
 });
 

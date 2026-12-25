@@ -1,6 +1,6 @@
 /* Closing a month holds one pool connection for its snapshot (server/closedMonths.ts inSnapshot) for the whole closing.
    Every read inside must go through that connection: one that asks the pool for a second (the order archive setting in
-   storeArchive, the commission setting in storeCommission) waits for good once every connection is held by a closing,
+   storeArchive) waits for good once every connection is held by a closing,
    so ten closings at once stalled the whole server (r2 PR #47). Here the pool has ONE connection and refuses a second
    while it is held, as pg-pool would after its wait: the closing must finish without asking for it. No database: every
    query is answered by a stand-in (an empty store made in October 2026). */

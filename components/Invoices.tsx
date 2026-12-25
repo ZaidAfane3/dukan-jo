@@ -1,26 +1,34 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { brandName } from "./content";
 import { DashboardBar } from "./DashboardBar";
-import { INVOICE_SEND_AT, defaultInvoice, invoiceCopy, invoiceWords, ordersCopy, type InvoiceSettings, type Pos, type StatusKey } from "./ordersContent";
+import { INVOICE_SEND_AT, defaultInvoice, invoiceCopy, invoiceIn, invoiceWords, ordersCopy, type InvoiceSettings, type Pos, type StatusKey } from "./ordersContent";
 import { usePrefs } from "./Prefs";
 import { pickPicture } from "./designer/image";
-import { DitherPicture } from "./DitherUpload";
+import { PictureDrop } from "./FileDrop";
 import { imageRules, uploadProblemFor, type UploadProblem } from "./safe";
 import { cleanInvoice, taxNumber } from "./records";
-import { loadSetup } from "./setup";
-import { dropUndos, offerUndo, valueUndo } from "./undo";
+import { dropUndos, offerUndo } from "./undo";
 import type { Lang } from "./content";
 import { usePageTitle } from "./pageTitle";
-import { sendNow } from "./serverSync";
-import { keepPicture } from "./media";
+import { useLeaveGuard } from "./leaveGuard";
+import { keepNewPicture } from "./media";
+import { pictureLimitWords, type PictureLimit } from "./mediaRules";
 import { usePublicSettings } from "./platformPublic";
-import { StatefulButton, useSaveState } from "./StatefulButton";
-import { INVOICE_KEY, InvoiceSheet, loadInvoice, sampleSheet } from "./InvoiceSheet";
+import { StatefulButton } from "./StatefulButton";
+import { useSaid, useSending } from "./useSending";
+import { onTop } from "./store/apply";
+import { change as saveChange, kindNow, undone, useKind } from "./store/memory";
+import { KindFailed, notKept } from "./store/words";
+import { InvoiceShape } from "./DashSkeleton";
+import { useReturnDays } from "./storeReturnsNow";
+import { InvoiceSheet, sampleSheet } from "./InvoiceSheet";
+import { useStoreLanguage, useStoreLanguageWaits } from "./storefront/storeLanguageNow";
+import { INVOICE_MAX } from "./records";
 
 /* «تخصيص الفواتير»: the settings of the merchant's one invoice, the A4 invoice, with a live preview beside them. Built from
-   the owner's mock-up of 13 Dec 2026 (redesign/wip/store-settings.js, item 29): the same boxes in the same order (the
+   the owner's mock-up of 13 Dec 2026: the same boxes in the same order (the
    show/hide options, the invoice settings, design and branding, then how it is issued with Save), the same words in
    both languages, and the sheet the order's «الفاتورة» prints (components/InvoiceSheet.tsx). */
 
@@ -130,6 +138,9 @@ function Switch({ on, onChange, name }: { on: boolean; onChange: (v: boolean) =>
   );
 }
 
+/* why a picture is not taken: another kind of file, or its size */
+const pictureProblem = (p: UploadProblem, lang: Lang) => (p === "type" || p === "broken" ? invoiceCopy[lang].badImage : uploadProblemFor(p, imageRules.invoice, lang));
+
 /** The watermark or the stamp: a switch, and while it is on the picture (printed on the store's invoices), its opacity
     and (the stamp) its place */
 function ImageBox({ title, choose, on, onToggle, url, onPick, onBusy, opacity, onOpacity, id, c, children }: {
@@ -137,16 +148,20 @@ function ImageBox({ title, choose, on, onToggle, url, onPick, onBusy, opacity, o
 }) {
   const { lang } = usePrefs();
   const [problem, setProblem] = useState<UploadProblem | null>(null);
+  /* no room for pictures in the store, or none today */
+  const [limit, setLimit] = useState<PictureLimit | null>(null);
   /* a PNG or JPG only (the mock-up's words), read and checked from its bytes and drawn again (its hidden data, such as
      GPS, is dropped). Then it is kept on Bastah's server like the store's other pictures (components/media.ts, POST
-     /api/media, the logo's limits and checks) and the settings keep its address; signed out, in the tour, or when it
-     can't be sent now, the picture itself is kept and the next save sends it. */
+     /api/media, the logo's limits and checks) and the settings keep its address; when it can't be sent now, Save sends
+     it first (components/store/backend.ts), and signed out or in the tour the picture itself is kept. */
   const take = async (f: File) => {
     const picked = await pickPicture(f, imageRules.invoice, 1600, "image/png");
     setProblem("problem" in picked ? picked.problem : null);
+    setLimit(null);
     if (!("url" in picked)) return;
-    const kept = await keepPicture(picked.url, "logo");
-    return () => onPick(kept);
+    const kept = await keepNewPicture(picked.url, "logo");
+    if ("problem" in kept) return void setLimit(kept.problem);
+    return () => onPick(kept.url);
   };
   return (
     <div className="grid gap-3 rounded-[14px] bg-soft p-[14px]">
@@ -156,8 +171,9 @@ function ImageBox({ title, choose, on, onToggle, url, onPick, onBusy, opacity, o
       </div>
       {on && (
         <div className="grid animate-[fadeIn_.25s_ease_both] gap-3">
-          <DitherPicture lang={lang} bare fit="contain" zoneClassName="h-[104px]" accept="image/png,image/jpeg" value={url} name={choose} label={c.drop} hint={c.dropHint} onFile={take} onBusy={onBusy} onRemove={() => onPick("")} />
-          {problem && <p role="alert" className="text-[12px] text-rose-600">{problem === "type" || problem === "broken" ? c.badImage : uploadProblemFor(problem, imageRules.invoice, lang)}</p>}
+          <PictureDrop lang={lang} fit="contain" accept="image/png,image/jpeg" value={url} name={choose} label={c.drop} hint={c.dropHint} onFile={take} onBusy={onBusy} onRemove={() => onPick("")} />
+          {problem && <p role="alert" className="text-[12px] text-rose-600">{pictureProblem(problem, lang)}</p>}
+          {limit && <p role="alert" className="text-[12px] text-rose-600">{pictureLimitWords[lang][limit]}</p>}
           <Slider id={id} text={c.opacity} value={opacity} onChange={onOpacity} onWhite />
           {children}
         </div>
@@ -175,12 +191,16 @@ export function Invoices() {
 
   const [saved, setSaved] = useState<InvoiceSettings>(defaultInvoice);
   const [s, setS] = useState<InvoiceSettings>(defaultInvoice);
-  const [store, setStore] = useState("");
+  const setup = useKind("setup");
+  const store = setup.value.name;
+  const kind = useKind("invoice");
+  /* the settings are on the form (the ones he saw when he started changing them are `saved`) */
   const [ready, setReady] = useState(false);
   /* the title and store name boxes show the default words until he types in them (the mock-up's boxes start filled) */
   const [typed, setTyped] = useState({ title: false, store: false });
   /* Save shows the settings reaching the server (StatefulButton.tsx) */
-  const saving = useSaveState();
+  const saving = useSending();
+  const [why, say] = useSaid(s);
   /* the watermark or the stamp on its way to the server: Save waits for it */
   const [busy, setBusy] = useState({ watermark: false, stamp: false });
   const uploading = busy.watermark || busy.stamp;
@@ -192,54 +212,73 @@ export function Invoices() {
 
   usePageTitle(`${brandName(lang)} | ${c.title}`);
 
-  useEffect(() => {
-    const l = loadInvoice();
-    setSaved(l);
-    setS(l);
-    setStore(loadSetup()?.name ?? "");
-    setReady(true);
-  }, []);
-
   const dirty = ready && JSON.stringify(s) !== JSON.stringify(saved);
+  const dirtyNow = useRef(dirty);
+  dirtyNow.current = dirty;
+  /* read, or changed elsewhere since: shown, unless he is changing them here */
+  useEffect(() => {
+    if (kind.state !== "ready" || dirtyNow.current) return;
+    setSaved(kind.value);
+    setS(kind.value);
+    setReady(true);
+  }, [kind]);
+  /* only while it is on its way: words typed as the button still says "Saved" are asked about */
+  useLeaveGuard(dirty, saving.state === "loading");
   const set = <K extends keyof InvoiceSettings>(k: K, v: InvoiceSettings[K]) => setS((x) => ({ ...x, [k]: v }));
-  const sample = useMemo(() => (ready ? sampleSheet(s.invoiceLang) : null), [ready, s.invoiceLang]);
+  /* the sample's return line says his days */
+  const returnDays = useReturnDays();
+  /* and names his first products */
+  const products = useKind("products").value;
+  /* as his customers get it: in the language he chose for it, else his store's */
+  const shown = invoiceIn(s, useStoreLanguage());
+  const waits = useStoreLanguageWaits() && !s.invoiceLang;
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const sample = useMemo(() => (ready && !waits ? sampleSheet(shown.invoiceLang) : null), [ready, waits, shown.invoiceLang, returnDays, setup, products]);
 
   /* only this page can put its settings back: its undo goes when it closes */
   useEffect(() => () => dropUndos("invoices"), []);
 
-  const save = () => {
-    /* nothing changed since the last save (the button still says "Saved"), or a picture is still on its way */
+  const save = async () => {
+    /* nothing changed since the last save, or a picture is still on its way */
     if (!dirty || uploading) return;
+    say("");
     /* saved the way it is read back: cleaned, so what he sees is what was kept */
-    const kept = cleanInvoice(s);
-    const before = loadInvoice();
-    try {
-      localStorage.setItem(INVOICE_KEY, JSON.stringify(kept));
-    } catch {
-      /* storage unavailable: not kept, the button says so */
-      saving.finish(false);
-      return;
+    const [typedNow, was, next] = [s, saved, cleanInvoice(s)];
+    const r = await saving.send(() => saveChange("invoice", was, next), (x) => x.result === "ok");
+    if (r === undefined) return;
+    const now = kindNow("invoice") ?? next;
+    if (r.result !== "ok") {
+      /* changed elsewhere: what he changed stays, on what is there now, and the next Save goes over it */
+      if (r.result === "changed") {
+        setSaved(now);
+        setS((cur) => onTop("invoice", was, cur, now));
+      }
+      /* the watermark or the stamp could not go */
+      const picture = r.result === "refused" ? r.picture : undefined;
+      if (picture === "full" || picture === "day") return say(pictureLimitWords[lang][picture]);
+      if (picture && picture !== "refused") return say(pictureProblem(picture, lang));
+      return say(notKept[lang][r.result]);
     }
-    setS(kept);
-    setSaved(kept);
-    void saving.run(async () => (await sendNow()) === "ok");
-    /* an Undo puts the settings saved before back, unless they were saved again since; changes typed since stay */
-    const after = loadInvoice();
-    const undo = valueUndo({
-      before,
-      after,
-      now: loadInvoice,
-      put: (v) => {
-        try {
-          localStorage.setItem(INVOICE_KEY, JSON.stringify(v));
-        } catch {
-          return false;
+    setSaved(now);
+    /* changes typed since stay */
+    setS((cur) => (cur === typedNow ? now : cur));
+    if (JSON.stringify(was) === JSON.stringify(now)) return;
+    /* an Undo puts the settings saved before back, unless they were saved again since */
+    offerUndo({
+      scope: "invoices",
+      label: (l) => undoSaved[l],
+      undo: async () => {
+        const there = kindNow("invoice");
+        if (JSON.stringify(there) !== JSON.stringify(now)) return false;
+        const back = undone(await saveChange("invoice", now, was));
+        if (back === true) {
+          setSaved(was);
+          setS((cur) => (JSON.stringify(cur) === JSON.stringify(now) ? was : cur));
+          saving.reset();
         }
-        setS((cur) => (JSON.stringify(cur) === JSON.stringify(kept) ? v : cur));
-        setSaved(v);
+        return back;
       },
     });
-    if (undo) offerUndo({ scope: "invoices", label: (l) => undoSaved[l], undo });
   };
 
   const reset = () => {
@@ -248,11 +287,12 @@ export function Invoices() {
   };
 
   const sendAt = s.sendStatuses[s.sendStatuses.length - 1] ?? "delivered";
-  const thanksPh = invoiceWords[s.invoiceLang].thanks;
+  /* the invoice's own words, in its language, never the page's */
+  const { thanks: thanksPh, title: titlePh } = invoiceWords[shown.invoiceLang];
 
   return (
     <div className="dash min-h-screen bg-page">
-      <DashboardBar active="orders" subtabs={o.tabs} subHrefs={["/orders", "/orders/invoices"]} activeSub={1} />
+      <DashboardBar active="orders" subtabs={o.tabs} activeSub={1} />
 
       <main data-lang-fade className="mx-auto max-w-[1720px] px-5 py-8 md:px-10">
         {/* the page's head: its name, the title with its last words in the brand's script, and Restore defaults */}
@@ -271,12 +311,18 @@ export function Invoices() {
             </h1>
             <p className="mt-1.5 max-w-[620px] text-muted">{c.headSub}</p>
           </div>
-          <button type="button" onClick={reset} className="inline-flex items-center gap-2 rounded-full border border-fg/10 bg-card px-4 py-[9px] text-[13px] font-semibold transition hover:bg-soft">
+          <button type="button" onClick={reset} disabled={!ready} className="inline-flex items-center gap-2 rounded-full border border-fg/10 bg-card px-4 py-[9px] text-[13px] font-semibold transition hover:bg-soft disabled:cursor-not-allowed disabled:opacity-45">
             {c.reset}
           </button>
         </div>
 
-        <div className="grid grid-cols-12 items-start gap-[18px]">
+        {!ready && kind.state === "failed" && <KindFailed lang={lang} />}
+        {!ready && kind.state !== "failed" && (
+          <div aria-busy="true">
+            <InvoiceShape />
+          </div>
+        )}
+        <div className={`grid grid-cols-12 items-start gap-[18px] ${ready ? "" : "hidden"}`}>
           <div className="col-span-5 grid content-start gap-[18px] max-[1100px]:col-span-12">
             {/* the show/hide options: the box with the order rows first (owner, 9 Dec) */}
             <section className={card}>
@@ -298,22 +344,22 @@ export function Invoices() {
                 <p className={hint}>{c.invoiceTitleHint}</p>
                 <input
                   id="iv-title"
-                  value={typed.title ? s.customTitle : s.customTitle || c.customPh}
+                  value={typed.title ? s.customTitle : s.customTitle || titlePh}
                   onChange={(e) => { setTyped((t) => ({ ...t, title: true })); set("customTitle", e.target.value); }}
-                  placeholder={c.customPh}
-                  maxLength={40}
+                  placeholder={titlePh}
+                  maxLength={INVOICE_MAX.title}
                   className={field}
                 />
               </div>
               <div>
                 <p className={label}>{c.language}</p>
-                <Seg label={c.language} value={s.invoiceLang} options={[["ar", c.langs[0]], ["en", c.langs[1]]]} onChange={(v) => set("invoiceLang", v)} />
+                <Seg label={c.language} value={shown.invoiceLang} options={[["ar", c.langs[0]], ["en", c.langs[1]]]} onChange={(v) => set("invoiceLang", v)} />
               </div>
               {/* off to start with; on opens its box (owner, 9 Dec) */}
               <div className={group}>
                 <Check checked={s.taxOn} onChange={(v) => set("taxOn", v)} text={c.taxNumber} sub={c.taxNumberHint} />
                 {s.taxOn && (
-                  <input dir="ltr" inputMode="numeric" value={s.taxNumber} onChange={(e) => set("taxNumber", taxNumber(e.target.value))} maxLength={15} placeholder="—" aria-label={c.taxNumber} className={`${field} mt-2 text-start`} />
+                  <input dir="ltr" inputMode="numeric" value={s.taxNumber} onChange={(e) => set("taxNumber", taxNumber(e.target.value))} maxLength={INVOICE_MAX.taxNumber} placeholder="-" aria-label={c.taxNumber} className={`${field} mt-2 text-start`} />
                 )}
               </div>
               <div className={group}>
@@ -323,7 +369,7 @@ export function Invoices() {
                 {s.thanks && (
                   <div className="mb-2 mt-0.5">
                     <label htmlFor="iv-thx" className={label}>{c.thanksText}</label>
-                    <input id="iv-thx" value={s.thanksText} onChange={(e) => set("thanksText", e.target.value.slice(0, 60))} maxLength={60} autoComplete="off" placeholder={thanksPh} className={field} />
+                    <input id="iv-thx" value={s.thanksText} onChange={(e) => set("thanksText", e.target.value.slice(0, INVOICE_MAX.thanks))} maxLength={INVOICE_MAX.thanks} autoComplete="off" placeholder={thanksPh} className={field} />
                     <small className="mt-1.5 flex justify-between gap-2.5 text-[11.5px] text-muted">
                       <span>{c.thanksHint}</span>
                       <span dir="ltr">{s.thanksText.length}/60</span>
@@ -366,7 +412,7 @@ export function Invoices() {
                   value={typed.store ? s.storeName : s.storeName || store}
                   onChange={(e) => { setTyped((t) => ({ ...t, store: true })); set("storeName", e.target.value); }}
                   placeholder={store || brandName(lang)}
-                  maxLength={50}
+                  maxLength={INVOICE_MAX.store}
                   className={field}
                 />
               </div>
@@ -398,9 +444,10 @@ export function Invoices() {
               {/* Save closes the page, under the last box */}
               <div className="flex items-center gap-3 pt-1.5">
                 {/* always dark, as in the mock-up: with nothing changed it does nothing */}
-                <StatefulButton type="button" onClick={save} state={saving.state} successText={c.saved} className="h-[46px] rounded-full bg-btn-ink px-[26px] text-[13px] font-semibold text-white transition hover:-translate-y-0.5 enabled:hover:bg-btn-ink-hover">
+                <StatefulButton type="button" onClick={() => void save()} state={saving.state} successText={c.saved} className="h-[46px] rounded-full bg-btn-ink px-[26px] text-[13px] font-semibold text-white transition hover:-translate-y-0.5 enabled:hover:bg-btn-ink-hover">
                   {c.save}
                 </StatefulButton>
+                {why && <p role="alert" className="text-xs font-semibold text-rose-600">{why}</p>}
               </div>
             </section>
           </div>
@@ -409,7 +456,7 @@ export function Invoices() {
             <h2 className="text-[16px] font-bold">{c.preview}</h2>
             <p className="text-[12px] text-muted">{c.sampleNote}</p>
             <div className="max-h-[calc(100vh-190px)] overflow-auto rounded-[18px] bg-[repeating-linear-gradient(135deg,transparent_0_10px,rgb(var(--fg)/0.06)_10px_11px)] p-4 [scrollbar-width:thin] max-[1100px]:max-h-none max-[620px]:p-2">
-              {sample && <InvoiceSheet s={s} data={sample} marks={marks} />}
+              {sample && <InvoiceSheet s={shown} data={sample} marks={marks} />}
             </div>
           </aside>
         </div>
@@ -419,9 +466,10 @@ export function Invoices() {
           <div role="status" className="sticky bottom-[18px] z-20 me-auto mt-[18px] flex w-max max-w-[calc(100%-24px)] animate-[fadeIn_.45s_ease_both] items-center gap-[14px] rounded-full py-2 pe-2 ps-[18px] dk-snack">
             <span className="flex items-center gap-2 text-[13px] font-semibold">
               <span className="h-2 w-2 rounded-full bg-brand shadow-[0_0_0_4px_rgb(var(--brand)/0.3)]" />
-              {c.unsaved}
+              {/* why the last Save was not kept: said here too, as Save may be far above or below */}
+              {why || c.unsaved}
             </span>
-            <button type="button" onClick={save} className="h-[38px] rounded-full bg-ink px-5 text-[13px] font-semibold text-onink transition hover:bg-deep">{c.save}</button>
+            <button type="button" onClick={() => void save()} className="h-[38px] rounded-full bg-ink px-5 text-[13px] font-semibold text-onink transition hover:bg-deep">{c.save}</button>
           </div>
         )}
       </main>

@@ -3,7 +3,9 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { useCatalog } from "./catalog";
-import { usePrefs } from "./Prefs";
+import { signedInAs } from "./demoSandbox";
+import { pageTab } from "./pageStorage";
+import { usePrefs, usePrefsReady } from "./Prefs";
 import { findTheme, leaveUnboughtTheme, themeAddress } from "./themes";
 
 /* On the merchant's home page (Dashboard.tsx): a store whose theme in use is a paid one it never bought (no purchase
@@ -16,67 +18,49 @@ const words = {
   ar: { back: (name: string) => `عاد متجرك إلى الثيم المجاني: لم يتم شراء ${name}.`, buy: "اشترِه", close: "إغلاق" },
 };
 
-/* the theme the store just left, kept for this tab until the note is closed or the page is left: a reload that brings the
-   server's copy right after (accounts.ts syncOnOpen) still shows it */
+/* the theme the store just left, kept for this tab until the note is closed or the page is left: a reload still shows it */
 const NOTE = "bastah-theme-back";
-/* the tab has the store as the server has it (accounts.ts SYNCED): the check waits for it, at most this many tries */
-const SYNCED = "bastah-synced";
-const TRIES = 10;
 
 const readNote = (): string => {
   try {
-    return sessionStorage.getItem(NOTE) ?? "";
+    return pageTab.getItem(NOTE) ?? "";
   } catch {
     return "";
   }
 };
 const writeNote = (id: string | null) => {
   try {
-    if (id) sessionStorage.setItem(NOTE, id);
-    else sessionStorage.removeItem(NOTE);
+    if (id) pageTab.setItem(NOTE, id);
+    else pageTab.removeItem(NOTE);
   } catch {
     /* storage blocked: the note shows on this page only */
   }
 };
-const synced = () => {
-  try {
-    return sessionStorage.getItem(SYNCED) === "1";
-  } catch {
-    return true;
-  }
-};
-
-/* once per page load: React may run the effect twice */
-let ran = false;
+/* once per page load and account: React may run the effect twice */
+let ran: string | null = null;
 
 export function ThemeAccessNotice() {
   const { lang } = usePrefs();
+  const langRead = usePrefsReady();
   /* the theme's name, also for a theme made in Diwan (the theme store's list) */
   useCatalog();
   const [left, setLeft] = useState("");
 
+  /* not before his language is read: his copy is named, and the free theme's words are written, in it */
   useEffect(() => {
+    if (!langRead) return;
     const before = readNote();
     if (before) setLeft(before);
-    if (ran) return;
-    ran = true;
-    let tries = 0;
-    let timer: number | undefined;
-    const check = () => {
-      if (!synced() && ++tries < TRIES) {
-        timer = window.setTimeout(check, 1000);
-        return;
-      }
-      void leaveUnboughtTheme(lang).then((id) => {
-        if (!id) return;
-        writeNote(id);
-        setLeft(id);
-      });
-    };
-    check();
-    return () => window.clearTimeout(timer);
+    const me = signedInAs() ?? "";
+    if (ran === me) return;
+    ran = me;
+    void leaveUnboughtTheme(lang).then((id) => {
+      if (!id) return;
+      writeNote(id);
+      setLeft(id);
+    });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [langRead]);
   /* leaving the page: said once */
   useEffect(() => () => writeNote(null), []);
 

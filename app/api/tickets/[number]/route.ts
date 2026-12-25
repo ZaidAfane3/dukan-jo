@@ -2,7 +2,7 @@ import { answer, readJson } from "@/server/auth";
 import { db } from "@/server/db";
 import { YIELD_CLOSE_REQUEST } from "@/server/closeRequest";
 import { ticketChanged } from "@/server/ticketEvents";
-import { addMessage, inTransaction, merchantRoute, merchantStatus, ticketNumber } from "@/server/tickets";
+import { addMessage, inTransaction, merchantActivitySql, merchantRoute, merchantStatus, ticketNumber } from "@/server/tickets";
 
 export const dynamic = "force-dynamic";
 
@@ -12,7 +12,7 @@ export const GET = merchantRoute(async (_req, me, ctx) => {
   if (!number) return answer({ result: "none" }, 404);
   const pool = await db();
   const { rows } = await pool.query(
-    `SELECT id, number, kind, category, subject, status, where_text, created_at, updated_at FROM tickets WHERE number = $1 AND account_id = $2`,
+    `SELECT id, number, kind, category, subject, status, where_text, created_at, ${merchantActivitySql("t")} AS updated_at FROM tickets t WHERE number = $1 AND account_id = $2`,
     [number, me.id],
   );
   const t = rows[0];

@@ -4,7 +4,7 @@
    happening. Idle it says its own words ("Save"); while the request is on its way a turning circle and "Saving" (and it
    can't be pressed again); when the server kept it a tick and "Saved"; when it did not a cross and "Try again"; when it
    never reached the server (no connection, the line dropped: connection.ts) a weak-signal icon and "Check connection"
-   (owner, 14 Dec), and pressing it again tries again. The page drives it (`state`, or useSaveState below) and it goes
+   (owner, 14 Dec), and pressing it again tries again. The page drives it (`state`, or saveState.ts useSaveState) and it goes
    back to its own words after a moment.
 
    Adapted from beui's Stateful Button (https://beui.dev/components/motion/button/stateful, source
@@ -15,24 +15,15 @@
    Arabic is never cut into letters (see `units`). */
 
 import { AnimatePresence, motion, useReducedMotion, type HTMLMotionProps, type Variants } from "framer-motion";
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import { connectionMisses, deviceOffline } from "./connection";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { usePrefs } from "./Prefs";
+import type { SaveState } from "./saveState";
 
-/* "offline": not kept because the save never reached the server (no connection), not because the server said no */
-export type SaveState = "idle" | "loading" | "success" | "error" | "offline";
-
-/* beui's motion tokens (lib/ease.ts): the press, the swap of the label and icons, and the quick exit */
+/* beui's motion tokens (lib/ease.ts): the swap of the label and icons, and the quick exit */
 const EASE_OUT = [0.16, 1, 0.3, 1] as const;
-const SPRING_PRESS = { type: "spring", stiffness: 500, damping: 30, mass: 0.6 } as const;
 const SPRING_SWAP = { type: "spring", stiffness: 460, damping: 30, mass: 0.55 } as const;
 const STAGGER = 0.025;
 const BLUR = "blur(6px)";
-
-/* how long "Saved" / "Try again" / "Check connection" stay before the button says its own words again */
-export const SAVE_RESULT_MS = 3000;
-/* a form that closes once saved (a dialog) shows "Saved" this long first, so the tick is seen */
-export const SAVED_CLOSE_MS = 900;
 
 const words = {
   en: { loading: "Saving", success: "Saved", error: "Try again", offline: "Check connection" },
@@ -228,24 +219,22 @@ export type StatefulButtonProps = Omit<HTMLMotionProps<"button">, "children"> & 
   offlineText?: ReactNode;
   /** An icon after the words, only while idle */
   icon?: ReactNode;
-  /** How far it shrinks while pressed. Default 0.97: enough to feel, not a squash. */
-  pressScale?: number;
 };
 
 /** A save button that shows the save happening. Give it the page's own button classes in `className`. */
-export function StatefulButton({ state = "idle", children, loadingText, successText, errorText, offlineText, icon, pressScale = 0.97, disabled, ...rest }: StatefulButtonProps) {
+export function StatefulButton({ state = "idle", children, loadingText, successText, errorText, offlineText, icon, disabled, ...rest }: StatefulButtonProps) {
   const { lang } = usePrefs();
-  const calm = useReducedMotion();
   const w = words[lang];
   const busy = state === "loading";
   const shown = state === "loading" ? (loadingText ?? w.loading) : state === "success" ? (successText ?? w.success) : state === "error" ? (errorText ?? w.error) : state === "offline" ? (offlineText ?? w.offline) : children;
   const key = typeof shown === "string" ? `${state}-${shown}` : state;
 
   return (
+    /* its press is every button's (components/PressFeel.tsx) */
     /* only the colour changes on hover (the page's classes): a hover scale would blur the words */
     /* data-save-state: a failed save ("Try again", "Check connection") turns the button red, whatever its colour was
        (owner, 14 Dec 2026: red, not black; app/globals.css [data-save-state]) */
-    <motion.button whileTap={calm || busy ? undefined : { scale: pressScale }} transition={SPRING_PRESS} disabled={disabled || busy} aria-busy={busy} data-save-state={state} {...rest}>
+    <motion.button disabled={disabled || busy} aria-busy={busy} data-save-state={state} {...rest}>
       <span aria-live="polite" className="relative inline-flex items-center justify-center overflow-hidden align-middle">
         <AnimatePresence initial={false}>
           {state === "loading" && (
@@ -276,63 +265,3 @@ export function StatefulButton({ state = "idle", children, loadingText, successT
   );
 }
 
-/** The state of one save button, for a page that sends the save itself:
-    `start()` as the request goes, `finish(ok)` when the server answered (or failed), and it goes back to idle after
-    SAVE_RESULT_MS. A failure shows "Check connection" instead of "Try again" when the device is offline or a request
-    could not reach the server since `start()` (connection.ts), so pages need not tell the two apart themselves. `run(job)` does both around a job that resolves true when the server kept it. `reset()` goes back to
-    idle at once (a form that closed, a check that stopped the save before anything was sent). `afterSaved(fn)`: a form
-    that closes once saved runs `fn` (its closing) after SAVED_CLOSE_MS, so "Saved" is seen first; never once the form
-    is gone. */
-export function useSaveState() {
-  const [state, setState] = useState<SaveState>("idle");
-  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const closing = useRef<ReturnType<typeof setTimeout> | null>(null);
-  /* connection.ts's count of requests that never reached the server, as it was when this save started */
-  const missesAtStart = useRef<number | null>(null);
-  const clear = () => {
-    if (timer.current) clearTimeout(timer.current);
-    timer.current = null;
-  };
-  useEffect(
-    () => () => {
-      clear();
-      if (closing.current) clearTimeout(closing.current);
-    },
-    [],
-  );
-  const start = useCallback(() => {
-    clear();
-    missesAtStart.current = connectionMisses();
-    setState("loading");
-  }, []);
-  const finish = useCallback((ok: boolean) => {
-    clear();
-    const since = missesAtStart.current;
-    missesAtStart.current = null;
-    const noConnection = !ok && (deviceOffline() || (since !== null && connectionMisses() > since));
-    setState(ok ? "success" : noConnection ? "offline" : "error");
-    timer.current = setTimeout(() => setState("idle"), SAVE_RESULT_MS);
-  }, []);
-  const reset = useCallback(() => {
-    clear();
-    setState("idle");
-  }, []);
-  const run = useCallback(
-    async (job: () => Promise<boolean>) => {
-      start();
-      let ok = false;
-      try {
-        ok = await job();
-      } finally {
-        finish(ok);
-      }
-      return ok;
-    },
-    [start, finish],
-  );
-  const afterSaved = useCallback((fn: () => void) => {
-    if (closing.current) clearTimeout(closing.current);
-    closing.current = setTimeout(fn, SAVED_CLOSE_MS);
-  }, []);
-  return { state, start, finish, reset, run, afterSaved };
-}

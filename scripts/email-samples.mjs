@@ -6,6 +6,7 @@
      plain-text copy;
    - emails/<name>.<lang>.html: each email on its own, to open in a browser;
    - bastah-email-*.png: the logo, the card's corner pieces and the receipt's paper, edges and watermark,
+     cart-email-basket.jpg: the cart reminder's picture,
      diwan-lockup-800.png: Diwan's logo on the emails to Diwan's team, and sample-*.jpg: the sample products' pictures, so the preview shows them without the live site (a real email loads
      them from Bastah's own address, server/emailLayout.ts EMAIL_BRAND_URL).
 
@@ -40,6 +41,7 @@ const S = {
   minutes: 10,
   /* server/emailVerify.ts maskEmail("ahmad.store@gmail.com") */
   masked: "ah••••••@gmail.com",
+  phone: "+962 79 000 0000",
   order: 1042,
   total: "48.75",
 };
@@ -73,15 +75,15 @@ const sampleOrder = (l) => ({
 const tr = (ar, en) => (l) => (l === "ar" ? ar : en);
 
 /* the same objects the senders build (the file each one copies is named on its line) */
-const dukkan = (words, extra = {}) => ({ ...words, ...extra });
+const mail = (words, extra = {}) => ({ ...words, ...extra });
 /* server/notify.ts sendToOwner: a merchant's notice */
-const notice = (words) => (l) => dukkan(words(l), { lang: l, help: "dashboard" });
+const notice = (words) => (l) => mail(words(l), { lang: l, help: "dashboard" });
 /* server/emailVerify.ts, server/staffSignin.ts, server/sendCode.ts: a code */
-const coded = (words) => (l) => dukkan(words(l), { lang: l, code: S.code });
-const plain = (words) => (l) => dukkan(words(l), { lang: l });
+const coded = (words) => (l) => mail(words(l), { lang: l, code: S.code });
+const plain = (words) => (l) => mail(words(l), { lang: l });
 /* server/emailVerify.ts and server/staffSignin.ts, server/staffNotice.ts: Diwan's team asks an owner for help */
-const staffCoded = (words) => (l) => dukkan(words(l), { lang: l, code: S.code, help: "staff" });
-const staffPlain = (words) => (l) => dukkan(words(l), { lang: l, help: "staff" });
+const staffCoded = (words) => (l) => mail(words(l), { lang: l, code: S.code, help: "staff" });
+const staffPlain = (words) => (l) => mail(words(l), { lang: l, help: "staff" });
 /* server/orderNotices.ts sendOrderNotice */
 const orderNotice = (step) => (l) => {
   const words = N.noticeWordsFor(step, null, l);
@@ -109,18 +111,27 @@ const EMAILS = [
   [MERCHANTS, "Password reset code", "A merchant forgot his password.", coded((l) => W.resetCodeEmail(l))],
   [MERCHANTS, "2-step turned off by Bastah", "Bastah's team turned off a merchant's 2-step sign-in.", notice((l) => W.twoStepOffEmail(l))],
   [MERCHANTS, "2-step turned off by the merchant", "The merchant turned off 2-step sign-in himself.", notice((l) => W.twoStepOffEmail(l, true))],
+  [MERCHANTS, "2-step turned on", "The merchant turned on 2-step sign-in: codes go to his email.", notice((l) => W.twoStepOnEmail(l))],
+  [MERCHANTS, "2-step turned on, by WhatsApp", "The same, with the codes sent on WhatsApp.", notice((l) => W.twoStepOnEmail(l, S.phone))],
+  /* ---- his plan ---- */
+  [MERCHANTS, "Free orders used", "A store with no plan got the last of its free orders.", notice((l) => W.freeUsedEmail(l, { orders: 5, days: 3 }))],
+  [MERCHANTS, "New orders paused, no plan chosen", "The days to choose a plan ended with none chosen.", notice((l) => W.freePausedEmail(l))],
+  [MERCHANTS, "Plan ending", "A plan's last paid day is near, each day from Diwan's warning days on.", notice((l) => W.planEndingEmail(l, { plan: "growth", days: 3, until: "2027-01-18", stops: "2027-01-22" }))],
+  [MERCHANTS, "Plan ended", "The last paid day passed and the store still takes orders.", notice((l) => W.planLateEmail(l, { plan: "growth", until: "2027-01-18", stops: "2027-01-22" }))],
+  [MERCHANTS, "New orders paused, plan not renewed", "The days after a plan's end are over and it was not renewed.", notice((l) => W.planPausedEmail(l, { plan: "growth" }))],
   /* ---- the store ---- */
   [MERCHANTS, "New order", "A customer orders (if New orders by email is on).", notice((l) => W.orderPlacedEmail(l, { number: S.order, total: S.total, count: 1, pay: "cash", fulfil: "delivery", order: sampleOrder(l) }))],
+  [MERCHANTS, "New order, paid by CliQ", "The same, while the CliQ payment is awaited.", notice((l) => W.orderPlacedEmail(l, { number: S.order, total: S.total, count: 1, pay: "cliq", fulfil: "delivery", order: { ...sampleOrder(l), pay: "cliq" } }))],
   [MERCHANTS, "Several new orders", "More orders within 5 minutes of the first: grouped in one email.", notice((l) => W.orderPlacedEmail(l, { number: S.order, total: S.total, count: 4, pay: "cliq" }))],
   [MERCHANTS, "A product ran out", "An order took the last piece (if Out of stock by email is on).", notice((l) => W.stockAlertEmail(l, { out: [{ id: 7, name: S.products[l][0] }], low: [] }))],
   [MERCHANTS, "A product is running low", "An order brought a product down to its warning number.", notice((l) => W.stockAlertEmail(l, { out: [], low: [{ id: 8, name: S.products[l][1], left: 3 }] }))],
   [MERCHANTS, "Several products low or out", "One order changed several products at once.", notice((l) => W.stockAlertEmail(l, { out: [{ id: 7, name: S.products[l][0] }], low: [{ id: 8, name: S.products[l][1], left: 3 }, { id: 9, name: S.products[l][2], left: 1 }] }))],
+  [MERCHANTS, "New return request", "A customer asked to return products of an order.", notice((l) => W.returnRequestedEmail(l, { number: S.order, name: S.customer[l], count: 2 }))],
+  [MERCHANTS, "Contact form message", "A visitor wrote from the store's contact form.", notice((l) => W.contactMessageEmail(l, { name: S.customer[l], email: "sa••••••@gmail.com", phone: S.phone, message: tr("مرحبًا، هل يتوفر عطر العود الملكي بحجم أكبر؟", "Hi, does Royal Oud come in a bigger size?")(l), reply: 41 }))],
   [MERCHANTS, "Delivery failed", "Bastah Ship could not deliver an order.", notice((l) => W.shipFailedEmail(l, { number: S.order, note: tr("لم يرد الزبون على الهاتف بعد ثلاث محاولات", "The customer didn't answer the phone after three tries")(l) }))],
   [MERCHANTS, "Support replied", "Bastah's support answered a ticket.", notice((l) => W.ticketRepliedEmail(l, { number: 318, subject: tr("مشكلة في رفع صور المنتجات", "Trouble uploading product photos")(l) }))],
   [MERCHANTS, "Document approved", "Bastah approved a document the merchant sent.", notice((l) => W.documentStatusEmail(l, { name: tr("السجل التجاري", "Commercial registration")(l), approved: true }))],
   [MERCHANTS, "Document not accepted", "Bastah did not accept a document.", notice((l) => W.documentStatusEmail(l, { name: tr("السجل التجاري", "Commercial registration")(l), approved: false, note: tr("الصورة غير واضحة، أرسل صورة أوضح.", "The photo is blurry; please send a clearer one.")(l) }))],
-  [MERCHANTS, "Commission payment confirmed", "Bastah confirmed the commission the merchant paid.", notice((l) => W.commissionConfirmedEmail(l, { amount: "12.75" }))],
-  [MERCHANTS, "Commission payment not confirmed", "Bastah could not confirm it.", notice((l) => W.commissionRejectedEmail(l, { reason: tr("لم نجد تحويلًا بهذا الرقم المرجعي في حسابنا", "We couldn't find a transfer with this reference in our account")(l) }))],
   [MERCHANTS, "Store suspended", "Bastah suspended the store.", notice((l) => W.shopSuspendedEmail(l, { reason: tr("طلبات متكررة لم تُسلَّم للزبائن", "Repeated orders not delivered to customers")(l) }))],
   [MERCHANTS, "Store reopened", "Bastah opened the store again.", notice((l) => W.shopReactivatedEmail(l))],
   /* server/merchantCampaigns.ts emailOf: the words are the team's, written in Diwan */
@@ -129,7 +140,7 @@ const EMAILS = [
     "Bastah's campaign to merchants",
     "Bastah's team sends a campaign from Diwan (the words below are only an example of theirs).",
     (l) => {
-      const foot = W.dukkanCampaignFoot(l);
+      const foot = W.bastahCampaignFoot(l);
       return {
         lang: l,
         subject: tr("استعد لموسم الأعياد", "Get ready for the holiday season")(l),
@@ -144,7 +155,6 @@ const EMAILS = [
       };
     },
   ],
-  [MERCHANTS, "Objection answered", "Bastah answered the merchant's objection to the commission.", notice((l) => W.objectionAnsweredEmail(l, { case: 27, result: "partly", orders: 3, back: "4.2" })), "Not sent yet: the merchant sees it in the bell only."],
   [MERCHANTS, "Announcement from Bastah", "Bastah's team posts an announcement in Diwan.", notice((l) => W.announcementEmail(l, { title: tr("صفحات متجرك صارت أسرع", "Your store's pages are faster")(l), body: tr("حسّنا طريقة تحميل الصور، فصارت صفحات المتاجر تفتح أسرع على الهاتف.\nلا تحتاج إلى فعل شيء.", "We improved how pictures load, so store pages open faster on phones.\nYou don't need to do anything.")(l) })), "Not sent yet: the merchant sees it in the bell only."],
 
   /* ---- a store's customers ---- */
@@ -152,6 +162,35 @@ const EMAILS = [
   [CUSTOMERS, "Order on its way", "The order goes out for delivery.", orderNotice("shipping")],
   [CUSTOMERS, "Order delivered", "The order was delivered.", orderNotice("delivered")],
   [CUSTOMERS, "Order refunded", "The merchant refunded the order (off unless the merchant turns it on).", orderNotice("refund")],
+  /* server/nextCodeEmails.ts sendCodeEmail */
+  [
+    CUSTOMERS,
+    "Next-order discount code",
+    "Half an hour after an order is delivered, when a next-order coupon runs.",
+    (l) => {
+      const w = W.nextCodeEmail(l);
+      const fill = (s) => N.fillNotice(s, { name: S.customer[l], order: W.orderNo(S.order), store: S.store[l] });
+      const frame = W.orderNoticeFrame(l, "delivered", sampleOrder(l));
+      const subject = fill(w.subject);
+      return { lang: l, subject, heading: frame.heading ?? subject, text: `${fill(w.body)}\n\n${W.nextCodeLine(l, "NEXT-7K2M", "2027-01-31")}`, receipt: frame.receipt, sender: S.store[l], contact: site(`/${S.slug}`), button: { label: frame.button, url: site(`/${S.slug}`) }, foot: { lang: l, text: frame.foot } };
+    },
+  ],
+  /* server/returns.ts returnMail and app/api/public/store/<link>/return/code */
+  ...[
+    ["Return request received", "The customer asked to return products.", "requested"],
+    ["Return accepted", "The merchant accepted the request, or opened it himself.", "accepted"],
+    ["Return refused", "The merchant refused the request, with a reason.", "refused"],
+    ["Return money given back", "The merchant marked the money as returned.", "refunded"],
+  ].map(([name, when, kind]) => [
+    CUSTOMERS,
+    name,
+    when,
+    (l) => {
+      const w = W.returnEmail(l, { kind, order: sampleOrder(l), lines: [{ i: 0, q: 1 }, { i: 1, q: 1 }], reason: tr("المنتج مفتوح ومستعمل", "The product was opened and used")(l), amount: kind === "refunded" ? 31.054 : null, pay: "cliq" });
+      return { lang: l, subject: w.subject, heading: w.heading, text: w.text, receipt: w.receipt, sender: S.store[l], contact: site(`/${S.slug}`), button: { label: w.button, url: site(`/${S.slug}`) }, foot: { lang: l, text: w.foot } };
+    },
+  ]),
+  [CUSTOMERS, "Return page code", "A customer without an account opens an order's return page.", coded((l) => W.returnCodeEmail(l, { store: S.store[l], number: S.order, minutes: S.minutes }))],
   /* server/invoiceEmails.ts sendInvoiceEmail: the button opens the invoice's page (a private link, app/invoice) */
   [
     CUSTOMERS,
@@ -169,8 +208,8 @@ const EMAILS = [
     "The store's automatic reminder of the cart a customer left (at most 3 per cart), with the cart's products.",
     (l) => {
       const items = sampleOrder(l).items.slice(0, 2);
-      const w = W.cartReminderEmail(l, { store: S.store[l], count: 3, products: S.products[l].slice(0, 2), url: site(`/${S.slug}?cart=sample`), items, max: 3 });
-      return { lang: l, subject: w.subject, heading: w.heading, text: w.text, receipt: w.receipt, details: w.details, button: w.button, sender: S.store[l], contact: site(`/${S.slug}`), foot: { lang: l, text: w.foot } };
+      const w = W.cartReminderEmail(l, { store: S.store[l], count: 3, products: S.products[l].slice(0, 2), url: site(`/${S.slug}?cart=sample`), items, code: "WINTER5", max: 3 });
+      return { lang: l, subject: w.subject, heading: w.heading, text: w.text, receipt: w.receipt, details: w.details, cart: w.cart, button: w.button, sender: S.store[l], contact: site(`/${S.slug}`), foot: { lang: l, text: w.foot } };
     },
   ],
   /* server/storeSignups.ts emailsOf */
@@ -224,14 +263,16 @@ const esc = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replac
 const slugOf = (s) => s.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
 
 fs.mkdirSync(path.join(OUT, "emails"), { recursive: true });
-for (const f of fs.readdirSync(path.join(ROOT, "public/brand")).filter((f) => f.startsWith("bastah-email-") && f.endsWith(".png")))
+for (const f of fs.readdirSync(path.join(ROOT, "public/brand")).filter((f) => (f.startsWith("bastah-email-") && f.endsWith(".png")) || f === "cart-email-basket.jpg"))
   fs.copyFileSync(path.join(ROOT, "public/brand", f), path.join(OUT, f));
 /* Diwan's logo, on the emails to Diwan's team (server/emailLayout.ts EMAIL_DIWAN_LOGO_URL) */
 fs.copyFileSync(path.join(ROOT, "public/diwan/png/diwan-lockup-800.png"), path.join(OUT, "diwan-lockup-800.png"));
 /* the sample products' pictures, next to index.html like the brand pictures */
+const PAY_PICTURES = Object.values(L.PAY_LOGOS).map((x) => x.url);
+for (const u of PAY_PICTURES) fs.copyFileSync(path.join(ROOT, "public/logos", path.basename(u)), path.join(OUT, path.basename(u)));
 for (const p of SAMPLE_PICTURES) fs.copyFileSync(path.join(ROOT, "public", p), path.join(OUT, `sample-${path.basename(p)}`));
 const local = (html, up) =>
-  SAMPLE_PICTURES.reduce((h, p) => h.split(site(p)).join(`${up}sample-${path.basename(p)}`), html.split(L.EMAIL_BRAND_URL).join(up).split(L.EMAIL_DIWAN_URL).join(up));
+  SAMPLE_PICTURES.reduce((h, p) => h.split(site(p)).join(`${up}sample-${path.basename(p)}`), PAY_PICTURES.reduce((h, u) => h.split(u).join(`${up}${path.basename(u)}`), html).split(L.EMAIL_BRAND_URL).join(up).split(L.EMAIL_DIWAN_URL).join(up));
 
 const data = EMAILS.map(([group, name, when, build, note]) => {
   const id = slugOf(name);

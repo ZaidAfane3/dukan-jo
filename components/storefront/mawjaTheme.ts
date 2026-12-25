@@ -60,7 +60,7 @@ export function mawjaConfig(lang: Lang, o: { samples: boolean; storeName?: strin
   const type = (t: Bi) => `cat:${lang === "ar" ? t.ar : t.en}`;
   const shop = bi("Shop now", "تسوّق الآن");
 
-  c.theme = { ...c.theme, primary: MAWJA_BLUE, background: "#ffffff", text: INK, titleColor: "#000000", radius: "md", font: "baloo", headingFont: "baloo", accent: MAWJA_BLUE, titleStyle: "bold", titleAlign: "start", hairlines: false, spacing: "normal", buttonShape: "soft", reveal: true, fx: ["buyStack", "whiteInk", "phoneMenu", "ownInk", "twoLineNames", "squareForms", "photoApart", "plainOffers", "bareIcons", "mawja"], sectionTitleSize: 30, buttonColor: MAWJA_BLUE, saleColor: RED };
+  c.theme = { ...c.theme, primary: MAWJA_BLUE, background: "#ffffff", text: INK, titleColor: "#000000", radius: "md", font: "baloo", headingFont: "baloo", accent: MAWJA_BLUE, titleStyle: "bold", titleAlign: "start", hairlines: false, spacing: "normal", buttonShape: "soft", reveal: true, fx: ["buyStack", "whiteInk", "phoneMenu", "ownInk", "twoLineNames", "squareForms", "photoApart", "plainOffers", "bareIcons", "mawja", "cartPick", "cartCards"], sectionTitleSize: 30, buttonColor: MAWJA_BLUE, saleColor: RED };
   c.texture = { pattern: "none", watermark: NONE };
   /* the sample store is written in both languages, so it has the language button; on a merchant's store it follows his own language */
   c.header = { ...c.header, showMenu: true, showSearch: true, showUser: true, showCart: true, showLanguage: S, ...(S ? { storeLanguage: "both" as const } : {}), sticky: true, overCover: false, background: "#ffffff", text: "#222222" };

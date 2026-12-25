@@ -6,58 +6,80 @@ import { memo, useCallback, useEffect, useMemo, useReducer, useRef, useState } f
 import { brandName } from "../content";
 import { onCategoryRenames } from "../categoryChanges";
 import { refreshCatalog, useCatalog } from "../catalog";
-import { demoActive, setOwnCopy, storageEventIs } from "../demoSandbox";
-import { adoptTheme, baseTheme, defaultTheme, findTheme, themeAddress, keepActiveLook, loadThemeState, markThemeInUse, notBought, previewProducts, refreshThemeAccess, renameTheme, saveDesignAsTheme, unboughtBase, withoutUnboughtLooks, type ThemeInfo } from "../themes";
+import { demoActive, setOwnCopy } from "../demoSandbox";
+import { pageLocal, pageTab } from "../pageStorage";
+import { adoptTheme, baseTheme, defaultTheme, findTheme, joinTried, keptBefore, themeAddress, loadThemeState, newThemeId, notBought, previewProducts, refreshThemeAccess, saveDesignAsTheme, themeInUse, tryOn, unboughtBase, withoutUnboughtLooks, type ThemeInfo } from "../themes";
 import { NewPageDialog, OpenPage, pageLinksNote } from "./PageLink";
-import { keptPageChanges, load as loadPages, loadSaved as loadSavedPages, pageChanges, savePages, saveSavedPages, setDesignerPages, withPageChanges, type InfoPage, type PageChanges } from "../InfoPages";
-import { LangSwitch, usePrefs } from "../Prefs";
+import type { InfoPage } from "../InfoPages";
+import { load as loadPages, loadSaved as loadSavedPages, savePages, setDesignerPages } from "../infoPagesStore";
+import { usePrefs } from "../Prefs";
 import { arabicUpdate, arabicView, markNeeds, NeedsTexts, needsTexts, oneSided, startingWords, TextLang, textsNow, TRANSLATE_WORDS } from "./translations";
 import { headerWithLanguage, storeOnlyLang } from "../storeEnglish";
-import { accountPhone, loadSetup, saveSetup, type SavedSetup } from "../setup";
+import { SAME_PRESS_MS } from "../sendChange";
+import { loadSetup } from "../setup";
 import { StorefrontTheme, type DesignView } from "../storefront/StorefrontTheme";
 import { dismissToast, toast, ToastHost } from "../dash/Toast";
+import { holdDesignerFiles } from "../storefront/mediaStore";
 import { DesignerSkeleton } from "../StoreSkeletons";
-import { DESIGN_NOW, DESIGN_NOW_PARAM, type DesignNow } from "../storefront/designNow";
+import { DESIGN_NOW, DESIGN_NOW_PARAM, STAFF_NOW, type DesignNow } from "../storefront/designNow";
 import { PhoneView } from "./PhoneView";
-import { keepLanguageOnly } from "../storefront/storeLanguageNow";
-import { clearTemplate, dropServerTemplate, loadConfig, loadTemplate, refreshTemplate, saveConfig, saveTemplate, sendTemplate, sendThemeDesign, designFrom, storeIsLive, templateReady, pendingDraftLanguage } from "../storefront/storage";
+import { dropServerTemplate, keepTemplateCopy, loadConfig, loadTemplate, openTemplate, saveTemplate, sendTemplate, sendThemeDesign, designFrom, storeIsLive, templateReady, pendingDraftLanguage, type StaffDesign, type StaffSave } from "../storefront/storage";
 import { defaultConfig, dropPageLinks, headingFamily, type BlockPage, type PicEdit, type SectionMove } from "../storefront/config";
-import { Canvas } from "./Canvas";
+import { Canvas, DeviceSwitch } from "./Canvas";
 import { HEX, input } from "./controls";
 import { dc } from "./copy";
 import { DraftLeaveDialog } from "./DraftLeaveDialog";
 import { ownDialogOpen } from "./ownDialog";
+import { setupEndStep } from "./setupEnd";
+import { countStep, cutCancelling, cutting, dropCut, handOf, onCutCancel, ownStep, watchPointer, type Steps } from "./hand";
+import { keptSteps, withKeptBackground } from "./heldVideo";
 /* loaded only when they are shown: a page being edited, the "report a problem" button after the page is up */
 const PageEditor = dynamic(() => import("./PageEditor").then((m) => m.PageEditor), { ssr: false });
 const BugReport = dynamic(() => import("./BugReport").then((m) => m.BugReport), { ssr: false });
 import { legibleOn } from "../storefront/footerColors";
 import { lightPage } from "../storefront/lightPage";
+import { byItem, drawnBlock } from "../storefront/moveKeys";
 import { designWithCategoryRenames } from "../storefront/categoryLinks";
-import { OptionsPanel, StorePagePanel, storePageList, storePageT, type StorePage, PageLookNow, PreviewProducts, HomeShopNow, SampleProducts, StoreColorNow, UsingTheme, TextColorNow, PagesPanel, ProductPicturePanel, TextsPanel, okEmail, okPhone, okSocial, type Draft, type Focus, type OptionsScreen, type Update } from "./panels";
-import { hasStoreContact, visibleLength } from "../safe";
+import { okEmail, okPhone, okSocial } from "./footerForms";
+import { StorePagePanel, storePageList, storePageT, type StorePage, TextsPanel } from "./pageWordForms";
+import { PageLookNow, PreviewProducts, HomeShopNow, SampleProducts, StoreColorNow, UsingTheme, TextColorNow, type Draft, type Focus, type Update } from "./panelParts";
+import { OptionsPanel, PagesPanel, ProductPicturePanel, type OptionsScreen } from "./panels";
+import { hasStoreContact, pageAccess, visibleLength } from "../safe";
 import { SellNeeds, useSellReady } from "../ReadyToSell";
 import { usePublicSettings } from "../platformPublic";
-import { loadMaintenance, MAINTENANCE_KEY, saveMaintenance } from "../maintenance";
-import { STORE_STATUS_EVENT } from "../StoreStatus";
+import { designMine, holdsBrowserFile, type DesignOp, type DraftBody } from "../store/design";
+import { same } from "../store/item";
+import type { Kinds } from "../store/kinds";
+import { kindNow, onItsWay, reload as reloadKinds, send, setItem, useKind, versionNow, type Outcome } from "../store/memory";
+import { STEP } from "../store/setup";
+import { dropOnceKept, dropUnsent, keepUnsent, unsentWork } from "../store/unsent";
+import { KindFailed, notKept } from "../store/words";
 import type { Design } from "../storefront/sections";
 
 /* What can stop a save. The last five live in the footer (its contact form, and its social accounts). */
 type Problem = "name" | "color" | "background" | "text" | "email" | "social" | "whatsapp" | "phone" | "contact";
 const footerProblem = { email: "email", whatsapp: "whatsapp", phone: "phone", contact: "phone" } as const;
-import { readProducts, saveProductFocus, StoreShownIn, type StoreProduct } from "../storefront/useStoreData";
+import { readProducts, StoreShownIn, useStoreLists, type StoreProduct } from "../storefront/useStoreData";
 import type { SectionConfig, StorefrontConfig } from "../storefront/config";
 import type { Lang } from "../content";
-import { shownMobile } from "../phone";
 import { withSetupFill } from "./setupFill";
-import { savedPhone } from "../safeAccount";
-import { keepPicture } from "../media";
+import { identityFromDraft, identityKeptHere, setupIdentity } from "./keptIdentity";
+import { changesOf, keptPages, onNewestPages, pagesFrom, pagesMade, pagesNow, withoutPages } from "./hisPages";
+import { keepOp, picturesReady, publishOp, workBody } from "./publish";
+import { inTurn, isSave, useWorkDraft, workToKeep } from "./workDraft";
+import { canSendPictures, sendNewPicture } from "../media";
 import { picturesIn, swapKnown } from "../mediaRules";
-import { keptInBrowser, tooBigToKeepMoving } from "./image";
-import { onServer } from "../merchantApi";
-import { onHandOver } from "../oneTab";
-import { DESIGN_CHANGED_ELSEWHERE, pictureSavesHeld, SAVE_REFUSED, sendNow, THEME_NOT_BOUGHT } from "../serverSync";
-import { SAVED_CLOSE_MS, StatefulButton, useSaveState } from "../StatefulButton";
+import { keptInBrowser, picturesReading, pictureWaitWords, tooBigToKeepMoving } from "./image";
+import { onHandOver, tabState } from "../oneTab";
+import { tellNote } from "../session";
+import { StatefulButton } from "../StatefulButton";
+import { useSending } from "../useSending";
 import { usePageTitle } from "../pageTitle";
+import { leaveAsking, leaveFirst, releaseLeave, useLeaveGuard } from "../leaveGuard";
+import { LeaveAsk } from "../LeaveAsk";
+import { askOnBack, onLeaveStep } from "../leaveStep";
+import { staffStorePage } from "../staffStore";
+import { NAME_MAX } from "../themes";
 
 /* The design as text for "is anything changed?": keys in one order, and what draws the same as nothing (a value taken away, an
    empty group of settings, words left empty in both languages) left out, so a value changed and then put back by hand is no change */
@@ -65,13 +87,18 @@ const isBlankWords = (o: Record<string, unknown>) => {
   const k = Object.keys(o);
   return k.length === 2 && o.en === "" && o.ar === "";
 };
+/* a cover whose one background is the store's color draws the same as one with none (left so by a cancelled new picture) */
+const isNoBackground = (x: unknown) => {
+  const b = Array.isArray(x) && x.length === 1 ? (x[0] as { kind?: string; color?: string; image?: string } | null) : null;
+  return b?.kind === "color" && !b.color && !b.image;
+};
 function sameAs(v: unknown): unknown {
   if (Array.isArray(v)) return v.map(sameAs);
   if (!v || typeof v !== "object") return v;
   const out: Record<string, unknown> = {};
   for (const k of Object.keys(v).sort()) {
     const x = sameAs((v as Record<string, unknown>)[k]);
-    if (x === undefined) continue;
+    if (x === undefined || (k === "backgrounds" && isNoBackground(x))) continue;
     if (x && typeof x === "object" && !Array.isArray(x) && (!Object.keys(x).length || isBlankWords(x as Record<string, unknown>))) continue;
     out[k] = x;
   }
@@ -95,7 +122,7 @@ const railIcons = {
   options: <svg {...ico}><path d="M12 3a9 9 0 1 0 0 18c1.100 0 1.500-.8 1.200-1.600-.4-1 .2-2 1.300-2H17a4 4 0 0 0 4-4c0-5-4-10.400-9-10.400Z" /><circle cx="7.500" cy="11" r="1" /><circle cx="10.500" cy="7" r="1" /><circle cx="15.500" cy="7.500" r="1" /></svg>,
   more: <svg {...ico}><circle cx="5" cy="12" r="1.200" /><circle cx="12" cy="12" r="1.200" /><circle cx="19" cy="12" r="1.200" /></svg>,
   eye: <svg {...ico}><path d="M2 12s3.500-6 10-6 10 6 10 6-3.500 6-10 6S2 12 2 12Z" /><circle cx="12" cy="12" r="2.500" /></svg>,
-  exit: <svg {...ico}><path d="M12 3v8M6.300 6.800a8 8 0 1 0 11.400 0" /></svg>,
+  back: <svg {...ico}><path d="M19 12H5M11 6l-6 6 6 6" /></svg>,
   chevron: <svg {...ico} className="h-4 w-4"><path d="m6 9 6 6 6-6" /></svg>,
   undo: <svg {...ico} className="h-4 w-4"><path d="M9 14 4 9l5-5M4 9h10.500a5.500 5.500 0 0 1 0 11H11" /></svg>,
   redo: <svg {...ico} className="h-4 w-4"><path d="m15 14 5-5-5-5M20 9H9.500a5.500 5.500 0 0 0 0 11H13" /></svg>,
@@ -117,9 +144,11 @@ const barText = {
     redo: "Redo (Ctrl+Shift+Z)",
     savedExcept: "Everything was saved except looks from themes you haven't bought",
     elsewhere: "Not saved: this store design was changed in another window or device after you opened it here. Your changes are still here.",
+    elsewhereStaff: "Not saved: another staff member changed this design after you opened it here. Your changes are still here.",
     loadNewest: "Load the newest design",
     keepMine: "Save mine over it",
     restored: "We brought back changes you didn't save. Your store still shows the saved design until you save.",
+    restoreShort: "Restore",
     restoredKeep: "Keep them",
     restoredDrop: "Throw them away",
   },
@@ -128,13 +157,24 @@ const barText = {
     redo: "إعادة (Ctrl+Shift+Z)",
     savedExcept: "حُفظ كل شيء، ما عدا أشكال الثيمات غير المشتراة",
     elsewhere: "لم يُحفظ: تغيّر تصميم المتجر من نافذة أو جهاز آخر بعد أن فتحته هنا. تعديلاتك ما زالت هنا.",
+    elsewhereStaff: "لم يُحفظ: غيّر أحد أعضاء الفريق هذا التصميم بعد أن فتحته هنا. تعديلاتك ما زالت هنا.",
     loadNewest: "اعرض أحدث تصميم",
     keepMine: "احفظ تصميمي فوقه",
     restored: "رجّعنا تعديلات لم تحفظها. متجرك يعرض التصميم المحفوظ حتى تحفظ.",
+    restoreShort: "استعادة",
     restoredKeep: "أبقِها",
     restoredDrop: "تجاهلها",
   },
 };
+
+/* ?theme= (a theme being tried) taken out of the address, with nothing loaded again */
+function dropThemeAddress() {
+  const q = new URLSearchParams(window.location.search);
+  if (!q.has("theme")) return;
+  q.delete("theme");
+  const rest = q.toString();
+  window.history.replaceState(window.history.state, "", `${window.location.pathname}${rest ? `?${rest}` : ""}${window.location.hash}`);
+}
 
 type Tab = "pages" | "identity" | "options" | "texts";
 
@@ -157,19 +197,7 @@ function changedPaths(a: unknown, b: unknown, path = "", out: { path: string; le
   out.push({ path, leaf: typeof a === "string" && typeof b === "string" ? "text" : typeof a === "number" && typeof b === "number" ? "number" : null });
   return out;
 }
-/** The place of the one picture that is new in this change (null: none, or more than one) */
-function changedPicture(a: unknown, b: unknown): string | null {
-  const at = (v: unknown, path: string) => path.split(".").slice(1).reduce<unknown>((x, k) => (x as Record<string, unknown> | undefined)?.[k], v);
-  const pics = changedPaths(a, b).filter((c) => /^data:image\//.test(String(at(b, c.path) ?? "")));
-  return pics.length === 1 ? pics[0].path : null;
-}
-const TASKS = 6; /* the store design task is the last one of the setup list */
 
-/* Work he left before it could be saved (the store name or a contact number was missing, or the store could not sell yet),
-   so the store does not go live with it; the designer opens on it next time, and a real save or "leave without saving"
-   clears it. A design the server did not keep because the store was not ready to sell is kept here too (serverSync.ts
-   keepRefusedDesign), without the store's name and contact: those come from the setup, as when the designer opens. */
-const DRAFT_KEY = "seen-design-draft";
 /* the page of the store the preview shows, for this tab only (sessionStorage): an info page's id, or one of the store's
    other pages (the page menu's: product, cart, category, search ...); neither is the home page */
 const VIEW_KEY = "seen-design-view";
@@ -177,7 +205,7 @@ const STORE_PAGES: readonly StorePage[] = ["product", "cart", "checkout", "thank
 type KeptView = { page: number | null; view: StorePage | null };
 function readView(): KeptView | null {
   try {
-    const v = JSON.parse(sessionStorage.getItem(VIEW_KEY) ?? "null") as Partial<KeptView> | null;
+    const v = JSON.parse(pageTab.getItem(VIEW_KEY) ?? "null") as Partial<KeptView> | null;
     if (!v || typeof v !== "object") return null;
     return {
       page: typeof v.page === "number" && Number.isFinite(v.page) ? v.page : null,
@@ -189,40 +217,16 @@ function readView(): KeptView | null {
 }
 function keepView(v: KeptView) {
   try {
-    if (v.page === null && v.view === null) sessionStorage.removeItem(VIEW_KEY);
-    else sessionStorage.setItem(VIEW_KEY, JSON.stringify(v));
+    if (v.page === null && v.view === null) pageTab.removeItem(VIEW_KEY);
+    else pageTab.setItem(VIEW_KEY, JSON.stringify(v));
   } catch {
     /* storage blocked: the designer opens on the home page */
   }
 }
-function loadDraft():(Omit<Draft, "identity"> & { identity?: Draft["identity"] }) | null {
-  try {
-    const d = JSON.parse(localStorage.getItem(DRAFT_KEY) ?? "null");
-    return d && typeof d === "object" && d.config && typeof d.config === "object" && (d.identity === undefined || (d.identity && typeof d.identity === "object")) ? d : null;
-  } catch {
-    return null;
-  }
-}
-/* Beside the design, every keep of the draft writes the setup's WhatsApp it was kept against (setupFill.ts
-   withSetupFill): a WhatsApp he removed stays removed when the draft opens again, and one changed in the setup since still
-   reaches it. The setup's own copy changes only with a real Save (the footer's then) or the setup's Service step. */
-const WA_BASE = "setupWhatsapp";
-const waBase = (setup: SavedSetup | null = loadSetup()) => ({ [WA_BASE]: setup?.whatsapp ?? "" });
-function keepDraft(d: Draft | null) {
-  try {
-    if (d) localStorage.setItem(DRAFT_KEY, JSON.stringify({ ...storedDraft(d), ...waBase() }));
-    else localStorage.removeItem(DRAFT_KEY);
-    return true;
-  } catch {
-    return false;
-  }
-}
-
-/* the store's name, description, colour and phone as the setup has them (the store name is only what he typed himself,
-   in setup or here, never his own name from signup) */
-function setupIdentity(s: SavedSetup | null): Draft["identity"] {
-  return { name: s?.name ?? "", description: s?.description ?? "", descriptionEn: s?.descriptionEn ?? "", color: s?.color ?? "#ae72ff", phone: shownMobile(s?.phone || (s?.whatsapp === undefined ? accountPhone() : "")) };
-}
+/* what the designer opens with, each of them the store's (never in staff work on the starter template or a Diwan theme) */
+const OPENS_WITH = ["setup", "design", "draft", "pages", "themes"] as const;
+/* his unsaved work of this browser (store/unsent.ts) */
+const HERE = "design";
 
 function initial(): Draft {
   const s = loadSetup();
@@ -230,140 +234,26 @@ function initial(): Draft {
   const made = loadConfig();
   const lang = pendingDraftLanguage();
   const config = lang ? { ...made, header: headerWithLanguage(made.header, lang) } : made;
-  /* what the setup gave fills the design, until the design has its own (setupFill.ts: the WhatsApp number) */
-  return { config: withSetupFill(config, s), identity: setupIdentity(s) };
+  /* what the setup gave fills the design, until the design has its own (setupFill.ts: the WhatsApp number). A look of a
+     theme he has not bought is never in his design (an older save, or one picked before they were hidden). */
+  return { config: withoutUnboughtLooks(withSetupFill(config, s)), identity: setupIdentity(s) };
 }
 
-/* A store not live yet: Store identity as its draft keeps it, with `base`, the setup's values it was kept against (see
-   keepWork) */
-type KeptIdentity = Draft["identity"] & { base?: Draft["identity"] };
-const IDENTITY_FIELDS = ["name", "description", "descriptionEn", "color", "phone"] as const;
-
-/* Which Store identity fields the setup can take as they are: only what the designer's own Save accepts (firstProblem):
-   a name of 2 letters or more, a colour that is a colour, a phone that is a Jordan number (or none), and the store still
-   reachable by phone or WhatsApp with the setup's WhatsApp (the setup keeps its own until the real Save) */
-function setupTakes(id: Draft["identity"], s: SavedSetup): Record<(typeof IDENTITY_FIELDS)[number], boolean> {
-  return {
-    name: visibleLength(id.name) >= 2,
-    description: true,
-    descriptionEn: true,
-    color: HEX.test(id.color),
-    phone: okPhone(id.phone) && hasStoreContact(id.phone, s.whatsapp ?? ""),
-  };
+/* a kept draft as the designer opens it, on the setup as it is now (`d`): its name, colour and contact are the setup's, but
+   for a field that waits in the draft (keptIdentity.ts), and its WhatsApp too (setupFill.ts) */
+function fromBody(b: DraftBody, d: Draft): Draft {
+  const pages = keptPages(b.pages);
+  return { config: withSetupFill(lightPage(withoutUnboughtLooks(designFrom(b.config))), loadSetup(), b.setupWhatsapp), identity: identityFromDraft(b.identity, d.identity), ...(pages ? { pages } : {}), ...(b.theme ? { theme: b.theme } : {}) };
 }
 
-/* Keeps his work as the draft. A store not live yet has its name, description, colour and phone in the setup, which the
-   setup page changes too: what he changed in Store identity here goes to the setup (only what differs from it, and only
-   what passes the Save's checks, setupTakes), so the setup never gets a cleared name or half a phone number while its
-   step still counts as done. The draft keeps Store identity with the setup's values it was kept against (`base`): on
-   reopening, a field comes back from the draft only while the setup still has that value, so an older draft never
-   brings back a name or colour over one set in the setup since, and the first real Save never writes that older one
-   back. A live store's draft keeps them with the design, unsaved until its Save. */
-function keepWork(d: Draft): boolean {
-  const s = storeIsLive() ? null : loadSetup();
-  if (!s) return keepDraft(d);
-  const was = setupIdentity(s);
-  const id = d.identity;
-  const ok = setupTakes(id, s);
-  const next: SavedSetup = {
-    ...s,
-    ...(id.name !== was.name && ok.name ? { name: id.name.trim() } : {}),
-    ...(id.description !== was.description && ok.description ? { description: id.description.trim() } : {}),
-    ...((id.descriptionEn ?? "") !== was.descriptionEn && ok.descriptionEn ? { descriptionEn: (id.descriptionEn ?? "").trim() } : {}),
-    ...(id.color !== was.color && ok.color ? { color: id.color } : {}),
-    ...(id.phone !== was.phone && ok.phone ? { phone: savedPhone(id.phone) } : {}),
-  };
-  if (next.name !== s.name || next.description !== s.description || (next.descriptionEn ?? "") !== (s.descriptionEn ?? "") || next.color !== s.color || next.phone !== s.phone) saveSetup(next);
-  try {
-    const identity: KeptIdentity = { ...id, base: setupIdentity(next) };
-    localStorage.setItem(DRAFT_KEY, JSON.stringify({ config: d.config, identity, ...(d.pages ? { pageChanges: changesOf(d.pages) } : {}), ...waBase(next) }));
-    return true;
-  } catch {
-    return false;
-  }
-}
-
-/* Store identity when the draft of a store not live yet opens: the setup's, except a field the draft kept against the
-   value the setup still has (a name too short or a phone number not finished that the setup could not take, keepWork) */
-function identityFromDraft(kept: KeptIdentity | undefined, setup: Draft["identity"]): Draft["identity"] {
-  const base = kept?.base;
-  if (!kept || !base || typeof base !== "object") return setup;
-  const out = { ...setup };
-  for (const f of IDENTITY_FIELDS) if (typeof kept[f] === "string" && base[f] === setup[f]) out[f] = kept[f];
-  return out;
-}
-
-/* Store identity without what the draft keeps beside it (`base`) */
-const plainIdentity = (k: KeptIdentity): Draft["identity"] => ({ name: k.name, description: k.description, descriptionEn: k.descriptionEn ?? "", color: k.color, phone: k.phone });
-
-/* The draft without its unsaved pages (they were just saved, or he is leaving them) */
-function withoutPages(d: Draft): Draft {
-  if (!d.pages) return d;
-  const { pages: _gone, ...rest } = d;
-  return rest;
-}
-/* His pages in the draft are the saved pages with his changes on top. The saved pages they were made from are remembered
-   by the list (so Undo and Redo keep theirs): what he changed is told from what the Info pages dashboard changed since,
-   and only his changes are kept and saved, on top of the pages saved then (a page added or changed there since stays). */
-const pagesFrom = new WeakMap<InfoPage[], InfoPage[]>();
-/* a list of his pages made from the draft `d`'s (or from the saved pages, when it has none yet) */
-function pagesMade(d: Draft, list: InfoPage[]): InfoPage[] {
-  pagesFrom.set(list, (d.pages && pagesFrom.get(d.pages)) || loadSavedPages());
-  return list;
-}
-/* his changes in a list of his pages (the pages it was made from not known: no page counts as deleted, so a page added
-   since is never taken away) */
-function changesOf(pages: InfoPage[]): PageChanges {
-  const from = pagesFrom.get(pages);
-  return from ? pageChanges(pages, from) : pageChanges(pages, loadSavedPages(), false);
-}
-/* his pages on top of the pages saved now (for the Save and the preview) */
-const pagesNow = (pages: InfoPage[]): InfoPage[] => withPageChanges(loadSavedPages(), changesOf(pages));
-/* the draft as this browser keeps it: his changes to the pages, never a whole copy of them */
-function storedDraft(d: Draft) {
-  if (!d.pages) return d;
-  const { pages, ...rest } = d;
-  return { ...rest, pageChanges: changesOf(pages) };
-}
-/* The unsaved pages a kept draft brings back: his changes (checked like the saved pages, safeDesign.ts) on top of the
-   pages saved now. An older draft kept the whole list: the pages in it that differ from the saved ones count as his
-   changes, and none as deleted (a page added since it was kept stays). */
-function keptPages(left: { pages?: unknown; pageChanges?: unknown }): InfoPage[] | undefined {
-  const saved = loadSavedPages();
-  const changes = keptPageChanges(left, saved);
-  if (!changes) return undefined;
-  const list = withPageChanges(saved, changes);
-  if (JSON.stringify(list) === JSON.stringify(saved)) return undefined;
-  pagesFrom.set(list, saved);
-  return list;
-}
-
-/* "Leave without saving": the draft goes back to the one he last saved. A store not live yet keeps the Store identity its
-   draft has (with the setup values it was kept against, keepWork) rather than this page's copy, which has none. His
-   pages stay as that draft keeps them (his changes, with the pages he deleted): `d` is a copy read back from text, whose
-   pages no longer know the saved pages they were made from, so a deleted page would come back. */
-function keepSavedDraft(d: Draft | null) {
-  const stored = d ? (loadDraft() as (ReturnType<typeof loadDraft> & { pageChanges?: unknown; pages?: unknown; [WA_BASE]?: unknown }) | null) : null;
-  const left = d && !storeIsLive() && loadSetup() ? stored : null;
-  const next = d && left?.identity ? { ...d, identity: left.identity } : d;
-  /* the WhatsApp of the setup that draft was kept against stays its own (setupFill.ts) */
-  const base = typeof stored?.[WA_BASE] === "string" ? { [WA_BASE]: stored[WA_BASE] } : waBase();
-  if (!next?.pages || !stored || (stored.pageChanges === undefined && stored.pages === undefined)) {
-    if (!next) return keepDraft(null);
-    try {
-      localStorage.setItem(DRAFT_KEY, JSON.stringify({ ...storedDraft(next), ...base }));
-      return true;
-    } catch {
-      return false;
-    }
-  }
-  const { pages: _pages, ...rest } = next;
-  try {
-    localStorage.setItem(DRAFT_KEY, JSON.stringify({ ...rest, ...(stored.pageChanges !== undefined ? { pageChanges: stored.pageChanges } : { pages: stored.pages }), ...base }));
-    return true;
-  } catch {
-    return false;
-  }
+/* the work he left unsaved: what this browser kept when it could not go (`here`), else the draft's `work` */
+function leftWork(): { body: DraftBody | null; here: boolean } {
+  const work = kindNow("draft")?.work ?? null;
+  const found = unsentWork(HERE, [work]);
+  const here = found?.value as DraftBody | null | undefined;
+  if (here) return { body: here.config ? here : null, here: true };
+  /* (null: he threw that work away, and the server has not heard of it: see dropWork) */
+  return { body: found && found.v === versionNow("draft") ? null : work, here: false };
 }
 
 export function Designer() {
@@ -391,7 +281,23 @@ export function Designer() {
   /* `el`: the box the last step was typed in (typing on in the same box stays that step, even when its first letter also
      made what it is written in, such as the first change to a page's text) */
   /* `at`: when the last step was typed (typing again after a pause starts a step of its own) */
-  const hist = useRef<{ past: Draft[]; future: Draft[]; key: string | null; tick: boolean; el?: EventTarget | null; at?: number; /* the picture the last step changed */ pic?: string | null }>({ past: [], future: [], key: null, tick: false });
+  /* `hand`: the drag or the cut of a picture it was part of, all of it one step (hand.ts) */
+  const hist = useRef<Steps<Draft>>({ past: [], future: [], key: null, tick: false });
+  useEffect(() => watchPointer(window), []);
+  /* the background files its Undo steps can bring back stay in this browser while it is open */
+  useEffect(() => holdDesignerFiles(), []);
+  /* a cut of a picture he cancelled leaves no step behind */
+  useEffect(
+    () =>
+      onCutCancel((hand) => {
+        const cur = draftRef.current;
+        const was = cur && dropCut(hist.current, cur, hand, (a, b) => designText(a) === designText(b));
+        if (!was) return;
+        draftRef.current = was;
+        setDraft(was);
+      }),
+    [],
+  );
   /* Each edit of a box is its own Undo step: leaving the box ends the step it was typing (a number box changed, left, then
      changed again was one step, so one Undo took back both) */
   useEffect(() => {
@@ -404,7 +310,13 @@ export function Designer() {
   }, []);
   /* The last change was typing a text: the preview follows a moment later instead of on every key (see Preview) */
   const [typing, setTyping] = useState(false);
-  const [saved, setSaved] = useState("");
+  const [saved, keepSaved] = useState("");
+  /* `saved` is work this page let go of with it kept (workDraft.ts workToKeep) */
+  const savedIsLeft = useRef(false);
+  const setSaved = (text: string) => {
+    savedIsLeft.current = false;
+    keepSaved(text);
+  };
   const [tab, setTab] = useState<Tab>("pages");
   /* asks the design options to open one of its screens (a new n each time it is asked; null when a rail button was pressed) */
   const [optionsAsk, setOptionsAsk] = useState<{ screen: OptionsScreen; n: number } | null>(null);
@@ -413,7 +325,7 @@ export function Designer() {
   const [panelW, setPanelW] = useState(PANEL_W);
   useEffect(() => {
     try {
-      const saved = Number(localStorage.getItem(PANEL_KEY));
+      const saved = Number(pageLocal.getItem(PANEL_KEY));
       if (saved) setPanelW(Math.min(PANEL_MAX, Math.max(PANEL_MIN, saved)));
     } catch {
       /* storage blocked: the usual width */
@@ -423,7 +335,7 @@ export function Designer() {
     const next = Math.round(Math.min(PANEL_MAX, Math.max(PANEL_MIN, w)));
     setPanelW(next);
     try {
-      localStorage.setItem(PANEL_KEY, String(next));
+      pageLocal.setItem(PANEL_KEY, String(next));
     } catch {
       /* storage blocked: it lasts for this visit */
     }
@@ -521,28 +433,35 @@ export function Designer() {
   const showCartPage = useCallback(() => { setOpenedPage(null); setSysView((v) => (v === "cart" || v === "checkout" || v === "thanks" ? v : "cart")); }, []);
   /* The page asked about in the trash question of the page menu */
   const [delAsk, setDelAsk] = useState<number | null>(null);
+  /* what this page opens with (OPENS_WITH; never in staff work) */
+  const mine = !staffStorePage();
+  const savedPages = useKind("pages", mine);
   /* The page open in the designer, with its elements */
   const draftPages = draft?.pages;
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const pageRec = useMemo(() => (openedPage === null ? null : loadPages().find((p) => p.id === openedPage) ?? null), [openedPage, pagesVersion, draftPages]);
-  /* the draft's pages changed (an edit, undo, redo): the page list, the link lists and the preview read them again */
-  const pagesSeen = useRef(draftPages);
+  /* the draft's pages changed (an edit, undo, redo), or the saved ones came or changed: the page list, the link lists and
+     the preview read them again */
+  const pagesSeen = useRef([draftPages, savedPages.value]);
   useEffect(() => {
-    if (pagesSeen.current === draftPages) return;
-    pagesSeen.current = draftPages;
+    const now = [draftPages, savedPages.value];
+    if (now.every((x, i) => x === pagesSeen.current[i])) return;
+    pagesSeen.current = now;
     setPagesVersion((v) => v + 1);
     window.dispatchEvent(new Event("storage"));
-  }, [draftPages]);
+  }, [draftPages, savedPages.value]);
   /* A click in the preview on the header, the footer or the product cards edits the whole store, even while a page is open */
   const [pagePanel, setPagePanel] = useState(true);
   useEffect(() => {
     setEditingRaw(null);
     setPagePanel(true);
   }, [openedPage, sysView]);
-  /* If the page open in the designer is gone (deleted from the menu or from the dashboard), go back to the home page */
+  /* If the page open in the designer is gone (deleted from the menu or from the dashboard), go back to the home page (not
+     before the pages are here: a page opened again after a reload stays) */
+  const isHere = draft !== null;
   useEffect(() => {
-    if (openedPage !== null && !loadPages().some((p) => p.id === openedPage)) setOpenedPage(null);
-  }, [openedPage, pagesVersion]);
+    if (isHere && openedPage !== null && !loadPages().some((p) => p.id === openedPage)) setOpenedPage(null);
+  }, [isHere, openedPage, pagesVersion]);
   /* The page shown in the preview is kept for this tab (VIEW_KEY), so the designer opens on it again after a reload or
      after signing in again (accounts.ts sends a signed-out tab to sign in and back here), never back on the home page */
   const viewRead = useRef(false);
@@ -570,103 +489,91 @@ export function Designer() {
   const [usingTheme, setUsingTheme] = useState("");
   /* read again whenever the design on screen becomes the store's own once more (see "Load the newest design") */
   const showThemeInUse = useCallback(() => {
+    /* the starter template or a Diwan theme: not the theme of the merchant signed in here */
+    if (staffStorePage()) return setUsingTheme(defaultTheme.id);
     const s = loadThemeState();
-    const id = s.active;
+    const id = themeInUse(s);
     setActiveTheme(s.names?.[id] || s.custom.find((c) => c.id === id)?.name || findTheme(id)?.name[lang] || "");
     setUsingTheme(baseTheme(id));
   }, [lang]);
-  useEffect(showThemeInUse, [showThemeInUse]);
+  const design = useKind("design", mine);
+  const reads = [useKind("setup", mine).state, design.state, useKind("draft", mine).state, savedPages.state, useKind("themes", mine).state];
+  const read = reads.includes("failed") ? "failed" : reads.includes("loading") ? "loading" : "ready";
+  useEffect(showThemeInUse, [showThemeInUse, read]);
   const [sample, setSample] = useState(false);
-  /* whether the store has products of its own (read again when the dashboard changes them in another tab) */
-  const [hasOwnProducts, setHasOwnProducts] = useState(true);
-  useEffect(() => {
-    const read = () => setHasOwnProducts(readProducts().length > 0);
-    read();
-    window.addEventListener("storage", read);
-    return () => window.removeEventListener("storage", read);
-  }, []);
+  /* whether the store has products of its own (it has, while they are not known) */
+  const ownProducts = useStoreLists().products;
+  const hasOwnProducts = !staffStorePage() && (ownProducts.state !== "ready" || ownProducts.shown.some((p) => !p.deletedAt));
   /* /design?template=1: the admin edits the starter template, the default design that every new store begins with */
   const [templateMode, setTemplateMode] = useState(false);
   /* the server did not keep the last save of the starter template */
   const [templateErr, setTemplateErr] = useState(false);
+  /* the starter template or Diwan theme: the version the work here started from, the newer one another staff member
+     saved meanwhile (the bar lets him choose, as `elsewhere` does for a store), and the saves on their way, one after
+     another so each names the version the one before it made */
+  const staffVersion = useRef<string | undefined>(undefined);
+  const [staffNewer, setStaffNewer] = useState<StaffDesign | null>(null);
+  const staffSending = useRef<{ n: number; last: Promise<boolean> }>({ n: 0, last: Promise.resolve(true) });
+  const sendStaff = (send: () => Promise<StaffSave>): Promise<boolean> => {
+    const q = staffSending.current;
+    q.n++;
+    return (q.last = q.last.then(send).then((r) => {
+      q.n--;
+      if (r.ok) staffVersion.current = r.version;
+      else if (r.newer) {
+        const { config, version } = r.newer;
+        setStaffNewer(r.newer);
+        /* compared with what is saved now, so his work counts as not saved */
+        keepSaved((s0) => (s0 ? JSON.stringify({ ...(JSON.parse(s0) as Draft), config }) : s0));
+        if (!catalogTheme) keepTemplateCopy(version ? config : null);
+      }
+      return r.ok;
+    }));
+  };
   /* a store with no design of its own opens once this page has the server's starter template (see the effect below) */
   const [templateFresh, setTemplateFresh] = useState(false);
+  const [settled, setSettled] = useState(0);
   /* /design?catalog=<id>: staff edit the design of a theme made in Diwan (the theme store's list). It works like the
      starter template (templateMode), but it is saved to that theme on the server. */
-  const [catalogTheme, setCatalogTheme] = useState<{ id: string; name: string } | null>(null);
+  const [catalogTheme, setCatalogTheme] = useState<{ id: string; name: { en: string; ar: string } } | null>(null);
   const [exiting, setExiting] = useState(false);
+  /* the Save on its way */
+  const sending = useRef<Promise<boolean> | null>(null);
   const [, setShowErrors] = useState(false);
   const [attn, setAttn] = useState<{ id: Problem; tab: Tab; n: number } | null>(null);
   const [flash, setFlash] = useState<"saved" | "savedExcept" | "errors" | "full" | "demo" | "theme" | "themeFail" | "empty" | null>(null);
   /* the top bar's Save shows the design reaching the server (StatefulButton.tsx) */
-  const saving = useSaveState();
+  const saving = useSending();
+  const savingNow = useRef(false);
+  savingNow.current = saving.state === "loading";
   /* the More menu's "Save as a theme" box: its Save shows the theme reaching the server, and the box closes once it says
-     "Saved"; `themeKept`: the theme already kept from this box (its id and the name it was kept with), so Save again
-     (after "Try again") only sends it again, renaming it first when he changed the name since (as My themes' namingKept) */
-  const themeSave = useSaveState();
-  const themeKept = useRef<{ id: string; title: string } | null>(null);
+     "Saved"; `themeId`: the theme this box makes, the same for each press (themes.ts saveDesignAsTheme) */
+  const themeSave = useSending();
+  const themeId = useRef("");
+  /* a name he typed there is not lost by closing the box, the menu or the page (leaveGuard.ts) */
+  const leaveName = useLeaveGuard(themeName !== null && themeName !== t.themeDefaultName && themeSave.state !== "success" && themeSave.state !== "loading");
   /* whether customers can see the store yet (it opens with its first save) */
-  const [isOpen, setIsOpen] = useState(false);
-  useEffect(() => setIsOpen(storeIsLive()), []);
-  /* the work counted as saved is his draft, not a design on the store: a store not live yet keeps its saves there
-     (saveAsDraft below) and opens on it next time, so "Leave without saving" goes back to that draft, never deletes it */
-  const draftBase = useRef(false);
+  const isOpen = !!design.value.config;
   /* saved but closed: the bar says so, not "Published". "ready": the setup's end left it closed and it was never opened
      (he opens it on his home page); "paused": he took it offline himself (the account menu's switch makes it live again) */
-  const [closed, setClosed] = useState<"ready" | "paused" | null>(null);
-  useEffect(() => {
-    const read = () => {
-      const m = loadMaintenance();
-      setClosed(!m.on ? null : m.ready ? "ready" : "paused");
-    };
-    read();
-    const onStorage = (e: StorageEvent) => (!e.key || storageEventIs(e, MAINTENANCE_KEY)) && read();
-    window.addEventListener(STORE_STATUS_EVENT, read);
-    window.addEventListener("storage", onStorage);
-    return () => {
-      window.removeEventListener(STORE_STATUS_EVENT, read);
-      window.removeEventListener("storage", onStorage);
-    };
-  }, []);
+  const { value: pause, state: pauseRead } = useKind("pause");
+  const closed = !pause.on ? null : pause.ready ? "ready" : "paused";
   /* Diwan's switch: whether the first save opens the store by itself (off: it stays closed until he opens it) */
   const autoOpen = usePublicSettings().setup_auto_open.on;
-  /* The server did not keep the save that opened the store (it can't sell yet, app/api/store PUT "not-ready"): this
-     browser no longer has the design (serverSync.ts takes the server's copy back, and keeps the design as the draft), so
-     the store is not live here either, the bar says what is missing, and once it can sell, Save opens it with this design */
-  useEffect(() => {
-    const again = (e: Event) => {
-      const key = e instanceof StorageEvent ? e.key : null;
-      if (e.type === SAVE_REFUSED || key === null || storageEventIs(e, "seen-storefront")) setIsOpen(storeIsLive());
-    };
-    window.addEventListener("storage", again);
-    window.addEventListener(SAVE_REFUSED, again);
-    return () => {
-      window.removeEventListener("storage", again);
-      window.removeEventListener(SAVE_REFUSED, again);
-    };
-  }, []);
   /* His save of the design was not kept: the design was saved from another window or device since this page opened it
-     (serverSync.ts DESIGN_CHANGED_ELSEWHERE, QA EDGE-035). The store keeps that newer design, and this browser has it
-     now; his work stays on screen, counted as not saved (and kept as the draft, should he leave), and the bar says so
+     (QA EDGE-035). The store keeps that newer design; his work stays on screen, counted as not saved, and the bar says so
      and lets him choose: load the newest design (Undo brings his back), or save his own over it on purpose. */
-  const [elsewhere, setElsewhere] = useState(false);
-  /* A live store's designer opened on changes he left unsaved last time (the draft, loadDraft): the bar says so, so they
-     never go live with his next Save by accident. Holds the saved design that "Throw them away" goes back to. */
+  /* "work": not the saved design changed, but the work kept unsaved (another device has the designer open) */
+  const [elsewhere, setElsewhere] = useState<"saved" | "work" | null>(null);
+  /* The designer opened on changes he left unsaved last time (the draft's `work`, or what this browser kept): the bar says
+     so, so they never go live with his next Save by accident. Holds the saved design that "Throw them away" goes back to. */
   const [restored, setRestored] = useState<Draft | null>(null);
-  useEffect(() => {
-    const on = (e: Event) => {
-      /* the starter template or a Diwan theme is not the store's design: the general note says it */
-      if (templateMode) return;
-      e.preventDefault();
-      const newest = initial();
-      newest.config = withoutUnboughtLooks(newest.config);
-      setSaved(JSON.stringify(newest));
-      setFlash(null);
-      setElsewhere(true);
-    };
-    window.addEventListener(DESIGN_CHANGED_ELSEWHERE, on);
-    return () => window.removeEventListener(DESIGN_CHANGED_ELSEWHERE, on);
-  }, [templateMode]);
+  /* what his work here was made from: the versions of the design and of the draft, which every change of them names, and the
+     setup as his typing in Store identity started from it */
+  const madeFrom = useRef<{ design: string; draft: string; setup: Kinds["setup"] | null }>({ design: "", draft: "", setup: null });
+  const nowOnNewest = () => {
+    madeFrom.current = { design: versionNow("design"), draft: versionNow("draft"), setup: kindNow("setup") };
+  };
   /* whether the store can sell (safeOrder readyToSell): the first save, which opens the store, waits until it can */
   /* his own courier counts once Bastah approved its proof, as the server checks it (useSellReady proof) */
   const sell = useSellReady({ designSaving: true, proof: true });
@@ -686,10 +593,20 @@ export function Designer() {
     }, 60);
   /* /design?theme=... opens the designer with a theme from the theme store loaded and ready to edit (kept only if he saves) */
   const [trying, setTrying] = useState<ThemeInfo | null>(null);
+  /* Saved, that theme is the store's own: ?theme= leaves the address, or a reload would put the theme as it first came
+     over his saved work. Once the extra step of the Back question below is gone (it takes its address with it). */
+  const [tryKept, setTryKept] = useState(false);
   /* The theme that was being tried in a step of the undo list that "Load the newest design" left behind (null: none was).
      The newest design is not the tried theme, so it is no longer tried; Undo back to his try-out tries that theme again,
-     so its Save still names it (markThemeInUse) and still checks that it was bought. */
+     so its Save still names it and still checks that it was bought. */
   const triedIn = useRef(new WeakMap<Draft, ThemeInfo | null>());
+  /* the tried theme that was saved already: the design it took the place of is kept once (themes.ts keptBefore) */
+  const triedSaved = useRef("");
+  /* he had left work unsaved when he opened a theme to try: it is not shown while he tries it, and the try-out is kept
+     nowhere, or it would take its place. It is there again once he lets go of the try-out, however he leaves. */
+  const earlier = useRef(false);
+  /* the pictures that got their address while a Save was on its way (whileSaving) */
+  const savesOnWay = useRef(new Set<Map<string, string>>());
   /* The picture editor: the product whose picture was clicked in the preview (null: closed), and the points chosen for the sample products */
   const [pic, setPic] = useState<{ id: number; name: string; image: string; focus: { x: number; y: number } } | null>(null);
   const [focusOverrides, setFocusOverrides] = useState<Record<number, { x: number; y: number }>>({});
@@ -715,16 +632,19 @@ export function Designer() {
     /* A store with no design of its own starts from the starter template, which this browser only has a copy of (maybe
        none yet on this device, or an older one): it opens once the server's template is here, so the design he sees and
        then saves is the one Bastah's staff set (storage.ts templateReady). */
+    if (draftRef.current || (!template && read !== "ready")) return;
+    /* what he left (or dropped) here a moment ago is still on its way: opened before it, his next work would count as
+       changed elsewhere */
+    const onWay = template ? null : (onItsWay("draft") ?? onItsWay("design"));
+    if (onWay) return void onWay.then(() => setSettled((n) => n + 1));
     if (!template && !ro && !templateFresh && !storeIsLive()) {
       void templateReady().then(() => setTemplateFresh(true));
       return;
     }
+    if (!template) nowOnNewest();
     setReadOnly(ro);
-    const d = initial();
-    /* a look of a theme he has not bought is never in his design (an older save, or one picked before they were hidden) */
-    if (!template) d.config = withoutUnboughtLooks(d.config);
+    const d: Draft = template ? { config: loadTemplate() ?? defaultConfig, identity: setupIdentity(null) } : initial();
     const baseline = JSON.stringify(d);
-    if (template) d.config = loadTemplate() ?? defaultConfig;
     const themeId = !ro && !template ? q.get("theme") : null;
     const found = findTheme(themeId);
     /* A theme made in Diwan is only known once the theme store's list is here. On a first visit (no copy in this browser
@@ -737,7 +657,7 @@ export function Designer() {
 
     function begin(tryTheme: ThemeInfo | null) {
       /* The theme's look on his store: his contact details, socials and pages stay (see adoptTheme) */
-      if (tryTheme) d.config = adoptTheme(d.config, tryTheme.build(lang, { samples: true, storeName: d.identity.name }), undefined, false);
+      if (tryTheme) d.config = tryOn(d.config, tryTheme, lang, d.identity.name);
       setTrying(tryTheme);
       setTemplateMode(template);
       /* Without his own products the template would look empty, so it is shown with sample products */
@@ -753,45 +673,55 @@ export function Designer() {
             const j = r?.ok ? await r.json().catch(() => null) : null;
             if (!j || j.result !== "ok") return window.location.replace("/diwan/themes");
             d.config = j.design ? designFrom(j.design) : defaultConfig;
-            setCatalogTheme({ id: catalog, name: (lang === "ar" ? j.name?.ar : j.name?.en) || j.name?.en || j.name?.ar || catalog });
+            staffVersion.current = j.version;
+            setCatalogTheme({ id: catalog, name: { en: j.name?.en || j.name?.ar || catalog, ar: j.name?.ar || j.name?.en || catalog } });
           } else {
             if (!me.staff.settings) return window.location.replace("/diwan");
-            await refreshTemplate(true);
-            d.config = loadTemplate() ?? defaultConfig;
+            const now = await openTemplate();
+            d.config = now.config;
+            staffVersion.current = now.version;
           }
           setDraft(d);
           setSaved(JSON.stringify(d));
         })();
         return;
       }
-      /* the unfinished work he left last time comes back, still unsaved (the store keeps what was saved before). A store
-         not live yet has no design of its own to compare with: its draft is what he saved (Save as draft, a theme put on
-         in My themes), so it opens as saved, and the first real Save puts it on the store. */
-      const left = !ro && !tryTheme ? loadDraft() : null;
-      if (left) {
-        /* a store not live yet: its name, colour and contact come from the setup (see keepWork), never from an older
-           draft; only a field the setup could not take comes back, while the setup still has what it was kept against */
-        const own = storeIsLive() || !loadSetup();
-        const pagesLeft = keptPages(left as { pages?: unknown; pageChanges?: unknown });
-        /* the setup's values fill the draft as they fill a new design (setupFill.ts): a draft made outside the designer
-           from the store's design (the setup's language step, a theme put on in My themes) never had them */
-        const back: Draft = { config: withSetupFill(lightPage(withoutUnboughtLooks(left.config)), loadSetup(), (left as { [WA_BASE]?: unknown })[WA_BASE]), identity: own ? (left.identity ? plainIdentity(left.identity) : d.identity) : identityFromDraft(left.identity, d.identity), ...(pagesLeft ? { pages: pagesLeft } : {}) };
-        draftBase.current = !storeIsLive();
+      /* A store not live yet has no design of its own: the draft it keeps is what he saved (Save as draft, a theme put on in
+         My themes), so it opens as saved, and the first real Save puts it on the store. The unfinished work he left last
+         time comes back over it, still unsaved: what this browser kept when it could not go, else the draft's `work`. */
+      const kept = kindNow("draft")?.kept;
+      const base = kept && !storeIsLive() && !tryTheme ? fromBody(kept, d) : d;
+      const { body: left, here } = ro ? { body: null, here: false } : leftWork();
+      /* (the draft of a store not live yet, kept before 24 Dec 2026, reads as unsaved work too: store/design.ts; and what
+         he left trying this same theme is not work left before it) */
+      const tried = !!tryTheme && left?.theme === tryTheme.id && loadThemeState().active !== tryTheme.id;
+      if (tryTheme) earlier.current = !!left && !tried && (storeIsLive() || !same(left, kept));
+      const back = !tryTheme && left ? fromBody(left, base) : null;
+      if (back && designText(back) !== designText(base)) {
+        if (!here) workKept.isKept(designText(back));
         setDraft(back);
-        setSaved(JSON.stringify(draftBase.current ? back : d));
-        if (!draftBase.current && designText(back) !== designText(d)) setRestored(d);
+        setSaved(JSON.stringify(base));
+        setRestored(base);
+        return;
+      }
+      if (base !== d) {
+        setDraft(base);
+        setSaved(JSON.stringify(base));
         return;
       }
       setDraft(d);
       setSaved(tryTheme ? baseline : JSON.stringify(d));
     }
-    /* runs again once, when a store with no design of its own has the server's starter template */
+    /* runs again when what it opens with has come, and when a store with no design of its own has the server's starter template */
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [templateFresh]);
+  }, [templateFresh, read === "ready", settled]);
 
   /* Kept from one render to the next: the whole design is turned into text only when it changes */
   const savedText = useMemo(() => (saved ? designText(JSON.parse(saved)) : ""), [saved]);
-  const dirty = useMemo(() => draft !== null && designText(draft) !== savedText, [draft, savedText]);
+  /* a Save had no answer: his store may show it, so also with his changes taken back something is not saved until one is
+     answered (Save stays pressable, and leaving asks) */
+  const [saveOwed, setSaveOwed] = useState(false);
+  const dirty = useMemo(() => draft !== null && (saveOwed || designText(draft) !== savedText), [draft, savedText, saveOwed]);
   /* the brought-back changes were saved (or undone by hand): the bar about them is done, and never comes back with a later edit */
   /* (not before the design is here: the first look, with no design yet, would take back the bar as it is put up) */
   useEffect(() => {
@@ -808,20 +738,24 @@ export function Designer() {
     if (!draft || readOnly) return;
     const text = JSON.stringify(draft);
     if (!text.includes("data:image/")) return;
-    const server = onServer();
+    const server = canSendPictures();
     const found = picturesIn(text).filter((u) => server || tooBigToKeepMoving(u));
     if (!found.length) return;
     let alive = true;
     const t = setTimeout(async () => {
-      if (pictureSavesHeld()) return;
+      if (cutting()) return;
       const map = new Map<string, string>();
       for (const u of found) {
-        const sent = server ? await keepPicture(u, "design") : u;
+        const r = server ? await sendNewPicture(u, "design") : null;
+        if (r && "problem" in r && (r.problem === "day" || r.problem === "full")) tellNote(`media-${r.problem}`);
+        const sent = r && "url" in r ? r.url : u;
         const url = sent === u ? await keptInBrowser(u, { type: "image/webp" }) : sent;
         if (url !== u) map.set(u, url);
       }
       /* changed meanwhile: the next look starts again (the pictures already sent are not sent twice) */
       if (!alive || !map.size || !draftRef.current) return;
+      /* (a Save on its way was sent with the picture itself) */
+      for (const s of savesOnWay.current) map.forEach((url, u) => s.set(u, url));
       const swap = <T,>(v: T): T => swapKnown(v, map);
       /* a step keeps the theme that was tried in it (see triedIn) */
       const step = (d: Draft): Draft => {
@@ -833,11 +767,12 @@ export function Designer() {
         return n;
       };
       const next = step(draftRef.current);
+      leftIsStillKept(next);
       draftRef.current = next;
       hist.current.past = hist.current.past.map(step);
       hist.current.future = hist.current.future.map(step);
       setDraft(next);
-      setSaved((s0) => (s0 ? JSON.stringify(swap(JSON.parse(s0))) : s0));
+      keepSaved((s0) => (s0 ? JSON.stringify(swap(JSON.parse(s0))) : s0));
     }, 1_500);
     return () => {
       alive = false;
@@ -846,7 +781,7 @@ export function Designer() {
   }, [draft, readOnly]);
 
   /* His categories window (on the Products page, maybe in another tab) renamed or deleted categories: the design's copies
-     here take the same renames as the saved ones did (ProductCategories.tsx applyCategoryChanges): his draft with all he
+     here take the same renames as the saved ones did (storefront/categoryLinks.ts designWithCategoryRenames): his draft with all he
      typed, each Undo and Redo step, the saved design it is compared with and the one "Throw them away" goes back to. So
      the next Save never brings an old name back (a tab of products showing all, a link to a category leading nowhere),
      and nothing is saved for it. The starter template and a Diwan theme are not his store's: they keep theirs. */
@@ -868,13 +803,42 @@ export function Designer() {
       hist.current.past = hist.current.past.map(step);
       hist.current.future = hist.current.future.map(step);
       if (next !== cur) {
+        leftIsStillKept(next);
         draftRef.current = next;
         setDraft(next);
       }
-      setSaved((s0) => (s0 ? JSON.stringify(designWithCategoryRenames(JSON.parse(s0) as Draft, r)) : s0));
+      keepSaved((s0) => (s0 ? JSON.stringify(designWithCategoryRenames(JSON.parse(s0) as Draft, r)) : s0));
       setRestored((x) => (x ? designWithCategoryRenames(x, r) : x));
+      /* the saved ones took them too: his work is made from those now */
+      void reloadKinds(["design", "draft", "pages"]).then(nowOnNewest);
     });
   }, [templateMode]);
+
+  /* The page background he saved is another one now: his plan has no background video, so the server kept the store's own in
+     its place, or its file has an address on the server. The design here takes it too, with his other changes as they are,
+     in the Undo and Redo steps, the saved design it is compared with and the one "Throw them away" goes back to. */
+  const swapBackground = (video: Draft["config"]["pageBackground"], kept: Draft["config"]["pageBackground"]) => {
+    const cur = draftRef.current;
+    if (!cur) return;
+    /* a step keeps the theme tried in it (triedIn) */
+    const step = (x: Draft): Draft => {
+      const n = withKeptBackground(x, video, kept);
+      if (n !== x && triedIn.current.has(x)) triedIn.current.set(n, triedIn.current.get(x) ?? null);
+      return n;
+    };
+    const h = hist.current;
+    const next = keptSteps({ past: h.past, cur, future: h.future }, step, (a, b) => !triedIn.current.has(a) && designText(a) === designText(b));
+    h.past = next.past;
+    h.future = next.future;
+    h.key = null;
+    h.el = null;
+    h.hand = 0;
+    if (next.cur !== cur) {
+      draftRef.current = next.cur;
+      setDraft(next.cur);
+    }
+    setRestored((x) => (x ? withKeptBackground(x, video, kept) : x));
+  };
 
   /* Texts written in one language only (changed since the designer opened, or before: his words in one language, the sample
      words of the design the store started from in the other): the other language still shows the old words */
@@ -931,6 +895,7 @@ export function Designer() {
     (redo ? h.past : h.future).push(cur);
     h.key = null;
     h.el = null;
+    h.hand = 0;
     draftRef.current = target;
     setTyping(false);
     setDraft(target);
@@ -959,13 +924,85 @@ export function Designer() {
     return () => window.removeEventListener("keydown", onKey);
   }, []);
 
-  /* Another tab takes over this account's Bastah (oneTab.ts): the unsaved work is kept as the draft the designer opens
-     on there, so nothing is lost and this tab's own warning about leaving no longer applies */
+  /* His work here in this browser, at once (store/unsent.ts), and on the server a moment after each edit: the designer opens
+     on it next time, here or on another device. Never a theme he only looked at, nor one tried over work that waits
+     (earlier), and not in the tour. */
+  const work = (d: Draft): Parameters<typeof workBody>[0] => ({ draft: trying ? { ...d, theme: trying.id } : d, saw: madeFrom.current.setup, ...(d.pages ? { pages: changesOf(d.pages) } : {}) });
+  const keepHere = (d: Draft): boolean => {
+    const { identity: _identity, ...body } = workBody(work(d));
+    const value: DraftBody = { ...body, identity: identityKeptHere(madeFrom.current.setup, d.identity) };
+    return keepUnsent(HERE, madeFrom.current.draft, value);
+  };
+  const his = !!draft && !templateMode && !readOnly;
+  const waits = !!trying && earlier.current;
+  const edited = !trying || (hist.current.past.length > 0 && !waits);
+  const [sendInTurn] = useState(() => inTurn((op) => send([op], { mine: designMine(op), ...(isSave(op) ? { wait: 90_000 } : {}) })));
+  /* a change whose answer had not come was kept: what he does now is made from it */
+  const keptAfterAll = (op: DesignOp) => {
+    if (isSave(op)) {
+      nowOnNewest();
+      if (op.theme) triedSaved.current = op.theme;
+    } else madeFrom.current.draft = versionNow("draft");
+  };
+  const keepWork = async (): Promise<Outcome> => {
+    const d = draftRef.current;
+    if (!d) return { result: "refused" };
+    /* a file only this browser has yet: it goes with his Save */
+    if (holdsBrowserFile(d.config) && canSendPictures()) return keepHere(d) ? { result: "ok", data: {} } : { result: "refused" };
+    const kept = dropOnceKept(HERE);
+    await onItsWay("draft");
+    const r = await sendInTurn(() => ({ op: "work", kind: "draft", id: "work", v: madeFrom.current.draft, on: madeFrom.current.design, body: workBody(work(d)) }), keptAfterAll);
+    if (r.result === "ok") {
+      madeFrom.current.draft = versionNow("draft");
+      kept();
+    } else keepHere(d);
+    return r;
+  };
+  /* nothing differs any more (he took his changes back, or threw them away): nothing is left unsaved. Until the server has
+     heard so, this browser remembers it (null), or the designer would open on them again. */
+  const dropWork = () => {
+    /* (what is kept is not the try-out's: earlier) */
+    if (trying && earlier.current) return;
+    dropUnsent(HERE);
+    if (!kindNow("draft")?.work && !onItsWay("draft")) return;
+    keepUnsent(HERE, madeFrom.current.draft, null);
+    const heard = dropOnceKept(HERE);
+    void sendInTurn(() => ({ op: "drop", kind: "draft", id: "work" }), keptAfterAll).then((r) => {
+      if (r.result !== "ok") return;
+      madeFrom.current.draft = versionNow("draft");
+      heard();
+    });
+  };
+  /* he lets go of his work here with it kept */
+  const leftKept = (d: Draft) => {
+    workKept.isKept(designText(d));
+    setSaved(JSON.stringify(d));
+    setSaveOwed(false);
+    savedIsLeft.current = true;
+  };
+  /* that work with a picture's address, or a category's new name, in it (nothing of his): not kept again from here, where
+     another tab may work on it by now */
+  const leftIsStillKept = (d: Draft) => {
+    if (savedIsLeft.current && !dirtyNow.current) workKept.isKept(designText(d));
+  };
+  const workKept = useWorkDraft(
+    his && !elsewhere && edited && draft ? workToKeep(dirty, designText(draft), savedIsLeft.current) : null,
+    /* (nor in a tab another one took the place of: that one works on the design now) */
+    () => cutting() || picturesReading() || saving.state === "loading" || tabState() === "inactive",
+    async () => {
+      if (!dirtyNow.current && !savedIsLeft.current) return dropWork();
+      if ((await keepWork()).result === "changed") await changedElsewhere("work");
+    },
+  );
+  /* Another tab takes over this account's Bastah (oneTab.ts): his unsaved work is kept in this browser and the designer
+     there opens on it, so nothing is lost and this tab's own warning about leaving no longer applies */
   useEffect(() => onHandOver(() => {
-    if (dirty && draft && !readOnly && keepWork(draft)) setSaved(JSON.stringify(draft));
-  }), [dirty, draft, readOnly]);
+    /* the starter template or a Diwan theme is never kept as the merchant's own draft */
+    if (dirty && draft && his && edited && keepHere(draft)) leftKept(draft);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }), [dirty, draft, his, edited]);
 
-  /* The Preview button's tab (app/store/StorePreview.tsx, /preview?draft=1) shows the design as it is here now, his
+  /* The tab Preview opens (in the ⋯ menu; app/(merchant)/store/StorePreview.tsx, /preview?draft=1) shows the design as it is here now, his
      unsaved changes too (owner's rule: Preview shows what he sees in the designer; nothing goes live before Save): that
      tab reads it from this window, which opened it, once as it opens. Nothing is saved or sent for it. */
   const designNow = useRef<DesignNow | null>(null);
@@ -994,27 +1031,52 @@ export function Designer() {
   }, [dirty]);
   /* The browser's Back button moves inside the site without closing the page, so the question above is never asked: with
      unsaved changes, one extra step of this same page is put in the history, and Back takes only that step and asks
-     the leave question instead (QA: leaving the designer lost the uploaded logo and other changes without a warning) */
+     the leave question instead, as every form of the dashboard does (leaveStep.ts; QA: leaving the designer lost the uploaded logo and other changes without a warning) */
   const leavingPage = useRef(false);
+  /* where leaving goes: his dashboard; from the starter template or a Diwan theme, the Diwan page it was opened from */
+  const home = catalogTheme ? "/diwan/themes" : templateMode ? "/diwan/settings" : "/dashboard";
+  const homeNow = useRef(home);
+  homeNow.current = home;
+  /* the page before this one, when it is the browser's Back that asks (null: a button of the designer, leaveTo) */
+  const goBack = useRef<(() => void) | null>(null);
+  const dirtyNow = useRef(dirty);
   useEffect(() => {
-    if (!dirty) return;
-    const here = window.location.href;
-    const guard = () => window.history.pushState({ ...(window.history.state ?? {}), dkDesignGuard: true }, "", here);
-    if (!window.history.state?.dkDesignGuard) guard();
-    const onPop = () => {
-      if (window.location.href !== here) return;
-      guard();
-      leaveTo.current = "/dashboard";
-      setExiting(true);
-    };
-    window.addEventListener("popstate", onPop);
-    return () => {
-      window.removeEventListener("popstate", onPop);
-      /* saved (nothing to ask any more): the extra step goes, so Back leaves at once again */
-      if (!leavingPage.current && window.history.state?.dkDesignGuard && window.location.href === here) window.history.back();
-    };
+    dirtyNow.current = dirty;
   }, [dirty]);
-
+  const namingNow = useRef(false);
+  useEffect(() => {
+    namingNow.current = moreMenu && themeName !== null;
+  }, [moreMenu, themeName]);
+  /* the setup's end waiting to come up (save below): dropped when he leaves the designer, also while the save is on its way */
+  const hereNow = useRef(false);
+  const setupEndTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  useEffect(() => {
+    hereNow.current = true;
+    return () => {
+      hereNow.current = false;
+      clearTimeout(setupEndTimer.current);
+      dismissToast("designer-save");
+    };
+  }, []);
+  useEffect(() => {
+    /* saved, or typed back: LeaveAsk takes the extra step away, once */
+    if (!dirty) return;
+    return askOnBack({
+      held: () => dirtyNow.current,
+      ask: (then) => {
+        goBack.current = then;
+        leaveTo.current = homeNow.current;
+        setExiting(true);
+      },
+      home: () => router.push(homeNow.current),
+    });
+  }, [dirty, router]);
+  useEffect(() => {
+    if (!tryKept || dirty) return;
+    if (!onLeaveStep()) return dropThemeAddress();
+    window.addEventListener("popstate", dropThemeAddress, { once: true });
+    return () => window.removeEventListener("popstate", dropThemeAddress);
+  }, [tryKept, dirty]);
   /* The leave question keeps the keyboard inside it: it starts on "keep editing", Escape closes it, and Tab goes round its buttons.
      When it closes, the exit button gets the keyboard back. */
   const exitDialog = useRef<HTMLDivElement>(null);
@@ -1040,6 +1102,10 @@ export function Designer() {
       exitBtn.current?.focus();
     };
   }, [exiting]);
+  /* the Save on its way was kept meanwhile: nothing to ask any more (as leaveGuard.ts does) */
+  useEffect(() => {
+    if (!dirty && !leavingPage.current) setExiting(false);
+  }, [dirty]);
 
   /* An element just added is shown in the preview: it scrolls down to it (see Canvas) */
   const [reveal, setReveal] = useState<{ id: string; n: number } | null>(null);
@@ -1047,17 +1113,19 @@ export function Designer() {
   /* Menus close on an outside click or Escape. */
   useEffect(() => {
     if (!pagesMenu && !moreMenu) return;
-    const onDown = (e: MouseEvent) => {
-      if (!bar.current?.contains(e.target as Node)) {
-        setPagesMenu(false);
+    const close = () => {
+      if (leaveAsking() || ownDialogOpen(document)) return;
+      setPagesMenu(false);
+      leaveName(() => {
         setMoreMenu(false);
-      }
+        setThemeName(null);
+      });
+    };
+    const onDown = (e: MouseEvent) => {
+      if (!bar.current?.contains(e.target as Node)) close();
     };
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        setPagesMenu(false);
-        setMoreMenu(false);
-      }
+      if (e.key === "Escape") close();
     };
     document.addEventListener("mousedown", onDown);
     document.addEventListener("keydown", onKey);
@@ -1065,7 +1133,7 @@ export function Designer() {
       document.removeEventListener("mousedown", onDown);
       document.removeEventListener("keydown", onKey);
     };
-  }, [pagesMenu, moreMenu]);
+  }, [pagesMenu, moreMenu, leaveName]);
 
   /* The panel and the preview share one idea of "what is being edited". */
   const setEditing = (id: string | null) => {
@@ -1145,7 +1213,7 @@ export function Designer() {
   }, [readOnly, ready, t.demoBlocked, t.demoNoUpload]);
 
   /* "Save and see it in the theme store" under a look of a theme he has not bought: his design is saved, then that theme opens */
-  const saveRef = useRef<() => boolean>(() => false);
+  const saveRef = useRef<() => Promise<boolean>>(async () => false);
   const acts = useRef<Acts>({ select: () => {}, selectProduct: () => {}, moveBit: () => {}, editPic: () => {}, reorderChips: () => {}, openPage: () => {}, openProduct: () => {}, sampleProducts: () => {} });
   /* A form of the footer is open in the side panel (its contact, social or licenses forms too): on a phone the preview zooms in on the footer */
   const [footerForm, setFooterForm] = useState(false);
@@ -1153,7 +1221,7 @@ export function Designer() {
     const box = panelBox.current;
     if (!box || !panelOpen) return setFooterForm(false);
     const names = [t.rows.footerSettings, t.rows.service, t.rows.social, t.rows.certificate];
-    /* the title at the top of an open form (see SubShell in panels.tsx) */
+    /* the title at the top of an open form (see SubShell in panelParts.tsx) */
     const check = () => setFooterForm(names.includes(box.querySelector(":scope > div > div:first-child p.font-bold")?.textContent ?? ""));
     check();
     const watcher = new MutationObserver(check);
@@ -1162,9 +1230,13 @@ export function Designer() {
   }, [panelOpen, ready, t]);
   useEffect(() => {
     const go = (e: Event) => {
-      if (!saveRef.current()) return;
-      leavingPage.current = true;
-      router.push((e as CustomEvent<string>).detail);
+      if (staffStorePage()) return;
+      void saveRef.current().then((ok) => {
+        if (!ok) return;
+        leavingPage.current = true;
+        releaseLeave();
+        router.push((e as CustomEvent<string>).detail);
+      });
     };
     window.addEventListener("dk-save-go", go);
     return () => window.removeEventListener("dk-save-go", go);
@@ -1183,10 +1255,32 @@ export function Designer() {
   const titleNowD = draft ? legibleOn(draft.config.theme.titleColor || textNowD, pageBgNow, textNowD) : textNowD;
   const accentNowD = draft?.config.theme.accent || primaryNow;
   /* the size of the blocks' titles, where a block has none of its own */
-  const titleStyleD = draft?.config.theme.titleStyle;
-  const titleSizeD = draft?.config.theme.sectionTitleSize ?? (titleStyleD === "light" ? 34 : titleStyleD === "pop" || titleStyleD === "ornament" ? 44 : 24);
-  const pageLook = useMemo(() => ({ bg: pageBgNow, primary: primaryNow, text: textNowD, title: titleNowD, accent: accentNowD, titleSize: titleSizeD }), [pageBgNow, primaryNow, textNowD, titleNowD, accentNowD, titleSizeD]);
+  const pageLook = useMemo(() => ({ bg: pageBgNow, primary: primaryNow, text: textNowD, title: titleNowD, accent: accentNowD }), [pageBgNow, primaryNow, textNowD, titleNowD, accentNowD]);
 
+  /* a point he moved, sent a moment after the last move, and at once when he goes; not kept, it is back where it was */
+  const focusWaits = useRef<{ id: number; f: { x: number; y: number }; timer: ReturnType<typeof setTimeout> } | null>(null);
+  const sendFocus = useRef(async (_leaving?: boolean) => {});
+  sendFocus.current = async (leaving = false) => {
+    const w = focusWaits.current;
+    if (!w) return;
+    clearTimeout(w.timer);
+    focusWaits.current = null;
+    const saw = kindNow("products")?.find((p) => p.id === w.id);
+    if (!saw) return;
+    const r = await setItem("products", saw, { ...saw, focus: w.f }, { leaving, show: (now) => now.map((p) => (p.id === w.id ? { ...p, focus: w.f } : p)) });
+    if (r.result === "ok") return;
+    toast({ key: "designer-focus", title: notKept[lang][r.result], tone: "bad" });
+    setPic((p) => (p?.id === w.id ? { ...p, focus: saw.focus ?? { x: 50, y: 50 } } : p));
+  };
+  useEffect(() => {
+    const leaves = () => void sendFocus.current(true);
+    window.addEventListener("pagehide", leaves);
+    return () => {
+      window.removeEventListener("pagehide", leaves);
+      void sendFocus.current();
+    };
+  }, []);
+  if (!draft && read === "failed") return <div className="grid min-h-screen place-items-center bg-white px-5 text-center"><KindFailed lang={lang} kinds={OPENS_WITH} /></div>;
   if (!draft) return <DesignerSkeleton />;
 
   /* The language notes' button puts the whole designer in the other language (where those texts are written). A press by
@@ -1226,13 +1320,10 @@ export function Designer() {
     const made = fn(cur);
     if (made === cur) return;
     const h = hist.current;
-    /* a picture just put in, and every cut of it while he crops (ImageCropper onLive), are one step: Undo gives the picture
-       that was there before, never one of the cuts in between */
-    const pic = changedPicture(cur, made);
-    const cutting = pic !== null && pic === h.pic && pictureSavesHeld();
-    h.pic = pic;
     /* What changed: typing (or a slider) in fields gives their paths; a click, a toggle or a list that grew or shrank gives none */
     const changed = changedPaths(cur, made);
+    /* nothing at all (a block that is not there, a picture put back where it was): no step, and Redo stays */
+    if (!changed.length) return;
     const typed = typeof window !== "undefined" && window.event?.type === "input" && changed.length > 0 && changed.every((c) => c.leaf !== null);
     const key = typed ? changed.map((c) => c.path).join("|") : null;
     const el = typeof window !== "undefined" && window.event?.type === "input" ? window.event.target : null;
@@ -1243,17 +1334,8 @@ export function Designer() {
     const marked = markNeeds(cur.config, made.config, answered.current);
     const next = marked === made.config ? made : { ...made, config: marked };
     /* typing on after a pause of a few seconds in the same box is a new edit: a step of its own, as after leaving the box */
-    const now = Date.now();
-    const paused = h.at !== undefined && now - h.at > UNDO_PAUSE_MS;
-    h.at = now;
-    /* Changes made by one click (several updates at once) are one step too */
-    if (!h.tick && !cutting && (paused || (!(key !== null && key === h.key) && !(el && el === h.el)))) {
-      h.past.push(cur);
-      if (h.past.length > 100) h.past.shift();
-      h.future = [];
-    }
-    h.key = key;
-    h.el = el;
+    /* Changes made by one click (several updates at once), by one drag or by one cut of a picture are one step too */
+    countStep(h, cur, { key, el, hand: handOf(window.event?.type), now: Date.now(), pause: UNDO_PAUSE_MS });
     if (!h.tick) {
       h.tick = true;
       Promise.resolve().then(() => (hist.current.tick = false));
@@ -1263,7 +1345,7 @@ export function Designer() {
     setTyping(typed && changed.every((c) => c.leaf === "text"));
     setDraft(next);
     /* a block or a banner taken away: said, with a way back (while nothing changed since) */
-    const gone = removedOf(cur.config, next.config);
+    const gone = cutCancelling() ? null : removedOf(cur.config, next.config);
     if (gone) {
       const w = gone === "banner" ? (lang === "ar" ? "أُزيل البنر" : "Banner removed") : lang === "ar" ? "أُزيل العنصر" : "Block removed";
       toast({
@@ -1287,9 +1369,10 @@ export function Designer() {
     }
   };
 
-  /* The pages written into the draft (InfoPages.tsx savePages while the designer is open). The same pages as they were
+  /* The pages written into the draft (infoPagesStore.ts savePages while the designer is open). The same pages as they were
      made from: none of his own any more, so nothing shows as unsaved. */
   pagesWrite.current = (list) =>
+    !templateMode &&
     update((d) => {
       const next = { ...d, pages: pagesMade(d, list) };
       const c = changesOf(list);
@@ -1316,48 +1399,47 @@ export function Designer() {
     setPic({ id: p.id, name: p.name, image: p.image, focus: focusOverrides[p.id] ?? p.focus ?? { x: 50, y: 50 } });
     scrollPanel("top");
   };
-  /* Dragging a colored button in the preview: it moves to the place of the one it is dropped over */
+  /* A block changed in the preview: one of the info page open there is kept with that page (as its panel keeps it), any
+     other in the design */
+  const editShown = (fn: (s: SectionConfig) => SectionConfig) =>
+    pageRec ? viewUpdate((d) => ({ ...d, config: { ...d.config, sections: d.config.sections.map(fn) } })) : update((d) => ({ ...d, config: mapBlocks(d.config, fn) }));
   /* a word or a picture moved in the preview, sideways and up or down (null: back to its place) */
   const moveBit = (sectionId: string, key: string, at: SectionMove | null) =>
-    update((dr) => ({
-      ...dr,
-      config: mapBlocks(dr.config, (sec) => {
-          if (sec.id !== sectionId) return sec;
-          const moves = { ...(sec.moves ?? {}) };
-          if (at === null) delete moves[key];
-          else moves[key] = at;
-          return { ...sec, moves: Object.keys(moves).length ? moves : undefined };
-        }),
-    }));
+    editShown((sec) => {
+      if (sec.id !== sectionId) return sec;
+      const moves = byItem(drawnBlock(sectionId), { ...(sec.moves ?? {}) });
+      if (at === null) delete moves[key];
+      else moves[key] = at;
+      return { ...sec, moves: Object.keys(moves).length ? moves : undefined };
+    });
   /* a picture edited inside its frame in the preview (null: back as it was) */
   const editPic = (sectionId: string, key: string, at: PicEdit | null) =>
-    update((dr) => ({
-      ...dr,
-      config: mapBlocks(dr.config, (sec) => {
-          if (sec.id !== sectionId) return sec;
-          const pics = { ...(sec.pics ?? {}) };
-          if (at === null) delete pics[key];
-          else pics[key] = at;
-          return { ...sec, pics: Object.keys(pics).length ? pics : undefined };
-        }),
-    }));
+    editShown((sec) => {
+      if (sec.id !== sectionId) return sec;
+      const pics = byItem(drawnBlock(sectionId), { ...(sec.pics ?? {}) });
+      if (at === null) delete pics[key];
+      else pics[key] = at;
+      return { ...sec, pics: Object.keys(pics).length ? pics : undefined };
+    });
+  /* Dragging a colored button in the preview: it moves to the place of the one it is dropped over */
   const reorderChips = (sectionId: string, from: number, to: number) =>
-    update((dr) => ({
-      ...dr,
-      config: mapBlocks(dr.config, (sec) => {
-          if (sec.id !== sectionId || sec.type !== "chips" || to < 0 || to >= sec.settings.items.length) return sec;
-          const items = [...sec.settings.items];
-          const [x] = items.splice(from, 1);
-          items.splice(to, 0, x);
-          return { ...sec, settings: { ...sec.settings, items } };
-        }),
-    }));
+    editShown((sec) => {
+      if (sec.id !== sectionId || sec.type !== "chips" || to < 0 || to >= sec.settings.items.length) return sec;
+      const items = [...sec.settings.items];
+      const [x] = items.splice(from, 1);
+      items.splice(to, 0, x);
+      return { ...sec, settings: { ...sec.settings, items } };
+    });
   /* The chosen point is kept with the product (sample products of a theme try-out live only on screen) */
   const setPicFocus = (f: { x: number; y: number }) => {
     if (!pic) return;
     setPic({ ...pic, focus: f });
     if (pic.id < 0 || trying) setFocusOverrides((m) => ({ ...m, [pic.id]: f }));
-    else saveProductFocus(pic.id, f);
+    else {
+      if (focusWaits.current?.id !== pic.id) void sendFocus.current();
+      if (focusWaits.current) clearTimeout(focusWaits.current.timer);
+      focusWaits.current = { id: pic.id, f, timer: setTimeout(() => void sendFocus.current(), 600) };
+    }
   };
   /* Designing a page: its elements are edited with the same panel as the home page's, and saved with the page */
   /* The product, category and search pages: their own blocks, edited with the same panel and kept in the design (they wait
@@ -1376,8 +1458,12 @@ export function Designer() {
       setTimeout(() => setFlash((f) => (f === "demo" ? null : f)), 3000);
       return;
     }
-    const next = fn(viewDraft);
-    savePages(loadPages().map((p) => (p.id === pageRec.id ? { ...p, sections: next.config.sections } : p)));
+    /* the page as it is now: a drag can change it again before the designer draws */
+    const pages = loadPages();
+    const now = pages.find((p) => p.id === pageRec.id);
+    if (!now) return;
+    const next = fn({ ...draft, config: { ...draft.config, sections: now.sections ?? [] } });
+    savePages(pages.map((p) => (p.id === pageRec.id ? { ...p, sections: next.config.sections } : p)));
     window.dispatchEvent(new Event("storage"));
     setPagesVersion((v) => v + 1);
   };
@@ -1457,7 +1543,7 @@ export function Designer() {
   const emptyAsk = (
     <span className="inline-flex flex-wrap items-center gap-x-2 gap-y-1 rounded-lg bg-amber-500/15 px-3 py-1.5 text-amber-800">
       {lang === "ar" ? "الصفحة بلا عناصر: لن يرى العملاء إلا رأس الصفحة وتذييلها." : "This page has no blocks: customers will see only the header and footer."}
-      <button type="button" onClick={() => { emptyOk.current = true; setFlash(null); save(); }} className="font-bold underline">{lang === "ar" ? "احفظ على أي حال" : "Save anyway"}</button>
+      <button type="button" onClick={() => { emptyOk.current = true; setFlash(null); void save(); }} className="font-bold underline">{lang === "ar" ? "احفظ على أي حال" : "Save anyway"}</button>
       <button type="button" onClick={() => setFlash(null)} className="font-bold underline">{lang === "ar" ? "إلغاء" : "Cancel"}</button>
     </span>
   );
@@ -1465,31 +1551,22 @@ export function Designer() {
   /* the paid theme he has not bought that saving this design would put on his store: the theme being tried, or (not
      trying one) the theme in use or the theme under his copy in use; "" when there is none (themes.ts notBought) */
   const unbought = (): string => (trying ? (notBought(trying.id) ? trying.id : "") : unboughtBase(loadThemeState().active) ?? "");
-  const tellNotBought = (id: string) => window.dispatchEvent(new CustomEvent(THEME_NOT_BOUGHT, { detail: id }));
+  const tellNotBought = (theme: string) => tellNote("theme-not-bought", { theme });
 
   /* the store has never been saved (its first save opens it to customers) and it can't sell yet: Save keeps the work as
      the draft (saveAsDraft) and never publishes it, the button says so, and the bar lists what is missing (the server
-     holds the store to the same rule: app/api/store PUT "not-ready") */
+     holds the store to the same rule: "not-ready") */
   const notReadyToOpen = !templateMode && !readOnly && !isOpen && sell.read && !sell.ok;
-  /* Save while the store can't open (owner, 16 Dec 2026): the design goes to the designer's draft (the key My themes
-     also puts a theme in while the store is not live, themes.ts designGoesToDraft), never on the store. The designer
-     opens on it next time, and the first real Save, once the setup is finished, puts it on the store. Nothing in it is
-     checked yet (a name or number still missing is asked for by that Save, and stays in the draft, not in the setup:
-     keepWork); a paid theme he has not bought is not kept. */
-  /* The pages he changed here go to the store's saved pages with the Save (what customers see from then on) */
-  const keepPages = (list: InfoPage[]): boolean => {
-    if (!saveSavedPages(list)) {
-      setFlash("full");
-      setTimeout(() => setFlash(null), 4000);
-      return false;
-    }
-    return true;
-  };
+  /* Save while the store can't open (owner, 16 Dec 2026): the design goes to the draft My themes also puts a theme in while
+     the store is not live (themes.ts designGoesToDraft), never on the store. The designer opens on it next time, and the
+     first real Save, once the setup is finished, puts it on the store. Nothing in it is checked yet (a name or number still
+     missing is asked for by that Save, and waits in the draft, not in the setup); a paid theme he has not bought is not
+     kept. The pages he changed here are saved with either. */
   /* Saved: the pages are the saved ones now, so every page list in the Undo and Redo steps counts from them. A step taken
      back then saves what the canvas shows: a page deleted before the Save comes back (with the links Undo brings back),
      and a page edit taken back is taken back. A step with no pages of its own meant "the pages as saved before this Save"
      (`before`): it gets that list, or Undo to it would show (and the next Save keep) the pages as saved now. Only once the
-     Save went through: a Save that stopped half way leaves his pages counted from where they were. */
+     Save was kept. */
   const pagesSavedNow = (before: InfoPage[]) => {
     const now = loadSavedPages();
     const same = JSON.stringify(before) === JSON.stringify(now);
@@ -1507,157 +1584,154 @@ export function Designer() {
     };
     hist.current.past = hist.current.past.map(step);
     hist.current.future = hist.current.future.map(step);
+    if (draftRef.current?.pages) pagesFrom.set(draftRef.current.pages, now);
   };
-  const saveAsDraft = (): boolean => {
-    const held = unbought();
-    if (held) {
-      tellNotBought(held);
-      return false;
-    }
-    const config = withoutUnboughtLooks(draft.config);
-    /* his pages are saved as they are (the store is not open to customers yet, so nobody sees them before it is) */
-    /* the pages as saved before this Save (for the Undo steps that have none of their own: pagesSavedNow) */
-    const before = loadSavedPages();
-    if (draft.pages && !keepPages(pagesNow(draft.pages))) return false;
-    const kept = withoutPages(config === draft.config ? draft : { ...draft, config });
-    if (!keepWork(kept)) {
-      setFlash("full");
-      setTimeout(() => setFlash(null), 4000);
-      return false;
-    }
-    draftBase.current = true;
-    if (draft.pages) pagesSavedNow(before);
-    /* a theme being tried is the one his draft is made with now, as "Use this theme" in My themes makes it */
-    if (trying && markThemeInUse(trying.id)) {
-      setActiveTheme(trying.name[lang]);
-      setUsingTheme(trying.id);
-    }
-    setElsewhere(false);
-    if (kept !== draft) setDraft(kept);
-    setSaved(JSON.stringify(kept));
-    setFlash("saved");
-    void saving.run(async () => (await sendNow()) === "ok");
-    setTimeout(() => setFlash((f) => (f === "saved" ? null : f)), 3000);
-    return true;
+  /* the design as it is saved now: the store's own, or the draft kept for a store not live yet */
+  const newestSaved = (): Draft => {
+    const d = initial();
+    const kept = storeIsLive() ? null : kindNow("draft")?.kept;
+    return kept ? fromBody(kept, d) : d;
   };
-  const save = (): boolean => {
-    if (notReadyToOpen) return saveAsDraft();
-    const problem = firstProblem(draft);
-    if (problem) {
-      setShowErrors(true);
-      setFlash("errors");
-      showProblem(problem);
-      setTimeout(() => setFlash(null), 6000);
-      return false;
+  /* The design was changed elsewhere (`elsewhere`): his work stays on screen, and is made from the newest values from now on,
+     in the Undo and Redo steps too, so his own Save over them is kept */
+  const changedElsewhere = async (what: "saved" | "work") => {
+    await reloadKinds(OPENS_WITH);
+    /* a Save pressed meanwhile says what became of it itself */
+    if (what === "work" && (savingNow.current || !dirtyNow.current)) return;
+    nowOnNewest();
+    hist.current.past = hist.current.past.map(stepOnNewest);
+    hist.current.future = hist.current.future.map(stepOnNewest);
+    if (draftRef.current) {
+      draftRef.current = stepOnNewest(draftRef.current);
+      setDraft(draftRef.current);
     }
-    /* a home page with no blocks shows customers only the header and footer: he confirms it once before it is saved */
-    if (!draft.config.sections.length && !emptyOk.current) {
-      setFlash("empty");
-      return false;
+    setSaved(JSON.stringify(newestSaved()));
+    setFlash(null);
+    setElsewhere(what);
+  };
+  /* (a step keeps the theme tried in it: triedIn) */
+  const stepOnNewest = (d: Draft): Draft => {
+    const n = onNewestPages(d);
+    if (n !== d && triedIn.current.has(d)) triedIn.current.set(n, triedIn.current.get(d) ?? null);
+    return n;
+  };
+  /* His Save was not kept: his work stays on screen, counted as not saved (and in this browser, should the page close) */
+  const notSaved = async (r: Exclude<Outcome, { result: "ok" }>) => {
+    if (draftRef.current && !(trying && earlier.current)) keepHere(draftRef.current);
+    if (r.result === "changed" || (r.result === "refused" && r.code === "live")) return changedElsewhere("saved");
+    if (r.result === "refused" && r.code === "theme-not-bought") return tellNotBought(String(r.said?.theme ?? ""));
+    if (r.result === "refused" && r.missing) return tellNote("not-ready", { missing: r.missing, why: r.why });
+    if (r.result === "refused" && r.code === "too-big") return tellNote("design-too-big");
+    if (r.result === "refused" && (r.picture === "day" || r.picture === "full")) return tellNote(`media-${r.picture}`);
+    /* it stays until he closes it or saves again: a phone has no other word that this is not saved */
+    toast({ key: "designer-save", title: notKept[lang][r.result], tone: "bad", duration: null, closable: true });
+  };
+  /* Sends the design as it is now, and gives whether it was kept. `asDraft`: the store can't open yet. */
+  const sendDesign = (asDraft: boolean): Promise<boolean> => {
+    const job = sendDesignNow(asDraft);
+    if (sending.current) return job;
+    sending.current = job;
+    return job.finally(() => void (sending.current = null));
+  };
+  /* Runs a Save, and gives the design as it was sent with the pictures that got their address meanwhile named by it: what
+     the page has now is compared with that, or it would count as changed */
+  const whileSaving = async <T,>(go: () => Promise<T>): Promise<{ r: T; asNow: <V>(v: V) => V }> => {
+    const swaps = new Map<string, string>();
+    savesOnWay.current.add(swaps);
+    try {
+      const r = await go();
+      return { r, asNow: (v) => (swaps.size ? swapKnown(v, swaps) : v) };
+    } finally {
+      savesOnWay.current.delete(swaps);
     }
-    emptyOk.current = false;
-    /* A paid theme he has not bought can be tried here (the preview), not published: nothing is saved, and the page says
-       so with a way to buy it (SaveNotice.tsx). The server holds a save to the same rule (app/api/store PUT). */
-    const held = templateMode ? "" : unbought();
-    if (held) {
-      tellNotBought(held);
-      return false;
-    }
+  };
+  const isStill = (d: Draft, asNow: (v: Draft) => Draft) => draftRef.current === d || (asNow(d) !== d && !!draftRef.current && designText(draftRef.current) === designText(asNow(d)));
+  const sendDesignNow = async (asDraft: boolean): Promise<boolean> => {
+    const d = draft;
+    dismissToast("designer-save");
     /* A look of a theme he has not bought can be tried in the preview, but the store keeps only what he owns */
-    const kept = withoutPages(templateMode ? draft : { ...draft, config: withoutUnboughtLooks(draft.config) });
+    const config = withoutUnboughtLooks(d.config);
+    const kept = withoutPages(JSON.stringify(config) === JSON.stringify(d.config) ? d : { ...d, config });
     /* the pages as saved before this Save (for the Undo steps that have none of their own: pagesSavedNow) */
     const before = loadSavedPages();
-    if (draft.pages && !keepPages(pagesNow(draft.pages))) return false;
     /* the first save of his store: it finishes the setup, and the store stays closed until he opens it (owner, 15 Dec 2026) */
-    const firstSave = !templateMode && !storeIsLive();
-    /* the starter template's own copy is on the server (sent below); this browser's copy is only a cache, so a full storage doesn't stop it */
-    if (!(templateMode ? catalogTheme || saveTemplate(draft.config) || true : saveConfig(kept.config))) {
-      setFlash("full");
-      setTimeout(() => setFlash(null), 4000);
+    const firstSave = !asDraft && !storeIsLive();
+    /* the last setup step: once it is kept, the setup's end («متجرك جاهز», StoreReadyCard.tsx) comes up (owner, 22 Dec 2026) */
+    const setupEnds = firstSave && loadSetup()?.done.every((x, i) => x || i === STEP.design) === true;
+    const here = dropOnceKept(HERE);
+    const since = Date.now();
+    let sent: Awaited<ReturnType<typeof picturesReady>> = { config: kept.config };
+    const { r, asNow } = await whileSaving(() => saving.send(async (): Promise<Outcome> => {
+      sent = await picturesReady(kept.config, kindNow("design")?.config ?? null);
+      await onItsWay("draft");
+      await onItsWay("design");
+      let his: Draft = { ...d, config: sent.config };
+      return sendInTurn(
+        () => {
+          /* the first save of a tried theme takes the place of the design in use, which is kept in My themes with it, as
+             "Use this theme" there does */
+          const first = trying && !(triedSaved.current === trying.id && loadThemeState().active === trying.id);
+          const what = { ...work(his), v: storeIsLive() ? madeFrom.current.design : madeFrom.current.draft, ...(first ? keptBefore(trying, lang) : {}) };
+          return asDraft ? keepOp(what) : publishOp(what);
+        },
+        (op) => {
+          keptAfterAll(op);
+          /* that Save saved his pages too */
+          if (isSave(op)) his = onNewestPages(his);
+        },
+      );
+    }, (x) => x.result === "ok"));
+    if (!r) return false;
+    setSaveOwed(sendInTurn.owed());
+    if (r.result !== "ok") {
+      await notSaved(r);
       return false;
     }
-    setIsOpen(storeIsLive());
-    if (templateMode) {
-      /* The template belongs to the platform, not to any store, so the store's own data stays as it is */
-      if (templateMode) {
-        const before = saved;
-        setTemplateErr(false);
-        /* not kept by the server (signed out, or no right to): the changes show as unsaved again */
-        saving.start();
-        void (catalogTheme ? sendThemeDesign(catalogTheme.id, draft.config) : sendTemplate(draft.config)).then((ok) => {
-          saving.finish(ok);
-          if (ok) return;
-          setSaved(before);
-          setFlash(null);
-          setTemplateErr(true);
-        });
-      }
-      if (draft.pages) pagesSavedNow(before);
-      if (kept !== draft) setDraft(kept);
-      setSaved(JSON.stringify(kept));
-      setFlash("saved");
-      setTimeout(() => setFlash((f) => (f === "saved" ? null : f)), 3000);
-      return true;
+    /* typed on while it went: that stays his unsaved work */
+    const still = isStill(d, asNow);
+    here(still);
+    /* what he left before trying a theme gave way to the theme he saved */
+    earlier.current = false;
+    nowOnNewest();
+    tellNote("design-saved", { since });
+    const was = kept.config.pageBackground;
+    let shows = sent.config.pageBackground;
+    if (!sent.waits && JSON.stringify(was) !== JSON.stringify(shows)) swapBackground(was, shows);
+    if (sent.waits) tellNote(sent.waits === "gone" ? "background-gone" : isOpen || sent.waits === "later" ? `background-${sent.waits}` : `media-${sent.waits}`);
+    /* his plan has no background video: the store kept its own */
+    const own = kindNow("design")?.config?.pageBackground;
+    if ((r.data.held as { backgroundVideo?: unknown } | undefined)?.backgroundVideo && own) {
+      swapBackground(shows, own);
+      shows = own;
+      tellNote("plan-video");
+      void import("../planClient").then((m) => m.refreshPlan());
     }
-    const prev = loadSetup();
-    const next: SavedSetup = {
-      name: draft.identity.name.trim(),
-      description: draft.identity.description.trim(),
-      ...((draft.identity.descriptionEn ?? "").trim() ? { descriptionEn: (draft.identity.descriptionEn ?? "").trim() } : {}),
-      color: draft.identity.color,
-      phone: savedPhone(draft.identity.phone),
-      /* the footer's WhatsApp is now the one: setup follows it, so a number removed here does not come back from setup */
-      whatsapp: savedPhone(kept.config.footer.whatsapp ?? ""),
-      slug: prev?.slug ?? "",
-      done: prev && prev.done.length === TASKS ? prev.done.map((v, i) => (i === TASKS - 1 ? true : v)) : Array.from({ length: TASKS }, (_, i) => i === TASKS - 1),
-      pickup: prev?.pickup,
-      logo: prev?.logo,
-      product: prev?.product ?? null,
-      shipping: prev?.shipping ?? null,
-      /* the ways to pay he chose stay as they were */
-      ...(prev?.pays ? { pays: prev.pays } : {}),
-    };
-    saveSetup(next);
-    /* the setup's end leaves the store closed, "ready", until he opens it himself on his home page (unless Diwan's
-       setup_auto_open is on): sent with the design and the setup, and the server keeps it closed whatever it gets, or,
-       with the switch on, saves it open even when this page's copy of the switch was behind and sent it closed
-       (app/api/store PUT). A copy behind the other way (on here, off in Diwan) sends none: the server closes it anyway
-       and this browser takes the closed value from its answer (serverSync.ts outcome), so the bar says so below. */
-    if (firstSave && !autoOpen) {
-      saveMaintenance({ on: true, ready: true, message: { en: "", ar: "" } });
-      setClosed("ready");
-      window.dispatchEvent(new Event(STORE_STATUS_EVENT));
+    if (d.pages) pagesSavedNow(before);
+    const saved: Draft = { ...kept, config: { ...kept.config, pageBackground: shows } };
+    if (still) {
+      const next = asNow(sent.waits && sent.waits !== "gone" ? kept : saved);
+      draftRef.current = next;
+      setDraft(next);
     }
-    /* the theme in use, when it is one of his own (a copy or a design he saved), keeps what he just saved; a theme being tried
-       (?theme=) is not the one in use, so nothing of his is changed by it. Saved, the theme being tried is the store's
-       theme now: it becomes the one in use (as "Use this theme" makes it), so My themes, Diwan and the server's check of a
-       paid theme all see it. */
-    if (!trying) keepActiveLook(kept.config);
-    else if (markThemeInUse(trying.id)) {
-      setActiveTheme(trying.name[lang]);
-      setUsingTheme(trying.id);
+    setSaved(JSON.stringify(asNow(saved)));
+    setElsewhere(null);
+    /* Saved, the theme being tried is the store's theme now */
+    if (trying) {
+      setTryKept(true);
+      triedSaved.current = trying.id;
+      void joinTried(trying.id);
     }
-    /* the draft (his Save as draft too) is on the store now */
-    keepDraft(null);
-    draftBase.current = false;
-    if (draft.pages) pagesSavedNow(before);
-    setElsewhere(false);
-    if (kept !== draft) setDraft(kept);
-    setSaved(JSON.stringify(kept));
+    showThemeInUse();
     /* Looks of themes he has not bought were left out: say so, so he does not think they were kept */
-    const what = JSON.stringify(kept) !== JSON.stringify(withoutPages(draft)) ? "savedExcept" : "saved";
+    const what = !asDraft && kept.config !== d.config ? "savedExcept" : "saved";
     setFlash(what);
-    void saving.run(async () => {
-      const ok = (await sendNow()) === "ok";
-      /* the first save's open or closed store is what the server kept (it may have changed it, see above): the bar and
-         the other pages here read it again */
-      if (firstSave) window.dispatchEvent(new Event(STORE_STATUS_EVENT));
-      return ok;
-    });
     setTimeout(() => setFlash((f) => (f === what ? null : f)), what === "savedExcept" ? 6000 : 3000);
-    /* saved, but the store is not open yet (the setup's end leaves it closed until he opens it): said with the save, not
-       only in the bar's hover hint, so he doesn't think customers see it now (designer notes: "coming soon" after saving) */
-    if (!templateMode && ((firstSave && !autoOpen) || closed === "ready")) {
+    if (asDraft) return true;
+    if (setupEnds && leaveTo.current === "/dashboard") {
+      leaveTo.current = "/onboarding";
+      goBack.current = null;
+    }
+    const sayNotOpen = () =>
       toast({
         key: "designer-not-open",
         title: t.closedHint,
@@ -1668,8 +1742,85 @@ export function Designer() {
           </a>
         ),
       });
+    /* after a moment for the button to say "Saved"; not when he left, or started something else meanwhile (setupEnd.ts) */
+    if (setupEnds && hereNow.current) {
+      setupEndTimer.current = setTimeout(() => {
+        const step = setupEndStep({ here: hereNow.current, leaving: leavingPage.current, dirty: dirtyNow.current, dialog: ownDialogOpen(document), cutting: cutting(), naming: namingNow.current });
+        if (step === "stay" && kindNow("pause")?.ready) sayNotOpen();
+        if (step !== "go") return;
+        leavingPage.current = true;
+        releaseLeave();
+        router.push("/onboarding");
+      }, 900);
     }
+    /* saved, but the store is not open yet (the setup's end leaves it closed until he opens it): said with the save, not
+       only in the bar's hover hint, so he doesn't think customers see it now (designer notes: "coming soon" after saving) */
+    if (!setupEnds && ((firstSave && !autoOpen) || closed === "ready")) sayNotOpen();
     return true;
+  };
+  /* The starter template or a theme made in Diwan: it belongs to the platform, so the store's own data stays as it is */
+  const saveStaff = async (): Promise<boolean> => {
+    const d = draft;
+    setTemplateErr(false);
+    /* this browser's copy of the template is only a cache, so a full storage doesn't stop it */
+    if (!catalogTheme) saveTemplate(d.config);
+    /* "Save mine over it": the newer one was shown to him, so this save counts from it */
+    if (staffNewer) staffVersion.current = staffNewer.version;
+    setStaffNewer(null);
+    let newer = false;
+    const { r: ok, asNow } = await whileSaving(() => saving.send(
+      () =>
+        sendStaff(async () => {
+          /* the original design (Restore the main design): nothing is kept for it, so new stores follow the one in the code */
+          const original = !catalogTheme && designText(d.config) === designText(defaultConfig);
+          const r = await (catalogTheme ? sendThemeDesign(catalogTheme.id, d.config, staffVersion.current) : original ? dropServerTemplate(staffVersion.current) : sendTemplate(d.config, staffVersion.current));
+          newer = !r.ok && !!r.newer;
+          if (original && r.ok) keepTemplateCopy(null);
+          return r;
+        }),
+      (kept) => kept,
+    ));
+    if (ok) {
+      setSaved(JSON.stringify(asNow(d)));
+      setFlash("saved");
+      setTimeout(() => setFlash((f) => (f === "saved" ? null : f)), 3000);
+      /* not kept by the server (signed out, or no right to) */
+    } else if (ok === false && !newer) setTemplateErr(true);
+    return !!ok;
+  };
+  /* a picture he just chose is still being read: the design would be saved without it */
+  const waitsForPicture = () => {
+    if (!picturesReading()) return false;
+    toast({ key: "designer-picture-wait", title: pictureWaitWords[lang], tone: "warn" });
+    return true;
+  };
+  const save = async (): Promise<boolean> => {
+    if (waitsForPicture()) return false;
+    if (!notReadyToOpen) {
+      const problem = firstProblem(draft);
+      if (problem) {
+        setShowErrors(true);
+        setFlash("errors");
+        showProblem(problem);
+        setTimeout(() => setFlash(null), 6000);
+        return false;
+      }
+      /* a home page with no blocks shows customers only the header and footer: he confirms it once before it is saved */
+      if (!draft.config.sections.length && !emptyOk.current) {
+        setFlash("empty");
+        return false;
+      }
+      emptyOk.current = false;
+    }
+    if (templateMode) return saveStaff();
+    /* A paid theme he has not bought can be tried here (the preview), not published: nothing is saved, and the page says
+       so with a way to buy it (SaveNotice.tsx). The server holds a save to the same rule. */
+    const held = unbought();
+    if (held) {
+      tellNotBought(held);
+      return false;
+    }
+    return sendDesign(notReadyToOpen);
   };
 
   saveRef.current = save;
@@ -1681,29 +1832,44 @@ export function Designer() {
   const previewOfLinks: { sample: boolean; products?: StoreProduct[] } = { sample, products: tryProducts };
   const sampleChoice = !trying && !templateMode && (!hasOwnProducts || sample) ? { on: sample, set: setSample } : null;
   /* the design this page is built on, as it first came (a design he made himself goes back to Bastah's): the "original design" of the menu */
-  const originalTheme = findTheme(trying?.id ?? usingTheme) ?? defaultTheme;
+  const originalTheme = findTheme(trying?.id ?? (draft.theme ? baseTheme(draft.theme) : usingTheme)) ?? defaultTheme;
 
   /* where leaving goes: the dashboard, or the theme store from its button at the top left */
   const leave = () => {
     leavingPage.current = true;
-    router.push(leaveTo.current);
+    releaseLeave();
+    const back = goBack.current;
+    goBack.current = null;
+    if (back) back();
+    else router.push(leaveTo.current);
   };
-  const tryExit = (to = "/dashboard") => { leaveTo.current = to; if (dirty) setExiting(true); else leave(); };
+  const tryExit = (to = home) => { goBack.current = null; leaveTo.current = to; if (dirty) setExiting(true); else if (staffSending.current.n) void staffSending.current.last.then((ok) => ok && leave()); else leaveFirst(leave); };
 
   /* The red frame and the red dot go away as soon as the field they point at is fixed */
   const problemNow = firstProblem(draft);
   /* leaving with the name or a contact number missing: the work is kept as a draft, and the store does not go live with it */
   const asDraft = (notReadyToOpen && !trying) || (!!problemNow && !templateMode && !trying && (problemNow.id === "name" || problemNow.id === "whatsapp" || problemNow.id === "phone" || problemNow.id === "contact" || problemNow.id === "email" || problemNow.id === "social"));
   /* the leave question's two ways out: keep (as a draft, or saved to the store) and leave, or drop the changes and leave */
-  const exitSave = () => { if (asDraft) { if (keepWork(draft)) { setSaved(JSON.stringify(draft)); leave(); } else setExiting(false); return; } if (save()) leave(); else setExiting(false); };
-  const exitLeave = () => {
-    /* his saved draft (a store not live yet) stays as he saved it; only the changes since go. The store language he
-       picked in setup (kept alone in the draft, storage.ts pendingDraftLanguage) is not one of those changes: it stays */
-    if (!templateMode) {
-      const lang = pendingDraftLanguage();
-      keepSavedDraft(draftBase.current && saved ? (JSON.parse(saved) as Draft) : null);
-      if (lang && !pendingDraftLanguage()) keepLanguageOnly(lang);
+  const exitSave = async () => {
+    if (waitsForPicture()) return setExiting(false);
+    /* a Save is on its way already: he leaves with it, and what he did since is saved after it */
+    if (sending.current) {
+      if (!(await sending.current)) return setExiting(false);
+      await new Promise((r) => setTimeout(r, SAME_PRESS_MS));
+      if (!dirtyNow.current) return leave();
     }
+    if (!asDraft) return (await save()) ? leave() : setExiting(false);
+    /* kept on the server, or at least in this browser: the designer opens on it next time */
+    const ok = notReadyToOpen ? await sendDesign(true) : (await keepWork()).result === "ok" || keepHere(draft);
+    if (!ok) return setExiting(false);
+    if (notReadyToOpen) setSaved(JSON.stringify(draft));
+    else leftKept(draft);
+    leave();
+  };
+  const exitLeave = () => {
+    /* what he saved stays (the store's design, or the draft of a store not live yet); only the changes since go */
+    if (elsewhere === "work") dropUnsent(HERE);
+    else if (!templateMode) dropWork();
     setSaved(JSON.stringify(draft));
     leave();
   };
@@ -1717,11 +1883,11 @@ export function Designer() {
   const canSave = notReadyToOpen ? dirty : dirty || (live && !isOpen);
   /* Ctrl/Cmd+S (the keys effect above): the Save button's own press, when it can be pressed */
   saveKey.current = () => {
-    if (canSave || saving.state === "error" || saving.state === "offline") save();
+    if (canSave) void save();
   };
 
   const colorOk = HEX.test(draft.identity.color) ? draft.identity.color : undefined;
-  /* what the Preview tab shows: the design as it is here now, saved or not (see showNowInPreview) */
+  /* what the Preview tab shows: the design as it is here now, saved or not (storefront/designNow.ts) */
   designNow.current = {
     config: draft.config,
     store: { name: draft.identity.name, description: draft.identity.description, descriptionEn: draft.identity.descriptionEn ?? "", color: colorOk, phone: draft.identity.phone },
@@ -1752,36 +1918,59 @@ export function Designer() {
     </button>
   );
 
+  /* the way to other themes, a small market stall under its striped awning (بسطة), an icon unlike every other button
+     (owner, 22 Dec 2026). It asks first when there are changes not saved. */
+  const themeStore = (
+    <button type="button" onClick={() => tryExit("/themes")} title={t.themeStore} aria-label={t.themeStore} className="dz-stall">
+      {/* the stall: its Dark body with a doorway, and the awning of five stripes over it */}
+      <svg viewBox="0 0 34 30" width="34" height="30" aria-hidden>
+        <path d="M4 11h26v15a3 3 0 0 1-3 3H7a3 3 0 0 1-3-3Z" className="fill-fg" />
+        <path d="M13 29v-7.500a4 4 0 0 1 8 0V29Z" className="fill-lavender" />
+        <g className="dz-awning">
+          {[0, 1, 2, 3, 4].map((i) => (
+            <path key={i} d={`M${2 + i * 6} 2h6v9.500a3 3 0 0 1-6 0Z`} className={i % 2 ? "fill-white" : "fill-lavender"} />
+          ))}
+          <path d="M2 11.500V4a2 2 0 0 1 2-2h26a2 2 0 0 1 2 2v7.500M2 11.500a3 3 0 0 0 6 0 3 3 0 0 0 6 0 3 3 0 0 0 6 0 3 3 0 0 0 6 0 3 3 0 0 0 6 0" className="fill-none stroke-fg" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+        </g>
+      </svg>
+    </button>
+  );
+
   const pill = "rounded-xl border border-fg/15 px-2 py-2 sm:px-3 text-sm font-semibold transition hover:bg-soft";
 
   return (
     /* the store's one language, for what the panels check of his store (its pages: useStoreData StoreShownIn) */
     <StoreShownIn.Provider value={onlyLang}>
-    <div ref={root} className="dash relative flex h-screen flex-col overflow-hidden bg-page">
+    <div
+      ref={root}
+      /* the starter template or a Diwan theme: no way into a merchant's pages (his products, his subscribers) from the panels */
+      onClickCapture={templateMode ? stayInDiwan : undefined}
+      className={`dash relative flex h-screen flex-col overflow-hidden bg-page ${templateMode ? "[&_a[href='/products'][rel=noreferrer]]:hidden [&_a[href^='/marketing/']]:hidden" : ""}`}
+    >
       {/* Top bar */}
       {/* On a phone the bar takes two rows: the buttons above, the theme's name, its badge and the page being edited below */}
       <div ref={bar} className="relative z-40 flex shrink-0 flex-wrap items-center gap-1 border-b border-fg/10 bg-card px-2 py-1.5 sm:gap-2 sm:px-4 lg:h-12 lg:flex-nowrap lg:gap-3 lg:py-0">
-        {/* the way to other themes: the theme store (it asks first when there are changes not saved). Dark with a Lavender icon, so
-            the one Lavender button of the bar stays Save (it was a gold gradient) */}
-        <button type="button" onClick={() => tryExit("/themes")} title={t.themeStore} aria-label={t.themeStore} className="flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl bg-btn-ink px-2 py-2 text-sm font-bold text-white shadow-sm transition hover:-translate-y-px hover:bg-btn-ink-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary sm:px-3">
-          <svg viewBox="0 0 24 24" className="h-4 w-4 text-lavender" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M3 9l1.5-5h15L21 9" /><path d="M3 9h18v2a3 3 0 0 1-6 0 3 3 0 0 1-6 0 3 3 0 0 1-6 0V9Z" /><path d="M5 13.5V20h14v-6.5" /></svg>
-          {/* one row from 1024px: the bar's longer words make room for the theme's and the page's names until 1280px */}
-          <span className="hidden md:inline lg:hidden xl:inline">{t.themeStore}</span>
+        {/* the way out comes first, as an arrow back (it asks first when there are changes not saved) */}
+        <button ref={exitBtn} type="button" onClick={() => tryExit()} aria-label={t.exit} title={t.exit} className="grid h-9 w-9 shrink-0 place-items-center rounded-lg text-muted transition hover:bg-fg/10 hover:text-fg">
+          <span className="rtl:-scale-x-100">{railIcons.back}</span>
         </button>
-        <div className="order-last mt-1.5 flex w-full min-w-0 items-center gap-2 border-t border-fg/10 pt-1.5 lg:contents">
-        <span className="min-w-0 max-w-[12rem] truncate text-sm font-extrabold">{activeTheme || t.themeName}</span>
+        <div className="order-last mt-1.5 flex w-full min-w-0 items-center gap-2 border-t border-fg/10 pt-1.5 lg:order-none lg:mt-0 lg:w-auto lg:flex-[1_1_0%] lg:gap-3 lg:border-t-0 lg:pt-0">
+        <span className="min-w-[4rem] max-w-[12rem] truncate text-sm font-extrabold">{activeTheme || t.themeName}</span>
         {templateMode ? (
-          <span className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full bg-lavender-wash px-3 py-1 text-xs font-bold text-primary">
-            {catalogTheme ? `${t.catalogBadge}: ${catalogTheme.name}` : t.templateBadge}
+          <span className="inline-flex min-w-0 items-center gap-1.5 rounded-full bg-lavender-wash px-3 py-1 text-xs font-bold text-primary">
+            <span className="truncate">{catalogTheme ? `${t.catalogBadge}: ${catalogTheme.name[lang]}` : t.templateBadge}</span>
           </span>
         ) : readOnly ? (
           <span className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full bg-lavender-wash px-3 py-1 text-xs font-bold text-primary">
             {t.demoView}
           </span>
-        ) : trying ? (
+        ) : trying && !tryKept ? (
           <span className="inline-flex min-w-0 items-center gap-1.5 rounded-full bg-lavender-wash px-3 py-1 text-xs font-bold text-primary">
             <span className="truncate">{t.trying}: {trying.name[lang]}</span>
           </span>
+        ) : isOpen && pauseRead !== "ready" ? (
+        /* open or closed is not known yet: neither is said */
+        null
         ) : isOpen && closed ? (
         <span title={closed === "ready" ? t.closedHint : t.pausedHint} className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full bg-amber-500/15 px-3 py-1 text-xs font-bold text-amber-800">
           {closed === "ready" ? t.closed : t.paused}
@@ -1848,18 +2037,22 @@ export function Designer() {
                   )}
                 </li>
               ))}
-              <li className="mt-1 border-t border-fg/10 pt-1">
+              {/* the starter template and a Diwan theme have no pages of their own */}
+              {!templateMode && <li className="mt-1 border-t border-fg/10 pt-1">
                 <button type="button" disabled={readOnly} title={readOnly ? t.demoBlocked : undefined} onClick={() => { setPagesMenu(false); setMakingPage(true); }} className="flex w-full items-center gap-2 rounded-xl px-3 py-2.5 text-start text-sm font-bold text-primary transition hover:bg-primary/10 disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent">
                   + {lang === "ar" ? "صفحة جديدة" : "New page"}
                 </button>
-              </li>
+              </li>}
             </ul>
           )}
           {makingPage && <NewPageDialog lang={lang} textLang={textLang} onClose={() => setMakingPage(false)} onCreated={(id) => { setMakingPage(false); setPagesVersion((v) => v + 1); setOpenedPage(id); setSysView(null); setPanelOpen(true); }} />}
         </div>
         </div>
 
-        <div className="flex-1" />
+        {/* what the store is seen on, in the middle of the bar: the two sides share what is left equally (the 48px is the
+            back arrow and its gap). Below 1024px it is in the strip under the preview */}
+        <div className="hidden shrink-0 rounded-xl border border-fg/15 p-0.5 lg:block"><DeviceSwitch lang={lang} phone={phoneView} set={setPhoneView} /></div>
+        <div className="flex min-w-0 flex-1 items-center justify-end gap-1 sm:gap-2 lg:flex-[1_1_48px] lg:gap-3">
 
         {/* On a phone the bar has no room for the message: a save that was stopped (or a change the tour does not allow) says so
             in a strip under the bar, with the way to the field */}
@@ -1894,33 +2087,34 @@ export function Designer() {
               onClick={() => {
                 /* the newest design as the store has it; his own stays one Undo away */
                 const cur = draftRef.current;
-                const newest = initial();
-                newest.config = withoutUnboughtLooks(newest.config);
-                if (cur) {
-                  hist.current.past.push(cur);
-                  hist.current.future = [];
-                  hist.current.key = null;
-                  hist.current.el = null;
-                }
+                const saved = newestSaved();
+                /* the other device's unsaved work is the newest then: shown as unsaved here too, never dropped. The work he
+                   had left before the theme he tries comes back the same way. */
+                const left = waits ? leftWork() : null;
+                const theirs = elsewhere === "work" ? kindNow("draft")?.work : left?.body;
+                const newest = theirs ? fromBody(theirs, saved) : saved;
+                if (cur) ownStep(hist.current, cur);
                 /* The newest design is the store's own, not the theme being tried (?theme=): it is no longer tried, or the next
-                   Save would name that theme as the one in use (markThemeInUse) for a design that is not it, in My themes,
+                   Save would name that theme as the one in use for a design that is not it, in My themes,
                    in Diwan and in the server's check of a paid theme. The theme in use is read again, as it may have
                    changed with the newest design; ?theme= leaves the address, so a reload does not try it again. */
                 if (trying) {
                   if (cur) triedIn.current.set(cur, trying);
                   triedIn.current.set(newest, null);
                   setTrying(null);
-                  const q = new URLSearchParams(window.location.search);
-                  q.delete("theme");
-                  const rest = q.toString();
-                  window.history.replaceState(window.history.state, "", `${window.location.pathname}${rest ? `?${rest}` : ""}${window.location.hash}`);
+                  dropThemeAddress();
+                  setTryKept(true);
                 }
                 showThemeInUse();
                 draftRef.current = newest;
-                keepDraft(null);
+                if (theirs) {
+                  if (left) setRestored(saved);
+                  else dropUnsent(HERE);
+                  if (!left?.here) workKept.isKept(designText(newest));
+                } else dropWork();
                 setDraft(newest);
-                setSaved(JSON.stringify(newest));
-                setElsewhere(false);
+                setSaved(JSON.stringify(saved));
+                setElsewhere(null);
               }}
               className="shrink-0 rounded-lg bg-amber-500/20 px-2.5 py-1 font-bold transition hover:bg-amber-500/30"
             >
@@ -1933,8 +2127,37 @@ export function Designer() {
           </div>
         )}
 
-        {/* the designer opened on changes he did not save last time (see `restored`) */}
-        {restored && dirty && !elsewhere && (
+        {/* the starter template or a Diwan theme: another staff member saved it meanwhile (see `staffNewer`) */}
+        {staffNewer && (
+          <div role="alert" className="absolute inset-x-2 top-full z-40 mx-auto mt-2 flex max-w-2xl flex-wrap items-center gap-x-3 gap-y-1.5 rounded-xl bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-900 shadow-lg ring-1 ring-amber-500/40">
+            <span className="min-w-0 flex-1 basis-60">{tb.elsewhereStaff}</span>
+            <button
+              type="button"
+              onClick={() => {
+                /* the newest design; his own stays one Undo away */
+                const cur = draftRef.current;
+                if (!cur) return;
+                ownStep(hist.current, cur);
+                const next: Draft = { ...cur, config: staffNewer.config };
+                draftRef.current = next;
+                staffVersion.current = staffNewer.version;
+                setDraft(next);
+                setSaved(JSON.stringify(next));
+                setStaffNewer(null);
+              }}
+              className="shrink-0 rounded-lg bg-amber-500/20 px-2.5 py-1 font-bold transition hover:bg-amber-500/30"
+            >
+              {tb.loadNewest}
+            </button>
+            <button type="button" onClick={() => void save()} className="shrink-0 rounded-lg px-2.5 py-1 font-bold underline underline-offset-2 transition hover:bg-amber-500/15">
+              {tb.keepMine}
+            </button>
+          </div>
+        )}
+
+        {/* the designer opened on changes he did not save last time (see `restored`); never over a theme he tries (one Undo
+            back to it), which is not those changes */}
+        {restored && dirty && !elsewhere && !waits && (
           <div role="status" className="absolute inset-x-2 top-full z-40 mx-auto mt-2 flex max-w-2xl flex-wrap items-center gap-x-3 gap-y-1.5 rounded-xl bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-900 shadow-lg ring-1 ring-amber-500/40">
             <span className="min-w-0 flex-1 basis-60">{tb.restored}</span>
             <button type="button" onClick={() => setRestored(null)} className="shrink-0 rounded-lg bg-amber-500/20 px-2.5 py-1 font-bold transition hover:bg-amber-500/30">
@@ -1945,14 +2168,9 @@ export function Designer() {
               onClick={() => {
                 /* back to the design the store has; his unsaved changes stay one Undo away */
                 const cur = draftRef.current;
-                if (cur) {
-                  hist.current.past.push(cur);
-                  hist.current.future = [];
-                  hist.current.key = null;
-                  hist.current.el = null;
-                }
+                if (cur) ownStep(hist.current, cur);
                 draftRef.current = restored;
-                keepDraft(null);
+                dropWork();
                 setDraft(restored);
                 setSaved(JSON.stringify(restored));
                 setRestored(null);
@@ -1995,23 +2213,30 @@ export function Designer() {
               setAsk({
                 text: t.restoreMainAsk,
                 yes: t.restoreMain,
+                /* only on screen, as every change here: Undo takes it back, Save sends it */
                 run: () => {
-                  setDraft((d) => d && { ...d, config: defaultConfig });
-                  clearTemplate();
-                  void dropServerTemplate();
                   setEditing(null);
+                  setSelected(null);
+                  update((d) => ({ ...d, config: defaultConfig }));
                 },
               })
             }
-            className="h-9 rounded-xl border border-amber-500/50 px-4 text-sm font-semibold text-amber-800 transition hover:bg-amber-500/15"
+            className="h-9 min-w-0 shrink truncate rounded-xl border border-amber-500/50 px-2 sm:shrink-0 sm:px-4 text-sm font-semibold text-amber-800 transition hover:bg-amber-500/15"
           >
-            {t.restoreMain}
+            <span className="sm:hidden">{tb.restoreShort}</span>
+            <span className="hidden sm:inline">{t.restoreMain}</span>
           </button>
         )}
         {templateMode && templateErr && (
-          <span role="alert" className="text-xs font-semibold text-rose-600">
-            {catalogTheme ? t.catalogSaveFail : lang === "ar" ? "لم يُحفظ القالب في الخادم. سجّل الدخول إلى الديوان ثم احفظ مجددًا." : "The template was not saved on the server. Sign in to Diwan, then save again."}
-          </span>
+          /* under the bar, as the other "not saved" notes: in it, it left the buttons no room */
+          <div role="alert" className="absolute inset-x-2 top-full z-40 mx-auto mt-2 flex max-w-2xl items-center gap-2 rounded-xl bg-card px-3 py-2 text-xs font-semibold text-rose-700 shadow-lg ring-1 ring-rose-500/40">
+            <span className="min-w-0 flex-1">
+              {catalogTheme ? t.catalogSaveFail : lang === "ar" ? "لم يُحفظ القالب. حاول مجددًا، وإن تكرر ذلك فسجّل الدخول إلى الديوان من جديد." : "The template was not saved. Try again. If it keeps happening, sign in to Diwan again."}
+            </span>
+            <button type="button" onClick={() => setTemplateErr(false)} aria-label={t.cancel} className="grid h-6 w-6 shrink-0 place-items-center rounded-md text-muted transition hover:bg-fg/10 hover:text-fg">
+              <svg {...ico} className="h-3.5 w-3.5"><path d="M6 6l12 12M18 6 6 18" /></svg>
+            </button>
+          </div>
         )}
         <div className="flex items-center">
           <button type="button" onClick={() => travel(false)} disabled={readOnly || hist.current.past.length === 0} aria-label={tb.undo} title={tb.undo} className="grid h-9 w-8 place-items-center sm:w-9 rounded-lg text-muted transition hover:bg-fg/10 hover:text-fg disabled:cursor-not-allowed disabled:opacity-30 disabled:hover:bg-transparent">
@@ -2021,38 +2246,31 @@ export function Designer() {
             <span className="rtl:-scale-x-100">{railIcons.redo}</span>
           </button>
         </div>
-        {/* the store can't open yet: why Save only keeps a draft, said right by the button */}
-        {notReadyToOpen && (
-          <span id="dz-draft-line" className="min-w-0 max-w-[10rem] shrink text-[11px] font-medium leading-tight text-muted sm:max-w-[15rem]">
-            {t.draftLine}
-          </span>
-        )}
-        {/* it keeps its colour while the save goes (not faded as "nothing to save"); "Try again" can be pressed again */}
-        <StatefulButton
-          type="button"
-          onClick={() => save()}
-          state={saving.state}
-          successText={t.saving}
-          disabled={!canSave && saving.state !== "error" && saving.state !== "offline"}
-          aria-describedby={notReadyToOpen ? "dz-draft-line" : undefined}
-          className={`h-9 shrink-0 whitespace-nowrap rounded-xl px-3 text-sm font-semibold transition disabled:cursor-not-allowed sm:px-5 ${justSaved ? "bg-success-fill text-fg" : saving.state === "idle" ? "bg-ink text-onink hover:bg-deep disabled:opacity-40" : "bg-ink text-onink"}`}
-        >
-          {/* the only save button, so even on a phone it says what it does (a short word). It always says Save: until the
-              store can open it keeps a draft (the line beside it says why), and "Save as draft" is offered only when he
-              leaves with changes not saved (owner, 18 Dec 2026) */}
-          <span className="inline-flex items-center justify-center gap-1.5">
-            {railIcons.save}
-            <span className="sm:hidden">{t.saveShort}</span>
-            <span className="hidden sm:inline">{t.save}</span>
-          </span>
-        </StatefulButton>
-
-        <div className="relative">
-          <button type="button" onClick={() => { setMoreMenu((o) => !o); setPagesMenu(false); setThemeName(null); }} aria-label={t.more} aria-expanded={moreMenu} className="grid h-9 w-9 place-items-center rounded-lg border border-fg/15 transition hover:bg-soft">
+        {!templateMode && themeStore}
+        {/* on a phone the menu hangs from the bar's end, not from its button: the line and Save after the button push it so
+            far in that the menu ran off the screen */}
+        <div className="sm:relative">
+          <button type="button" onClick={() => { setPagesMenu(false); leaveName(() => { setMoreMenu((o) => !o); setThemeName(null); }); }} aria-label={t.more} aria-expanded={moreMenu} className="grid h-9 w-9 place-items-center rounded-lg transition hover:bg-fg/10">
             {railIcons.more}
           </button>
           {moreMenu && (
-            <div className="absolute end-0 top-full z-40 mt-2 w-64 overflow-hidden rounded-2xl bg-card p-1.5 shadow-2xl ring-1 ring-fg/10">
+            <div className="absolute end-2 top-full z-40 mt-2 w-64 overflow-hidden rounded-2xl sm:end-0 bg-card p-1.5 shadow-2xl ring-1 ring-fg/10">
+              <a
+                href={templateMode ? STAFF_NOW : "/preview"}
+                target="_blank"
+                rel="noreferrer"
+                /* opened by this page, so the preview can read the design as it is here now (unsaved changes too); a blocked
+                   window, or a middle click, opens the saved store as before */
+                onClick={(e) => {
+                  setMoreMenu(false);
+                  if (e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
+                  if (window.open(templateMode ? STAFF_NOW : `/preview?${DESIGN_NOW_PARAM}=1`, "_blank")) e.preventDefault();
+                }}
+                className="flex items-center gap-2.5 rounded-xl px-3 py-2.5 text-sm font-semibold transition hover:bg-soft"
+              >
+                {railIcons.external}
+                {t.previewBtn}
+              </a>
               {sampleChoice && (
                 <button type="button" role="switch" aria-checked={sampleChoice.on} onClick={() => sampleChoice.set(!sampleChoice.on)} className="flex w-full items-start gap-2.5 rounded-xl px-3 py-2.5 text-start text-sm font-semibold transition hover:bg-soft">
                   <span className="min-w-0 flex-1">
@@ -2062,7 +2280,7 @@ export function Designer() {
                   <span aria-hidden className={`mt-0.5 flex h-5 w-9 shrink-0 items-center rounded-full p-0.5 transition ${sampleChoice.on ? "justify-end bg-ink" : "justify-start bg-fg/20"}`}><span className="h-4 w-4 rounded-full bg-white shadow" /></span>
                 </button>
               )}
-              <button type="button" onClick={() => { setMoreMenu(false); setLang(lang === "ar" ? "en" : "ar"); }} className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2.5 text-start text-sm font-semibold transition hover:bg-soft sm:hidden">
+              <button type="button" onClick={() => { setMoreMenu(false); setLang(lang === "ar" ? "en" : "ar"); }} className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2.5 text-start text-sm font-semibold transition hover:bg-soft">
                 <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden><circle cx="12" cy="12" r="9" /><path d="M3 12h18M12 3c2.8 3 2.8 15 0 18M12 3c-2.8 3-2.8 15 0 18" /></svg>
                 {TRANSLATE_WORDS[lang].menu}
               </button>
@@ -2094,11 +2312,12 @@ export function Designer() {
               {templateMode && !catalogTheme && (
                 <a href="/store?starter=1" target="_blank" rel="noreferrer" onClick={() => setMoreMenu(false)} className="flex items-center gap-2.5 rounded-xl px-3 py-2.5 text-sm font-semibold transition hover:bg-soft">{railIcons.external}{t.templatePreview}</a>
               )}
-              {themeName === null ? (
-                <button type="button" disabled={readOnly} title={readOnly ? t.demoBlocked : undefined} onClick={() => { themeKept.current = null; themeSave.reset(); setThemeName(t.themeDefaultName); }} className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2.5 text-start text-sm font-semibold transition hover:bg-soft disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent">{railIcons.bookmark}{t.saveAsTheme}</button>
+              {/* a theme kept here would go to the merchant's own My themes */}
+              {templateMode ? null : themeName === null ? (
+                <button type="button" disabled={readOnly} title={readOnly ? t.demoBlocked : undefined} onClick={() => { themeId.current = newThemeId(); themeSave.reset(); setThemeName(t.themeDefaultName); }} className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2.5 text-start text-sm font-semibold transition hover:bg-soft disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent">{railIcons.bookmark}{t.saveAsTheme}</button>
               ) : (
                 <div className="rounded-xl bg-soft p-3">
-                  <input autoFocus value={themeName} onChange={(e) => setThemeName(e.target.value)} placeholder={t.themeNamePh} aria-label={t.themeNamePh} maxLength={40} className={`${input} h-10`} />
+                  <input autoFocus value={themeName} readOnly={themeSave.state === "loading" || themeSave.state === "success"} onChange={(e) => setThemeName(e.target.value)} placeholder={t.themeNamePh} aria-label={t.themeNamePh} maxLength={NAME_MAX} className={`${input} h-10`} />
                   <div className="mt-2 flex gap-2">
                     <StatefulButton
                       type="button"
@@ -2111,34 +2330,24 @@ export function Designer() {
                           tellNotBought(held);
                           return;
                         }
-                        if (themeSave.state === "success") return;
                         const said = (what: "theme" | "themeFail") => {
                           setThemeName(null);
                           setMoreMenu(false);
                           setFlash(what);
                           setTimeout(() => setFlash(null), 3500);
                         };
-                        const title = themeName.trim() || t.themeDefaultName;
-                        const kept = themeKept.current;
-                        if (kept) {
-                          /* a name changed after a failed send: the kept theme takes the new name before it is sent again */
-                          if (kept.id && title !== kept.title) {
-                            renameTheme(kept.id, title);
-                            themeKept.current = { ...kept, title };
-                          }
-                        } else {
-                          const had = new Set(loadThemeState().custom.map((c) => c.id));
-                          if (saveDesignAsTheme(title, draft.config) !== "ok") return said("themeFail");
-                          themeKept.current = { id: loadThemeState().custom.find((c) => !had.has(c.id))?.id ?? "", title };
-                        }
-                        void themeSave.run(async () => (await sendNow()) === "ok").then((ok) => ok && setTimeout(() => said("theme"), SAVED_CLOSE_MS));
+                        void themeSave.send(() => saveDesignAsTheme(themeId.current, themeName.trim() || t.themeDefaultName, draft.config), (r) => r.result === "ok").then((r) => {
+                          if (r?.result === "ok") themeSave.afterSaved(() => said("theme"));
+                          /* he has as many as he can */
+                          else if (r?.result === "refused") said("themeFail");
+                        });
                       }}
                       state={themeSave.state}
                       className="rounded-md bg-ink px-3 py-1.5 text-xs font-semibold text-onink"
                     >
                       {t.save}
                     </StatefulButton>
-                    <button type="button" onClick={() => setThemeName(null)} className="rounded-md border border-fg/20 px-3 py-1.5 text-xs font-semibold">{t.cancel}</button>
+                    <button type="button" disabled={themeSave.state === "loading"} onClick={() => leaveName(() => setThemeName(null))} className="rounded-md border border-fg/20 px-3 py-1.5 text-xs font-semibold disabled:opacity-50">{t.cancel}</button>
                   </div>
                 </div>
               )}
@@ -2146,30 +2355,32 @@ export function Designer() {
           )}
         </div>
 
-        {/* The designer's language, the same as the dashboard's: the texts of the store are edited in the language it is in.
-            Changing it keeps the changes not saved yet. (On a phone it is in the "more" menu.) */}
-        <span className="hidden shrink-0 sm:block"><LangSwitch /></span>
-
-        <a
-          href="/preview"
-          target="_blank"
-          rel="noreferrer"
-          /* opened by this page, so the preview can read the design as it is here now (unsaved changes too); a blocked
-             window, or a middle click, opens the saved store as before */
-          onClick={(e) => {
-            if (e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
-            if (window.open(`/preview?${DESIGN_NOW_PARAM}=1`, "_blank")) e.preventDefault();
-          }}
-          aria-label={t.previewBtn} className="flex h-9 shrink-0 items-center gap-2 rounded-lg border border-fg/15 px-2.5 text-sm font-semibold transition hover:bg-soft sm:px-3">
-          {railIcons.eye}
-          <span className="hidden sm:inline lg:hidden xl:inline">{t.previewBtn}</span>
-        </a>
-
-        {/* calm like the buttons beside it (red only under the pointer), with its name where the bar has room */}
-        <button ref={exitBtn} type="button" onClick={() => tryExit()} aria-label={t.exit} title={t.exit} className="flex h-9 min-w-9 shrink-0 items-center justify-center gap-1.5 rounded-lg text-sm font-semibold text-muted transition hover:bg-rose-500/10 hover:text-rose-600 xl:border xl:border-fg/15 xl:px-3">
-          {railIcons.exit}
-          <span className="hidden xl:inline">{t.exitShort}</span>
-        </button>
+        {/* the store can't open yet: why Save only keeps a draft, said right by the button */}
+        {notReadyToOpen && (
+          <span id="dz-draft-line" className="min-w-0 max-w-[10rem] shrink text-[11px] font-medium leading-tight text-muted sm:max-w-[15rem]">
+            {t.draftLine}
+          </span>
+        )}
+        {/* it keeps its colour while the save goes (not faded as "nothing to save"); "Try again" can be pressed again */}
+        <StatefulButton
+          type="button"
+          onClick={() => void save()}
+          state={saving.state}
+          successText={t.saving}
+          disabled={!canSave}
+          aria-describedby={notReadyToOpen ? "dz-draft-line" : undefined}
+          className={`h-9 shrink-0 whitespace-nowrap rounded-xl px-3 text-sm font-semibold transition disabled:cursor-not-allowed sm:px-5 ${justSaved ? "bg-success-fill text-fg" : saving.state === "idle" ? "bg-ink text-onink hover:bg-deep disabled:opacity-40" : "bg-ink text-onink"}`}
+        >
+          {/* the only save button, so even on a phone it says what it does (a short word). It always says Save: until the
+              store can open it keeps a draft (the line beside it says why), and "Save as draft" is offered only when he
+              leaves with changes not saved (owner, 18 Dec 2026) */}
+          <span className="inline-flex items-center justify-center gap-1.5">
+            {railIcons.save}
+            <span className="sm:hidden">{t.saveShort}</span>
+            <span className="hidden sm:inline">{t.save}</span>
+          </span>
+        </StatefulButton>
+        </div>
       </div>
 
       {/* the first save opens the store: until it can sell, the save waits and this says what is missing */}
@@ -2205,7 +2416,7 @@ export function Designer() {
         {panelOpen && (
           <TextColorNow.Provider value={legibleOn(draft.config.theme.text, draft.config.theme.background)}>
           <PageLookNow.Provider value={pageLook}>
-          <UsingTheme.Provider value={trying?.id ?? usingTheme}>
+          <UsingTheme.Provider value={trying?.id ?? (draft.theme ? baseTheme(draft.theme) : usingTheme)}>
           <StoreColorNow.Provider value={/^#[0-9a-f]{6}$/i.test(draft.identity.color) ? draft.identity.color : "#ae72ff"}>
           <SampleProducts.Provider value={sampleChoice}>
           <PreviewProducts.Provider value={previewOfLinks}>
@@ -2242,7 +2453,8 @@ export function Designer() {
             >
               <span aria-hidden className="absolute inset-y-0 start-0 w-0.5 bg-primary opacity-0 transition group-hover:opacity-60 group-focus-visible:opacity-100 group-active:opacity-100" />
             </div>
-            <div ref={panelBox} className="min-h-0 flex-1 overflow-y-auto">
+            {/* on a phone the tour's floating bar is over the panel: its end can be scrolled clear of it */}
+            <div ref={panelBox} className="min-h-0 flex-1 overflow-y-auto max-lg:[html:has(.demo-pill)_&]:pb-28">
               {!pic && openedPage !== null && pagePanel && (
                 <>
                   {editing === null && <PageEditor lang={lang} textLang={textLang} id={openedPage} version={pagesVersion} links={linksTo(openedPage)} onBack={() => setOpenedPage(null)} onChanged={() => setPagesVersion((v) => v + 1)} onDelete={() => removePage(openedPage)} />}
@@ -2301,7 +2513,7 @@ export function Designer() {
             panel; it zooms in on the footer only once it is shown (frameOn), so the footer is in view when he switches to it. */}
         <div data-designer-preview="" className={`flex min-h-0 min-w-0 flex-1 flex-col ${phone && panelOpen && !phoneStore ? "hidden" : ""}`}>
         {phoneView ? (
-          <PhoneView lang={lang} version={draft} sample={sample} onComputer={() => setPhoneView(false)} />
+          <PhoneView lang={lang} version={draft} sample={sample} staff={templateMode} onComputer={() => setPhoneView(false)} />
         ) : (
         <Preview
           lang={lang}
@@ -2332,10 +2544,13 @@ export function Designer() {
         </div>
       </div>
 
+      {/* the question about a small form of the designer (a theme's name, a new page, a report): the design's own is below */}
+      <LeaveAsk home={home} watch={!dirty} />
       {/* the designer's notes (a block removed, with Undo) in the shared toast stack */}
       <ToastHost />
       {/* "Bug or idea?": a report or an idea with pictures, sent as a support ticket with its kind and where he was */}
-      <BugReport
+      {/* (a merchant's ticket: not for staff on the starter template or a Diwan theme) */}
+      {!templateMode && <BugReport
         lang={lang}
         /* small and round also while the preview shows the cart or checkout, so it doesn't sit over their Checkout button */
         over={phone && (!panelOpen || phoneStore)}
@@ -2345,10 +2560,10 @@ export function Designer() {
           openedPage !== null ? storePages.find((p) => p.id === openedPage)?.title ?? t.pages[0] : sysView ? storePageT[lang][sysView][0] : t.pages[0],
           (() => { const sec = draft.config.sections.find((x) => x.id === (editing ?? selected)); return sec ? t.elements[sec.type] : ""; })(),
         ].filter(Boolean).join(" · ")}
-      />
+      />}
 
       {exiting && (
-        <div className="fixed inset-0 z-50 grid place-items-center bg-black/60 p-4">
+        <div className="fixed inset-0 z-[80] grid place-items-center bg-black/60 p-4">
           {asDraft ? (
             /* kept as a draft (the store can't open yet, or its name or a contact number is missing): the stall in dashes
                with the «مسودة» stamp (owner's spec, 18 Dec 2026); the same buttons, Escape and keyboard as below */
@@ -2436,6 +2651,12 @@ function removedOf(a: StorefrontConfig, b: StorefrontConfig): "block" | "banner"
 }
 
 type Acts = Required<Omit<Design, "selected">>;
+
+/* a link to a merchant's page pressed by staff (it would ask them for a merchant's sign-in): it goes nowhere */
+function stayInDiwan(e: React.MouseEvent) {
+  const a = (e.target as Element).closest?.<HTMLAnchorElement>("a[href]");
+  if (a && a.origin === window.location.origin && pageAccess(a.pathname, a.search) === "merchant") e.preventDefault();
+}
 
 /* typing in the same box after this long a pause starts a new Undo step */
 const UNDO_PAUSE_MS = 2500;

@@ -4,52 +4,31 @@
 
 import { cleanOrder, FREE_DELIVERY_OFFER } from "./records";
 import { jordanDayKey } from "./jordanTime";
-import type { OrderCommission } from "./sectionNumbers";
 import type { CountedOrder } from "./storeNumbers";
-import { cleanFacts, type OrderFacts, type WithFacts } from "./orderFacts";
+import { cleanFacts, type OrderFacts, type PartBack, type WithFacts } from "./orderFacts";
 import { factsOf, type HistoryRow, type RefundRow } from "./orderHistory";
 import { SHIP_LEVELS, type ShipLevel } from "./diwan/platformSettings";
 
 /* The orders and products the merchant's numbers are worked out from (the home page and Reports, storeNumbers.ts): the
-   orders kept in his browser ("seen-orders": added by hand, or from his own store preview) and, for a signed-in store,
+   orders he keeps himself ("seen-orders": added by hand, or from his own store preview) and, for a signed-in store,
    the orders customers placed on his public store, kept on Bastah's server (GET /api/orders, the same list the Orders
    page shows). Without the server's ones the home page and Reports showed 0 orders while the Orders page had them. */
 
 /** A store order as the Orders page and the numbers read it: serverId is its id on the server, payment "test" means it
     was placed while payment is not open (nothing was charged). */
-/* `speedName`: his own courier's option the order goes with, as he named it (left out: standard, or not his courier) */
-/* commissionBp: the commission rate kept with the order on the server; commission, commissionAnswered, commissionAt: a
-   delivered order's commission as the Wallet counts it, whether Bastah's answer to an objection set it, and the time it
-   counts from (server/storeOrders.ts MerchantStoreOrder) */
+/* statusAt: when it got the status it has (its status history), when the server sent it (the Orders page's lists) */
 /* facts: what its status history says and the fee a free delivery waived (components/orderFacts.ts), when the server
    sent them */
-export type StoreOrderRow = CountedOrder & { serverId?: string; ship?: Ship; speedName?: { en: string; ar: string }; placed?: number } & OrderCommission & WithFacts;
-
-/** The commission parts of a server row, each checked */
-function commissionPartsOf(r: Record<string, unknown>): OrderCommission {
-  const num = (v: unknown, max: number) => typeof v === "number" && Number.isFinite(v) && v >= 0 && v <= max;
-  return {
-    ...(num(r.commissionBp, 10_000) ? { commissionBp: r.commissionBp as number } : {}),
-    ...(num(r.commission, 1e9) ? { commission: r.commission as number } : {}),
-    ...(r.commissionAnswered === true ? { commissionAnswered: true as const } : {}),
-    ...(r.commissionAnswered === true && num(r.commissionAnsweredAt, 8.64e15) && (r.commissionAnsweredAt as number) > 0 ? { commissionAnsweredAt: r.commissionAnsweredAt as number } : {}),
-    ...(num(r.commissionAt, 8.64e15) && (r.commissionAt as number) > 0 ? { commissionAt: r.commissionAt as number } : {}),
-  };
-}
+export type StoreOrderRow = CountedOrder & { serverId?: string; ship?: Ship; placed?: number; statusAt?: number } & WithFacts;
 
 /** Bastah Ship's delivery of a store order, when Bastah Ship delivers it (staff mark it in Diwan), and the speed it goes
     at (an older order, or an answer without it: standard) */
-export type Ship = { state: "waiting" | "delivered" | "failed"; note?: string; at?: number; level: ShipLevel };
+type Ship = { state: "waiting" | "delivered" | "failed"; note?: string; at?: number; level: ShipLevel };
 function shipOf(v: unknown): { ship?: Ship } {
   if (!v || typeof v !== "object") return {};
   const s = v as Record<string, unknown>;
   if (s.state !== "waiting" && s.state !== "delivered" && s.state !== "failed") return {};
   return { ship: { state: s.state, ...(typeof s.note === "string" && s.note ? { note: s.note.slice(0, 300) } : {}), ...(typeof s.at === "number" ? { at: s.at } : {}), level: SHIP_LEVELS.includes(s.level as ShipLevel) ? (s.level as ShipLevel) : "standard" } };
-}
-
-function speedNameOf(v: unknown): { speedName?: { en: string; ar: string } } {
-  const n = v && typeof v === "object" ? (v as Record<string, unknown>) : null;
-  return n && typeof n.en === "string" && typeof n.ar === "string" ? { speedName: { en: n.en.slice(0, 60), ar: n.ar.slice(0, 60) } } : {};
 }
 
 const factsPart = (v: unknown): WithFacts => {
@@ -88,18 +67,18 @@ export function savedLate<T extends CountedOrder & WithFacts>(o: T): T & { place
 }
 
 /** His browser's orders as the numbers read them: with their facts (withHandFacts); in the platform tour its made-up
-    store orders (channel 1) are store orders Bastah counts commission on, as the tour's Wallet does, and every tour
-    order changed in the tour is dated by its changes (`moves`: the tour's status log, tourFacts). Outside the tour a
-    channel-1 order kept in his browser is from his own store preview: no commission, as in the Wallet. */
+    store orders (channel 1) and every tour order changed in the tour are dated by its made-up facts and its changes
+    (`moves`: the tour's status log, tourFacts). */
 export const localRows = (orders: CountedOrder[], facts: Map<number, OrderFacts>, tour: boolean, moves: readonly TourMove[] = []): StoreOrderRow[] => {
   const rows = withHandFacts(orders, facts);
   if (!tour) return rows;
-  return rows.map((o) => (o.channel === 1 ? { ...o, store: true as const, ...tourFacts(o, moves) } : moves.some((m) => m.id === o.id) ? { ...o, ...tourFacts(o, moves) } : o));
+  return rows.map((o) => (o.channel === 1 || moves.some((m) => m.id === o.id) ? { ...o, ...tourFacts(o, moves) } : o));
 };
 
-/** One status change made in the platform tour (kept in the tour's storage: tourClosedMonths.ts noteTourMove): the
-    order, its status before and after, when, and (left delivered) the time it had been delivered */
-export type TourMove = { id: number; from: string; to: string; at: number; doneAt?: number };
+/** One status change made in the platform tour (kept in the tour's storage: tourMoves.ts noteTourMove): the
+    order, its status before and after, when, and (left delivered) the time it had been delivered. `part`: no status
+    change but a return's money given back (tourReturns.ts), as order_refunds keeps it */
+export type TourMove = { id: number; from: string; to: string; at: number; doneAt?: number; part?: Omit<PartBack, "at"> };
 
 /* The Bastah Ship fee and his own courier's of the tour's made-up store (demoData.ts), for its free delivery */
 const TOUR_FEES = { dukkan: 3, own: 2.5 } as const;
@@ -111,16 +90,17 @@ const TOUR_FEES = { dukkan: 3, own: 2.5 } as const;
     made after a month closed counts in the month it was made, never lost and never twice (closed months C2); and its
     free delivery over 25 (demoData.ts: the older automatic offer) is a fee he paid the courier: exact with Bastah Ship,
     an estimate with his own courier. */
-export function tourFacts(o: CountedOrder, moves: readonly TourMove[] = []): WithFacts {
+function tourFacts(o: CountedOrder, moves: readonly TourMove[] = []): WithFacts {
   let out: OrderFacts = {};
   const mine = moves.filter((m) => m.id === o.id).sort((a, b) => a.at - b.at);
   if (mine.length) {
     const rows: HistoryRow[] = [];
     /* delivered before its first change in the tour: on the day it was delivered (made up), from a status before it */
     if (mine[0].from === "delivered" && mine[0].doneAt) rows.push({ field: "status", from: "processing", to: "delivered", at: mine[0].doneAt });
-    for (const m of mine) rows.push({ field: "status", from: m.from, to: m.to, at: m.at });
+    for (const m of mine) if (!m.part) rows.push({ field: "status", from: m.from, to: m.to, at: m.at });
     const refunds: RefundRow[] = [];
     mine.forEach((m, i) => {
+      if (m.part) refunds.push({ ...m.part, at: m.at, undoneAt: null });
       if (m.to !== "refunded") return;
       const undone = mine.slice(i + 1).find((x) => x.from === "refunded");
       refunds.push({ amount: o.total, at: m.at, undoneAt: undone ? undone.at : null });
@@ -145,8 +125,15 @@ export function serverRows(list: unknown): StoreOrderRow[] {
     const r = x as Record<string, unknown>;
     const o = cleanOrder(r);
     /* counted from its first save when a closed month did not see it being made (savedLate; its own time stays, `placed`) */
-    if (o && typeof r.serverId === "string" && /^\d+$/.test(r.serverId)) out.push(savedLate({ ...o, channel: 1, serverId: r.serverId, store: true, payment: r.payment === "unpaid" ? "unpaid" : r.payment === "paid" && (o.pay === "card" || o.pay === "cliq") ? "paid" : "test", ...shipOf(r.ship), ...speedNameOf(r.speedName), ...commissionPartsOf(r), ...factsPart(r.facts) }));
+    if (o && typeof r.serverId === "string" && /^\d+$/.test(r.serverId)) out.push(savedLate({ ...o, channel: 1, serverId: r.serverId, payment: r.payment === "unpaid" ? "unpaid" : r.payment === "paid" && (o.pay === "card" || o.pay === "cliq") ? "paid" : "test", ...shipOf(r.ship), ...(typeof r.statusAt === "number" && r.statusAt > 0 ? { statusAt: r.statusAt } : {}), ...factsPart(r.facts) }));
   }
   return out;
 }
 
+/** What the Orders page does with a page of its check for new orders. "over": the list starts again from the pages just
+    read (the archive's rule changed, or 20 pages never reached the orders already here); "done": they meet them, or
+    there is nothing older; "more": the next older page is read. */
+export function listStep(p: { first: boolean; meets: boolean; more: boolean; page: number; newRule: boolean }): "over" | "done" | "more" {
+  if (!p.first && (p.newRule || (!p.meets && p.more && p.page === 19))) return "over";
+  return p.first || p.meets || !p.more ? "done" : "more";
+}

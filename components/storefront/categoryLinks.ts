@@ -1,4 +1,4 @@
-import { shopTarget, type SectionConfig, type StorefrontConfig } from "./config";
+import { linkKeys, shopTarget, type SectionConfig, type StorefrontConfig } from "./config";
 import { listShowsAll, matchCategory, renamedCategories, renamedCategory, type CategoryItem, type CategoryRenames } from "./categories";
 
 /* «القائمة الكبيرة والروابط للتصنيفات» / "Mega menu and category links" (owner, 16 Dec 2026).
@@ -15,7 +15,7 @@ import { listShowsAll, matchCategory, renamedCategories, renamedCategory, type C
    browser for his own preview). Nothing saved is changed, so turning it back on brings them back.
    Plain TypeScript, read by the server and the browser alike. */
 
-export const CATEGORY_LINK = "cat:";
+const CATEGORY_LINK = "cat:";
 /** The longest category name a link keeps (the store's address reads at most this much: StorefrontTheme viewInAddress) */
 export const CATEGORY_LINK_MAX = 120;
 
@@ -34,7 +34,7 @@ export function categoryOfLink(link: string | null | undefined): string | null {
    (any link of the design, like a category). The store opens that product's own page; a product he deleted since (or
    hid from customers) shows all the products instead, and the designer marks it. Not tied to Diwan's mega_menu switch:
    a product page is a plain page of every store. */
-export const PRODUCT_LINK = "product:";
+const PRODUCT_LINK = "product:";
 /** The link that leads to a product */
 export const productLink = (id: number) => `${PRODUCT_LINK}${id}`;
 /** The product a link names ("product:12" → 12), or null when it is not a product link */
@@ -52,10 +52,10 @@ export const isPhoneLink = (link: string | null | undefined): boolean => {
 
 /** THE one rule for a link to a block of the home page, read by every list of links customers see (the header, the side
     menu with its own links, the footer: StorefrontTheme partShows) and by the designer's notes beside those links
-    (panels.tsx useLinkUnseen), so they can never say different things again. Such a link shows unless the block is one
+    (linkForms.tsx useLinkUnseen), so they can never say different things again. Such a link shows unless the block is one
     customers don't see (`partHidden`: switched off, nothing in it, or drawn only at the other screen size) AND its words
     name none of the store's categories: a link whose words name one ("Women" to the products) opens that category's
-    own page instead (sections.tsx nameOpensCategory, StorefrontTheme linkCategory), so customers do see it. Any other
+    own page instead (sectionBase.tsx nameOpensCategory, StorefrontTheme linkCategory), so customers do see it. Any other
     link (a page, a category, a product, a web address) is not about a block: `partHidden` says no for it. */
 export function partLinkShows(link: string | null | undefined, labels: (string | undefined)[], partHidden: (id: string) => boolean, categories: string[], list: CategoryItem[] | undefined): boolean {
   const l = (link ?? "").trim();
@@ -78,7 +78,7 @@ export function withoutMegaMenu<T extends Partial<StorefrontConfig>>(cfg: T): T 
     if (Array.isArray(v)) return v.map(walk);
     if (!v || typeof v !== "object") return v;
     const out: Record<string, unknown> = {};
-    for (const [k, x] of Object.entries(v as Record<string, unknown>)) out[k] = k === "link" || k === "link2" || k === "to" ? fix(x) : walk(x);
+    for (const [k, x] of Object.entries(v as Record<string, unknown>)) out[k] = linkKeys.includes(k) ? fix(x) : walk(x);
     return out;
   };
   const next: T = { ...cfg };
@@ -121,6 +121,15 @@ export function designWithCategoryRenames<T>(cfg: T, r: CategoryRenames): T {
     if (next !== v) changed = true;
     return next;
   };
+  const pics = (v: unknown[]): unknown[] =>
+    v.flatMap((x) => {
+      const o = x && typeof x === "object" ? (x as Record<string, unknown>) : null;
+      if (!o || typeof o.name !== "string") return [x];
+      const now = renamedCategory(o.name, r);
+      if (now === o.name) return [x];
+      changed = true;
+      return now === null ? [] : [{ ...o, name: now }];
+    });
   const link = (v: unknown): unknown => {
     const c = typeof v === "string" ? categoryOfLink(v) : null;
     const now = c === null ? null : renamedCategory(c, r);
@@ -134,10 +143,12 @@ export function designWithCategoryRenames<T>(cfg: T, r: CategoryRenames): T {
     const o = v as Record<string, unknown>;
     const out: Record<string, unknown> = {};
     for (const [k, x] of Object.entries(o)) {
-      if (k === "link" || k === "link2" || k === "to") out[k] = link(x);
+      if (linkKeys.includes(k)) out[k] = link(x);
       /* a product block's (and its tab's) categories; a dropdown's left-out categories; the side menu's categories group's
          left-out ones (its other groups keep pages' ids and links' places there) */
       else if (k === "categories" || (k === "hide" && "kind" in o) || (k === "hidden" && o.kind === "categories")) out[k] = names(x);
+      /* the merchant's own pictures of a category row's categories (a deleted one's goes) */
+      else if (k === "catPics" && Array.isArray(x)) out[k] = pics(x);
       else out[k] = walk(x);
     }
     return out;
@@ -230,7 +241,8 @@ export function designLinksTo(cfg: Partial<StorefrontConfig>, gone: (link: strin
     if (!v || typeof v !== "object") return;
     const r = v as Record<string, unknown>;
     for (const k of ["link", "link2"]) if (k in r) hit(r[k], say(r.label) || say(r.title) || say(r.text));
-    for (const [k, x] of Object.entries(r)) if (k !== "link" && k !== "link2") walk(x);
+    if ("photoLink" in r) hit(r.photoLink, say(r.photoButton) || say(r.photoTitle) || say(r.title));
+    for (const [k, x] of Object.entries(r)) if (k === "to" || !linkKeys.includes(k)) walk(x);
   };
   walk(cfg.drawer);
   walk(cfg.footer);

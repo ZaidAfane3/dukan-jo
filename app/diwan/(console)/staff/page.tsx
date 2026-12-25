@@ -1,6 +1,8 @@
 "use client";
 
 import { useRouter } from "next/navigation";
+import { saveFail, saveFailWords } from "@/components/diwan/saveFail";
+import { useSaid, useSending } from "@/components/useSending";
 import { useState } from "react";
 import { Dialog } from "@/components/diwan/dialogs";
 import { askOwnPassword, OwnPasswordField, passwordAgainWords } from "@/components/diwan/passwordAgain";
@@ -8,8 +10,11 @@ import { ChangeEmailDialog } from "@/components/diwan/StaffEmail";
 import { PasswordField, ShowPasswordOnce, usePasswordProblem } from "@/components/diwan/StaffPassword";
 import { passwordWords, STAFF_PASSWORD_MIN } from "@/components/diwan/staffRules";
 import { Accent, Empty, Badge, Btn, SaveBtn, card, cardHov, field, Loaded, PageHead, send, useApi, useFmt, useT } from "@/components/diwan/ui";
-import { useSaveState } from "@/components/StatefulButton";
+import { useAskUnsaved, useUnsaved } from "@/components/diwan/useUnsaved";
+import { useLeaveGuard } from "@/components/leaveGuard";
 import { StaffSkeleton } from "@/components/diwan/skeletons";
+import { EMAIL_MAX } from "@/components/limits";
+import { STAFF_NAME_MAX } from "@/components/diwan/staffRules";
 
 /* Bastah's staff: who they are, whether they can sign in and whether their email is confirmed (a sign-in on a browser not
    remembered yet asks for a code sent to it; "Sign out my other browsers" ends their sessions and makes all but this one ask again). Every staff member is an owner and may do everything (Diwan has no roles). They add staff with a
@@ -31,6 +36,7 @@ export default function StaffPage() {
   const router = useRouter();
   const s = useApi<Data>("/api/diwan/staff");
   const [adding, setAdding] = useState(false);
+  const askMember = useAskUnsaved("member");
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   /* the member whose new password is being typed, and a saved password shown once to copy */
@@ -41,7 +47,7 @@ export default function StaffPage() {
   /* another member whose email, not confirmed yet, is being corrected */
   const [fixFor, setFixFor] = useState<Member | null>(null);
 
-  const why = (r: { data: any }) => {
+  const why = (r: { status: number; data: any }) => {
     const res = r.data?.result;
     if (res === "last-owner") return t("Diwan needs at least one staff member who can sign in.", "يحتاج الديوان إلى عضو واحد على الأقل يستطيع الدخول.");
     if (res === "self") return t("You can't take away your own access. Ask another staff member.", "لا يمكنك إزالة صلاحية دخولك بنفسك. اطلب من عضو آخر.");
@@ -53,7 +59,7 @@ export default function StaffPage() {
     if (res === "invalid") return t("Check the name and the email.", "تحقق من الاسم والبريد.");
     const again = passwordAgainWords(t, r.data);
     if (again) return again;
-    return t("That didn't work. Try again.", "لم ينجح ذلك. حاول مجددًا.");
+    return saveFailWords(t, saveFail(r));
   };
 
   /* ask: the question, answered with the staff member's own password (taking access away and the resets need it) */
@@ -87,7 +93,7 @@ export default function StaffPage() {
 
   return (
     <div>
-      {/* the mock-up's heading (html:1337): «فريق ديوان», no line, and the black «+ عضو جديد» */}
+      {/* the mock-up's heading: «فريق ديوان», no line, and the black «+ عضو جديد» */}
       <PageHead
         title={t("Staff", "الفريق")}
         headline={
@@ -97,7 +103,7 @@ export default function StaffPage() {
             {t(" team", "")}
           </>
         }
-        actions={<Btn onClick={() => setAdding((v) => !v)}>{adding ? t("Close", "إغلاق") : `+ ${t("Add member", "عضو جديد")}`}</Btn>}
+        actions={<Btn onClick={() => askMember(() => setAdding((v) => !v))}>{adding ? t("Close", "إغلاق") : `+ ${t("Add member", "عضو جديد")}`}</Btn>}
       />
       {msg && <p role="status" className={`mb-4 rounded-xl px-3 py-2 text-sm ${msg.ok ? "bg-success-tint text-success" : "bg-red-500/15 text-red-700"}`}>{msg.text}</p>}
       {adding && (
@@ -181,7 +187,7 @@ export default function StaffPage() {
       <Loaded s={s} skeleton={<StaffSkeleton />}>
         {(d) => (
           <>
-            {/* one card per member, four in a row (the mock-up, html:1337): the initial in a round circle, the name, then what
+            {/* one card per member, four in a row (the mock-up): the initial in a round circle, the name, then what
                 the app adds: the email, access, whether the email is confirmed, the last sign-in and the buttons. No role and
                 no 2-step pill: Diwan has no roles (19 Nov) and staff 2-step is off (23 Nov), so the owner decides those. */}
             {d.staff.length === 0 && <Empty title={t("No staff yet.", "لا يوجد فريق بعد.")} />}
@@ -270,22 +276,22 @@ export default function StaffPage() {
 }
 
 /** A new temporary password for someone who forgot theirs. Saving it signs them out everywhere (the server does). */
-function NewPasswordDialog({ m, why, onClose, onSaved }: { m: Member; why: (r: { data: any }) => string; onClose: () => void; onSaved: (password: string) => void }) {
+function NewPasswordDialog({ m, why, onClose, onSaved }: { m: Member; why: (r: { status: number; data: any }) => string; onClose: () => void; onSaved: (password: string) => void }) {
   const t = useT();
   const problemOf = usePasswordProblem();
   const [password, setPassword] = useState("");
   const [myPassword, setMyPassword] = useState("");
   const [checked, setChecked] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const [err, setErr] = useState("");
+  const saving = useSending(m.id);
+  const busy = saving.busy;
+  const [err, setErr] = useSaid([password, myPassword]);
   const submit = async () => {
     setChecked(true);
     setErr("");
     if (problemOf(password)) return;
     if (!myPassword) return setErr(t("Type your own password to confirm.", "اكتب كلمة مرورك للتأكيد."));
-    setBusy(true);
-    const r = await send(`/api/diwan/staff/${m.id}`, "PATCH", { action: "password", password, myPassword });
-    setBusy(false);
+    const r = await saving.send(() => send(`/api/diwan/staff/${m.id}`, "PATCH", { action: "password", password, myPassword }));
+    if (!r) return;
     if (r.ok) onSaved(password);
     else setErr(why(r));
   };
@@ -319,24 +325,23 @@ function NewPasswordDialog({ m, why, onClose, onSaved }: { m: Member; why: (r: {
 }
 
 /** Corrects another member's email while they have not confirmed it (app/api/diwan/staff/[id], action "email") */
-function FixEmailDialog({ m, why, onClose, onSaved }: { m: Member; why: (r: { data: any }) => string; onClose: () => void; onSaved: (email: string) => void }) {
+function FixEmailDialog({ m, why, onClose, onSaved }: { m: Member; why: (r: { status: number; data: any }) => string; onClose: () => void; onSaved: (email: string) => void }) {
   const t = useT();
   const [email, setEmail] = useState(m.email);
   const [myPassword, setMyPassword] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [err, setErr] = useState("");
-  /* Save shows the save reaching the server (StatefulButton.tsx); the dialog closes once it says "Saved" */
-  const saving = useSaveState();
+  const [err, setErr] = useSaid([email, myPassword]);
+  /* the dialog closes once Save says "Saved" */
+  const saving = useSending(m.id);
+  const busy = saving.state === "loading";
+  const leave = useLeaveGuard(email !== m.email, saving.busy);
+  const close = () => leave(onClose);
   const submit = async () => {
-    if (saving.state === "success") return;
+    if (saving.busy) return;
     setErr("");
     if (!email.trim()) return setErr(t("Type the right email.", "اكتب البريد الصحيح."));
     if (!myPassword) return setErr(t("Type your own password to confirm.", "اكتب كلمة مرورك للتأكيد."));
-    setBusy(true);
-    saving.start();
-    const r = await send(`/api/diwan/staff/${m.id}`, "PATCH", { action: "email", email, myPassword });
-    setBusy(false);
-    saving.finish(r.ok);
+    const r = await saving.send(() => send(`/api/diwan/staff/${m.id}`, "PATCH", { action: "email", email, myPassword }));
+    if (!r) return;
     const kept = email.trim().toLowerCase();
     if (r.ok) saving.afterSaved(() => onSaved(kept));
     else setErr(r.data?.result === "invalid" ? t("Check the email address.", "تحقّق من البريد الإلكتروني.") : why(r));
@@ -350,41 +355,45 @@ function FixEmailDialog({ m, why, onClose, onSaved }: { m: Member; why: (r: { da
       )}
       wide
       busy={busy}
-      onClose={onClose}
+      onClose={close}
       onSubmit={submit}
       footer={
         <>
-          <Btn type="button" kind="ghost" disabled={busy} onClick={onClose}>{t("Cancel", "إلغاء")}</Btn>
+          <Btn type="button" kind="ghost" disabled={busy} onClick={close}>{t("Cancel", "إلغاء")}</Btn>
           <SaveBtn type="submit" state={saving.state}>{t("Save the email", "حفظ البريد")}</SaveBtn>
         </>
       }
     >
+      <div ref={saving.hold}>
       <label htmlFor="st-fix-email" className="mb-1.5 block text-sm font-medium">{t("The right email", "البريد الصحيح")}</label>
-      <input id="st-fix-email" type="email" dir="ltr" className={field} required maxLength={254} value={email} onChange={(e) => setEmail(e.target.value)} data-autofocus />
+      <input id="st-fix-email" type="email" dir="ltr" className={field} required maxLength={EMAIL_MAX} value={email} onChange={(e) => setEmail(e.target.value)} data-autofocus />
       <div className="mt-4">
         <OwnPasswordField t={t} value={myPassword} onChange={setMyPassword} />
+      </div>
       </div>
       {err && <p role="alert" className="mt-2 text-sm text-red-600">{err}</p>}
     </Dialog>
   );
 }
 
-function AddForm({ onDone, why }: { onDone: (text: string, added: Shown) => void; why: (r: { data: any }) => string }) {
+function AddForm({ onDone, why }: { onDone: (text: string, added: Shown) => void; why: (r: { status: number; data: any }) => string }) {
   const t = useT();
   const problemOf = usePasswordProblem();
   const [v, setV] = useState({ name: "", email: "", password: "", myPassword: "" });
   const [checked, setChecked] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const [err, setErr] = useState("");
+  const adding = useSending();
+  const busy = adding.busy;
+  /* asks before the name or email typed is lost; the passwords are never compared */
+  useUnsaved({ name: v.name, email: v.email }, 0, busy, "member");
+  const [err, setErr] = useSaid(v);
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     setChecked(true);
     setErr("");
     if (problemOf(v.password)) return;
     if (!v.myPassword) return setErr(t("Type your own password to confirm.", "اكتب كلمة مرورك للتأكيد."));
-    setBusy(true);
-    const r = await send("/api/diwan/staff", "POST", v);
-    setBusy(false);
+    const r = await adding.send(() => send("/api/diwan/staff", "POST", v));
+    if (!r) return;
     if (r.ok)
       onDone(
         t(`${v.name} was added. Give them the temporary password. At the first sign-in at /diwan/login, a code goes to ${v.email.trim()}: typing it confirms that email, and they choose their own password.`, `تمت إضافة ${v.name}. أعطه كلمة المرور المؤقتة. عند أول دخول من ‎/diwan/login يصل رمز إلى ⁨${v.email.trim()}⁩: كتابته تؤكّد هذا البريد، ثم يختار كلمة مروره.`),
@@ -394,14 +403,14 @@ function AddForm({ onDone, why }: { onDone: (text: string, added: Shown) => void
   };
   const label = "mb-1.5 block text-sm font-medium";
   return (
-    <form onSubmit={submit} className={`${card} mb-6 grid gap-4 sm:grid-cols-2`}>
+    <form ref={adding.hold} onSubmit={submit} className={`${card} mb-6 grid gap-4 sm:grid-cols-2`}>
       <div>
         <label htmlFor="st-name" className={label}>{t("Name", "الاسم")}</label>
-        <input id="st-name" className={field} required maxLength={60} value={v.name} onChange={(e) => setV({ ...v, name: e.target.value })} />
+        <input id="st-name" className={field} required maxLength={STAFF_NAME_MAX} value={v.name} onChange={(e) => setV({ ...v, name: e.target.value })} />
       </div>
       <div>
         <label htmlFor="st-email" className={label}>{t("Email", "البريد الإلكتروني")}</label>
-        <input id="st-email" type="email" dir="ltr" className={field} required maxLength={254} value={v.email} onChange={(e) => setV({ ...v, email: e.target.value })} />
+        <input id="st-email" type="email" dir="ltr" className={field} required maxLength={EMAIL_MAX} value={v.email} onChange={(e) => setV({ ...v, email: e.target.value })} />
       </div>
       <PasswordField id="st-pass" label={t("Temporary password", "كلمة مرور مؤقتة")} value={v.password} onChange={(password) => setV({ ...v, password })} checked={checked} />
       <OwnPasswordField t={t} value={v.myPassword} onChange={(myPassword) => setV({ ...v, myPassword })} />

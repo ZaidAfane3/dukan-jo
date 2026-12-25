@@ -33,20 +33,10 @@
     "**/*.ts",
     "**/*.tsx",
     ".next/types/**/*.ts",
-    ".next-prod/types/**/*.ts",
-    ".next-qa/types/**/*.ts",
-    ".next-fb/types/**/*.ts",
-    ".next-fa/types/**/*.ts",
-    ".next-fc/types/**/*.ts",
-    ".next-ff/types/**/*.ts",
-    ".next-fork/types/**/*.ts",
-    ".next-diwan/types/**/*.ts",
     ".next/dev/types/**/*.ts"
   ],
   "exclude": [
     "node_modules",
-    "prototype",
-    "demos",
     ".next-*"
   ]
 }

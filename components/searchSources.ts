@@ -1,13 +1,13 @@
 /* What the dashboard search (GlobalSearch.tsx) looks through besides the dashboard's own pages: the orders and products
-   kept in this browser, the orders customers placed on his public store (from the server), his info pages and his
-   coupons. Everything kept in this browser is read at once; the store orders arrive later, so their state is kept here
+   kept in this browser, the orders customers placed on his public store (from the server), his info pages. Everything kept in this browser is read at once; the store orders arrive later, so their state is kept here
    for the whole visit (one list per account) and the search shows "Searching…" until they are in. */
 
 import { useSyncExternalStore } from "react";
+import { onAccountChange } from "./accountChange";
 import { signedInAs } from "./demoSandbox";
 import { serverMode } from "./notifications";
-import { publicSettings } from "./platformPublic";
-import { cleanCoupon, cleanOrder, parseList, type Coupon, type Order } from "./records";
+import { kindNow } from "./store/now";
+import { cleanOrder, type Order } from "./records";
 
 /** Fired on window when a search result is picked for the page already open (its address got a new ?open=ID): that
     page opens the item, as it does when it opens with ?open (Products, Coupons, Info pages) */
@@ -19,7 +19,7 @@ type Bi = { en: string; ar: string };
 
 /** off: there are none to fetch (the tour, or signed out); loading: the first list is on its way; ready: in (a later
     refresh keeps it while it runs); failed: the first list could not be fetched */
-export type SourceStatus = "off" | "loading" | "ready" | "failed";
+type SourceStatus = "off" | "loading" | "ready" | "failed";
 
 type StoreOrders = {
   account: string | null;
@@ -41,6 +41,11 @@ const empty = (account: string | null, status: SourceStatus): StoreOrders => ({ 
 let state: StoreOrders = empty(null, "off");
 let running: string | null = null;
 const listeners = new Set<() => void>();
+/* another account: the orders of the one before leave the memory now, not at the next search */
+onAccountChange(() => {
+  running = null;
+  set(empty(null, "off"));
+});
 
 const set = (next: StoreOrders) => {
   state = next;
@@ -139,8 +144,8 @@ export function useStoreOrders(): StoreOrders {
 
 /* ---------------------------------------------------------------- kept in this browser */
 
-/** His info pages, as the Info pages dashboard (InfoPages.tsx) keeps them; before he saved any, the three every store
-    starts with (the same ids, 1 to 3, the Info pages dashboard gives them). Only the text the search needs is taken. */
+/** His info pages, as the Info pages dashboard (InfoPages.tsx) keeps them; before he saved any, none (his policies
+    start empty: InfoPages.tsx starterPages). Only the text the search needs is taken. */
 export type SearchPage = { id: number; type: 0 | 1 | 2; published: boolean; title: Bi; content: Bi };
 
 const text = (v: unknown, max: number) => (typeof v === "string" ? v.slice(0, max) : "");
@@ -148,42 +153,8 @@ const bi = (v: unknown, max: number): Bi => {
   const o = v && typeof v === "object" ? (v as Record<string, unknown>) : {};
   return { en: text(o.en, max), ar: text(o.ar, max) };
 };
-/* The pages a ready theme brings (9100 to 9299) belong to the theme, not to his list (as in InfoPages.tsx) */
-const themePage = (id: number) => id >= 9100 && id < 9300;
 
 export function readInfoPages(): SearchPage[] {
-  try {
-    const raw = localStorage.getItem("seen-pages");
-    if (raw !== null) {
-      const list: unknown = JSON.parse(raw);
-      if (!Array.isArray(list)) return [];
-      return list.slice(0, 200).flatMap((x): SearchPage[] => {
-        if (!x || typeof x !== "object") return [];
-        const p = x as Record<string, unknown>;
-        if (typeof p.id !== "number" || !Number.isInteger(p.id) || themePage(p.id)) return [];
-        const type = p.type === 1 || p.type === 2 ? p.type : 0;
-        return [{ id: p.id, type, published: p.published !== false, title: bi(p.title, 200), content: bi(p.content, 20000) }];
-      });
-    }
-  } catch {
-    return [];
-  }
-  const t = publicSettings().store_legal_templates;
-  return [
-    { id: 1, type: 1, published: true, title: { ...t.returns.title }, content: { ...t.returns.body } },
-    { id: 2, type: 2, published: true, title: { ...t.terms.title }, content: { ...t.terms.body } },
-    { id: 3, type: 2, published: true, title: { ...t.privacy.title }, content: { ...t.privacy.body } },
-  ];
-}
-
-/* The sample coupons an older version loaded are not his (as in Coupons.tsx) */
-const OLD_SAMPLES = new Set(["s1", "s2", "s3", "s4"]);
-
-/** His coupons, as the Coupons page (Coupons.tsx) keeps them */
-export function readCoupons(): Coupon[] {
-  try {
-    return parseList(localStorage.getItem("seen-coupons") ?? sessionStorage.getItem("seen-coupons"), cleanCoupon).filter((c) => !OLD_SAMPLES.has(c.id));
-  } catch {
-    return [];
-  }
+  /* (the search asks for them as it is used: GlobalSearch.tsx) */
+  return (kindNow("pages")?.list ?? []).slice(0, 200).map((p) => ({ id: p.id, type: p.type, published: p.published, title: bi(p.title, 200), content: bi(p.content, 20000) }));
 }

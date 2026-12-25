@@ -1,22 +1,30 @@
 "use client";
 
 import { useState, useEffect, useRef } from "react";
+import { useMakeOnce } from "@/components/useSending";
 import { AudiencePicker, audienceBody, audienceForm, blankAudience, useAudienceText, type Audience, type AudienceForm, type ShopNames } from "@/components/diwan/AudiencePicker";
-import { askConfirm } from "@/components/diwan/dialogs";
+import { askConfirm, tell } from "@/components/diwan/dialogs";
+import { ChangedMeanwhile } from "@/components/diwan/ChangedMeanwhile";
 import { HomeSketch, MockDashboard, PreviewPanel, Screens, type Look } from "@/components/diwan/MerchantPreview";
 import { AnnouncementCard } from "@/components/AnnouncementBanner";
 import { content } from "@/components/content";
 import { RunTabs, StartAgain, type RunView } from "@/components/diwan/pastRuns";
 import { DkIcon } from "@/components/dash/Icon";
-import { Accent, Empty, area, Badge, Btn, SaveBtn, card, field, Loaded, LoadMore, PageHead, reachOf, SavedNote, send, useApi, useCreateOnce, useFmt, useJustSaved, useMore, useStaff, useT, type Tone } from "@/components/diwan/ui";
-import { useSaveState } from "@/components/StatefulButton";
+import { Accent, Empty, area, Badge, Btn, SaveBtn, card, field, Loaded, LoadMore, PageHead, reachOf, refusedWords, SavedNote, send, useApi, useFmt, useJustSaved, useMore, useStaff, useT, type Tone } from "@/components/diwan/ui";
+import { useSaveHold } from "@/components/saveHold";
+import { useAskUnsaved, useUnsaved } from "@/components/diwan/useUnsaved";
+import { fromJordanBox, toJordanBox, agoOf } from "@/components/jordanTime";
+import { WhenBox } from "@/components/diwan/WhenBox";
+import { DeletedMeanwhile, movedMeanwhile, saveFail, saveFailWords } from "@/components/diwan/saveFail";
+import { useSaveState } from "@/components/saveState";
 import { AnnouncementsSkeleton } from "@/components/diwan/skeletons";
+import { STAFF_TEXT } from "@/components/limits";
 
 /* Announcements to merchants: written in English and Arabic, for everyone, or chosen shops, shown in the
    merchants' bell (and as a banner on their home page when asked) between a start and an optional end. "Read by" counts
    the shops that opened or dismissed it. Ended ones are kept, under "Past", with who ended them, and can be started again.
    Everything here is live from the database; every change is in the activity log.
-   The page follows the redesign mock-up (V.announcements, html:1331): the editor is always open at the top, the form on
+   The page follows the redesign mock-up (V.announcements): the editor is always open at the top, the form on
    one side and «هكذا يراها التاجر:» on the other (one bell card that changes as you type), with «نشر» and «حفظ كمسودة».
    A draft is saved for later and never reaches a merchant (server/announce.ts FOR_ACCOUNT). The lists of what is live,
    scheduled, a draft or past follow under it (an app extra the mock-up does not draw). */
@@ -36,15 +44,19 @@ type Form = {
   /* draft: the one being edited is a saved draft (it can be saved as a draft again; a published one can't) */
   id: string | null; draft?: boolean; titleEn: string; titleAr: string; bodyEn: string; bodyAr: string;
   audience: AudienceForm; banner: boolean; startsAt: string; endsAt: string;
+  /* the saved announcement the form was filled from, sent with a save */
+  was?: Was;
+  /* which opening of the editor this is: typing keeps it, a blank form or another announcement gets a new one */
+  n: number;
 };
+type Was = Pick<Row, "titleEn" | "titleAr" | "bodyEn" | "bodyAr" | "audience" | "banner" | "startsAt" | "endsAt"> & { draft: boolean };
+const wordsOf = (r: Row): Was => ({
+  draft: r.status === "draft", titleEn: r.titleEn, titleAr: r.titleAr, bodyEn: r.bodyEn, bodyAr: r.bodyAr, audience: r.audience, banner: r.banner,
+  startsAt: r.startsAt, endsAt: r.endsAt,
+});
+let opening = 0;
 
-/** An ISO time as the value of a datetime-local field (in this computer's time) */
-const toLocal = (iso: string | null) => {
-  if (!iso) return "";
-  const d = new Date(iso);
-  return new Date(d.getTime() - d.getTimezoneOffset() * 60_000).toISOString().slice(0, 16);
-};
-const blank = (): Form => ({ id: null, titleEn: "", titleAr: "", bodyEn: "", bodyAr: "", audience: blankAudience(), banner: true, startsAt: toLocal(new Date().toISOString()), endsAt: "" });
+const blank = (): Form => ({ id: null, titleEn: "", titleAr: "", bodyEn: "", bodyAr: "", audience: blankAudience(), banner: true, startsAt: toJordanBox(Date.now()), endsAt: "", n: ++opening });
 const STATUS_TONE: Record<Row["status"], Tone> = { draft: "grey", scheduled: "blue", live: "green", ended: "grey" };
 
 export default function AnnouncementsPage() {
@@ -61,6 +73,8 @@ export default function AnnouncementsPage() {
   /* the editor is always open (the mock-up): a blank form when nothing is being edited */
   const [form, setFormState] = useState<Form>(blank);
   const setForm = (f: Form | null) => setFormState(f ?? blank());
+  useUnsaved(form, form.n);
+  const askUnsaved = useAskUnsaved();
   /* the top bar's «إعلان جديد» comes here with ?new=1: the editor is already open, so it takes the cursor to the title */
   const editorTop = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -76,12 +90,14 @@ export default function AnnouncementsPage() {
   };
 
   /* the saved announcement as the list will show it (the server's copy replaces it when the list has loaded again) */
-  const saved = (d: Data, id: string | null, b: Body, answered: Row | null) => {
-    const wasEdit = !!form.id && !form.draft;
-    const names = form.audience.who === "accounts" ? Object.fromEntries(form.audience.shops.map((x) => [x.id, { name: x.name, slug: x.slug ?? null }])) : undefined;
-    setForm(null);
+  const saved = (d: Data | null, id: string | null, b: Body, answered: Row | null, sent: Form) => {
+    const wasEdit = !!sent.id && !sent.draft;
+    const names = sent.audience.who === "accounts" ? Object.fromEntries(sent.audience.shops.map((x) => [x.id, { name: x.name, slug: x.slug ?? null }])) : undefined;
+    /* words typed after the press stay, now as an edit of what was saved; another announcement opened since is left alone */
+    setFormState((cur) => (cur === sent ? blank() : cur.n !== sent.n || !id ? cur : { ...cur, id, draft: !!b.draft, was: answered ? wordsOf(answered) : undefined }));
     reloadBoth();
-    if (!id) return;
+    /* the list never loaded: it is being read again, with the saved one in it */
+    if (!id || !d) return;
     const prev = d.announcements.find((x) => x.id === id);
     const now = new Date();
     const startsAt = b.startsAt ?? now.toISOString();
@@ -103,7 +119,7 @@ export default function AnnouncementsPage() {
     setForm({
       id: r.id, draft: r.status === "draft", titleEn: r.titleEn, titleAr: r.titleAr, bodyEn: r.bodyEn, bodyAr: r.bodyAr,
       audience: audienceForm(r.audience, shops),
-      banner: r.banner, startsAt: toLocal(r.startsAt), endsAt: toLocal(r.endsAt),
+      banner: r.banner, startsAt: toJordanBox(r.startsAt), endsAt: toJordanBox(r.endsAt), was: wordsOf(r), n: ++opening,
     });
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
@@ -111,12 +127,19 @@ export default function AnnouncementsPage() {
      above the live and scheduled list, where the new one will be. */
   const copy = (r: Row, shops: ShopNames) => {
     edit(r, shops);
-    setFormState((f) => ({ ...f, id: null, draft: false, startsAt: toLocal(new Date().toISOString()), endsAt: "" }));
+    setFormState((f) => ({ ...f, id: null, draft: false, was: undefined, startsAt: toJordanBox(Date.now()), endsAt: "" }));
     setView("now");
   };
   /* the same announcement out again from now; the stores that read it already keep it read */
   const startAgain = async (r: Row, endsAt: string | null) => {
-    const res = await send(`/api/diwan/announcements/${r.id}`, "PATCH", { restart: true, endsAt });
+    const res = await send(`/api/diwan/announcements/${r.id}`, "PATCH", { restart: true, endsAt, was: wordsOf(r) });
+    /* changed, started again or deleted by someone else meanwhile: said over the list as it is now */
+    const why = movedMeanwhile(t, res);
+    if (why) {
+      reloadBoth();
+      void tell({ title: why });
+      return "";
+    }
     if (!res.ok) return t("It did not start. Try again.", "لم يبدأ. حاول مرة أخرى.");
     reloadBoth();
     return "";
@@ -129,8 +152,10 @@ export default function AnnouncementsPage() {
       confirm: t("End now", "إنهاء الآن"),
     });
     if (!yes) return;
-    await send(`/api/diwan/announcements/${r.id}`, "PATCH", { end: true });
+    const res = await send(`/api/diwan/announcements/${r.id}`, "PATCH", { end: true });
     reloadBoth();
+    /* 404: it ended or was deleted meanwhile, as the list now shows */
+    if (!res.ok && res.status !== 404) await tell({ title: refusedWords(t, res) ?? t("It didn't end. Merchants still see it. Try again.", "لم يُنهَ الإعلان وما زال التجار يرونه. حاول مجددًا.") });
   };
   const remove = async (r: Row) => {
     const yes = await askConfirm({
@@ -140,8 +165,15 @@ export default function AnnouncementsPage() {
       danger: true,
     });
     if (!yes) return;
-    await send(`/api/diwan/announcements/${r.id}`, "DELETE");
-    reloadBoth();
+    const go = async () => {
+      const res = await send(`/api/diwan/announcements/${r.id}`, "DELETE");
+      /* the editor empties when it was open on this one */
+      if (res.ok || res.status === 404) setFormState((cur) => (cur.id === r.id ? blank() : cur));
+      reloadBoth();
+      if (!res.ok && res.status !== 404) await tell({ title: refusedWords(t, res) ?? t("It couldn't be deleted. Try again.", "تعذّر الحذف. حاول مجددًا.") });
+    };
+    if (form.id === r.id) askUnsaved(() => void go());
+    else await go();
   };
 
   return (
@@ -158,7 +190,7 @@ export default function AnnouncementsPage() {
       />
 
       <div ref={editorTop} className="scroll-mt-24">
-        <Editor form={form} setForm={setForm} onSaved={(id, b, row) => s.data && saved(s.data, id, b, row)} />
+        <Editor form={form} setForm={setForm} onSaved={(id, b, row, sent) => saved(s.data ?? null, id, b, row, sent)} onGone={reloadBoth} onLoad={(r) => edit(r, { ...s.data?.shops, ...pastShops, ...Object.fromEntries(form.audience.shops.map((x) => [x.id, x])) })} />
       </div>
 
       <RunTabs view={view} setView={setView} label={t("Which announcements", "أي الإعلانات")} />
@@ -177,7 +209,7 @@ export default function AnnouncementsPage() {
                       <article key={r.id} id={`row-${r.id}`} className={`${card} ${js.ring(r.id)}`}>
                         <Summary r={r} shops={d.shops} />
                         <div className="mt-3 flex flex-wrap gap-2 border-t border-fg/10 pt-3">
-                          <Btn kind="ghost" onClick={() => edit(r, d.shops)}>{t("Edit", "تعديل")}</Btn>
+                          <Btn kind="ghost" onClick={() => askUnsaved(() => edit(r, d.shops))}>{t("Edit", "تعديل")}</Btn>
                           {r.status !== "ended" && r.status !== "draft" && <Btn kind="ghost" onClick={() => void end(r)}>{t("End now", "إنهاء الآن")}</Btn>}
                           {/* quiet like Delete on Pop-ups and Pages: it asks before deleting, so it needn't be the loudest button */}
                           <Btn kind="ghost" className="!text-red-600" onClick={() => void remove(r)}>{t("Delete", "حذف")}</Btn>
@@ -207,7 +239,7 @@ export default function AnnouncementsPage() {
                           note={t("It shows again from now, at the top of their bell. Stores that read or closed it already won't be told again.", "سيظهر مجددًا من الآن في أعلى الإشعارات. المتاجر التي قرأته أو أغلقته لن تُنبَّه مجددًا.")}
                           start={(endsAt) => startAgain(r, endsAt)}
                         />
-                        <Btn kind="ghost" onClick={() => copy(r, shops)}>{t("Copy into a new one", "نسخه إلى إعلان جديد")}</Btn>
+                        <Btn kind="ghost" onClick={() => askUnsaved(() => copy(r, shops))}>{t("Copy into a new one", "نسخه إلى إعلان جديد")}</Btn>
                         {/* the history stays unless someone deletes one on purpose, from here (it asks first) */}
                         <Btn kind="ghost" className="ms-auto !text-red-600" onClick={() => void remove(r)}>{t("Delete", "حذف")}</Btn>
                       </div>
@@ -244,30 +276,44 @@ function Summary({ r, shops, past }: { r: Row; shops: ShopNames; past?: boolean 
         <p dir="auto" className="mt-1 line-clamp-3 whitespace-pre-line break-words text-sm text-muted ltr:text-left rtl:text-right">{t(r.bodyEn || r.bodyAr, r.bodyAr || r.bodyEn)}</p>
         <p className="mt-2 text-xs text-muted">
           {past ? `${t("Ran", "ظهر")} ` : ""}
-          {f.dateTime(r.startsAt)} → {r.endsAt ? f.dateTime(r.endsAt) : t("no end", "بلا نهاية")}
+          {f.dateTime(r.startsAt)} <span role="img" aria-label={t("to", "إلى")} className="rtl:inline-block rtl:-scale-x-100">→</span> {r.endsAt ? f.dateTime(r.endsAt) : t("no end", "بلا نهاية")}
           {r.by ? ` · ${t("by", "بواسطة")} ${r.by}` : ""}
           {past && r.endedBy ? ` · ${t("ended by", "أنهاه")} ${r.endedBy}` : ""}
         </p>
       </div>
       <div className="shrink-0 text-end">
-        <p className="whitespace-nowrap text-2xl font-bold tabular-nums">{f.num(r.reads)}<span className="text-sm font-medium text-muted"> / {r.reach == null ? "—" : f.num(r.reach)}</span></p>
+        <p className="whitespace-nowrap text-2xl font-bold tabular-nums">{f.num(r.reads)}<span className="text-sm font-medium text-muted"> / {r.reach == null ? "-" : f.num(r.reach)}</span></p>
         <p className="whitespace-nowrap text-xs text-muted">{t("stores read it", "متجر قرأه")}</p>
       </div>
     </div>
   );
 }
 
-function Editor({ form, setForm, onSaved }: { form: Form; setForm: (f: Form | null) => void; onSaved: (id: string | null, body: Body, row: Row | null) => void }) {
+function Editor({ form, setForm, onSaved, onGone, onLoad }: {
+  form: Form; setForm: (f: Form | null) => void; onSaved: (id: string | null, body: Body, row: Row | null, sent: Form) => void; onGone: () => void;
+  /* fills the form with the announcement as another staff member left it */
+  onLoad: (r: Row) => void;
+}) {
   const t = useT();
   const [busy, setBusy] = useState(false);
+  const going = useRef(false);
   /* Save shows the save reaching the server (StatefulButton.tsx); the editor empties once it says "Saved". «نشر» and
      «حفظ كمسودة» each have their own, so only the one pressed turns */
   const saving = useSaveState();
   const drafting = useSaveState();
-  const once = useCreateOnce();
+  /* nothing typed while it saves, or as it closes, is lost: the fields wait */
+  const hold = useSaveHold<HTMLFormElement>(saving.state === "loading" || saving.state === "success" || drafting.state === "loading" || drafting.state === "success");
+  const makeOnce = useMakeOnce(form.n);
+  useUnsaved(null, 0, busy || saving.state === "success" || drafting.state === "success");
+  const askUnsaved = useAskUnsaved();
   const [err, setErr] = useState("");
   /* a message about the form goes as soon as the form is changed: it may be fixed now, and Publish checks again */
   useEffect(() => setErr(""), [form]);
+  /* what another staff member saved since this one was opened: said until it is loaded or saved again */
+  const [newer, setNewer] = useState<Row | null>(null);
+  /* the saved one was deleted while it was open here: the form goes on as a new one */
+  const [gone, setGone] = useState(false);
+  useEffect(() => (setNewer(null), setGone(false)), [form.n]);
   const [look, setLook] = useState<Look>({ lang: "ar", phone: false });
   const set = <K extends keyof Form>(k: K, v: Form[K]) => setForm({ ...form, [k]: v });
 
@@ -285,36 +331,45 @@ function Editor({ form, setForm, onSaved }: { form: Form; setForm: (f: Form | nu
   const save = async (e: React.FormEvent | null, draft = false) => {
     e?.preventDefault();
     const st = draft ? drafting : saving;
-    /* a second click while it is being saved does nothing; a new one is made once (useCreateOnce) */
-    if (saving.state === "success" || drafting.state === "success" || busy || !once.begin()) return;
+    /* a second click while it is being saved does nothing (a new one is made once: useMakeOnce) */
+    if (saving.state === "success" || drafting.state === "success" || going.current) return;
+    going.current = true;
     setErr("");
+    setNewer(null);
+    setGone(false);
     const body: Body = {
       titleEn: form.titleEn, titleAr: form.titleAr, bodyEn: form.bodyEn, bodyAr: form.bodyAr, audience: audienceBody(form.audience), banner: form.banner,
-      startsAt: form.startsAt ? new Date(form.startsAt).toISOString() : null,
-      endsAt: form.endsAt ? new Date(form.endsAt).toISOString() : null,
+      startsAt: fromJordanBox(form.startsAt),
+      endsAt: fromJordanBox(form.endsAt),
       draft,
     };
     setBusy(true);
     st.start();
-    const r = form.id ? await send(`/api/diwan/announcements/${form.id}`, "PUT", body) : await send("/api/diwan/announcements", "POST", { ...body, requestKey: once.key(body) });
+    const change = (id: string, was: Was | undefined) => send(`/api/diwan/announcements/${id}`, "PUT", { ...body, was });
+    const r = form.id ? await change(form.id, form.was) : await makeOnce("/api/diwan/announcements", body, send, (made) => change(made.id, made.row ? wordsOf(made.row) : undefined));
     setBusy(false);
-    once.end();
-    if (r.ok && !form.id) once.made();
+    going.current = false;
     st.finish(r.ok);
     if (!r.ok) {
-      /* publishing a draft starts it now at the earliest, so an end that has passed while it waited is refused too */
-      const passed = !draft && form.draft && r.data?.field === "endsAt" && !!body.endsAt && new Date(body.endsAt) <= new Date();
+      if (r.data?.result === "changed" && r.data.row) return setNewer(r.data.row);
+      if (r.status === 404 && form.id) {
+        setGone(true);
+        setForm({ ...form, id: null, draft: false, was: undefined });
+        return onGone();
+      }
+      /* publishing starts it now at the earliest, so an end that has passed while it waited is refused too */
+      const passed = !draft && (form.draft || !form.id) && r.data?.field === "endsAt" && !!body.endsAt && new Date(body.endsAt) <= new Date();
       return setErr(
         draft && r.data?.field === "titleEn"
           ? t("Write a title first, in either language.", "اكتب عنوانًا أولًا، بأي لغة.")
           : passed
-            ? t("The end has already passed. A draft goes out from now when published, so choose a later end.", "موعد النهاية مضى. المسودة تُنشر من الآن، فاختر نهاية لاحقة.")
-            : fields[r.data?.field] ?? t("It was not saved. Try again.", "لم يُحفظ. حاول مرة أخرى."),
+            ? t("The end has already passed. It goes out from now when published, so choose a later end.", "موعد النهاية مضى. يبدأ من الآن عند النشر، فاختر نهاية لاحقة.")
+            : fields[r.data?.field] ?? saveFailWords(t, saveFail(r)),
       );
     }
     /* an edit keeps its id; a new one has the id the server answered with */
     const id = form.id ?? (r.data?.id ? String(r.data.id) : null);
-    st.afterSaved(() => onSaved(id, body, (r.data?.row as Row | undefined) ?? null));
+    st.afterSaved(() => onSaved(id, body, (r.data?.row as Row | undefined) ?? null, form));
   };
 
   const label = "mb-1 block text-sm font-semibold";
@@ -322,7 +377,7 @@ function Editor({ form, setForm, onSaved }: { form: Form; setForm: (f: Form | nu
   const L = look.lang;
   const title = (L === "ar" ? form.titleAr : form.titleEn) || (L === "ar" ? "العنوان هنا" : "Your title");
   const text = L === "ar" ? form.bodyAr : form.bodyEn;
-  const bellItems = [{ id: "preview", kind: "announcement" as const, read: false, text: title, body: text, when: new Intl.RelativeTimeFormat(L, { numeric: "auto" }).format(-1, "minute") }];
+  const bellItems = [{ id: "preview", kind: "announcement" as const, read: false, text: title, body: text, when: agoOf(1, "minute", L) }];
   const tab = content[L].home.summaryTab;
   const banner = form.banner ? <AnnouncementCard lang={L} title={title} body={text} /> : null;
   const toLang = (l: "en" | "ar") => () => setLook({ ...look, lang: l });
@@ -333,46 +388,41 @@ function Editor({ form, setForm, onSaved }: { form: Form; setForm: (f: Form | nu
   const dirty = !!(form.id || form.titleEn || form.titleAr || form.bodyEn || form.bodyAr);
   const published = !!form.id && !form.draft;
   return (
-    <form onSubmit={(e) => void save(e)} className="mb-8 grid gap-[18px] xl:grid-cols-2">
-      {/* the form (html:1331 card span-6) */}
+    <form ref={hold} onSubmit={(e) => void save(e)} className="mb-8 grid gap-[18px] xl:grid-cols-2">
+      {/* the form */}
       <section className={`${card} min-w-0 space-y-4`}>
           {form.id && <h2 className="text-[16px] font-semibold">{form.draft ? t("Edit draft", "تعديل المسودة") : t("Edit announcement", "تعديل الإعلان")}</h2>}
           {/* both languages, the staff member's own first (the mock-up draws one language only) */}
           <div className="grid gap-4">
             <div dir="ltr" lang="en" className={t("", "order-2")}>
               <label className={label} htmlFor="ten">Title (English) *</label>
-              <input id="ten" className={field} maxLength={120} value={form.titleEn} onChange={(e) => set("titleEn", e.target.value)} onFocus={toLang("en")} />
+              <input id="ten" className={field} maxLength={STAFF_TEXT.announceTitle} value={form.titleEn} onChange={(e) => set("titleEn", e.target.value)} onFocus={toLang("en")} />
               <label className={`${label} mt-3`} htmlFor="ben">Text (English) *</label>
-              <textarea id="ben" className={area} rows={4} maxLength={2000} value={form.bodyEn} onChange={(e) => set("bodyEn", e.target.value)} onFocus={toLang("en")} />
+              <textarea id="ben" className={area} rows={4} maxLength={STAFF_TEXT.announceBody} value={form.bodyEn} onChange={(e) => set("bodyEn", e.target.value)} onFocus={toLang("en")} />
             </div>
             <div dir="rtl" lang="ar">
               <label className={label} htmlFor="tar">العنوان (بالعربية) *</label>
-              <input id="tar" className={field} maxLength={120} value={form.titleAr} onChange={(e) => set("titleAr", e.target.value)} onFocus={toLang("ar")} />
+              <input id="tar" className={field} maxLength={STAFF_TEXT.announceTitle} value={form.titleAr} onChange={(e) => set("titleAr", e.target.value)} onFocus={toLang("ar")} />
               <label className={`${label} mt-3`} htmlFor="bar">النص (بالعربية) *</label>
-              <textarea id="bar" className={area} rows={4} maxLength={2000} value={form.bodyAr} onChange={(e) => set("bodyAr", e.target.value)} onFocus={toLang("ar")} />
+              <textarea id="bar" className={area} rows={4} maxLength={STAFF_TEXT.announceBody} value={form.bodyAr} onChange={(e) => set("bodyAr", e.target.value)} onFocus={toLang("ar")} />
             </div>
           </div>
 
           <AudiencePicker name="who" value={form.audience} onChange={(v) => set("audience", v)} />
 
           <div className="grid gap-4 sm:grid-cols-2">
-            <div>
-              <label className={label} htmlFor="sa">{t("Starts", "يبدأ")}</label>
-              <input id="sa" type="datetime-local" className={field} value={form.startsAt} onChange={(e) => set("startsAt", e.target.value)} />
-            </div>
-            <div>
-              <label className={label} htmlFor="ea">{t("Ends (optional)", "ينتهي (اختياري)")}</label>
-              <input id="ea" type="datetime-local" className={field} value={form.endsAt} onChange={(e) => set("endsAt", e.target.value)} />
-            </div>
+            <WhenBox id="sa" label={t("Starts", "يبدأ")} value={form.startsAt} onChange={(v) => set("startsAt", v)} />
+            <WhenBox id="ea" label={t("Ends (optional)", "ينتهي (اختياري)")} value={form.endsAt} onChange={(v) => set("endsAt", v)} />
           </div>
           <label className="flex items-center gap-2 text-sm font-semibold">
-            {/* PARITY: use <GlassCheck> */}
             <input type="checkbox" checked={form.banner} onChange={(e) => set("banner", e.target.checked)} />
             {t("Also show as a banner on their home page", "أظهره أيضًا كشريط في صفحتهم الرئيسية")}
           </label>
 
           {err && <p role="alert" className="text-sm text-red-600">{err}</p>}
-          {/* «نشر» black, «حفظ كمسودة» white with a line (html:1331). One already published can't go back to a draft. */}
+          {gone && <DeletedMeanwhile />}
+          {newer && <p><ChangedMeanwhile onLoad={() => onLoad(newer)} /></p>}
+          {/* «نشر» black, «حفظ كمسودة» white with a line. One already published can't go back to a draft. */}
           <div className="flex flex-wrap gap-2">
             <SaveBtn type="submit" state={saving.state} disabled={busy && saving.state === "idle"}>{published ? t("Save changes", "حفظ التعديلات") : t("Publish", "نشر")}</SaveBtn>
             {!published && (
@@ -380,12 +430,12 @@ function Editor({ form, setForm, onSaved }: { form: Form; setForm: (f: Form | nu
                 {t("Save draft", "حفظ كمسودة")}
               </SaveBtn>
             )}
-            {dirty && <Btn kind="ghost" type="button" onClick={() => setForm(null)}>{t("Cancel", "إلغاء")}</Btn>}
+            {dirty && <Btn kind="ghost" type="button" onClick={() => askUnsaved(() => setForm(null))}>{t("Cancel", "إلغاء")}</Btn>}
           </div>
       </section>
 
       <div className="min-w-0 space-y-[18px] xl:sticky xl:top-20 xl:self-start">
-        {/* «هكذا يراها التاجر:» (html:1331, 1414): the soft card with one white bell card, changing as you type */}
+        {/* «هكذا يراها التاجر:»: the soft card with one white bell card, changing as you type */}
         <section className="rounded-[18px] bg-dk-soft p-5" aria-live="polite">
           <p className="mb-2.5 text-[12px] text-dk-muted">{t("How merchants see it:", "هكذا يراها التاجر:")}</p>
           <div dir={L === "ar" ? "rtl" : "ltr"} lang={L} className="max-w-[360px] rounded-[16px] bg-white p-4 shadow-[var(--dk-shadow)]">

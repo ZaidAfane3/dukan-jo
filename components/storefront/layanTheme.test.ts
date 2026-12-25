@@ -66,7 +66,7 @@ describe("Layan", () => {
   it("every type of the sample shop has something in it, in its menu, its wall and its circles", () => {
     for (const lang of ["en", "ar"] as const) {
       const has = new Set(layanProducts(lang).map((p) => `cat:${p.category}`));
-      for (const s of layanConfig(lang, { samples: true }).sections) if (s.type === "tiles" && s.id !== "looks") expect(new Set(s.settings.items.map((t) => t.link))).toEqual(has);
+      for (const s of layanConfig(lang, { samples: true }).sections) if (s.type === "tiles" && s.id !== "looks" && s.id !== "numbers") expect(new Set(s.settings.items.map((t) => t.link))).toEqual(has);
     }
   });
   it("every sample piece says what it is made of, and its stock is the sum of its sizes", () => {

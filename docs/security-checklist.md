@@ -2,8 +2,8 @@
 
 Accounts and store data now live on the server, in PostgreSQL (see `database.md`). Already done for accounts:
 parameterized queries, scrypt password hashing, http-only session cookies, an Origin check on every change, rate limits on
-sign-up and log-in, and the sign-up rules checked again on the server. Uploaded media is still kept only in the browser
-(IndexedDB). Build the rest of the backend with these rules from the start.
+sign-up and log-in, and the sign-up rules checked again on the server. Uploaded pictures and videos are on the server too
+(`server/media.ts`). How each input is checked today: `SECURITY-INPUTS.md`. Anything new on the server follows these rules.
 
 ## What the prototype already does
 

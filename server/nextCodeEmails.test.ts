@@ -34,7 +34,11 @@ vi.mock("./auth", () => ({
   },
 }));
 vi.mock("./campaigns", () => ({ shopOf: async () => ({ slug: "shop", store: "Shop", status: "active", logo: "" }) }));
-vi.mock("./resendPace", () => ({ resendTurn: async () => void turns++ }));
+/* the store's plan paused its new orders */
+let paused = false;
+vi.mock("./plans", () => ({ planOf: async () => ({}), ordersPaused: () => paused }));
+let slowTurn: (() => void) | null = null;
+vi.mock("./resendPace", () => ({ resendTurn: async () => (turns++, slowTurn?.()) }));
 vi.mock("./email", () => ({
   emailOn: () => true,
   sendEmail: async (e: { to: string; text: string }, o: { key?: string } = {}) => {
@@ -55,7 +59,8 @@ vi.mock("./orderEmailData", () => ({
   },
 }));
 
-const { CODE_EMAIL_AFTER_MINUTES, REST_MINUTES, RETRY_MINUTES, sweepNextCodeEmails } = await import("./nextCodeEmails");
+const { CODE_EMAIL_AFTER_MINUTES, codeEnds } = await import("./nextOrderCodes");
+const { REST_MINUTES, RETRY_MINUTES, sweepNextCodeEmails } = await import("./nextCodeEmails");
 
 type Order = { id: string; account_id: string; number: number; status: string; payment_method: string; payment_status: string; delivered_at: Date | null; email: string };
 type Code = {
@@ -91,6 +96,11 @@ const q = {
         .slice(0, 200)
         .map(({ c, o }) => ({ account_id: c.account_id, code: c.code, order_id: o.id, order_number: c.order_number }));
       return { rows };
+    }
+    if (sql.includes("SET email_state = 'done' WHERE used_order IS NULL AND email_state IS NULL")) {
+      const gone = db.codes.filter((c) => c.used_order === null && c.email_state === null && c.ends < (values[0] as string));
+      for (const c of gone) c.email_state = "done";
+      return { rows: gone.map((c) => ({ order_number: c.order_number })) };
     }
     if (sql.startsWith("UPDATE store_next_codes n SET email_state = 'sending'")) {
       const [accountId, code, now, stale] = values as [string, string, Date, Date];
@@ -142,7 +152,9 @@ beforeEach(() => {
   asked.length = 0;
   answers = [];
   turns = 0;
+  slowTurn = null;
   slots = 0;
+  paused = false;
   /* a slot a code still holds from an earlier test (its try left with no outcome) is forgotten, as by a restart */
   (globalThis as { dukkanNextCodeSlots?: Map<string, unknown> }).dukkanNextCodeSlots?.clear();
 });
@@ -253,6 +265,27 @@ describe("the next-order code's own email", () => {
     expect(asked).toEqual([{ key: "next-code:101" }, { key: "next-code:101" }, { key: "next-code:101" }]);
     expect(sends).toHaveLength(1);
     expect(db.codes[0].email_state).toBe("done");
+  });
+
+  it("waits while the store's plan pauses new orders, taking no slot, and goes once they open again", async () => {
+    delivered();
+    paused = true;
+    at(60);
+    await sweepNextCodeEmails(q);
+    expect(asked).toHaveLength(0);
+    expect(slots).toBe(0);
+    expect(db.codes[0]).toMatchObject({ email_state: null, email_key_at: null });
+    paused = false;
+    at(60 + REST_MINUTES);
+    expect(await sweepNextCodeEmails(q)).toBe(1);
+  });
+
+  it("finishes one that may have gone already, under its key, while new orders are paused", async () => {
+    delivered({}, { email_state: "sending", email_at: minutes(40), email_key_at: minutes(40) });
+    paused = true;
+    at(40 + RETRY_MINUTES);
+    expect(await sweepNextCodeEmails(q)).toBe(1);
+    expect(sends).toEqual([expect.objectContaining({ key: "next-code:101" })]);
   });
 
   it("is taken as sent, never sent under a new key, once Resend no longer keeps the key of a try that may have gone", async () => {
@@ -384,6 +417,45 @@ describe("the next-order code's own email", () => {
     await sweepNextCodeEmails(q);
     expect(db.claims).toBe(claims + 250);
     expect(sends).toHaveLength(1);
+  });
+
+  it("a 1-day code of an order delivered at 23:45 is emailed after midnight, still working", async () => {
+    vi.setSystemTime(new Date("2026-12-17T20:45:00Z"));
+    delivered({ delivered_at: new Date() }, { created_at: new Date(), ends: codeEnds(1) });
+    vi.setSystemTime(new Date("2026-12-17T21:15:00Z"));
+    expect(await sweepNextCodeEmails(q)).toBe(1);
+    expect(sends[0].text).toContain("THANKSAB23CD");
+  });
+
+  it("never emails a dead code: one held up past its last day is closed, and the console says so", async () => {
+    const said = vi.spyOn(console, "warn").mockImplementation(() => {});
+    paused = true;
+    delivered({}, { ends: "2026-12-17" });
+    at(60);
+    await sweepNextCodeEmails(q);
+    paused = false;
+    /* 00:30 the next day in Amman */
+    vi.setSystemTime(new Date("2026-12-17T21:30:00Z"));
+    expect(await sweepNextCodeEmails(q)).toBe(0);
+    expect(asked).toHaveLength(0);
+    expect(db.codes[0].email_state).toBe("done");
+    expect(said).toHaveBeenCalledTimes(1);
+    await sweepNextCodeEmails(q);
+    expect(said).toHaveBeenCalledTimes(1);
+    said.mockRestore();
+  });
+
+  it("drops a code whose last day ends while its email waits its turn, giving its slot back", async () => {
+    const said = vi.spyOn(console, "warn").mockImplementation(() => {});
+    delivered({}, { ends: "2026-12-17" });
+    vi.setSystemTime(new Date("2026-12-17T20:59:00Z"));
+    slowTurn = () => void vi.setSystemTime(new Date("2026-12-17T21:01:00Z"));
+    expect(await sweepNextCodeEmails(q)).toBe(0);
+    expect(asked).toHaveLength(0);
+    expect(slots).toBe(0);
+    expect(db.codes[0]).toMatchObject({ email_state: "done", email_key_at: null });
+    expect(said).toHaveBeenCalledTimes(1);
+    said.mockRestore();
   });
 
   it("waits from the payment, not the delivery, for a code made when a card order was paid later", async () => {

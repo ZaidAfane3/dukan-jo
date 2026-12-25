@@ -18,7 +18,6 @@ describe("Quick look: the columns a new report starts with", () => {
     expect(quickColumns(6)).toEqual(["product", "inStock", "status", "units"]);
     expect(quickColumns(4)).toEqual(["customer", "total", "left", "status"]);
     expect(quickColumns(3)).toEqual(["day", "visits", "orders", "conversion"]);
-    expect(quickColumns(8)).toEqual(["number", "deliveredAt", "commission", "state", "left"]);
     for (const s of TYPE_ORDER) {
       const q = quickColumns(s);
       expect(q).toEqual(defaultColumns(s));
@@ -37,7 +36,7 @@ describe("Quick look: the columns a new report starts with", () => {
       expect(kept).not.toEqual(quickColumns(s));
     }
     /* the starting set before 20 Dec (more columns): as saved */
-    const before = ["day", "sold", "gross", "discounts", "net", "delivery", "charged", "commission"];
+    const before = ["day", "sold", "gross", "discounts", "net", "delivery", "charged"];
     expect(inTypeOrder(0, pickedColumns(0, before))).toEqual(before);
     /* saved in another order, with an unknown id, or without the day: cleaned, the day back first */
     expect(inTypeOrder(0, pickedColumns(0, ["vat", "gone", "net"]))).toEqual(["day", "net", "vat"]);
@@ -69,14 +68,6 @@ describe("the sections", () => {
     expect([groupOf(7, "placedAt"), groupOf(7, "deliveredAt"), groupOf(7, "cancelledAt"), groupOf(7, "refundedAt"), groupOf(7, "paidAt")]).toEqual(["orders", "orders", "orders", "orders", "pay"]);
     expect([groupOf(2, "first"), groupOf(2, "last")]).toEqual(["orders", "orders"]);
     expect([groupOf(4, "left"), groupOf(4, "lastReminder"), groupOf(4, "orderAt")]).toEqual(["details", "orders", "orders"]);
-    expect([groupOf(8, "placedAt"), groupOf(8, "deliveredAt"), groupOf(8, "dueAt")]).toEqual(["details", "details", "pay"]);
-  });
-
-  it("no Bastah commission section (owner, 20 Dec 2026): the commission is a cost; the statement's amounts together", () => {
-    expect(GROUP_ORDER as readonly string[]).not.toContain("fee");
-    expect(Object.keys(GROUP_NAMES)).not.toContain("fee");
-    expect([groupOf(0, "commission"), groupOf(0, "commissionAnswers"), groupOf(7, "rate"), groupOf(7, "commission")]).toEqual(["costs", "costs", "costs", "costs"]);
-    expect([groupOf(8, "base"), groupOf(8, "rate"), groupOf(8, "commission")]).toEqual(["money", "money", "money"]);
   });
 
   it("a day file's Day is always in the file, first, and can't be switched off", () => {

@@ -10,5 +10,8 @@ export default defineConfig({
     include: ["**/*.test.{ts,tsx}"],
     exclude: ["node_modules/**", ".next/**", ".next-*/**"],
     passWithNoTests: true,
+    /* the *.pg.test.ts files share one database and its platform settings (one sets the plans' room while another uploads
+       against it), so with a database they run one after the other */
+    fileParallelism: process.env.LOCAL_PG !== "1",
   },
 });

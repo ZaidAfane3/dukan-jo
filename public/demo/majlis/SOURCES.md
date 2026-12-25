@@ -1,6 +1,6 @@
 # Photos of the Majlis theme
 
-All but `cover-everyone.jpg` are public domain (CC0 1.0), found on Wikimedia Commons (from Unsplash, uploaded there under its former CC0 terms) on 23 Dec 2026, then cropped, a few of them darkened.
+All are public domain (CC0 1.0), found on Wikimedia Commons (from Unsplash, uploaded there under its former CC0 terms) on 23 Dec 2026, then cropped, a few of them darkened.
 
 | File | By | Page |
 |---|---|---|
@@ -9,7 +9,7 @@ All but `cover-everyone.jpg` are public domain (CC0 1.0), found on Wikimedia Com
 | two.jpg | Michael Browning | https://commons.wikimedia.org/wiki/File:Michael_Browning_2017_(Unsplash).jpg |
 | six.jpg | Drew Coffman | https://commons.wikimedia.org/wiki/File:Empty_coffee_shop_interior_with_wooden_table_and_water_skis.jpg |
 | everyone.jpg | Stephen Di Donato | https://commons.wikimedia.org/wiki/File:Furnished_living_room._(Unsplash).jpg |
-| cover-everyone.jpg | Made by AI (see below) | none |
+| cover-everyone.jpg | Stephen Di Donato | https://commons.wikimedia.org/wiki/File:Furnished_living_room._(Unsplash).jpg |
 | story.jpg | Sabri Tuzcu | https://commons.wikimedia.org/wiki/File:Take_a_seat_(Unsplash).jpg |
 | wide.jpg | Samuel Zeller | https://commons.wikimedia.org/wiki/File:Chairs_against_shadowed_wall_(Unsplash).jpg |
 | craft.jpg | Lukas Blazek | https://commons.wikimedia.org/wiki/File:Fresh_bear_garlic_on_wooden_table_with_knife_(Unsplash).jpg |
@@ -43,7 +43,11 @@ All but `cover-everyone.jpg` are public domain (CC0 1.0), found on Wikimedia Com
 | plants.jpg | Brina Blum | https://commons.wikimedia.org/wiki/File:Green_living_room_corner_(Unsplash).jpg |
 | leather.jpg | Igor Ovsyannykov | https://commons.wikimedia.org/wiki/File:Brooks_Brothers,_Washington,_United_States_(Unsplash_P6LeokV6u_8).jpg |
 
-## Made by AI: for the sample only
+## Made by AI
 
-`cover-everyone.jpg`. Made in Canva's image generator on 25 Dec 2026 from a description in words. The people are made up, and there is no logo or brand.
-Before publishing: check that the Canva plan used allows commercial use of its AI pictures.
+These pictures were **made by AI** (Canva's image generator, December 2026) from a description in words, and replace the
+earlier ones of the same name, whatever is said about that name above. The people are made up; there is no logo or brand.
+They are used only in the theme's preview, never on a merchant's store. `<name>-new` stands beside a free picture that
+merchants' stores start with. Before publishing: check that the Canva plan used allows commercial use of its AI pictures.
+
+`balcony-set`, `bed`, `cat-bedroom`, `cat-living`, `cat-office`, `chair-leather`, `chair-leather-2`, `chair-pattern`, `chair-pattern-2`, `chair-wood`, `coffee-table`, `cover-everyone`, `cover-new`, `craft`, `desk-lamp`, `lamp-pendant`, `loveseat`, `loveseat-2`, `one`, `showroom`, `sofa-grey`, `sofa-grey-2`, `sofa-yellow`, `table-dining`, `table-long`, `table-side`, `two`

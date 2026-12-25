@@ -37,7 +37,7 @@ export function riwaqPages(): InfoPage[] {
             body: bi("Every piece passes through one pair of hands from clay to glaze, so no two are exactly alike.", "كل قطعة تمر بين يدي صانع واحد من الطين حتى التزجيج، فلا تتطابق قطعتان تمامًا."),
             align: "start",
             tint: false,
-            image: photo("story"),
+            image: photo("story-new"),
             imageSide: "start",
           },
         },

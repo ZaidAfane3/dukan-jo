@@ -3,7 +3,7 @@
 import { motion, useReducedMotion } from "framer-motion";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { usePrefs } from "./Prefs";
-import { loadSetup } from "./setup";
+import { useKind } from "./store/memory";
 import { storeAddress } from "./siteAddress";
 import { Glyph, TwoTone } from "./themeIcons";
 import { EASE, roundBtn, shadowLg } from "./themeLook";
@@ -14,7 +14,7 @@ import { themeAddress, type ThemeInfo } from "./themes";
    now (the "theme-gift" template, components/popupTemplates.tsx). */
 
 /** Where a theme's view-only page is: a theme's sample store, or a design he saved, drawn on his own store */
-export const previewUrl = (t: ThemeInfo) => (t.custom ? `/store?saved=${t.id}` : `/store?theme=${themeAddress(t.id)}`);
+const previewUrl = (t: ThemeInfo) => (t.custom ? `/store?saved=${t.id}` : `/store?theme=${themeAddress(t.id)}`);
 
 /* a theme's own sample store is not his store: the window says so instead of showing his address over it, and says it
    is opening until the store has loaded */
@@ -27,7 +27,7 @@ const frameWords = {
 const LEAVE_MS = 320;
 
 /** A theme's store in a window over the page, to scroll through only (nothing in it can be clicked). Esc, the × or a click
-    outside closes it. As in the mock-up (themes-account.js TA.preview): at most 1080px wide and 88% of the screen tall, a
+    outside closes it. As in the mock-up: at most 1080px wide and 88% of the screen tall, a
     window bar (three dots, «معاينة الثيم» with the theme's name under it, the store's address, a round ×) over a blurred
     page; it fades in and lifts as it opens, fades out as it closes, and the × takes the focus.
     `details`: the theme's words beside the store (the theme store's cards are short, so its line, its description, what is
@@ -39,8 +39,8 @@ export function PreviewWindow({ theme, onClose, details }: { theme: ThemeInfo; o
   const [leaving, setLeaving] = useState(false);
   const closeBtn = useRef<HTMLButtonElement>(null);
   /* the address chip: his store's own address, as on the store cards */
-  const [address, setAddress] = useState("");
-  useEffect(() => setAddress(storeAddress(loadSetup()?.slug || "your-store")), []);
+  const setup = useKind("setup");
+  const address = setup.state === "ready" ? storeAddress(setup.value.slug || "your-store") : "";
 
   const close = useCallback(() => {
     if (reduced) return onClose();

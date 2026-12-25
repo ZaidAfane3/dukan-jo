@@ -22,10 +22,11 @@ const NONE = bi("", "");
 export const RAQMI_GREEN = "#083b23";
 /** The second colour of the add buttons */
 const BRONZE = "#8a6542";
-const NAVY = "#001f40";
+/** The boxes on the dark page */
+const COCOA = "#3f2823";
 const SAND = "#ead8b1";
 /** The header and the footer, and the words of the footer */
-const COAL = "#1d1f1e";
+const COAL = "#321b06";
 const STRAW = "#d5cea3";
 const INK = "#231f1e";
 const SALE = "#d92323";
@@ -42,12 +43,15 @@ const KINDS = {
 };
 type Kind = keyof typeof KINDS;
 
+/** The sample store shows a newer picture of these (<name>-new.jpg); a merchant's store starts with our own drawing, as pictures made by AI are for the preview only */
+export const NEW_PHOTOS = new Set(["cover"]);
+
 export function raqmiConfig(lang: Lang, o: { samples: boolean; storeName?: string }): StorefrontConfig {
   const c = JSON.parse(JSON.stringify(defaultConfig)) as StorefrontConfig;
   const S = o.samples;
-  const photo = (f: string) => `/demo/raqmi/${f}.jpg`;
+  const photo = (f: string) => `/demo/raqmi/${S && NEW_PHOTOS.has(f) ? `${f}-new` : f}.jpg`;
 
-  c.theme = { ...c.theme, primary: RAQMI_GREEN, background: "#ffffff", text: INK, titleColor: INK, radius: "md", font: "readex", headingFont: "readex", accent: BRONZE, titleStyle: "bold", titleAlign: "start", hairlines: false, spacing: "normal", buttonShape: "slight", reveal: true, fx: ["buyPair", "zoom", "ownInk", "bottomBar", "evenCards", "evenWords", "noViewAll", "photoApart", "twoLineNames", "raqmi"], sectionTitleSize: 18, buttonColor: SAND, saleColor: SALE };
+  c.theme = { ...c.theme, primary: RAQMI_GREEN, background: "#ffffff", text: INK, titleColor: INK, radius: "md", font: "vazir", headingFont: "vazir", accent: BRONZE, titleStyle: "bold", titleAlign: "start", hairlines: false, spacing: "normal", buttonShape: "slight", reveal: true, fx: ["buyPair", "zoom", "ownInk", "bottomBar", "evenCards", "evenWords", "noViewAll", "photoApart", "twoLineNames", "raqmi", "cartPick", "cartCards"], sectionTitleSize: 18, buttonColor: SAND, saleColor: SALE };
   c.texture = { pattern: "none", watermark: NONE };
   /* almost black: the menu button, the search and the account at the start, the name in the middle, the basket at the end. The
      sample store is written in both languages, so it has the language button; on a merchant's store the button follows his own
@@ -210,9 +214,9 @@ export function raqmiConfig(lang: Lang, o: { samples: boolean; storeName?: strin
     settings: { title, body, align: "center", tint: false, sizes: { ...size, ...(more.button ? { button: 24 } : {}) }, ...(more.color ? { colors: { title: more.color, body: more.color } } : {}), ...(more.button ? { button: more.button, link: more.link } : {}) },
   });
   const words = say("words", S ? bi("One place for all your cards", "مكان واحد لكل بطاقاتك") : bi("Everything in one place", "كل شيء في مكان واحد"), S ? bi("Games, gifts, data and subscriptions", "ألعاب وهدايا وباقات واشتراكات") : bi("Have a look around the store", "ألقِ نظرة على المتجر"), { title: 36, body: 21 });
-  const why = say("why", bi("Why shop with us?", "لماذا تختارنا؟"), bi("A few good reasons", "أسباب بسيطة"), { title: 20, body: 15 }, { color: NAVY });
+  const why = say("why", bi("Why shop with us?", "لماذا تختارنا؟"), bi("A few good reasons", "أسباب بسيطة"), { title: 20, body: 15 }, {});
   const note = say("note", bi("Before you open the code", "قبل أن تفتح الرمز"), bi("An opened card cannot be returned, so check its kind first", "البطاقة المفتوحة لا تُسترجع، فتأكد من نوعها أولًا"), { title: 36, body: 21 }, { button: bi("Return terms", "شروط الاسترجاع"), link: raqmiLink("returns") });
-  const ask = say("ask", bi("Didn't find what you had in mind?", "لم تجد ما تبحث عنه؟"), S ? bi("Look through everything we have", "تصفّح كل ما لدينا") : bi("Look through all the products", "تصفّح كل المنتجات"), { title: 24, body: 14 }, { button: bi("All products", "كل المنتجات"), link: "products", color: NAVY });
+  const ask = say("ask", bi("Didn't find what you had in mind?", "لم تجد ما تبحث عنه؟"), S ? bi("Look through everything we have", "تصفّح كل ما لدينا") : bi("Look through all the products", "تصفّح كل المنتجات"), { title: 24, body: 14 }, { button: bi("All products", "كل المنتجات"), link: "products" });
 
   /* the questions: made-up answers only in the sample; on his store the block waits, unseen, for his own */
   const faq: SectionConfig = {
@@ -239,7 +243,7 @@ export function raqmiConfig(lang: Lang, o: { samples: boolean; storeName?: strin
     visible: true,
     settings: {
       align: "center",
-      cardBg: SAND,
+      cardBg: COCOA,
       border: "none",
       items: S
         ? [
@@ -260,7 +264,7 @@ export function raqmiConfig(lang: Lang, o: { samples: boolean; storeName?: strin
     id: "numbers",
     type: "text",
     visible: true,
-    bg: NAVY,
+    bg: COCOA,
     settings: {
       title: bi("The cards you need, in one store", "البطاقات التي تحتاجها في متجر واحد"),
       body: bi("Buy with peace of mind", "اشترِ وأنت مطمئن"),

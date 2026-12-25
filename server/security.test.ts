@@ -6,7 +6,7 @@ import { NextRequest } from "next/server";
 import { FORMS, formOk, formProblems } from "./forms";
 import { readJsonOr, sameOrigin } from "./auth";
 import { checkUpload, documentName, FILE_BYTES } from "./documents";
-import { likeOf } from "./tickets";
+import { likeOf } from "./foldSql";
 import { ownValue } from "@/components/ownValue";
 import { cleanFileName, cleanLine, dashboardNext, cleanLines, emailOf, isBlank, safeColor, safeImage, safeStoredImage, safeUrl, visibleLength } from "@/components/safe";
 import { safeNext } from "@/components/diwan/safeNext";

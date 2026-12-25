@@ -5,7 +5,8 @@
    - a line's cost price, VAT rate and SKU: kept on the line when it was made (components/reportFacts.ts lineFacts: the
      server for store orders, the manual order panel for his own), so a later change of the product never changes them;
    - the delivery fee a free delivery discount waived: kept on the store order (store_orders.delivery_waived), exact for
-     Bastah Ship (its price), an estimate for his own courier (ship_by);
+     Bastah Ship (its price), an estimate for his own courier (ship_by); on an order from his own store preview, his own
+     courier's, kept on the order itself (`waivedFee`: components/store/previewOrder.ts);
    - when an order became a sale, was paid, cancelled or refunded, and its refunds: worked out on the server from its
      status history (order_status_history, order_refunds: components/orderHistory.ts factsOf) and sent with the orders
      (GET /api/orders?all=1), never kept in his browser's copy of an order.
@@ -24,7 +25,14 @@ export const STEP1_DATA = true;
     delivered, or a test order, gave no money back: it is not counted as a refund) */
 export type RefundFact = { amount: number; at: number; undoneAt: number | null; sold: boolean };
 
-/** One change of a yes/no state of an order (a sale, owing commission): `on` true when it became so, false when it stopped */
+/** Products of an order that came back and whose money was given back (a return request, components/returnRules.ts;
+    order_refunds with its `lines`): when, what was given back in all (JOD), and per line of the order (`i`, its place in
+    `items`): how many pieces came back (`q`), how many of them went back to the stock (`b`), and what of the line's net
+    sales was given back (`n`, whole fils) */
+export type PartLine = { i: number; q: number; b: number; n: number };
+export type PartBack = { at: number; amount: number; lines: PartLine[] };
+
+/** One change of a yes/no state of an order (a sale): `on` true when it became so, false when it stopped */
 export type StateMove = { at: number; on: boolean };
 
 /** What an order's status history says (components/orderHistory.ts factsOf), and the fee a free delivery waived */
@@ -35,15 +43,14 @@ export type OrderFacts = {
   /** every later change in or out of a sale, oldest first (on false: refunded, cancelled or moved back after it was
       sold; on true: a sale again). Present (maybe empty) only when its status history is known. */
   moves?: StateMove[];
-  /** a store order's changes in and out of owing Bastah's commission (delivered and paid), oldest first, the first "on"
-      included. Present only when its status history is known. */
-  owes?: StateMove[];
   /** the last time it became a sale, while it still is one: when its money came in */
   paidAt?: number;
   /** the last time it was cancelled / refunded, while it still is */
   cancelledAt?: number;
   refundedAt?: number;
   refunds?: RefundFact[];
+  /** the returns whose money was given back, oldest first: each counts on its own day (storeNumbers.ts backEntries) */
+  parts?: PartBack[];
   waived?: { fee: number; exact: boolean };
   /** the first time it went out to the customer (out for delivery or delivered), from its history; absent while the
       history is known and it never went out. A free delivery is a cost only once the order went out (the courier was
@@ -61,7 +68,7 @@ export type OrderStep = { at: number; status: Order["status"]; payment?: "test" 
 /** An order as the pages read it, with its facts when the server sent them */
 export type WithFacts = { facts?: OrderFacts };
 
-const STATUSES: readonly Order["status"][] = ["pending", "review", "processing", "shipping", "delivered", "cancelled", "refunded"];
+const STATUSES: readonly Order["status"][] = ["pending", "processing", "shipping", "delivered", "cancelled", "refunded"];
 
 const good = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v) && v >= 0;
 
@@ -84,15 +91,10 @@ export function lineDiscount(line: OrderItem): number | null {
   return good(line.off) ? line.off : null;
 }
 
-/** The SKU the line sold (its colour's, size's or product's own, as it was), or null */
-export function lineSku(line: OrderItem): string | null {
-  return typeof line.sku === "string" && line.sku ? line.sku : null;
-}
-
 /** The delivery fee a free delivery discount waived on this order, which the merchant still pays the courier: `exact`
     for Bastah Ship (its price is known), an estimate for his own courier. null: no fee was waived, or it was not saved. */
 export function deliveryWaived(order: Order & WithFacts): { fee: number; exact: boolean } | null {
-  const w = order.facts?.waived;
+  const w = order.waivedFee ? { fee: order.waivedFee, exact: false } : order.facts?.waived;
   return w && good(w.fee) && w.fee > 0 ? w : null;
 }
 
@@ -104,9 +106,6 @@ export function saleDate(order: Order & WithFacts): number | null {
 
 /** Its later moves in and out of a sale, or null when its status history is not known */
 export const saleMovesOf = (order: Order & WithFacts): readonly StateMove[] | null => order.facts?.moves ?? null;
-/** A store order's moves in and out of owing commission, or null when its status history is not known */
-export const owesMovesOf = (order: Order & WithFacts): readonly StateMove[] | null => order.facts?.owes ?? null;
-
 /** Its states over time (oldest first), or null when its status history is not known */
 export const stepsOf = (order: Order & WithFacts): readonly OrderStep[] | null => order.facts?.steps ?? null;
 /** The first time it went out (out for delivery or delivered): a time, "never" when its history is known and it never
@@ -122,8 +121,18 @@ export const refundDate = (order: Order & WithFacts): number | null => order.fac
 /** Its refunds, as kept (none: not refunded, or not known here) */
 export const refundsOf = (order: Order & WithFacts): readonly RefundFact[] => order.facts?.refunds ?? [];
 
+/** The products of it that came back with their money, oldest first (none: no return) */
+export const partsOf = (order: Order & WithFacts): readonly PartBack[] => order.facts?.parts ?? [];
+
 /** An order he added himself on the Orders page (channel 0), not one placed on his online store */
 export const isHandOrder = (order: Pick<Order, "channel">): boolean => order.channel === 0;
+
+/** The lines of a part refund as kept (order_refunds.lines), checked; null: not one (a refund of the whole order) */
+export function cleanPartLines(v: unknown): PartLine[] | null {
+  if (!Array.isArray(v)) return null;
+  const whole = (n: unknown): n is number => typeof n === "number" && Number.isSafeInteger(n) && n >= 0;
+  return v.slice(0, 500).flatMap((x: Record<string, unknown> | null) => (x && whole(x.i) && whole(x.q) && x.q > 0 && whole(x.b) && whole(x.n) ? [{ i: x.i, q: x.q, b: Math.min(x.b, x.q), n: x.n }] : []));
+}
 
 /** The facts as the server sent them, each part checked; undefined when there are none */
 export function cleanFacts(v: unknown): OrderFacts | undefined {
@@ -144,6 +153,15 @@ export function cleanFacts(v: unknown): OrderFacts | undefined {
     }
     if (refunds.length) out.refunds = refunds;
   }
+  if (Array.isArray(x.parts)) {
+    const parts: PartBack[] = [];
+    for (const r of x.parts.slice(0, 200) as Record<string, unknown>[]) {
+      const at = time(r?.at);
+      const lines = r ? cleanPartLines(r.lines) : null;
+      if (r && at !== undefined && good(r.amount) && lines?.length) parts.push({ at, amount: r.amount, lines });
+    }
+    if (parts.length) out.parts = parts.sort((a, b) => a.at - b.at);
+  }
   const movesOf = (v: unknown): StateMove[] | undefined => {
     if (!Array.isArray(v)) return undefined;
     const list: StateMove[] = [];
@@ -155,8 +173,6 @@ export function cleanFacts(v: unknown): OrderFacts | undefined {
   };
   const moves = movesOf(x.moves);
   if (moves) out.moves = moves;
-  const owes = movesOf(x.owes);
-  if (owes) out.owes = owes;
   if (Array.isArray(x.steps)) {
     const steps: OrderStep[] = [];
     for (const s of x.steps.slice(0, 200) as Record<string, unknown>[]) {

@@ -30,3 +30,12 @@ is not recorded in the project, so check them, or replace these with CC0 photos,
 | golden-late.jpg | public/demo/wahj/golden.jpg | night light (its card's second photo) |
 | bag-late.jpg | public/demo/wahj/bag.jpg | night light (its card's second photo) |
 | denim-late.jpg | public/demo/wahj/denim.jpg | night light (its card's second photo) |
+
+## Made by AI
+
+These pictures were **made by AI** (Canva's image generator, December 2026) from a description in words, and replace the
+earlier ones of the same name, whatever is said about that name above. The people are made up; there is no logo or brand.
+They are used only in the theme's preview, never on a merchant's store. `<name>-new` stands beside a free picture that
+merchants' stores start with. Before publishing: check that the Canva plan used allows commercial use of its AI pictures.
+
+`bag`, `bag-late`, `band`, `chinos`, `chinos-late`, `cover-new`, `denim`, `denim-late`, `golden-late`, `golden-new`, `jeans`, `jeans-late`, `knit`, `knit-late`, `lamp`, `lamp-late`, `night-new`, `noon-new`, `overshirt`, `overshirt-late`, `shirt`, `shirt-late`, `shoes`, `shoes-late`

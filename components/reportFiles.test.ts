@@ -16,7 +16,7 @@ describe("a file names its real Jordan days and when it was made (findings 37, 4
 
   it("a fixed period names its days; the save time and the file's own time are two lines", async () => {
     const m = await meta(weekly);
-    expect(m.Period).toBe("Last 7 days: Dec 13 – 19, 2026");
+    expect(m.Period).toBe("Last 7 days: Dec 13 - 19, 2026");
     expect(m["Report saved"]).toBe("01/11/2026, 10:00:00");
     expect(m["File made"]).toBe("19/12/2026, 12:00:00");
     expect(m.Created).toBeUndefined();
@@ -24,7 +24,7 @@ describe("a file names its real Jordan days and when it was made (findings 37, 4
 
   it("in Arabic", async () => {
     const m = await meta(weekly, "ar");
-    expect(m["الفترة"]).toBe("آخر 7 أيام: 13 – 19 ديسمبر 2026");
+    expect(m["الفترة"]).toBe("آخر 7 أيام: 13 - 19 ديسمبر 2026");
     expect(m["حُفظ التقرير"]).toContain("2026");
     expect(m["أُنشئ الملف"]).toContain("19");
   });
@@ -33,19 +33,19 @@ describe("a file names its real Jordan days and when it was made (findings 37, 4
     const t = await reportTable(weekly, { ...inputs("en"), now: new Date("2026-12-19T23:30:00Z") });
     const m = Object.fromEntries(t?.meta ?? []);
     expect(m["File made"]).toBe("20/12/2026, 02:30:00");
-    expect(m.Period).toBe("Last 7 days: Dec 14 – 20, 2026");
+    expect(m.Period).toBe("Last 7 days: Dec 14 - 20, 2026");
   });
 
   it("every other period names its first and last day too", async () => {
     const r = (range: number, period?: SavedReport["period"]): SavedReport => ({ id: J("2026-11-01T10:00:00"), name: "R", section: 5, range, format: 0, ...(period ? { period } : {}) });
-    expect((await meta(r(1))).Period).toBe("Last 30 days: Nov 20 – Dec 19, 2026");
-    expect((await meta(r(2))).Period).toBe("This month: Dec 1 – 19, 2026");
-    expect((await meta(r(3, { kind: "month", year: 2026, month: 11 }))).Period).toBe("November 2026: Nov 1 – 30, 2026");
-    expect((await meta(r(4, { kind: "quarter", year: 2026, quarter: 4 }))).Period).toBe("Q4 2026: Oct 1 – Dec 19, 2026");
-    expect((await meta(r(5, { kind: "year", year: 2025 }))).Period).toBe("2025: Jan 1 – Dec 31, 2025");
+    expect((await meta(r(1))).Period).toBe("Last 30 days: Nov 20 - Dec 19, 2026");
+    expect((await meta(r(2))).Period).toBe("This month: Dec 1 - 19, 2026");
+    expect((await meta(r(3, { kind: "month", year: 2026, month: 11 }))).Period).toBe("November 2026: Nov 1 - 30, 2026");
+    expect((await meta(r(4, { kind: "quarter", year: 2026, quarter: 4 }))).Period).toBe("Q4 2026: Oct 1 - Dec 19, 2026");
+    expect((await meta(r(5, { kind: "year", year: 2025 }))).Period).toBe("2025: Jan 1 - Dec 31, 2025");
     /* a custom range is its days already */
-    expect((await meta(r(6, { kind: "custom", from: "2025-12-28", to: "2026-01-03" }))).Period).toBe("Dec 28, 2025 – Jan 3, 2026");
-    expect((await meta(r(3, { kind: "month", year: 2026, month: 11 }), "ar"))["الفترة"]).toBe("نوفمبر 2026: 1 – 30 نوفمبر 2026");
+    expect((await meta(r(6, { kind: "custom", from: "2025-12-28", to: "2026-01-03" }))).Period).toBe("Dec 28, 2025 - Jan 3, 2026");
+    expect((await meta(r(3, { kind: "month", year: 2026, month: 11 }), "ar"))["الفترة"]).toBe("نوفمبر 2026: 1 - 30 نوفمبر 2026");
   });
 
   it("the report's name and store stay the first two lines (the PDF page reads them there)", async () => {

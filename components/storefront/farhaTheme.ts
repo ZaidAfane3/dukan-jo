@@ -46,7 +46,7 @@ export function farhaConfig(lang: Lang, o: { samples: boolean; storeName?: strin
   const kind = (k: Kind) => (S ? categoryLink(L(...KINDS[k])) : "products");
   const photo = (f: string) => `/demo/farha/${f}.jpg`;
 
-  c.theme = { ...c.theme, primary: "#000000", background: FARHA_PAGE, text: FARHA_INK, titleColor: "", radius: "md", font: "readex", headingFont: "readex", accent: DEEP, titleStyle: "bold", titleAlign: "start", hairlines: false, spacing: "normal", buttonShape: "square", buttonColor: FARHA_YELLOW, saleColor: RED, sectionTitleSize: 18, fx: ["buyPair", "phoneMenu", "ownInk", "twoLineNames", "plainOffers", "cartInk", "farha", "evenWords"] };
+  c.theme = { ...c.theme, primary: "#000000", background: FARHA_PAGE, text: FARHA_INK, titleColor: "", radius: "md", font: "vazir", headingFont: "vazir", accent: DEEP, titleStyle: "bold", titleAlign: "start", hairlines: false, spacing: "normal", buttonShape: "square", buttonColor: FARHA_YELLOW, saleColor: RED, sectionTitleSize: 18, fx: ["buyPair", "phoneMenu", "ownInk", "twoLineNames", "plainOffers", "cartInk", "farha", "evenWords", "cartPick", "cartCards"] };
   c.texture = { pattern: "none", watermark: NONE };
   c.header = { ...c.header, showMenu: false, showSearch: true, showUser: true, showCart: true, showLanguage: S, ...(S ? { storeLanguage: "both" as const } : {}), sticky: true, overCover: true };
   c.nav = {

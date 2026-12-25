@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { focusStyle } from "../FocusPicker";
+import { focusStyle } from "../pictureFocus";
 import { noPhotoHue, ProductPhoto } from "./NoPhoto";
 import { pictureProps } from "../picture";
 import { initialOf } from "../safe";
@@ -9,7 +9,6 @@ import { lineMost, ORDER_LIMITS, UNLIMITED_STOCK, unitPrice } from "../safeOrder
 import type { Lang } from "../content";
 import type { LogoConfig, MarkKey } from "./config";
 import type { StoreProduct } from "./useStoreData";
-import { moneyText } from "../moneyText";
 
 /* Small pieces shared by the storefront sections: icons, product picture, copy. */
 
@@ -36,14 +35,10 @@ export const copy = {
     search: "Search products",
     menu: "Sidebar",
     close: "Close",
-    account: "Account",
     cart: "Cart",
-    all: "All",
     add: "Add to cart",
     soldOut: "Out of stock",
     soldOutTag: "Out of stock",
-    added: "Added",
-    sale: "Sale",
     viewAll: "View all",
     categories: "Categories",
     pages: "Important links",
@@ -71,14 +66,10 @@ export const copy = {
     search: "ابحث عن منتج",
     menu: "القائمة الجانبية",
     close: "إغلاق",
-    account: "حسابي",
     cart: "السلة",
-    all: "الكل",
     add: "أضف إلى السلة",
     soldOut: "لقد نفدت الكمية",
     soldOutTag: "نفدت الكمية",
-    added: "تمت الإضافة",
-    sale: "تخفيض",
     viewAll: "عرض الكل",
     categories: "التصنيفات",
     pages: "روابط مهمة",
@@ -103,18 +94,8 @@ export const copy = {
   },
 } satisfies Record<Lang, unknown>;
 
-export const currency = (lang: Lang) => (lang === "ar" ? "د.أ" : "JOD");
-/** One way to write an amount everywhere in the store (cards, product page, cart, checkout, the order placed, search,
-    deals), the same as on the merchant's pages (components/moneyText.ts): each amount on its own, a whole one without
-    decimals ("22"), one with fils with two or three ("18.50", never "18.5"; "14.475", never cut to "14.48"), whatever the
-    amounts shown next to it (a sale price and its old price, the lines of a total). */
-export const money = (n: number) => moneyText(n);
 /** The language the prices are shown in: the page's language, or the one the merchant chose for his prices */
 export const priceLang = (mode: "auto" | "ar" | "en" | undefined, lang: Lang): Lang => (mode === "ar" ? "ar" : mode === "en" ? "en" : lang);
-/** An amount for prices in `lang`. The digits are the Latin ones in both languages, as on every page of Bastah (the
-    merchant's pages too), so prices, counts, order numbers and quantities never mix two sets of digits; only the
-    currency's word follows the language (currency()). */
-export const moneyIn = (n: number, _lang: Lang) => money(n);
 /** A product sold for nothing (price or sale price 0) shows this word instead of "0 JOD", in the prices' language */
 export const freeWord = (lang: Lang) => (lang === "ar" ? "مجانًا" : "Free");
 export const priceOf = (p: StoreProduct) => unitPrice(p) ?? 0;
@@ -159,7 +140,6 @@ export function ProductImage({ p, className = "", flat = false, priority = false
   return <ProductPhoto src={p.image} hue={p.hue ?? noPhotoHue(p.id)} flat={flat} alt={p.name} className={className} imgStyle={focusStyle(p.focus)} priority={priority} sizes={sizes} />;
 }
 
-/** The style that puts a picture where he dragged it inside its frame (nothing when he never moved it) */
 /** A picture that must always fill its frame (round pictures, tiles): moving it pans across the picture and zooming only enlarges,
     so no empty corner can ever show. x and y go from -50 to 50 (the picture moved that far toward the right or the bottom). */
 export function picFill(p?: { x: number; y: number; zoom: number }): React.CSSProperties | undefined {
@@ -169,12 +149,12 @@ export function picFill(p?: { x: number; y: number; zoom: number }): React.CSSPr
   return { objectPosition: `${ox}% ${oy}%`, transform: `scale(${Math.max(1, p.zoom)})`, transformOrigin: `${ox}% ${oy}%` };
 }
 
+/** The style that puts a picture where he dragged it inside its frame (nothing when he never moved it) */
 export function picStyle(p?: { x: number; y: number; zoom: number }): React.CSSProperties | undefined {
   if (!p || (p.x === 0 && p.y === 0 && p.zoom === 1)) return undefined;
   return { transform: `translate(${p.x}%, ${p.y}%) scale(${p.zoom})`, transformOrigin: "50% 50%" };
 }
 
-/** Readable text color on top of the brand color. */
 /* A background the merchant chose: one color ("#ae72ff"), or a gradient from one color to another ("linear-gradient(135deg, #a, #b)") */
 export const isGradient = (v?: string) => !!v && v.trim().startsWith("linear-gradient");
 /** The colors of a gradient (or the one color), so text on it can be made readable */
@@ -199,7 +179,7 @@ function lightness(hex: string): number | null {
 }
 
 /* White or dark text, whichever reads better on the color (mid greens and oranges get dark text). The dark is Bastah's
-   Dark #1f0433 (it was espresso #1b120c, before that a teal-black); 0.0562 is its lightness + 0.05, so the two contrasts
+   Dark #1f0433; 0.0562 is its lightness + 0.05, so the two contrasts
    compared are the real ones. On the Lavender store color #ae72ff Dark reads at about 5.9:1, white at 3.2:1. */
 export function onColor(hex: string): string {
   const lum = lightness(hex);

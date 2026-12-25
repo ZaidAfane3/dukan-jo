@@ -2,6 +2,8 @@
 
 import { useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
+import { useLeaveGuard } from "../leaveGuard";
+import { useSaveHold } from "../saveHold";
 import { area, Btn, field, useT } from "./ui";
 
 /* Diwan's own dialogs, instead of the browser's confirm / prompt / alert: those look like a warning from the browser,
@@ -98,6 +100,8 @@ export function Dialog({
   const titleId = useId();
   const bodyId = useId();
   const panel = useRef<HTMLFormElement>(null);
+  /* its boxes can't change while its answer is awaited: words typed then would be lost as it closes */
+  const hold = useSaveHold(busy);
   /* the latest values, for the key handler that is set up once */
   const live = useRef({ onClose, busy });
   live.current = { onClose, busy };
@@ -184,7 +188,7 @@ export function Dialog({
             {body && <div id={bodyId} className="mt-1.5 text-[15px] leading-relaxed text-muted">{body}</div>}
           </div>
         </div>
-        {children && <div className="mt-5">{children}</div>}
+        {children && <div ref={hold} className="mt-5">{children}</div>}
         <div className="mt-6 flex flex-wrap-reverse justify-end gap-2">{footer}</div>
       </form>
     </div>
@@ -239,6 +243,9 @@ function TextDialog({ a }: { a: Extract<Ask, { kind: "text" }> }) {
     finish(a.id);
     a.done(x);
   };
+  /* asks before what is typed is lost (never about a password) */
+  const leave = useLeaveGuard(!o.secret && v !== (o.initial ?? ""));
+  const close = () => leave(() => answer(null));
   const submit = () => {
     if (!o.optional && !v.trim()) {
       setErr(t("Write something first.", "اكتب شيئًا أولًا."));
@@ -261,11 +268,11 @@ function TextDialog({ a }: { a: Extract<Ask, { kind: "text" }> }) {
       body={o.body}
       wide={o.multiline}
       tone={o.danger ? "danger" : "normal"}
-      onClose={() => answer(null)}
+      onClose={close}
       onSubmit={submit}
       footer={
         <>
-          <Btn type="button" kind="ghost" onClick={() => answer(null)}>{o.cancel ?? t("Cancel", "إلغاء")}</Btn>
+          <Btn type="button" kind="ghost" onClick={close}>{o.cancel ?? t("Cancel", "إلغاء")}</Btn>
           <Btn type="submit" kind={o.danger ? "danger" : "primary"}>{o.confirm ?? t("Save", "حفظ")}</Btn>
         </>
       }

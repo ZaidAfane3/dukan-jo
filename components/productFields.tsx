@@ -10,14 +10,14 @@ import { productsCopy } from "./productsContent";
 import { NEW_CATEGORY_MAX, PRODUCT_MAX, type Product } from "./records";
 import { cleanLine } from "./safe";
 import type { Lang } from "./content";
-import { CATEGORY_LIST_MAX, categoryItemOf, categoryKey, categoryLabel, categoryOfName, cleanCategoryList, keptInList, type CategoryItem } from "./storefront/categories";
+import { CATEGORY_LIST_MAX, categoryItemOf, categoryKey, categoryLabel, categoryOfName, type CategoryItem } from "./storefront/categories";
 import { offerUndo } from "./undo";
 import { listOnlyCategories } from "./ProductCategories";
-import { onCategoryRenames } from "./categoryChanges";
-import { storageEventIs } from "./demoSandbox";
-
-/* A saved amount as the box shows it when the product opens: two decimals like the mock-up ("38.00"), three when it has fils */
-export const amountText = (n: number | null) => (n === null ? "" : Number.isInteger(n * 100) ? n.toFixed(2) : String(n));
+import { toast } from "./dash/Toast";
+import { withProductCategories } from "./store/categories";
+import { removeItem, restoreItem, send, undone, useKind } from "./store/memory";
+import { tempId, type Op } from "./store/ops";
+import { notKept } from "./store/words";
 
 /* ---------- icons: the mock-up's Keyline icons, two-tone (the icon rule: Dark line, one Lavender-tint shape) ---------- */
 export function Ico({ d, tint, size = 20 }: { d: string; tint?: string; size?: number }) {
@@ -53,74 +53,26 @@ export function Lbl({ id, children, required = false, opt }: { id?: string; chil
 }
 
 /* His own categories (بنطلون، جينز، تيشرت…): he makes them once and picks one or more for each product. Kept as his
-   categories list ("seen-categories": storefront/categories.ts CategoryItem, edited whole on the Products page's
-   «التصنيفات» list, ProductCategories.tsx), with the categories his products already have. */
-const CATS = "seen-categories";
+   categories list (store/categories.ts, edited whole on the Products page's «التصنيفات» list, ProductCategories.tsx),
+   with the categories his products already have. */
 
-/** A new category's id: never one another category had */
-export const newCategoryId = () => `c${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
-/** The name a product keeps for a category of the list (a product names its categories by their words) */
-export { categoryKey };
-
-/** His saved list as saved (checked), with nothing added */
-export function savedCategoryList(): CategoryItem[] {
-  try {
-    return cleanCategoryList(JSON.parse(localStorage.getItem(CATS) ?? "[]"));
-  } catch {
-    return [];
-  }
-}
-/** Keeps his list: only the categories he made (and any that holds more than a product's name: keptInList). One that
-    only a product had, or a name of an older list, is not kept: the products name it, so it is read again from them
-    while one has it (loadCategoryList), and the store lists it only while a product on show is in it (storeCategories) */
-export function saveCategoryList(list: CategoryItem[]) {
-  try {
-    localStorage.setItem(CATS, JSON.stringify(list.filter((c) => keptInList(c, list))));
-  } catch {
-    /* storage unavailable */
-  }
-  for (const fn of [...savedHere]) fn();
-}
-
-/* the pages of this tab showing his list (watchCategoryList), told when it is saved here */
-const savedHere = new Set<() => void>();
-
-/** Calls `fn` whenever his categories list may have changed: saved in this tab (a product form's picker, the categories
-    window), saved in another tab of this browser, or renamed or deleted by his categories window (categoryChanges.ts);
-    returns the way to stop. A page showing or picking from his list reads it again then (useCategoryItems), so it never
-    offers a category that was renamed or deleted, nor writes an old copy of the list back. */
-export function watchCategoryList(fn: () => void): () => void {
-  const onStorage = (e: StorageEvent) => (e.key === null || storageEventIs(e, CATS)) && fn();
-  savedHere.add(fn);
-  if (typeof window !== "undefined") window.addEventListener("storage", onStorage);
-  const stop = onCategoryRenames(fn);
-  return () => {
-    savedHere.delete(fn);
-    if (typeof window !== "undefined") window.removeEventListener("storage", onStorage);
-    stop();
-  };
-}
-
-/** His categories list as it is now (with `products`: loadCategoryList, else as saved: savedCategoryList), read again
-    whenever it may have changed (watchCategoryList): the one way a page holds his list, never a copy read once */
+/** His categories list as it is now, with what is on its way: the one way a page holds his list, never a copy read once.
+    With `products`: then each category a product has that the list has not (an older product, an Instagram import), as a
+    category of that one name */
 export function useCategoryItems(products?: Product[]): CategoryItem[] {
-  const [seen, setSeen] = useState(0);
-  useEffect(() => watchCategoryList(() => setSeen((n) => n + 1)), []);
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  return useMemo(() => (products ? loadCategoryList(products) : savedCategoryList()), [products, seen]);
+  const list = useKind("categories").shown;
+  return useMemo(() => (products ? withProductCategories(list, products) : list), [products, list]);
 }
 
-/** His categories list as the Products page shows it: the saved list, then each category a product has that the list
-    has not (an older product, an Instagram import), as a category of that one name */
-export function loadCategoryList(products: Product[]): CategoryItem[] {
-  const out = savedCategoryList();
-  for (const n of products.filter((x) => !x.deletedAt).flatMap((x) => x.categories)) {
-    if (categoryItemOf(n, out)) continue;
-    let id = `n:${n.trim().toLowerCase()}`.slice(0, 60);
-    while (out.some((c) => c.id === id)) id = `${id.slice(0, 54)}${Math.random().toString(36).slice(2, 6)}`;
-    out.push(categoryOfName(n, id));
-  }
-  return out;
+/** What puts a category made in a product's own box on his list */
+export const addCategory = (c: CategoryItem): Op => ({ op: "add", kind: "categories", id: c.id, value: { ar: c.ar, en: c.en } });
+
+/** Whether a category typed in the box has no room on this product: it has the most it may, and this isn't one of them */
+export function categoryOver(value: string[], typed: string, list: CategoryItem[]): boolean {
+  const v = cleanLine(typed, NEW_CATEGORY_MAX);
+  if (!v || value.length < PRODUCT_MAX.categories) return false;
+  const c = categoryItemOf(v, list);
+  return !(c ? value.some((x) => !!categoryItemOf(x, [c])) : value.includes(v));
 }
 
 /** The categories of a product: his categories as chips to pick (as many as he wants; a picked one is tinted with ✓), a
@@ -128,51 +80,41 @@ export function loadCategoryList(products: Product[]): CategoryItem[] {
     in the categories window, in no discount or store design: listOnlyCategories), so deleting one loses nothing; any
     other is deleted in the categories window, with its warnings. None picked: the store shows the product under «أخرى». A category shows its name in `lang` (else its one
     name); the product keeps the category's name (categoryKey), and a name it had before still counts as that category.
-    `forgetUnsaved`: only the Products form, whose Cancel throws the product away, asks for its new categories to go again
-    when it closes unsaved; the Instagram import's editor closes with its product still waiting in the review (saved
-    later), so the categories made there stay. */
-export function CategoryPicker({ lang, value, onChange, onTyped, products, words, forgetUnsaved = false }: { lang: Lang; value: string[]; onChange: (v: string[]) => void; onTyped: (v: string) => void; products: Product[]; words: { catNewPh: string; catAdd: string; catNone: string; catRemove: string }; forgetUnsaved?: boolean }) {
+    `made`: the categories the Products form made, which it keeps itself until its Save sends them with the product (so one
+    he threw away leaves none); the Instagram import's editor has none, as its product waits in the review: there a new
+    one goes on his list at once. */
+export function CategoryPicker({ lang, value, onChange, onTyped, products, words, made }: { lang: Lang; value: string[]; onChange: (v: string[]) => void; onTyped: (v: string) => void; products: Product[]; words: { catNewPh: string; catAdd: string; catNone: string; catRemove: string }; made?: [CategoryItem[], (l: CategoryItem[]) => void] }) {
   /* his list as it is now: a rename or delete made meanwhile (another tab, the categories window) shows at once */
-  const list = useCategoryItems(products);
+  const kept = useCategoryItems(products);
+  const mine = made?.[0];
+  const list = useMemo(() => (mine?.length ? [...kept, ...mine.filter((c) => !categoryItemOf(categoryKey(c), kept))] : kept), [kept, mine]);
   const [typed, setTyped] = useState("");
-  /* The categories made in this opening of the form: when it closes without a product keeping one (Cancel, or leaving
-     without saving), that new category goes again, so the next new product's list doesn't offer a choice from a form he
-     threw away (designer notes: categories picked in a cancelled form showed up again). Saved on a product, it stays. */
-  const madeHere = useRef<string[]>([]);
-  useEffect(
-    () => () => {
-      const made = madeHere.current;
-      if (!made.length) return;
-      try {
-        const kept = JSON.parse(localStorage.getItem("seen-products") ?? "[]") as { deletedAt?: unknown; categories?: unknown; category?: unknown }[];
-        const used = (Array.isArray(kept) ? kept : []).filter((x) => x && !x.deletedAt).flatMap((x) => [...(Array.isArray(x.categories) ? x.categories : []), x.category]).filter((c): c is string => typeof c === "string");
-        const saved = savedCategoryList();
-        /* only one nothing else names yet (listOnlyCategories): one a discount or his store design took meanwhile stays */
-        const loose = listOnlyCategories(saved.filter((c) => made.includes(c.id)));
-        const next = saved.filter((c) => !(loose.has(c.id) && !used.some((n) => categoryItemOf(n, [c]))));
-        if (next.length !== saved.length) saveCategoryList(next);
-      } catch {
-        /* storage unavailable: it stays in the list, where × removes it */
-      }
-    },
-    [],
-  );
   const input = useRef<HTMLInputElement>(null);
-  /* a change to his list is made on the list as saved NOW, read again at that moment, never on a copy this form holds: a
-     rename, delete or new category made meanwhile in another tab stays (the list shown follows: useCategoryItems) */
-  const keep = (change: (now: CategoryItem[]) => CategoryItem[]) => saveCategoryList(change(loadCategoryList(products)));
+  /* he picked one more than a product may have: said until he unpicks one */
+  const [asked, setAsked] = useState(false);
+  const full = value.length >= PRODUCT_MAX.categories;
+  useEffect(() => {
+    if (!full) setAsked(false);
+  }, [full]);
+  const over = full && (asked || categoryOver(value, typed, list));
+  /* why it was not kept */
+  const say = (o: { result: string }) => o.result !== "ok" && toast({ key: "categories", tone: "bad", title: notKept[lang][o.result as keyof (typeof notKept)["en"]] });
   const isOn = (c: CategoryItem) => value.some((v) => !!categoryItemOf(v, [c]));
   const add = () => {
     const v = cleanLine(typed, NEW_CATEGORY_MAX);
     /* nothing typed: the box gets the keyboard, as in the mock-up */
     if (!v) return input.current?.focus();
-    const now = loadCategoryList(products);
-    let c = categoryItemOf(v, now);
-    if (!c && now.length < CATEGORY_LIST_MAX) {
-      const made = categoryOfName(v, newCategoryId());
-      c = made;
-      keep((cur) => [...cur, made]);
-      if (forgetUnsaved) madeHere.current = [...madeHere.current, c.id];
+    /* no room for it: what he typed stays in the box, nothing is made, and the line under it says why */
+    if (categoryOver(value, v, list)) {
+      setAsked(true);
+      return input.current?.focus();
+    }
+    let c = categoryItemOf(v, list);
+    if (!c && list.length < CATEGORY_LIST_MAX) {
+      const one = categoryOfName(v, tempId());
+      c = one;
+      if (made) made[1]([...made[0], one]);
+      else void send([addCategory(one)], { show: ((now: CategoryItem[]) => [...now, one]) as never }).then(say);
     }
     /* a new category is picked for this product, with the ones already picked */
     const name = c ? categoryKey(c) : v;
@@ -184,24 +126,27 @@ export function CategoryPicker({ lang, value, onChange, onTyped, products, words
   const used = (c: CategoryItem) => products.some((x) => !x.deletedAt && x.categories.some((n) => !!categoryItemOf(n, [c])));
   /* the ones only his list names (ProductCategories.tsx listOnlyCategories): not made on purpose in the categories
      window, and no discount or store design names them. Any other delete goes through that window, which says first
-     what the delete changes and puts it on everything (applyCategoryChanges): its × is not offered here */
-  const loose = useMemo(() => listOnlyCategories(list), [list]);
+     what the delete changes and puts it on everything: its × is not offered here */
+  const discounts = useKind("discounts");
+  const waiting = useKind("igDraft");
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const loose = useMemo(() => listOnlyCategories(list), [list, discounts, waiting]);
   /* a category no product uses goes at once, with an Undo that puts it back where it was (if it isn't back already) */
-  const drop = (c: CategoryItem) => {
-    const at = list.findIndex((x) => x.id === c.id);
-    keep((cur) => cur.filter((x) => x.id !== c.id));
+  const drop = async (c: CategoryItem) => {
+    if (made?.[0].some((x) => x.id === c.id)) return made[1](made[0].filter((x) => x.id !== c.id));
+    const r = await removeItem("categories", c.id);
+    if (r.result !== "ok") return say(r);
     offerUndo({
       scope: "products",
       label: (l) => productsCopy[l].undoCat(categoryLabel(c, l)),
-      undo: () => {
-        const saved = savedCategoryList();
-        if (saved.some((x) => x.id === c.id || [c.ar, c.en].some((n) => n && categoryItemOf(n, [x])))) return false;
-        saveCategoryList([...saved.slice(0, at), c, ...saved.slice(at)]);
-        return true;
-      },
+      undo: async () => undone(await restoreItem("categories", c.id)),
     });
   };
-  const toggle = (c: CategoryItem) => onChange(isOn(c) ? value.filter((v) => !categoryItemOf(v, [c])) : value.length < PRODUCT_MAX.categories ? [...value, categoryKey(c)] : value);
+  const toggle = (c: CategoryItem) => {
+    if (isOn(c)) return onChange(value.filter((v) => !categoryItemOf(v, [c])));
+    if (full) return setAsked(true);
+    onChange([...value, categoryKey(c)]);
+  };
   /* his list and every category this product has: one picked here always shows, ticked, so it can be unticked, even when
      it is no longer in the list (removed in another tab or another product's form, or the browser's list was cleared) */
   const chips = [...list, ...value.filter((v) => !categoryItemOf(v, list)).map((v) => categoryOfName(v, `v:${v}`))];
@@ -218,7 +163,7 @@ export function CategoryPicker({ lang, value, onChange, onTyped, products, words
               <span key={c.id} data-cat={categoryKey(c)} className={`pp-cat ${on ? "on" : ""}`}>
                 <button type="button" aria-pressed={on} onClick={() => toggle(c)}>{on ? "✓ " : ""}{name}</button>
                 {!used(c) && !on && loose.has(c.id) && (
-                  <button type="button" className="pp-catx" onClick={() => drop(c)} aria-label={`${words.catRemove}: ${name}`} title={words.catRemove}><XIcon /></button>
+                  <button type="button" className="pp-catx" onClick={() => void drop(c)} aria-label={`${words.catRemove}: ${name}`} title={words.catRemove}><XIcon /></button>
                 )}
               </span>
             );
@@ -241,9 +186,12 @@ export function CategoryPicker({ lang, value, onChange, onTyped, products, words
           maxLength={NEW_CATEGORY_MAX}
           dir="auto"
           className="pp-field"
+          aria-invalid={over}
+          aria-describedby={over ? "p-category-full" : undefined}
         />
         <button type="button" onClick={add} className="pp-btn pp-btn--ghost pp-btn--sm">{words.catAdd}</button>
       </div>
+      {over && <p id="p-category-full" role="alert" className="pp-err">{productsCopy[lang].catFull(PRODUCT_MAX.categories)}</p>}
     </div>
   );
 }

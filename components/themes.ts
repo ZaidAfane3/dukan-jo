@@ -1,14 +1,17 @@
+import { onAccountChange } from "./accountChange";
 import type { Lang } from "./content";
 import { demoSeed } from "./demoData";
-import { demoActive, isOwnCopy } from "./demoSandbox";
-import { merchantCall, onServer } from "./merchantApi";
-import { accountHeader, lostSession } from "./serverSync";
+import { demoActive, isOwnCopy, signedInAs } from "./demoSandbox";
+import { setHereValues } from "./pageStorage";
+import { merchantCall, onServer, type Said } from "./merchantApi";
+import { lostSession, tellNote } from "./session";
 import { FREE_THEME_IDS } from "./platformDefaults";
 import { refreshPublicSettings } from "./platformPublic";
 import { THEME_PRICES } from "./themePrices";
 import { loadSetup } from "./setup";
 import { atelierConfig } from "./storefront/atelierTheme";
-import { load as loadPages, type InfoPage } from "./InfoPages";
+import type { InfoPage } from "./InfoPages";
+import { load as loadPages } from "./infoPagesStore";
 import { lammaPages } from "./storefront/lammaPages";
 import { lammaConfig, lammaProducts } from "./storefront/lammaTheme";
 import { madaPages } from "./storefront/madaPages";
@@ -65,47 +68,37 @@ import { riwaqPages } from "./storefront/riwaqPages";
 import { riwaqConfig, riwaqProducts } from "./storefront/riwaqTheme";
 import { wahjPages } from "./storefront/wahjPages";
 import { wahjConfig, wahjProducts } from "./storefront/wahjTheme";
-import { categoryLook, footerColumns, withThemeLook, type CategoryLook, isHisColumn, matchPage, pageIdOf, relinkPages, samplePageId, type Bi, type FooterColumn, type FooterTab, type SectionConfig, type StorefrontConfig } from "./storefront/config";
-import { designFrom, loadConfig, loadDesignDraft, loadDesignDraftPages, loadTemplate, saveConfig, saveDesignDraft, storeIsLive, withDeliveryLine } from "./storefront/storage";
+import { categoryLook, footerColumns, withThemeLook, type DesignLook, isHisColumn, linkKeys, matchPage, pageIdOf, relinkPages, samplePageId, shopTarget, withNavKeys, type Bi, type FooterColumn, type FooterTab, type SectionConfig, type StorefrontConfig } from "./storefront/config";
+import { designFrom, loadConfig, loadDesignDraft, loadDesignDraftPages, loadTemplate, storeIsLive, withDeliveryLine } from "./storefront/storage";
+import type { Outcome } from "./store/backend";
+import { designMine, type DesignOp, type Kept, type ThemesValue } from "./store/design";
+import { same } from "./store/item";
+import { KINDS } from "./store/kinds";
+import { onItsWay, ready, reload, send, versionNow } from "./store/memory";
+import { kindNow } from "./store/now";
 import type { ListingRow } from "./themeListing";
 import { defaultConfig } from "./storefront/config";
-import { sanitizeDesign } from "./safeDesign";
 import { toStoreProduct, type StoreProduct } from "./storefront/useStoreData";
 import { stripPaidLooks } from "./themeLooks";
+import { sanitizeDesign } from "./safeDesign";
 
 /* The theme store: ready-made store designs a merchant can buy and use. A theme is a function that builds a
    store design (the same plain JSON the store designer edits), so once it is in use everything in it can be
-   changed in the designer. What a merchant owns is kept in this browser (prototype: no payment is taken). */
+   changed in the designer. What a merchant has of them is his store's (store/design.ts `themes`; prototype: no payment is
+   taken). */
 
 const bi = (en: string, ar: string): Bi => ({ en, ar });
 
 /* What a theme is made of: the look of a store (colors, fonts, menu, texture, sections, cards, the footer's colors and layout),
    not who the store is (logo, name, contact details, announcement bar). */
-export type ThemeLook = {
-  theme: StorefrontConfig["theme"];
-  nav: StorefrontConfig["nav"];
-  texture: StorefrontConfig["texture"];
-  sections: StorefrontConfig["sections"];
-  cards: StorefrontConfig["cards"];
-  /* The basket's look. A look saved before it was kept has none: the store keeps its own. */
-  cart?: StorefrontConfig["cart"];
-  /* The product page's look. A look saved before it was kept has none: the store keeps its own. */
-  productPage?: StorefrontConfig["productPage"];
-  /* The category page's look (its title and short rows, never the filters). A look saved before it was kept has none: the store keeps its own. */
-  categoryPage?: CategoryLook;
+export type ThemeLook = DesignLook & {
   /* style, columns, sizes, labels: the footer's layout. A look saved before they were kept has only the colors. */
-  footer: { background: string; text: string } & Partial<Pick<Footer, "style" | "columns" | "sizes" | "labels">>;
-  /* The header's switches, how the store name is drawn and the order of the side menu. A look saved before they were kept
-     has none of them: the store keeps its own. */
-  header?: Partial<StorefrontConfig["header"]>;
-  identity?: Partial<Pick<StorefrontConfig["identity"], LookIdentity>>;
-  drawer?: { items: StorefrontConfig["drawer"]["items"] };
+  footer: { background: string; text: string } & Partial<Pick<Footer, "style" | "columns" | "sizes" | "labels" | "by">>;
 };
 
 /* The parts of "who the store is" that are only a look: whether the logo shows, where the name sits, its font and its color.
    The logo itself, the tab icon and the line under the name are his. */
 const lookIdentity = ["showLogo", "align", "nameFont", "nameColor"] as const;
-type LookIdentity = (typeof lookIdentity)[number];
 
 /* Some switches of a design show what is his own, not a look: "Show the store logo" once he has a logo picture of his
    own, and the footer columns of his own details (isHisColumn in storefront/config.ts): the "Important links" column
@@ -188,7 +181,7 @@ export const madaTheme: ThemeInfo = {
     bi("A tall full-width cover with the words at the bottom corner and two buttons", "غلاف طويل بعرض الصفحة، الكلام في الزاوية السفلية مع زرّين"),
     bi("Shop by category: eight round pictures in one row", "تسوّق حسب الفئة: ثماني صور دائرية في صف واحد"),
     bi("Three photo cards for your main sections", "ثلاث بطاقات صور لأقسامك الرئيسية"),
-    bi("Best sellers with category filters, and new arrivals", "الأكثر رواجاً مع فلاتر الأقسام، ووصل حديثاً"),
+    bi("Best sellers with category filters, and new arrivals", "الأكثر رواجًا مع فلاتر الأقسام، ووصل حديثًا"),
     bi("A sale banner, sale prices and badges in red", "بنر تخفيضات، وأسعار التخفيض والشارات بالأحمر"),
     bi("A trust row, a newsletter and a black footer", "صف مزايا، ونشرة بريدية، وفوتر أسود"),
   ],
@@ -992,6 +985,26 @@ export const defaultTheme: ThemeInfo = {
 let listing: Map<string, ListingRow> | null = null;
 let designThemes: ThemeInfo[] = [];
 
+/* A theme made in Diwan is a copy of a design, and one made from a theme's preview carries what was made up to show it:
+   reviews nobody wrote and header dropdowns to its sample pages. None of it goes on a merchant's store: the reviews block
+   shows the customers' real ratings there, as in Bastah's own themes (other links to a sample page: relinkPages). */
+const samplePage = (link: string | undefined) => samplePageId(pageIdOf(link ?? "") ?? 0);
+function withoutMadeUp(c: StorefrontConfig): StorefrontConfig {
+  const links = c.nav.links.map((l) => {
+    if (!l.menu?.links && !l.menu?.cards) return l;
+    const kept = l.menu.links?.flatMap((x) => {
+      const under = x.links?.filter((y) => !samplePage(y.link));
+      /* a heading keeps its place while links are left under it */
+      return samplePage(x.link) && !under?.length ? [] : [{ ...x, link: samplePage(x.link) ? "" : x.link, ...(under ? { links: under } : {}) }];
+    });
+    const cards = l.menu.cards?.filter((x) => !samplePage(x.link));
+    const { menu, ...plain } = l;
+    /* a dropdown with nothing left is a plain link again */
+    return menu.kind === "links" && !kept?.length && !cards?.length ? plain : { ...l, menu: { ...menu, ...(kept ? { links: kept } : {}), ...(cards ? { cards } : {}) } };
+  });
+  return { ...c, nav: { ...c.nav, links }, sections: c.sections.map((s) => (s.type === "reviews" && s.settings.items?.length ? { ...s, settings: { ...s.settings, source: "ratings" as const, items: [] } } : s)) };
+}
+
 /** A theme made in Diwan, as a theme the pages can show and use: its look is the design kept on the server */
 export function designTheme(r: ListingRow): ThemeInfo {
   const none = bi("", "");
@@ -1004,7 +1017,7 @@ export function designTheme(r: ListingRow): ThemeInfo {
     tags: r.tags ?? [],
     features: r.features ?? [],
     demo: r.demo ? { ...r.demo, phone: "70 000 0000" } : undefined,
-    build: () => designFrom(r.design),
+    build: (_lang, o) => (o.samples ? designFrom(r.design) : withoutMadeUp(designFrom(r.design))),
   };
 }
 
@@ -1045,7 +1058,8 @@ export const themeReleasedAt = (id: string) => {
 
 export const findTheme = (id: string | null | undefined): ThemeInfo | null => {
   if (id === DEFAULT_THEME_ID || id === "bastah") return defaultTheme;
-  const t = themes.find((x) => x.id === id) ?? designThemes.find((x) => x.id === id);
+  /* a theme staff made in Diwan before the code had one of that name keeps its name: merchants may have bought it */
+  const t = designThemes.find((x) => x.id === id) ?? themes.find((x) => x.id === id);
   return t ? withListing(t) : null;
 };
 
@@ -1060,7 +1074,7 @@ export const isFreeTheme = (id: string | null | undefined) => freeThemes().some(
 export function previewProducts(lang: Lang, theme?: ThemeInfo | null): StoreProduct[] {
   if (theme?.sampleProducts) return theme.sampleProducts(lang);
   try {
-    const raw = JSON.parse(demoSeed(lang).local["seen-products"]) as Record<string, unknown>[];
+    const raw = JSON.parse(demoSeed(lang).values["seen-products"]) as Record<string, unknown>[];
     return raw.filter((p) => !p.hidden).map(toStoreProduct);
   } catch {
     return [];
@@ -1069,8 +1083,6 @@ export function previewProducts(lang: Lang, theme?: ThemeInfo | null): StoreProd
 
 /* ---------------- What the merchant owns ---------------- */
 
-const KEY = "seen-themes";
-
 export type OwnedTheme = { id: string; at: number; paid: number };
 /* A design the merchant saved as a theme */
 /* `from` is the theme (bought or free) a copy was made from. The one customized copy of a bought theme ("Customize") has no
@@ -1078,77 +1090,73 @@ export type OwnedTheme = { id: string; at: number; paid: number };
    of the theme it was copied from, to show): it can be renamed and deleted like a design he saved, and deleting it never
    touches the theme it came from. `from` is the id of a theme he owns or a free one, so a copy of a bought theme is
    no new purchase: the server still sees the bought theme (server/shops.ts themeOf), and ownsLook still asks seen-themes.owned.
-   The one exception is the draft kept when the store goes back to the free theme from a paid one it never bought
-   (leaveUnboughtTheme): it keeps that theme as `from`, so it can't go on the store until he buys it (unboughtBase). */
+   The one exception is the copy kept when the store goes back to the free theme from a paid one it never bought
+   (leaveUnboughtTheme): it keeps that theme as `from`, so it can't go on the store until he buys it (unboughtBase).
+   `from` stays in what is saved whatever this page knows: a theme made in Diwan is known only once the theme store's list
+   is here. Whether that theme is gone is worked out when it is asked (fromOf). */
 export type CustomTheme = { id: string; name: string; at: number; look: ThemeLook; from?: string; copyOf?: string };
 /* names: the names he gave to Bastah's and bought themes in My themes (his saved designs keep theirs in `custom`) */
-export type ThemeState = { owned: OwnedTheme[]; custom: CustomTheme[]; active: string; names?: Record<string, string> };
+export type ThemeState = ThemesValue;
 
-/** How many themes of his own a merchant can keep: designs he saved and copies he made, together (their looks live in this
-    browser and in one seen-themes value on the server, which both have little room). The one customized copy of each
-    bought theme does not count. */
-export const MAX_SAVED = 10;
-/** A theme he made himself (a saved design or a copy): it counts toward MAX_SAVED and can be deleted */
-export const isOwnMade = (c: CustomTheme) => !c.from || typeof c.copyOf === "string";
+/** A theme he made himself (a saved design or a copy): it counts toward the ten he can keep (store/design.ts MAX_SAVED) and can be deleted */
+export const isOwnMade = (c: CustomTheme) => !fromOf(c) || typeof c.copyOf === "string";
+/** The theme a copy was made from; undefined for a design he saved, and for a copy of a theme removed from Bastah (said
+    only once the theme store's list is known): that copy counts as a design he saved himself, so it can be deleted */
+const fromOf = (c: CustomTheme): string | undefined => (c.from && (findTheme(c.from) || !catalogKnown()) ? c.from : undefined);
 /** The longest theme name */
 export const NAME_MAX = 40;
 
-export function loadThemeState(): ThemeState {
-  try {
-    const raw = localStorage.getItem(KEY);
-    const s = raw ? (JSON.parse(raw) as Partial<ThemeState>) : {};
-    /* A saved look is a design like any other: it is checked before it is shown or put on the store (see safeDesign.ts) */
-    const custom = (Array.isArray(s.custom) ? s.custom : []).filter((c) => c && typeof c.id === "string" && c.look && typeof c.look === "object").map((c) => ({ ...c, name: String(c.name ?? "").slice(0, NAME_MAX), copyOf: typeof c.copyOf === "string" ? c.copyOf.slice(0, NAME_MAX) : undefined, look: { ...c.look, ...sanitizeDesign(c.look) } as ThemeLook }))
-      /* a copy of a theme that no longer exists (one removed from Bastah) is kept as a design he saved himself: it can be deleted */
-      .map(({ from, ...c }) => (from && findTheme(from) ? { ...c, from } : c));
-    const names = Object.fromEntries(Object.entries(s.names && typeof s.names === "object" ? s.names : {}).filter(([, v]) => typeof v === "string" && v.trim()).map(([k, v]) => [k, v.trim().slice(0, 40)]));
-    return { owned: Array.isArray(s.owned) ? s.owned : [], custom, active: typeof s.active === "string" ? s.active : "", names };
-  } catch {
-    return { owned: [], custom: [], active: "" };
-  }
-}
-
-function saveThemeState(s: ThemeState): boolean {
-  try {
-    localStorage.setItem(KEY, JSON.stringify(s));
-    return true;
-  } catch {
-    return false;
-  }
-}
+const NO_THEMES: ThemeState = { owned: [], custom: [], active: "", names: {} };
+/** His themes as the page has them (none until they are known: store/memory.ts useKind or ready) */
+export const loadThemeState = (): ThemeState => kindNow("themes") ?? NO_THEMES;
 
 /* Looks that come with a theme: in the designer anyone can try them in the preview, but they are kept in the store only for a
    merchant who bought that theme. Saad's own copies (/saad) have everything. */
 /** The theme a design is: the theme itself, or for his copy of a bought theme or a design built over one, that theme */
 export function baseTheme(id: string): string {
-  return loadThemeState().custom.find((c) => c.id === id)?.from ?? id;
+  const c = loadThemeState().custom.find((x) => x.id === id);
+  return (c && fromOf(c)) ?? id;
 }
+/** The theme in use: Bastah's default until he picks another, and when the one he picked is gone (an id not known counts
+    as gone only once the theme store's list is here) */
+export function themeInUse({ active, custom }: ThemeState = loadThemeState()): string {
+  const there = custom.some((c) => c.id === active) || !!findTheme(active) || (!!active && !active.startsWith("mine-") && !catalogKnown());
+  return there ? active : DEFAULT_THEME_ID;
+}
+
 export const ownsLook = (themeId: string) => isOwnCopy() || isFreeTheme(themeId) || findTheme(themeId)?.inStore === false || loadThemeState().owned.some((o) => o.id === themeId);
+
+/** Whether the merchant's store may have the looks that come with a theme: one they have, or one that needs no purchase (the server's rule) */
+export const mayUseLook = (themeId: string) => ownsLook(themeId) || !notBought(themeId);
 
 /** The store design with every look of a theme he has not bought put back to the plain one (the rule is in
     components/themeLooks.ts; the server runs it again for the store's visitors, from the purchases it recorded). */
-export const withoutUnboughtLooks = (c: StorefrontConfig): StorefrontConfig => stripPaidLooks(c, ownsLook);
+export const withoutUnboughtLooks = (c: StorefrontConfig): StorefrontConfig => stripPaidLooks(c, mayUseLook);
 
 /* ---------------- A paid theme needs a purchase (owner's decision, QA 94) ----------------
    The server holds the rule (server/themeOwnership.ts themeOwner): a store uses a paid theme only once Bastah recorded its
-   purchase. A save that puts one on the store anyway is refused (app/api/store PUT, "theme-not-bought"), and the public
+   purchase. A change that puts one on the store anyway is refused (store/design.ts, "theme-not-bought"), and the public
    store shows the free theme in its place. The pages ask first, with the same rule, so he is told before anything
    changes: from the server's lists (/api/themes/access) once they are here, else from what this browser knows (the theme
    store's prices and the themes he holds). Trying a paid theme in the designer's preview is always allowed. */
 let access: { paid: Set<string>; bought: Set<string> } | null = null;
+/* another account bought other themes */
+onAccountChange(() => (access = null));
 
 /** Asks the server which themes need a purchase and which ones this store bought. False when it could not be asked
     (signed out, the platform tour, no connection): the pages then go on what this browser knows. */
 export async function refreshThemeAccess(): Promise<boolean> {
   if (!onServer()) return false;
+  const who = signedInAs();
   const r = await merchantCall("/api/themes/access", "GET");
+  if (signedInAs() !== who) return false;
   if (!r || r.status !== 200 || !Array.isArray(r.data.paid) || !Array.isArray(r.data.bought)) return false;
   access = { paid: new Set(r.data.paid.filter((x: unknown) => typeof x === "string")), bought: new Set(r.data.bought.filter((x: unknown) => typeof x === "string")) };
   return true;
 }
 
 /** Whether a theme is a paid one this store has not bought (so it can't be put on the store, only tried in the preview) */
-export function notBought(themeId: string | null | undefined): boolean {
+export function notBought(themeId: string | null | undefined, owned: OwnedTheme[] = loadThemeState().owned): boolean {
   if (!themeId || themeId.startsWith("mine-") || isOwnCopy() || isFreeTheme(themeId)) return false;
   if (access) return access.paid.has(themeId) && !access.bought.has(themeId);
   const t = findTheme(themeId);
@@ -1156,7 +1164,7 @@ export function notBought(themeId: string | null | undefined): boolean {
   /* for sale at a price now: live in the theme store's list at a price, or a theme of the code with no row there and a price */
   const row = listing?.get(themeId);
   const paid = row ? row.status === "live" && row.price > 0 : t.price > 0 && t.inStore !== false;
-  return paid && !loadThemeState().owned.some((o) => o.id === themeId);
+  return paid && !owned.some((o) => o.id === themeId);
 }
 
 /** The paid theme he has not bought that a theme of My themes is (or that his copy of one comes from, since using a copy or
@@ -1167,143 +1175,294 @@ export function unboughtBase(id: string | null | undefined, s: ThemeState = load
   return notBought(base) ? base : null;
 }
 
-/** The same for a saved seen-themes value (its text, as an undo would put it back): the paid theme it would put on the
-    store without a purchase, or null */
-export function unboughtIn(raw: string | null): string | null {
-  if (!raw) return null;
-  try {
-    const s = JSON.parse(raw) as Partial<ThemeState>;
-    if (!s || typeof s.active !== "string") return null;
-    return unboughtBase(s.active, { owned: [], active: s.active, custom: Array.isArray(s.custom) ? s.custom : [] });
-  } catch {
-    return null;
-  }
+/* ---------------- changing them ----------------
+   Each of these sends one op (store/design.ts): the theme and the design it is put on go together, all of it or nothing,
+   and the pages show it once it is kept. */
+
+const OFFLINE: Outcome = { result: "offline" };
+/* What each of them goes by, and nothing of it still on its way: the design it is put on names its version. False: it
+   can't be read now. */
+async function known(): Promise<boolean> {
+  await Promise.all([onItsWay("design"), onItsWay("draft"), onItsWay("themes")]);
+  return ready("themes", "pages", "design", "draft", "setup");
 }
+const sendOp = async (op: DesignOp): Promise<Outcome> => {
+  const r = await send([op], { mine: designMine(op) });
+  /* a note that a theme was not put on the store is about the one before */
+  if (r.result === "ok") tellNote("design-saved");
+  return r;
+};
+/* the design a theme is put on, by its version, and the look put on it */
+const onVersion = () => versionNow(designGoesToDraft() ? "draft" : "design");
+const withLook = (look: ThemeLook, how?: How): StorefrontConfig => designFrom(composeDesign(designNow(), look, pagesNow(), how));
+/* the look a theme has of its own */
+const builtLook = (t: ThemeInfo, lang: Lang): ThemeLook => t.look ?? lookOf(designFrom(t.build(lang, { samples: demoActive(), storeName: loadSetup()?.name })));
+const copyOf = (name: string, lang: Lang) => `${name.slice(0, NAME_MAX - 10).trim()} ${lang === "ar" ? "(نسختي)" : "(my copy)"}`;
 
 /** On the dashboard (ThemeAccessNotice.tsx): a store whose theme in use is a paid one it did not buy (from before the
-    rule, or bought nowhere but in this browser) goes back to Bastah's free default theme, the normal way (applyTheme), so
-    it is saved like any change. His work is kept: when the theme in use is the paid theme itself, his design as it is now
-    is kept in My themes as his copy of it (the one a bought theme's "Customize" makes), a draft he can use once he buys
-    it; a copy of his own already keeps its design. No undo is offered (it would put the unbought theme back). Gives
-    the paid theme's id, or null when nothing had to change (or it could not be saved). */
+    rule) goes back to Bastah's free default theme. His work is kept: when the theme in use is the paid theme itself, his
+    design as it is now is kept in My themes as his copy of it (the one a bought theme's "Customize" makes), a draft he can
+    use once he buys it; a copy of his own already keeps its design. No undo is offered (it would put the unbought theme
+    back). Gives the paid theme's id, or null when nothing had to change (or it could not be saved). */
 export async function leaveUnboughtTheme(lang: Lang): Promise<string | null> {
   if (!onServer() || isOwnCopy()) return null;
   /* the server could not say which themes he bought (offline, or it failed): nothing changes until it can. The prices in
      the code are not the rule (Diwan may have made a theme free or taken it out of the store). */
-  if (!(await refreshThemeAccess())) return null;
+  if (!(await refreshThemeAccess()) || !(await known())) return null;
   const s = loadThemeState();
   const base = unboughtBase(s.active, s);
   if (!base) return null;
-  if (s.active === base && !s.custom.some((c) => c.from === base && !isOwnMade(c))) {
-    const t = findTheme(base);
-    const name = t ? t.name[lang] : base;
-    /* his design not kept as the draft (storage full): the store stays as it is rather than lose it */
-    if (!saveThemeState({ ...s, custom: [...s.custom, { id: newId(), name: `${name} ${lang === "ar" ? "(نسختي)" : "(my copy)"}`.slice(0, NAME_MAX), at: Date.now(), look: lookOf(loadConfig()), from: base }] })) return null;
-  }
-  return applyTheme(defaultTheme, lang) ? base : null;
+  const lost = s.active === base && !customizedCopy(base, s);
+  const copy = lost ? { id: newThemeId(), name: copyOf(findTheme(base)?.name[lang] ?? base, lang), look: lookOf(designNow()) } : undefined;
+  const r = await sendOp({ op: "leave", kind: "themes", id: base, v: onVersion(), ...(copy ? { copy } : {}), config: withLook(builtLook(defaultTheme, lang)) });
+  return r.result === "ok" ? base : null;
 }
 
-/** After the designer saved a theme being tried (/design?theme=...) as the store design: that theme is now the one in
-    use, so the server holds the save to the same rule as "Use this theme" (a paid one needs a purchase). A free theme of
-    the theme store tried this way without "Get it free" joins his themes, so My themes has its card. */
-export function markThemeInUse(id: string): boolean {
-  if (unboughtBase(id)) return false;
-  const s = loadThemeState(), t = findTheme(id);
-  const joins = !!t && !t.custom && t.inStore !== false && !isFreeTheme(id) && !s.owned.some((o) => o.id === id);
-  return saveThemeState({ ...s, active: id, owned: joins ? [...s.owned, { id, at: Date.now(), paid: t.price }] : s.owned });
+/** After the designer saved a theme being tried (/design?theme=...) as the store design. A free theme of the theme store
+    tried this way without "Get it free" joins his themes, so My themes has its card, and is recorded on the server like one
+    got there, so it stays the store's whatever it costs later. */
+export async function joinTried(id: string): Promise<void> {
+  const t = findTheme(id);
+  if (!t || t.custom || t.inStore === false || isFreeTheme(id) || loadThemeState().owned.some((o) => o.id === id)) return;
+  await buyTheme(t);
 }
 
 /** Adds the theme to the merchant's themes (prototype: no payment is taken). `method`: the way he chose to pay (one Diwan
     has on; the server checks it again). */
-export async function buyTheme(t: ThemeInfo, method?: string): Promise<{ ok: true; state: ThemeState } | { ok: false; why: "method-off" | "failed" | "gone" | "other-account" } | { ok: false; why: "price-changed"; price: number }> {
+export async function buyTheme(t: ThemeInfo, method?: string): Promise<{ ok: true } | { ok: false; why: "method-off" | "failed" | "gone" | "other-account"; /* the answer itself (whyRefused.ts) */ said: Said } | { ok: false; why: "price-changed"; price: number }> {
   /* a signed-in account asks Bastah first (/api/themes/purchase takes the price from the theme store's list on the server and
-     checks the way to pay is still open); the theme is saved as theirs only when the server took it. It sends the price the
+     checks the way to pay is still open); the theme is his once the server recorded it. It sends the price the
      checkout shows, so he is never charged one he did not see, and names the account the page is for. */
   if (onServer()) {
-    const r = await merchantCall("/api/themes/purchase", "POST", { themeId: t.id, method, price: t.price }, accountHeader());
+    const r = await merchantCall("/api/themes/purchase", "POST", { themeId: t.id, method, price: t.price });
     if (!r || r.status >= 300) {
       const result = r?.data?.result;
       /* the price changed since the page got the list (staff set it in Diwan): the checkout shows the new one */
       if (result === "price-changed" && typeof r?.data?.price === "number") return { ok: false, why: "price-changed", price: r.data.price };
       /* the browser's session is now another account's (signed in from another tab): this tab stops and leaves, as a
-         refused save does (serverSync.ts) */
+         refused change does (session.ts) */
       if (r?.status === 409 && result === "other-account") {
         lostSession();
-        return { ok: false, why: "other-account" };
+        return { ok: false, why: "other-account", said: r };
       }
       /* "invalid": staff took the theme out of the store (Diwan) since the page got the list */
       const why = result === "method-off" ? "method-off" : result === "invalid" ? "gone" : "failed";
       /* the way to pay was switched off since the page last asked: get the current ones so the checkout shows them */
       if (why === "method-off") void refreshPublicSettings(true);
-      return { ok: false, why };
+      return { ok: false, why, said: r };
     }
   }
+  if (!onServer()) {
+    /* a guest's and the tour's themes are in this browser only, and nobody records a purchase there */
+    if (!(await ready("themes"))) return { ok: false, why: "failed", said: null };
+    const s = loadThemeState();
+    if (!s.owned.some((o) => o.id === t.id) && !setHereValues({ [KINDS.themes.key]: KINDS.themes.write({ ...s, owned: [...s.owned, { id: t.id, at: Date.now(), paid: t.price }] }) })) return { ok: false, why: "failed", said: null };
+  }
   access?.bought.add(t.id);
-  const s = loadThemeState();
-  if (!s.owned.some((o) => o.id === t.id)) s.owned = [...s.owned, { id: t.id, at: Date.now(), paid: t.price }];
-  saveThemeState(s);
-  return { ok: true, state: s };
+  await Promise.all([reload(["themes"]), refreshThemeAccess()]);
+  return { ok: true };
 }
 
 /** The look of a store design, copied so later edits to the design never change a saved theme. */
 export function lookOf(c: StorefrontConfig): ThemeLook {
   const f = c.footer;
   const identity = Object.fromEntries(lookIdentity.map((k) => [k, c.identity[k]]));
-  return JSON.parse(JSON.stringify({ theme: c.theme, nav: c.nav, texture: c.texture, sections: c.sections, cards: c.cards, cart: c.cart, productPage: c.productPage, categoryPage: categoryLook(c.categoryPage), footer: { background: f.background, text: f.text, style: f.style, columns: footerColumns(f), sizes: f.sizes, labels: f.labels }, header: c.header, identity, drawer: { items: c.drawer.items } })) as ThemeLook;
+  return JSON.parse(JSON.stringify({ theme: c.theme, nav: c.nav, texture: c.texture, sections: c.sections, cards: c.cards, cart: c.cart, productPage: c.productPage, categoryPage: categoryLook(c.categoryPage), footer: { background: f.background, text: f.text, style: f.style, columns: footerColumns(f), sizes: f.sizes, labels: f.labels, by: f.by }, header: c.header, identity, drawer: { items: c.drawer.items } })) as ThemeLook;
 }
 
-/* ---------------- Footer links on the buyer's store ---------------- */
+/* ---------------- Links to a theme's sample pages ---------------- */
 
 /* A theme's sample pages (9100 to 9699) are not in the buyer's store: a link to one goes to his own page of the same kind (see matchPage) */
 let samples: Map<number, InfoPage> | null = null;
 const sampleOf = (id: number) => (samples ??= new Map(themes.flatMap((t) => t.pages?.() ?? []).map((p) => [p.id, p] as const))).get(id);
 /** The title of a theme's sample page, to find his page of the same kind */
 const sampleWords = (id: number) => { const p = sampleOf(id); return p ? [p.title.en, p.title.ar] : []; };
+/** Whether a link of the design (`now`) is where the theme's own (`theirs`) was led, with the pages the store had at that time:
+    the same place, or for one to a sample page the store's own page that fits it, a page gone since, or the products (`shop`) */
+function ledTo(theirs: string, now: string, words: string[], pages: InfoPage[], shop: string): boolean {
+  if (theirs === now) return true;
+  const id = pageIdOf(theirs), to = pageIdOf(now);
+  if (id === null || !samplePageId(id)) return false;
+  if (to === null) return !now || now === shop;
+  const page = pages.find((p) => p.id === to);
+  return !page || !!matchPage([...sampleWords(id), ...words], [page]);
+}
+/** The words of a link to one of the store's pages: the page's own title, in a language it has none the theme's word */
+const pageWords = (p: { title: Bi }, label: Bi): Bi => ({ en: p.title.en?.trim() ? p.title.en : label.en, ar: p.title.ar?.trim() ? p.title.ar : label.ar });
+
+/* ---------------- What is the theme's and what is the merchant's ----------------
+   The menu and the footer mix links the theme in use brought with links the merchant wrote. They are told apart by a mark
+   (`by`), never by their words: "Shop" to the products is as much a merchant's link as a theme's.
+   - A theme put on gives each of its links and column titles a print of itself (navPrint, tabPrint, titlePrint). One that still
+     matches its print is the theme's: it leaves with the theme.
+   - One changed since, or with no mark, is the merchant's: it goes along to every theme. Coming back to a kept design, the
+     links are taken as they are now, in the places they had there; one that is not there any more was deleted, and stays so.
+   - The menu and the footer keep a print of all the theme put in them (nav.by, footer.by), so one of the theme's that is
+     missing is known to be deleted (keepWork), and the menu is known to be one a theme's links belong in (mergeNav).
+   - The rest of the look has one print (nav.made, lookPrint), so any change in it is seen, a thing taken away too.
+   A design saved before the marks gets them when it is read (withMarks): what the theme it is made with has at the same place
+   is the theme's, and anything else stays the merchant's. */
+type NavLink = StorefrontConfig["nav"]["links"][number];
+type Nav = StorefrontConfig["nav"];
+/* a theme's link or title the merchant changed: never the theme's again, whatever it is changed to */
+const CHANGED = "x";
+/* a link only this saved design has (it was not on the store when it was saved): not deleted since, so it comes back */
+const ONLY_HERE = "s";
+/* the same for a theme's link the merchant changed: another design of that theme went on, with its own words in its place
+   (How.apart), so the store lost it with no one deleting it */
+const CHANGED_HERE = "xs";
+const changed = (by: string | undefined) => by === CHANGED || by === CHANGED_HERE;
+
+/* nav.by of a menu with none of the theme's links (it has none, or each is one of the merchant's already), where a theme's
+   links stood beside the merchant's before: the next theme's do too */
+const BESIDE = "b";
+
+/** A short print of a value (cyrb53) */
+function print(v: unknown): string {
+  const s = JSON.stringify(v);
+  let a = 0xdeadbeef, b = 0x41c6ce57;
+  for (let i = 0; i < s.length; i++) {
+    a = Math.imul(a ^ s.charCodeAt(i), 2654435761);
+    b = Math.imul(b ^ s.charCodeAt(i), 1597334677);
+  }
+  a = Math.imul(a ^ (a >>> 16), 2246822507) ^ Math.imul(b ^ (b >>> 13), 3266489909);
+  b = Math.imul(b ^ (b >>> 16), 2246822507) ^ Math.imul(a ^ (a >>> 13), 3266489909);
+  return `p${(4294967296 * (2097151 & b) + (a >>> 0)).toString(36)}`;
+}
+const sameBi = (a?: Bi, b?: Bi) => (a?.en ?? "") === (b?.en ?? "") && (a?.ar ?? "") === (b?.ar ?? "");
+/* a dropdown's content, in any order of its fields: a saved design writes them in its own */
+const menuShape = (m: NavLink["menu"]) => JSON.stringify(m ?? null, (k, v) => (k === "id" || k === "key" ? undefined : v && typeof v === "object" && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).sort(([x], [y]) => (x < y ? -1 : 1))) : v));
+/* (as a saved design has it, so saving changes no print) */
+const navPrint = (link: NavLink) => {
+  const l = sanitizeDesign({ nav: { links: [link] } }).nav?.links[0] ?? link;
+  return print([l.en, l.ar, l.to ?? "", l.color ?? "", menuShape(l.menu)]);
+};
+const tabPrint = (tab: FooterTab) => {
+  const l = sanitizeDesign({ footer: { tabs: [tab] } }).footer?.tabs?.[0] ?? tab;
+  return print([l.label.en, l.label.ar, l.link]);
+};
+const titlePrint = (c: FooterColumn) => print([(c.title?.en ?? "").trim(), (c.title?.ar ?? "").trim()]);
+const marked = (by: string | undefined): by is string => !!by && !changed(by) && by !== ONLY_HERE;
+const navTheirs = (l: NavLink) => marked(l.by) && l.by === navPrint(l);
+const tabTheirs = (l: FooterTab) => marked(l.by) && l.by === tabPrint(l);
+const hisColumn = (c: FooterColumn) => !c.by || c.by === ONLY_HERE;
+/** What a theme put in the menu, and in the footer: its links in their order, and which of them are as it wrote them */
+const navPut = (links: NavLink[]) => print(links.filter(navTheirs).map((l) => l.by));
+const footerPut = (cols: FooterColumn[]) =>
+  print(cols.filter((c) => c.kind === "custom" && !hisColumn(c) && c.links?.some(tabTheirs)).map((c) => [c.id, c.visible !== false, c.by === titlePrint(c), c.links!.filter((l) => l.by && l.by !== ONLY_HERE).map((l) => [l.id, l.visible !== false, tabTheirs(l)])]));
 
 /* The footer columns of their own that Bastah's themes come with, by id */
 let themeCols: Map<string, FooterColumn[]> | null = null;
-const sameBi = (a?: Bi, b?: Bi) => (a?.en ?? "") === (b?.en ?? "") && (a?.ar ?? "") === (b?.ar ?? "");
-/** A footer column a theme put there and he never changed: its title and every link's words are the theme's (its links may have
-    been pointed at his pages and named as they are, or dropped). Such a column goes when another design is put on. */
-function fromATheme(col: FooterColumn, pages: InfoPage[]): boolean {
-  const asHisPage = (theme: FooterTab, l: FooterTab) => {
-    const was = pageIdOf(theme.link), now = pageIdOf(l.link);
-    const page = was !== null && samplePageId(was) && now !== null ? pages.find((p) => p.id === now) : undefined;
-    return !!page && sameBi(l.label, pageWords(page, theme.label));
-  };
+function themeColumns(id: string): FooterColumn[] {
   if (!themeCols) {
     themeCols = new Map();
-    for (const t of [defaultTheme, ...themes]) {
-      for (const c of footerColumns(t.build("en", { samples: false }).footer)) if (c.kind === "custom") themeCols.set(c.id, [...(themeCols.get(c.id) ?? []), c]);
+    for (const t of [defaultTheme, ...themes]) for (const c of footerColumns(t.build("en", { samples: false }).footer)) if (c.kind === "custom") themeCols.set(c.id, [...(themeCols.get(c.id) ?? []), c]);
+  }
+  return themeCols.get(id) ?? [];
+}
+
+/* The parts of a design, or of a look, that hold links of both */
+type Mixed = { nav: Nav; sections: SectionConfig[]; footer: { columns?: FooterColumn[]; by?: string } };
+/** The same with every mark there and up to date (see above). `of`: the theme it is made with, for one saved before the marks */
+function withMarks<T extends Mixed>(c: T, of: () => ThemeInfo | null | undefined, pages: InfoPage[]): T {
+  const theme = () => of()?.build("en", { samples: false });
+  let { nav, footer } = c;
+  if (nav?.links && nav.by === undefined) {
+    const theirs = theme()?.nav.links ?? [], shop = shopTarget(c as unknown as StorefrontConfig);
+    const same = (t: NavLink, l: NavLink) => sameBi(t, l) && (t.color ?? "") === (l.color ?? "") && menuShape(t.menu) === menuShape(l.menu) && ledTo(t.to ?? "", l.to ?? "", [t.en, t.ar], pages, shop);
+    /* (each of the theme's is there once: the same link a second time is the merchant's) */
+    const found = new Set(pairs(theirs, nav.links, [same]).values());
+    const links = nav.links.map((l) => ({ ...l, by: found.has(l) ? navPrint(l) : undefined }));
+    nav = { ...nav, links, by: navPut(links) };
+  } else if (nav?.links) nav = { ...nav, links: nav.links.map((l) => (marked(l.by) && !navTheirs(l) ? { ...l, by: CHANGED } : l)) };
+  if (footer?.columns && footer.by === undefined) {
+    const same = (t: FooterTab, l: FooterTab) => {
+      const words = [t.label.en, t.label.ar], page = pages.find((p) => p.id === pageIdOf(l.link));
+      const place = t.link.trim() ? ledTo(t.link, l.link, words, pages, "") : !l.link.trim() || (!!page && !!matchPage(words, [page]));
+      return place && (sameBi(t.label, l.label) || (!!page && sameBi(l.label, pageWords(page, t.label))));
+    };
+    const columns = footer.columns.map((col) => {
+      const theirs = col.kind === "custom" ? themeColumns(col.id) : [];
+      if (!theirs.length) return col;
+      const links = (col.links ?? []).map((l) => {
+        const t = theirs.flatMap((x) => (x.links ?? []).filter((y) => y.id === l.id));
+        return t.length ? { ...l, by: t.some((x) => same(x, l)) ? tabPrint(l) : CHANGED } : l;
+      });
+      return { ...col, links, by: theirs.some((x) => sameBi(x.title, col.title)) ? titlePrint(col) : CHANGED };
+    });
+    /* a link of the theme that is missing was deleted, but for one to a page: the store may have had no such page */
+    const gone = footerColumns(theme()?.footer ?? {}).some((t) => t.links?.some((l) => l.link.trim() && pageIdOf(l.link) === null && !columns.some((x) => x.id === t.id && x.links?.some((y) => y.id === l.id))));
+    footer = { ...footer, columns, by: gone ? CHANGED : footerPut(columns) };
+  } else if (footer?.columns) {
+    footer = { ...footer, columns: footer.columns.map((col) => (col.kind !== "custom" ? col : { ...col, ...(marked(col.by) && col.by !== titlePrint(col) ? { by: CHANGED } : {}), links: (col.links ?? []).map((l) => (marked(l.by) && !tabTheirs(l) ? { ...l, by: CHANGED } : l)) })) };
+  }
+  return { ...c, nav, footer };
+}
+/** A theme's look as it comes: every link in it is the theme's. A link's name (`key`) is made of what it is, so the same link is
+    found again each time the theme is put on. */
+function allTheirs<T extends Mixed>(look: T): T {
+  const links = (look.nav?.links ?? []).map((l) => ({ ...l, key: `t${navPrint(l)}`, by: navPrint(l) }));
+  const columns = look.footer.columns?.map((c) => (c.kind === "custom" ? { ...c, by: titlePrint(c), links: (c.links ?? []).map((l) => ({ ...l, by: tabPrint(l) })) } : c));
+  return { ...look, nav: { ...look.nav, links, by: navPut(links) }, footer: { ...look.footer, ...(columns ? { columns, by: footerPut(columns) } : {}) } };
+}
+
+/* The themes there were before the marks. A design a merchant saved then with no theme under its name is read as the one that
+   has most of its blocks. */
+const BEFORE_MARKS = [MADA_THEME_ID, "atelier", "lamma"];
+const madeFrom = (sections: SectionConfig[]): ThemeInfo | undefined =>
+  themes.filter((t) => BEFORE_MARKS.includes(t.id)).find((t) => {
+    const ids = new Set(t.build("en", { samples: false }).sections.map((s) => s.id));
+    return sections.length > 0 && sections.filter((s) => ids.has(s.id)).length * 2 > sections.length;
+  });
+/** The theme the store's design is made with */
+function themeNow(c: Mixed, s: ThemeState = loadThemeState()): ThemeInfo | undefined {
+  const own = s.custom.find((x) => x.id === s.active);
+  return own ? findTheme(own.from) ?? madeFrom(c.sections) : findTheme(s.active) ?? defaultTheme;
+}
+
+/* How a look is put on. `saved`: a design kept in My themes, with what was the merchant's in it (none: a theme as it comes).
+   `apart`: the design left is another one kept of the same theme, so each keeps its own words in the theme's links.
+   `reset`: back to the original, so the theme's footer columns come without what was added to them. */
+type How = { saved?: Pick<CustomTheme, "from">; apart?: boolean; reset?: boolean };
+
+/** Each of `a` with the one of `b` that is the same, by the first rule that finds one */
+function pairs<T>(a: T[], b: T[], rules: ((x: T, y: T) => boolean)[]): Map<T, T> {
+  const out = new Map<T, T>(), left = new Set(b);
+  for (const same of rules) {
+    for (const x of a) {
+      const y = out.has(x) ? undefined : [...left].find((z) => same(x, z));
+      if (!y) continue;
+      out.set(x, y);
+      left.delete(y);
     }
   }
-  return (themeCols.get(col.id) ?? []).some((t) => sameBi(t.title, col.title) && (col.links ?? []).every((l) => (t.links ?? []).some((x) => x.id === l.id && (sameBi(x.label, l.label) || asHisPage(x, l)))));
+  return out;
 }
-/** A column of a theme with what he changed in it since (`his`: the same column in his footer now): the links he wrote, or gave
-    other words, and a title of his own. The rest is the design's (his own copy of a theme keeps what else he did there). */
-function withHisLinks(col: FooterColumn, his: FooterColumn | undefined, pages: InfoPage[]): FooterColumn {
-  if (!his || fromATheme(his, pages)) return col;
-  const mine = (his.links ?? []).filter((l) => !fromATheme({ ...his, title: themeCols!.get(col.id)?.[0]?.title ?? his.title, links: [l] }, pages));
-  const links = col.links ?? [];
-  const title = (themeCols!.get(col.id) ?? []).some((t) => sameBi(t.title, his.title)) ? col.title : his.title;
-  return { ...col, title, links: [...links.map((l) => mine.find((m) => m.id === l.id) ?? l), ...mine.filter((m) => !links.some((l) => l.id === m.id || (sameBi(l.label, m.label) && l.link === m.link)))] };
-}
-/** The words of a link to one of his pages: the page's own title, in a language it has none the theme's word */
-const pageWords = (p: { title: Bi }, label: Bi): Bi => ({ en: p.title.en?.trim() ? p.title.en : label.en, ar: p.title.ar?.trim() ? p.title.ar : label.ar });
+const sameKey = (a: NavLink, b: NavLink) => !!a.key && a.key === b.key;
+const place = (l: NavLink) => l.was ?? l.to ?? "";
+const navRules = [
+  (a: NavLink, b: NavLink) => sameKey(a, b) && (sameBi(a, b) || place(a) === place(b)),
+  (a: NavLink, b: NavLink) => sameBi(a, b) && place(a) === place(b),
+  sameKey,
+  sameBi,
+  (a: NavLink, b: NavLink) => !a.menu && !b.menu && place(a) === place(b) && !["", "products", "footer"].includes(place(a)),
+];
 
-type NavLink = StorefrontConfig["nav"]["links"][number];
-/* The menu links Bastah's themes come with */
-let themeNav: NavLink[] | null = null;
-/** A header link a theme brought and he never changed: its words, where it leads and its color are a theme's, and it is no
-    dropdown but the one a theme wrote (a theme's link he made a dropdown of, or pointed or colored himself, is his: it stays) */
-/* (in any order of its fields: a saved design writes them in its own) */
-const menuShape = (m: NavLink["menu"]) => JSON.stringify(m ?? null, (k, v) => (k === "id" || k === "key" ? undefined : v && typeof v === "object" && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).sort(([x], [y]) => (x < y ? -1 : 1))) : v));
-const fromThemeNav = (l: NavLink) => (themeNav ??= [defaultTheme, ...themes].flatMap((t) => t.build("en", { samples: false }).nav.links)).some((x) => sameBi(x, l) && (x.to ?? "") === (l.to ?? "") && (x.color ?? "") === (l.color ?? "") && menuShape(x.menu) === menuShape(l.menu));
-/** The menu links of a store with a new design put on: the links he wrote himself stay; links a theme brought (as it wrote them)
-    go, and the new design's links fill a menu that has none of his. A menu that mixed both keeps his and gets the new design's
-    links beside them (but one to a place his own already lead to; a dropdown always comes, it leads to more than one), so a link he renamed does not cost him the others.
-    Only one of them leads to the categories: his, when he has one. */
-function mergeNavLinks(cur: NavLink[] | undefined, theirs: NavLink[], was: SectionConfig[] = [], now: SectionConfig[] = []): NavLink[] {
+/** The links with a name (`key`) each, no two the same. Two themes can have the same link: one the merchant changed keeps its
+    name when the other theme's own comes beside it, so it is found again in the design it was changed in. */
+function named(links: NavLink[]): NavLink[] {
+  const order = [...links.filter((l) => !navTheirs(l)), ...links.filter(navTheirs)], keyed = withNavKeys(order);
+  return links.map((l) => keyed[order.indexOf(l)]);
+}
+
+/** The menu of a store with a look put on (both with their marks), and the side menu, which keeps the links left out of it by
+    their place. A theme's links fill a menu that has none of the merchant's; a menu that mixed both keeps the merchant's and
+    gets the theme's beside them, but one to a place theirs already lead to (a dropdown always comes, it leads to more than
+    one). Only one of them leads to the categories: the merchant's, when there is one. `old`: the look is from before the marks,
+    so a link in it that the store does not have may never have been there: it stays. A menu is a mixed one while a theme's link
+    is in it, once a theme put links in it (nav.by) even if none is left, or while a theme that has none is on (BESIDE). */
+function mergeNav(cur: StorefrontConfig, look: Mixed & { drawer?: ThemeLook["drawer"] }, how: How, old: boolean): { nav: { links: NavLink[]; by?: string }; drawer: StorefrontConfig["drawer"] } {
+  const was = cur.sections, now = look.sections;
   const has = (list: SectionConfig[], id?: string) => !!id && list.some((s) => s.id === id);
   /* a link of his to a block of the old design that the new one does not have would be hidden from customers: it leads to the
      products (one to the row of all the categories: to the new design's row), and `was` keeps the block, so it leads there
@@ -1315,17 +1474,56 @@ function mergeNavLinks(cur: NavLink[] | undefined, theirs: NavLink[], was: Secti
     const from = moved ? first : l.to!;
     return { ...l, to: (!l.menu && categoryRows().has(from) && categoryRow(now)) || "products", was: from };
   };
-  const his = (cur ?? []).filter((l) => !fromThemeNav(l));
-  const mine = his.map(({ beside: _beside, ...l }) => (void _beside, lead(l)));
-  if (!mine.length) return theirs;
-  /* a menu all his own stays as it is, unless a theme's links went only because the design before this one has none */
-  if (his.length === (cur ?? []).length && !his.some((l) => l.beside)) return mine;
-  const all = mine.some(toCategories), dropdown = mine.some((m) => m.menu?.kind === "categories");
-  const twice = (t: NavLink) => (all && !t.menu && toCategories(t)) || (all && categoryName(t)) || (dropdown && t.menu?.kind === "categories");
-  const rest = theirs.filter((t) => !twice(t) && !mine.some((m) => sameBi(m, t) || (!!t.to && !t.menu && !m.menu && m.to === t.to)));
+  /* where each link was in the menu now and in the look's, for the side menu */
+  type Put = { l: NavLink; at?: number; there?: number };
+  const theirs = look.nav?.links ?? [];
+  const all = cur.nav?.links ?? [], his = all.filter((l) => !navTheirs(l));
+  const own = ({ by, ...l }: NavLink): NavLink => (changed(by) ? { ...l, by: CHANGED } : l);
+  const bring = (l: NavLink): Put => ({ l: lead(own(l)), at: all.indexOf(l) });
+  const come = (l: NavLink): Put => ({ l: navTheirs(l) ? l : own(l), there: theirs.indexOf(l) });
+  /* the theme's links that would stand twice beside these */
+  const beside = (mine: NavLink[]) => {
+    const cats = mine.some(toCategories), dropdown = mine.some((m) => m.menu?.kind === "categories");
+    return (t: NavLink) =>
+      (cats && !t.menu && toCategories(t)) || (cats && categoryName(t)) || (dropdown && t.menu?.kind === "categories") || mine.some((m) => sameBi(m, t) || (!!t.to && !t.menu && !m.menu && m.to === t.to));
+  };
+  const empty = navPut([]);
+  const mixed = his.length < all.length || (cur.nav?.by ?? empty) !== empty;
+  let put: Put[];
+  if (!how.saved) {
+    const mine = his.map(bring), twice = beside(mine.map((x) => x.l));
+    /* a menu all the merchant's own stays as it is, unless a theme's links went only because the design before this one has none */
+    put = !mine.length ? theirs.map(come) : !mixed ? mine : [...mine, ...theirs.filter((t) => !twice(t)).map(come)];
+  } else {
+    const kept = theirs.filter((l) => !navTheirs(l));
+    /* the other design kept of this theme has its own words for the theme's links */
+    const apart = (l: NavLink) => (!!how.apart && l.by === CHANGED) || l.by === CHANGED_HERE;
+    const mine = his.filter((l) => !(l.by === CHANGED && theirs.some((t) => !!t.by && (how.apart || t.by === CHANGED_HERE) && sameKey(t, l))));
+    const same = pairs(kept.filter((l) => !apart(l)), mine, navRules);
+    const paired = new Set(same.values());
+    const more = mine.filter((l) => !paired.has(l)).map(bring);
+    /* the design comes back as it was left: a theme's link in it goes only for one that opens the same with the same words */
+    const twice = (t: NavLink) => more.some((x) => sameBi(x.l, t) || (toCategories(x.l) && toCategories(t)));
+    /* one to a block the merchant took out of this design was led elsewhere by the others: here it is as it was left */
+    const back = (l: NavLink, x: Put): Put => (x.l.was && x.l.was === l.to ? { ...x, l: { ...x.l, to: l.to, was: undefined } } : x);
+    put = [
+      ...theirs.flatMap((l) => {
+        if (navTheirs(l)) return twice(l) ? [] : [come(l)];
+        const m = same.get(l);
+        return m ? [back(l, bring(m))] : apart(l) || old || l.by === ONLY_HERE ? [come(l)] : [];
+      }),
+      ...more,
+    ];
+  }
   /* none of a theme's here (Lamsa has no menu): the next design's come back beside his */
-  const menu = [...mine, ...rest];
-  return rest.some(fromThemeNav) ? menu : menu.map((l) => ({ ...l, beside: true }));
+  const links = put.map((x) => x.l), none = !links.some(navTheirs);
+  const hidden = (d?: { items: StorefrontConfig["drawer"]["items"] }) => d?.items.find((x) => x.kind === "links")?.hidden ?? [];
+  const out = hidden(cur.drawer), outThere = how.saved ? hidden(look.drawer) : [];
+  const left = [...out.filter((k) => !/^\d+$/.test(k)), ...put.flatMap((x, i) => ((x.at !== undefined ? out.includes(String(x.at)) : outThere.includes(String(x.there))) ? [String(i)] : []))];
+  return {
+    nav: { links: named(links), by: none && how.saved && look.nav?.by !== empty ? look.nav?.by : none && mixed ? BESIDE : undefined },
+    drawer: out.length || left.length ? { ...cur.drawer, items: cur.drawer.items.map((x) => (x.kind === "links" ? { ...x, hidden: left } : x)) } : cur.drawer,
+  };
 }
 /** The row of a design that fills itself with all his categories */
 const categoryRow = (sections: SectionConfig[]) => sections.find((s) => s.type === "tiles" && s.settings.auto)?.id;
@@ -1335,8 +1533,6 @@ const categoryRows = () => (rowIds ??= new Set([defaultTheme, ...themes].flatMap
 const categoryName = (l: Bi) => /^(categories|shop by category)$/i.test(l.en.trim()) || /^(الأقسام|التصنيفات|تسوّق حسب القسم)$/.test(l.ar.trim());
 /** A menu link that opens the store's categories: the dropdown of all of them, a link to their row, or one with that name */
 const toCategories = (l: NavLink) => l.menu?.kind === "categories" || categoryRows().has(l.was ?? l.to ?? "") || categoryName(l);
-/** The places of his header links that go when a design is put on (see mergeNavLinks): the side menu forgets them (dropNavHidden) */
-const navGone = (cur: NavLink[] | undefined): number[] => (cur ?? []).flatMap((l, i) => (fromThemeNav(l) ? [i] : []));
 
 /** Fixes a footer link for the pages this store really has: links to his pages stay, a theme's sample page (or a theme link left
     empty) goes to his page of the same title or kind, a link to a page he does not have is dropped (null). */
@@ -1358,15 +1554,20 @@ function pageLinker(pages: InfoPage[]) {
 
 const fixLinks = (list: FooterTab[] | undefined, fix: (x: FooterTab) => FooterTab | null) => (list ?? []).map(fix).filter((x): x is FooterTab => !!x);
 
-/** His footer with the footer of a theme (or of a saved look) put on it. The layout (colors, style, columns, sizes, titles) comes from
-    the theme; his own details (contact, socials, about, address, licenses, his links) stay. The theme's words only fill what he left
-    empty, never the social accounts. No link is kept to a page the store does not have. `asMade`: the design's own columns
-    come as it has them, without what he changed in the same ones since (a reset, and a copy of his that has its own). */
-export function mergeFooter(cur: Footer, look: ThemeLook["footer"] & Partial<Footer>, pages: InfoPage[] = loadPages(), asMade = false): Footer {
-  const fix = pageLinker(pages);
+/** His footer with the footer of a theme (or of a saved look) put on it, both with their marks. The layout (colors, style, columns,
+    sizes, titles) comes from the theme; his own details (contact, socials, about, address, licenses, his links) stay. The
+    theme's words only fill what he left empty, never the social accounts. No link is kept to a page the store does not have. */
+function mergeFooter(cur: Footer, look: ThemeLook["footer"] & Partial<Footer>, pages: InfoPage[], how: How, old: boolean): Footer {
+  const linker = pageLinker(pages);
+  /* a theme's link takes its print where it is led */
+  const fix = (l: FooterTab): FooterTab | null => {
+    const { by, ...plain } = l;
+    const out = linker(plain);
+    return out && (tabTheirs(l) ? { ...out, by: tabPrint(out) } : changed(by) ? { ...out, by: CHANGED } : out);
+  };
   const fill = (k: "email" | "whatsapp" | "telegram") => (cur[k]?.trim() ? cur[k] : look[k]?.trim() || "");
   const fillBi = (mine: Bi, theirs?: Bi): Bi => ({ en: mine?.en?.trim() ? mine.en : theirs?.en ?? "", ar: mine?.ar?.trim() ? mine.ar : theirs?.ar ?? "" });
-  const f: Footer = { ...cur, background: look.background, text: look.text, tabs: fixLinks(cur.tabs, fix), email: fill("email"), whatsapp: fill("whatsapp"), telegram: fill("telegram"), about: fillBi(cur.about, look.about), address: fillBi(cur.address, look.address) };
+  const f: Footer = { ...cur, background: look.background, text: look.text, tabs: fixLinks(cur.tabs, linker), email: fill("email"), whatsapp: fill("whatsapp"), telegram: fill("telegram"), about: fillBi(cur.about, look.about), address: fillBi(cur.address, look.address) };
   /* A look saved before the layout was kept has only the colors: his layout stays */
   if (!look.columns) return f;
   f.style = look.style ?? cur.style;
@@ -1377,173 +1578,315 @@ export function mergeFooter(cur: Footer, look: ThemeLook["footer"] & Partial<Foo
      columns, as it has link columns of its own) must not take them off his store (see hasOwnLogo above). The theme still
      places them; only whether they show is his. */
   const mineNow = footerColumns(cur);
+  const nowOf = (col: FooterColumn) => mineNow.find((c) => c.kind === "custom" && c.id === col.id);
+  /* a column of the merchant's own: one whose every link led to a missing page goes with them */
+  const own = ({ by: _by, ...col }: FooterColumn): FooterColumn[] => {
+    void _by;
+    const links = fixLinks(col.links, fix);
+    return links.length || !col.links?.length ? [{ ...col, links }] : [];
+  };
   const theirs = footerColumns({ columns: look.columns }).flatMap((col): FooterColumn[] => {
+    const now = nowOf(col);
     if (isHisColumn(col.kind)) {
-      const now = mineNow.find((c) => c.kind === col.kind);
-      const byHim = !!now?.byHim;
-      return [{ id: col.id, kind: col.kind, visible: !byHim || now?.visible !== false, ...(byHim ? { byHim: true } : {}) }];
+      const mine = mineNow.find((c) => c.kind === col.kind);
+      const byHim = !!mine?.byHim;
+      return [{ id: col.id, kind: col.kind, visible: !byHim || mine?.visible !== false, ...(byHim ? { byHim: true } : {}) }];
     }
     if (col.kind !== "custom") return [{ id: col.id, kind: col.kind, visible: col.visible !== false }];
-    const full = asMade ? col : withHisLinks(col, mineNow.find((c) => c.kind === "custom" && c.id === col.id), pages);
-    const links = fixLinks(full.links, fix);
+    if (hisColumn(col)) return now ? own(now) : old || col.by === ONLY_HERE ? own(col) : [];
+    /* a theme's column: its links, and in it the ones the merchant changed or added, as they are now */
+    const list = col.links ?? [];
+    const apart = (l: FooterTab) => (!!how.apart && l.by === CHANGED) || l.by === CHANGED_HERE;
+    const mine = how.reset ? [] : (now?.links ?? []).filter((l) => !tabTheirs(l) && !(l.by === CHANGED && list.some((x) => x.id === l.id && (how.apart || x.by === CHANGED_HERE))));
+    const added = mine.filter((m) => !list.some((l) => l.id === m.id));
+    const links = fixLinks(
+      [
+        ...list.flatMap((l) => {
+          const m = mine.find((x) => x.id === l.id);
+          if (m) return [m];
+          if (tabTheirs(l)) return added.some((x) => sameBi(x.label, l.label) && x.link === l.link) ? [] : [l];
+          return apart(l) || old || l.by === ONLY_HERE ? [l] : [];
+        }),
+        ...added,
+      ],
+      fix,
+    );
+    const titled = !how.reset && now?.by === CHANGED && !(how.apart && col.by === CHANGED) ? now : col;
     /* a column whose every link led to a missing page goes with them */
-    return links.length || !col.links?.length ? [{ ...full, visible: col.visible !== false, links }] : [];
+    return links.length || !list.length || titled.by === CHANGED ? [{ ...col, title: titled.title, by: titled.by, visible: col.visible !== false, links }] : [];
   });
   /* His own columns that the theme does not have stay at the end, with the links that still lead somewhere. A column another
-     theme brought, as that theme wrote it, is not his: it goes with that theme. */
+     theme brought goes with that theme: only what the merchant wrote in it stays. */
   const ids = new Set(look.columns.map((c) => c.id));
-  const mine = footerColumns(cur)
-    .filter((col) => col.kind === "custom" && !ids.has(col.id) && !fromATheme(col, pages))
-    .map((col) => ({ ...col, links: fixLinks(col.links, fix) }))
-    .filter((col) => col.links.length);
+  const mine = mineNow
+    .filter((col) => col.kind === "custom" && !ids.has(col.id))
+    .flatMap((col): FooterColumn[] => {
+      if (hisColumn(col)) return own(col);
+      const links = fixLinks(col.links?.filter((l) => !tabTheirs(l)), fix);
+      return links.length || col.by === CHANGED ? [{ ...col, links }] : [];
+    });
   f.columns = [...theirs, ...mine];
+  f.by = footerPut(f.columns);
   return f;
 }
 
-/** A store design with a look put on it. It starts from his design and only the look's parts change (storefront/config.ts
+/** A look put on a store design. It starts from his design and only the look's parts change (storefront/config.ts
     withThemeLook, the one list of them): his logo, store name, the line under it, his menu links, contact details,
     announcement bar, page background, words and page blocks stay as they are (the list he is shown before: applyKeeps
-    in themesContent.ts, keep it in step). `asMade`: see mergeFooter. */
-export function composeDesign(cur: StorefrontConfig, look: ThemeLook, pages?: InfoPage[], asMade = false): StorefrontConfig {
-  const l = JSON.parse(JSON.stringify(look)) as ThemeLook;
-  const list = pages ?? loadPages();
-  /* the theme's links to its sample pages lead to his own pages (or his products) */
-  return relinkPages(
-    withThemeLook(cur, l, {
-      navLinks: mergeNavLinks(cur.nav?.links, l.nav?.links ?? [], cur.sections, l.sections),
-      navGone: navGone(cur.nav?.links),
-      footer: mergeFooter(cur.footer, l.footer, list, asMade),
-      showLogo: (theirs) => keptShowLogo(cur, theirs),
-    }),
-    list,
-    sampleWords,
-  );
+    in themesContent.ts, keep it in step). `raw`: the same before the theme's links are led to his pages (asItCame). */
+function putOn(cur: StorefrontConfig, look: ThemeLook, pages: InfoPage[], how: How): { design: StorefrontConfig; raw: StorefrontConfig } {
+  const mine = withMarks({ ...cur, footer: { ...cur.footer, columns: footerColumns(cur.footer) } }, () => themeNow(cur), pages);
+  const l = how.saved ? withMarks(look, () => findTheme(how.saved?.from) ?? madeFrom(look.sections), pages) : allTheirs(look);
+  const { nav, drawer } = mergeNav(mine, l, how, look.nav?.by === undefined);
+  const raw = withThemeLook({ ...mine, drawer }, l, {
+    navLinks: nav.links,
+    footer: mergeFooter(mine.footer, l.footer, pages, how, look.footer.by === undefined),
+    showLogo: (theirs) => keptShowLogo(cur, theirs),
+  });
+  /* the theme's links to its sample pages lead to the store's own pages (or its products), and are marked as they lead now */
+  const design = relinkPages(raw, pages, sampleWords);
+  const links = design.nav.links.map((x, i) => (navTheirs(raw.nav.links[i]) ? { ...x, by: navPrint(x) } : x));
+  const { made: _made, ...rest } = design.nav;
+  void _made;
+  const made = how.saved ? {} : { made: lookPrint(design) };
+  return { design: { ...design, nav: { ...rest, links, by: nav.by ?? navPut(links), ...made } }, raw };
 }
+/** A print of all in a store design that comes with a look (withThemeLook), as a saved design has it: put on a plain design,
+    so what is the merchant's in the same parts does not count (the basket's terms, the language button, the logo). The menu's
+    links and the footer's columns have prints of their own, and a row's name (`key`) is new each time it is built. */
+function lookPrint(c: StorefrontConfig): string {
+  const l = lookOf(withDeliveryLine(designFrom(JSON.parse(JSON.stringify(c))), undefined));
+  const { background, text, style, sizes, labels } = l.footer;
+  const plain = withThemeLook(defaultConfig, l, { navLinks: [], footer: { ...defaultConfig.footer, background, text, style: style ?? defaultConfig.footer.style, sizes, labels }, showLogo: () => true });
+  return print(inOrder({ ...lookOf(plain), nav: { ...plain.nav, by: undefined, made: undefined } }));
+}
+/** A value with the fields of every object in one order, and no row names */
+const inOrder = (v: unknown): unknown =>
+  Array.isArray(v) ? v.map(inOrder) : v && typeof v === "object" ? Object.fromEntries(Object.entries(v).filter(([k, x]) => k !== "key" && x !== undefined).sort(([a], [b]) => (a < b ? -1 : 1)).map(([k, x]) => [k, inOrder(x)])) : v;
 
-/** A whole theme design (as its build makes it) on his store: the same as putting its look on (composeDesign, withThemeLook),
+/** A store design with a look put on it (see putOn and How): a theme's, or with `saved` one kept in My themes */
+export const composeDesign = (cur: StorefrontConfig, look: ThemeLook, pages?: InfoPage[], how: How = {}): StorefrontConfig => putOn(cur, JSON.parse(JSON.stringify(look)) as ThemeLook, pages ?? loadPages(), how).design;
+
+/** A whole theme design (as its build makes it) on his store: the same as putting its look on (composeDesign),
     so everything of his stays, every part of the design not a look included. As it is a whole design, a look part it
     leaves out is the plain one (the category page's title and rows), and its footer's words fill what his leaves empty
-    (see mergeFooter). The theme's own footer columns come as it made them (`asMade`: the designer's "back to the original"
+    (see mergeFooter). The theme's own footer columns come as it made them (`reset`: the designer's "back to the original"
     uses this); false keeps the links he added to them. */
-export function adoptTheme(cur: StorefrontConfig, built: StorefrontConfig, pages?: InfoPage[], asMade = true): StorefrontConfig {
+export function adoptTheme(cur: StorefrontConfig, built: StorefrontConfig, pages?: InfoPage[], reset = true): StorefrontConfig {
   const b = JSON.parse(JSON.stringify(built)) as StorefrontConfig;
-  const list = pages ?? loadPages();
-  return relinkPages(
-    withThemeLook(cur, { ...b, categoryPage: categoryLook(b.categoryPage) ?? {} }, {
-      navLinks: mergeNavLinks(cur.nav?.links, b.nav.links, cur.sections, b.sections),
-      navGone: navGone(cur.nav?.links),
-      footer: mergeFooter(cur.footer, { ...b.footer, columns: footerColumns(b.footer) }, list, asMade),
-      showLogo: (theirs) => keptShowLogo(cur, theirs),
-    }),
-    list,
-    sampleWords,
-  );
+  return putOn(cur, { ...b, categoryPage: categoryLook(b.categoryPage) ?? {}, footer: { ...b.footer, columns: footerColumns(b.footer) } }, pages ?? loadPages(), { reset }).design;
 }
 
-/** Whether a design put on now (a theme used, customized or reset in My themes) goes to the designer's draft rather than
-    on the store: a signed-in store that is not live yet. Its store design is setup step 6, which the designer's Save
-    does (the server opens a store only with every setup step done: app/api/store PUT "not-ready"). Sent as the store's
-    design before that, the server refused it and the page said "Not saved" next to "the theme is now your store design",
-    though it was kept as the draft (testing BUILD-008). So it goes to the draft from the start: the designer opens on
-    it, and its Save puts it on the store once the store can open. In the tour nothing is sent: the store design is kept.
-    The same with no account ("continue without an account", components/guest.ts): written straight onto the store, a
-    theme made his store count as published (storage.ts storeIsLive) before any setup step was done, so the account
-    menu said it was live (owner, 16 Dec 2026). */
-export const designGoesToDraft = () => !demoActive() && !storeIsLive();
+/** Whether a design put on now (a theme used, customized or reset in My themes) goes to the draft rather than on the
+    store: a store that is not live yet. Its store design is setup step 6, which the designer's Save does: the designer
+    opens on the draft, and its Save puts it on the store once the store can open. */
+export const designGoesToDraft = () => !storeIsLive();
 /* the design a theme is put on: his draft when the design goes there (it holds what he did in the designer), else the store's */
-const designNow = (): StorefrontConfig => (designGoesToDraft() && loadDesignDraft()) || loadConfig();
+export const designNow = (): StorefrontConfig => (designGoesToDraft() && loadDesignDraft()) || loadConfig();
 /* the pages that design leads to: in his draft, with the pages he made or deleted in the designer and has not saved yet,
    so a link (or footer link) to a new page of his is not taken away; else the saved pages (composeDesign's own) */
 const pagesNow = (): InfoPage[] | undefined => (designGoesToDraft() && loadDesignDraftPages()) || undefined;
-const putDesign = (c: StorefrontConfig): boolean => (designGoesToDraft() ? saveDesignDraft(c) : saveConfig(c));
-
-/* a design as text, to see whether he changed it: read like a saved one, without the names its rows get when built,
-   and with one line under the delivery perk, which follows how the store delivers */
-const plainLook = (c: StorefrontConfig) => JSON.stringify(lookOf(withDeliveryLine(designFrom(JSON.parse(JSON.stringify(c))), undefined)), (k, v) => (k === "key" ? undefined : v));
+/* a design's look to compare, read like a saved one, with one line under the delivery perk, which follows how the store
+   delivers, and without what is compared apart (the menu's links, the footer's columns) or is not the theme's: whether
+   the logo shows, once there is one (keptShowLogo) */
+function plainLook(c: StorefrontConfig, byHim: boolean | undefined) {
+  const { nav, footer, identity, ...rest } = lookOf(withDeliveryLine(designFrom(JSON.parse(JSON.stringify(c))), undefined));
+  return { ...rest, nav: { ...nav, links: undefined, by: undefined, made: undefined }, footer: { ...footer, columns: undefined, by: undefined }, identity: { ...identity, ...(byHim ? {} : { showLogo: undefined }) } };
+}
+/* the words a theme had before it was given better ones: a store that still has them did not write them */
+const WORDS_BEFORE = new Map([
+  ["Have a look at what just arrived", "A short line about your new collection"], ["ألقِ نظرة على ما وصل حديثًا", "سطر قصير عن مجموعتك الجديدة"],
+  ["One of our favorites", "A short line about your best product"], ["من القطع المفضلة لدينا", "سطر قصير عن أفضل منتج لديك"],
+]);
+/** Whether a part of the store's design is as the theme makes it, whatever pages the store had when the theme was put on. The names
+    (`key`) its rows get when built do not count. */
+function asMade(theirs: unknown, now: unknown, pages: InfoPage[], shop: string, name = "", words: string[] = []): boolean {
+  if (typeof theirs === "string" && typeof now === "string" && linkKeys.includes(name)) return ledTo(theirs, now, words, pages, shop);
+  if (Array.isArray(theirs)) return Array.isArray(now) && theirs.length === now.length && theirs.every((x, i) => asMade(x, now[i], pages, shop, name, words));
+  if (!theirs || typeof theirs !== "object") return (theirs ?? null) === (now ?? null) || (typeof theirs === "string" && WORDS_BEFORE.has(theirs) && WORDS_BEFORE.get(theirs) === now);
+  if (!now || typeof now !== "object") return false;
+  const a = theirs as Record<string, unknown>, b = now as Record<string, unknown>;
+  const around = Object.values(a).flatMap((v) => (v && typeof v === "object" && typeof (v as Bi).en === "string" ? [(v as Bi).en, (v as Bi).ar] : []));
+  return [...new Set([...Object.keys(a), ...Object.keys(b)])].every((k) => k === "key" || asMade(a[k], b[k], pages, shop, k, around));
+}
+/* A look with how it is put on (How) */
+type Next = { look: ThemeLook; how: How };
+/** What the merchant sees of a menu and a footer, one row for each link and column. A theme's own link to a page counts
+    without its words or place: they follow the store's pages. */
+function seen(c: StorefrontConfig): { menu: string; footer: string[] } {
+  const out = c.drawer.items.find((x) => x.kind === "links")?.hidden ?? [];
+  const row = (l: { by?: string }, theirs: boolean, all: unknown[], his: unknown[]) => JSON.stringify([theirs, l.by === CHANGED, ...all, ...(theirs ? [] : his)]);
+  return {
+    menu: c.nav.links.map((l, i) => row(l, navTheirs(l), [l.en, l.ar, l.color ?? "", menuShape(l.menu), out.includes(String(i))], [l.to ?? ""])).join(),
+    footer: footerColumns(c.footer).flatMap((x) => [
+      `${x.id} ${x.kind} ${x.visible !== false} ${x.kind === "custom" ? titlePrint(x) : ""}`,
+      ...(x.links ?? []).map((l) => `${x.id}/${l.id} ${row(l, tabTheirs(l), [l.visible !== false], [l.label, l.link])}`),
+    ]),
+  };
+}
+/** Whether coming back to this theme gives the store's design (with its marks) as it is now, so no copy of it is needed:
+    nothing in it was changed or taken away since the theme was put on, and the menu and the footer are the same after a trip
+    through the design that is next (`next`), or through any kept one (each puts the merchant's links in its own order).
+    What the merchant did elsewhere since (a page written, a logo) is no change of the theme. */
+function asItCame(cur: StorefrontConfig, t: ThemeInfo, s: ThemeState, next?: Next): boolean {
+  if (navPut(cur.nav.links) !== (cur.nav.by === BESIDE ? navPut([]) : cur.nav.by) || footerPut(footerColumns(cur.footer)) !== cur.footer.by) return false;
+  /* (a print from before Bastah changed the plain design does not match: then the theme as it comes today is what tells) */
+  const looks = cur.nav.made && lookPrint(cur), kept = looks === cur.nav.made;
+  const pages = pagesNow() ?? loadPages(), now = seen(cur), had = new Set(now.footer);
+  const trips: Next[] = [...(next ? [next] : []), ...s.custom.map((c) => ({ look: c.look, how: { saved: c } }))];
+  /* the default design also as a new store has it */
+  const first = [...(["ar", "en"] as const).map((l) => lookOf(t.build(l, { samples: false, storeName: loadSetup()?.name }))), ...(t.id === DEFAULT_THEME_ID ? [lookOf(defaultConfig)] : [])];
+  return first.some((look) => {
+    const { design, raw } = putOn(cur, look, pages, {});
+    /* a design saved before it had a print of its look */
+    if (!cur.nav.made && !asMade(plainLook(raw, cur.identity.showLogoByHim), plainLook(cur, cur.identity.showLogoByHim), pages, shopTarget(cur))) return false;
+    const made = lookPrint(design);
+    if (!kept && looks !== made) return false;
+    return [design, ...trips.map((x) => putOn(putOn(cur, x.look, pages, x.how).design, look, pages, {}).design)].every((back) => {
+      const then = seen(back);
+      /* (the footer: more of the theme's could come now, to pages written since) */
+      return then.menu === now.menu && then.footer.filter((x) => had.has(x)).join() === now.footer.join() && back.nav.made === made;
+    });
+  });
+}
 /** His themes with the design in use kept, before another theme takes its place: what he changed in a theme (its pictures,
     words, blocks, colors) must be there when he comes back. A theme he changed is kept as his copy of it in My themes, the
     one "Customize" makes ("Bayti (my copy)"), so a trip to another theme loses nothing and applyTheme brings it back. A
-    design he saved, or a copy in use, keeps its last state. A theme left as it came needs no copy. */
-function keepWork(s: ThemeState, lang: Lang): ThemeState {
+    design he saved, or a copy in use, keeps its last state. A theme left as it came needs no copy. The one left is the
+    merchant's version of the theme from then on: one from before stays beside it as a copy (`copyOf`). `next`: the design that
+    is put on now. */
+function keepWork(s: ThemeState, lang: Lang, next?: Next): ThemeState {
   if (demoActive()) return s;
-  const cur = designNow();
+  const design = designNow();
+  const cur = withMarks({ ...design, footer: { ...design.footer, columns: footerColumns(design.footer) } }, () => themeNow(design, s), pagesNow() ?? loadPages());
   if (s.custom.some((c) => c.id === s.active)) return { ...s, custom: s.custom.map((c) => (c.id === s.active ? { ...c, look: lookOf(cur) } : c)) };
   const t = findTheme(s.active) ?? defaultTheme;
   if (unboughtBase(t.id, s)) return s;
-  const now = plainLook(cur);
-  /* the default design also as a new store has it */
-  const first = [...(["ar", "en"] as const).map((l) => lookOf(t.build(l, { samples: false, storeName: loadSetup()?.name }))), ...(t.id === DEFAULT_THEME_ID ? [lookOf(defaultConfig)] : [])];
-  const asItCame = first.some((l) => plainLook(composeDesign(cur, l, pagesNow())) === now);
-  if (asItCame) return s;
-  const name = `${s.names?.[t.id] ?? t.name[lang]} ${lang === "ar" ? "(نسختي)" : "(my copy)"}`.slice(0, NAME_MAX);
-  const mine = s.custom.find((c) => c.from === t.id && !isOwnMade(c));
-  /* he has a copy of this theme already, and changed the theme itself as well: both are kept */
-  const kept: CustomTheme = { id: newId(), name: mine ? copyName(name, lang === "ar" ? "نسخة" : "copy", s.custom.map((c) => c.name)) : name, at: Date.now(), look: lookOf(cur), from: t.id, ...(mine ? { copyOf: t.name[lang] } : {}) };
-  return { ...s, custom: [...s.custom, kept] };
+  /* kept already: that one, not a second */
+  const look = lookOf(cur), checked = (l: ThemeLook) => JSON.stringify(sanitizeDesign(JSON.parse(JSON.stringify(l))));
+  const had = s.custom.find((c) => c.from === t.id && !isOwnMade(c) && checked(c.look) === checked(look));
+  if (had) return s;
+  const custom = s.custom.map((c) => (c.from === t.id && !isOwnMade(c) ? { ...c, copyOf: (s.names?.[t.id] ?? t.name[lang]).slice(0, NAME_MAX) } : c));
+  if (asItCame(cur, t, s, next)) return { ...s, custom };
+  const name = s.names?.[t.id] ?? t.name[lang], word = lang === "ar" ? "نسختي" : "my copy", first = `${name} (${word})`.slice(0, NAME_MAX);
+  const kept: CustomTheme = { id: newThemeId(), name: custom.some((c) => c.name === first) ? copyName(name, word, custom.map((c) => c.name)) : first, at: Date.now(), look, from: t.id };
+  return { ...s, custom: [...custom, kept] };
 }
+/** A theme tried in the designer (/design?theme=<id>) on the store's design. It is the version merchants get, as "Use this theme"
+    puts it on: the designer's Save keeps it on the store as it is, so it has none of what is made up to show a theme
+    (reviews nobody wrote, links to its sample pages). The products shown with it are samples (previewProducts), never saved. */
+export const tryOn = (cur: StorefrontConfig, t: ThemeInfo, lang: Lang, storeName?: string): StorefrontConfig =>
+  adoptTheme(cur, t.build(lang, { samples: false, storeName }), undefined, false);
 
 /** Whether the design he leaves was kept as his and the one he goes to is another of the same theme (or one he saved himself):
-    each has its own footer links, and neither gets the other's (`s`: after keepWork). */
-function ownFooters(before: ThemeState, s: ThemeState, to: CustomTheme | undefined): boolean {
+    each has its own words in the theme's links, and neither gets the other's (`s`: after keepWork). */
+function keptApart(before: ThemeState, s: ThemeState, to: CustomTheme | undefined): boolean {
   const left = s.custom.find((c) => c.id === before.active) ?? s.custom[before.custom.length];
   return !!to && !!left && (!left.from || !to.from || left.from === to.from);
 }
 
-/** Makes the theme the store's design (the designer's draft while the store is not live: designGoesToDraft). A paid theme
-    he has not bought (or a copy of one) is not put on: false, nothing changes (the pages ask unboughtBase first, to say why).
-    The design he leaves is kept first (keepWork), and a theme he changed before comes back as he left it: his copy of it
-    goes on ("Reset" on the copy gives the theme as it was made). */
-export function applyTheme(t: ThemeInfo, lang: Lang): boolean {
-  if (unboughtBase(t.id)) return false;
+/** The merchant's version of a theme: the one kept when it was left, or that "Customize" made */
+const versionIn = (s: ThemeState, t: ThemeInfo) => s.custom.find((c) => c.id === t.id) ?? (t.look ? undefined : s.custom.find((c) => c.from === t.id && !isOwnMade(c)));
+/** What goes on the store when a theme is used: the merchant's version of it when there is one, else the theme as it comes */
+function nextOf(s: ThemeState, t: ThemeInfo, lang: Lang): Next {
+  const saved = versionIn(s, t);
+  return { look: saved?.look ?? t.look ?? lookOf(t.build(lang, { samples: demoActive(), storeName: loadSetup()?.name })), how: saved ? { saved } : t.look ? { saved: { from: t.from } } : {} };
+}
+/** Everything "Use this theme" does, nothing saved yet: the themes with the design in use kept (`s`), and the store's design */
+function use(t: ThemeInfo, lang: Lang): { s: ThemeState; saved?: CustomTheme; design: StorefrontConfig } {
   const before = loadThemeState();
-  const s = keepWork(before, lang);
-  const mine = t.look ? undefined : s.custom.find((c) => c.from === t.id && !isOwnMade(c));
-  const saved = s.custom.find((c) => c.id === t.id) ?? mine;
-  const look = saved?.look ?? t.look ?? lookOf(t.build(lang, { samples: demoActive(), storeName: loadSetup()?.name }));
-  /* the kept design first: with no room for it, his design is not replaced */
-  if (!saveThemeState(s) || !putDesign(composeDesign(designNow(), look, pagesNow(), ownFooters(before, s, saved)))) return false;
-  return saveThemeState({ ...s, active: saved?.id ?? t.id });
+  const s = keepWork(before, lang, nextOf(before, t, lang));
+  const saved = versionIn(s, t), { look, how } = nextOf(s, t, lang), now = designNow();
+  const design = composeDesign(now, look, pagesNow(), saved ? { saved, apart: keptApart(before, s, saved) } : how);
+  return { s: withLeftOut(s, now, design), saved, design };
+}
+/** The kept designs, with each changed link of a theme that the store had (`now`) and has no more (`then`) marked as theirs
+    alone, and one that is on the store again as any other: see CHANGED_HERE */
+function withLeftOut(s: ThemeState, now: StorefrontConfig, then: StorefrontConfig): ThemeState {
+  const links = (c: Mixed) => new Set([...(c.nav?.links ?? []).map((l) => `${l.key} ${l.en} ${l.ar}`), ...(c.footer.columns ?? []).flatMap((x) => (x.links ?? []).map((l) => `${x.id}/${l.id} ${l.label.en} ${l.label.ar}`))]);
+  const had = links(now), has = links(then);
+  const mark = <T extends { by?: string }>(l: T, name: string): T => (!changed(l.by) ? l : has.has(name) ? { ...l, by: CHANGED } : had.has(name) ? { ...l, by: CHANGED_HERE } : l);
+  return { ...s, custom: s.custom.map((c) => ({ ...c, look: { ...c.look,
+    ...(c.look.nav?.links ? { nav: { ...c.look.nav, links: c.look.nav.links.map((l) => mark(l, `${l.key} ${l.en} ${l.ar}`)) } } : {}),
+    footer: { ...c.look.footer, ...(c.look.footer.columns ? { columns: c.look.footer.columns.map((x) => (x.links ? { ...x, links: x.links.map((l) => mark(l, `${x.id}/${l.id} ${l.label.en} ${l.label.ar}`)) } : x)) } : {}) },
+  } })) };
+}
+/** The store's design with a theme (or a design kept in My themes) on it, exactly as "Use this theme" would put it on and
+    the store then shows it (its delivery line too): for the previews on the merchant's own store */
+export const designWith = (t: ThemeInfo, lang: Lang): StorefrontConfig => withDeliveryLine(designFrom(use(t, lang).design), loadSetup()?.shipping?.mode);
+
+/* What a change of the theme keeps of the design he leaves (keepWork): the designs of My themes that are another now, or new,
+   sent with that change, so both are kept or neither (store/design.ts Kept). None: nothing to keep. */
+function keptOf(before: ThemeState, after: ThemeState): { kept?: Kept } {
+  const was = new Map(before.custom.map((c) => [c.id, c]));
+  const custom = after.custom.flatMap((c): Kept["custom"] => {
+    const had = was.get(c.id);
+    if (had && had.copyOf === c.copyOf && same(had.look, c.look)) return [];
+    return [{ id: c.id, look: c.look, ...(c.copyOf === undefined ? {} : { copyOf: c.copyOf }), ...(had ? {} : { name: c.name, from: c.from }) }];
+  });
+  return custom.length ? { kept: { v: versionNow("themes"), custom } } : {};
+}
+/** The same for the designer, before the first save of a tried theme takes the place of the design in use */
+export const keptBefore = (next: ThemeInfo, lang: Lang): { kept?: Kept } => {
+  const s = loadThemeState();
+  return keptOf(s, keepWork(s, lang, nextOf(s, next, lang)));
+};
+
+/** Makes the theme the store's design (the draft while the store is not live: designGoesToDraft). A paid theme he has not
+    bought (or a copy of one) is refused "theme-not-bought" (the pages ask unboughtBase first, to say why). The design he
+    leaves is kept in the same change (keepWork), and a theme he changed before comes back as he left it: his copy of it goes
+    on ("Reset" on the copy gives the theme as it was made). */
+export async function applyTheme(t: ThemeInfo, lang: Lang): Promise<Outcome> {
+  if (!(await known())) return OFFLINE;
+  const { s, saved, design } = use(t, lang);
+  return sendOp({ op: "use", kind: "themes", id: saved?.id ?? t.id, v: onVersion(), ...keptOf(loadThemeState(), s), config: designFrom(design) });
 }
 
-/** Keeps a design as a theme in My themes. `full` means the browser had no room (usually too many pictures). */
-export function saveDesignAsTheme(name: string, cfg: StorefrontConfig = loadConfig()): "ok" | "full" | "limit" {
-  const s = loadThemeState();
-  /* The customized copies of bought themes do not count: only designs he saved himself and copies he made */
-  if (s.custom.filter(isOwnMade).length >= MAX_SAVED) return "limit";
-  const id = newId();
-  const next: ThemeState = { ...s, custom: [...s.custom, { id, name: name.trim().slice(0, 40) || "My design", at: Date.now(), look: lookOf(cfg) }], active: s.active };
-  return saveThemeState(next) ? "ok" : "full";
+/** The design with its marks, and one (ONLY_HERE) on each of the merchant's links and columns that the store does not have: written in the
+    designer and not saved on the store, so it is not taken for one deleted since when the design is put on */
+function onlyHere(cfg: StorefrontConfig): StorefrontConfig {
+  const c = withMarks(cfg, () => themeNow(cfg), loadPages()), now = designNow();
+  const menu = c.nav.links.filter((l) => !l.by), there = pairs(menu, now.nav.links, navRules);
+  const cols = now.footer.columns ?? [];
+  return {
+    ...c,
+    nav: { ...c.nav, links: c.nav.links.map((l) => (l.by || there.has(l) ? l : { ...l, by: ONLY_HERE })) },
+    footer: { ...c.footer, columns: c.footer.columns?.map((col) => {
+      const same = cols.find((x) => x.id === col.id);
+      if (col.kind !== "custom") return col;
+      if (!same && !col.by) return { ...col, by: ONLY_HERE };
+      return { ...col, links: col.links?.map((l) => (l.by || same?.links?.some((x) => x.id === l.id) ? l : { ...l, by: ONLY_HERE })) };
+    }) },
+  };
+}
+
+/** Keeps a design as a theme in My themes: the one given, or his design now (his draft while the store is not live), never
+    with a look of a paid theme he has not bought. `id`: the same for each press of one form (newThemeId), so a Save that had
+    no answer is never kept twice. Refused "limit": he has as many as he can. */
+export async function saveDesignAsTheme(id: string, name: string, cfg?: StorefrontConfig): Promise<Outcome> {
+  if (!(await known())) return OFFLINE;
+  return sendOp({ op: "add", kind: "themes", id, name: name.trim().slice(0, NAME_MAX) || "My design", look: lookOf(designFrom(withoutUnboughtLooks(onlyHere(cfg ?? designNow())))) });
 }
 
 /** Deletes a design the merchant saved himself, or a copy he made. A bought theme, and the customized copy of one, can never be
     deleted (they can be reset). Deleting a copy never touches the theme it was copied from.
-    When it is the store's design now, the store first really switches to Bastah's default design, the same way "Use this
-    theme" puts it on (applyTheme: the store design and seen-themes.active both change), so the public store, the designer,
-    My themes and Diwan's "theme in use" agree. The changes he made in the deleted one go with it. If the switch cannot be
-    saved, nothing is deleted ("failed"). Deleting one not in use never touches the store design. */
-export function deleteSavedTheme(id: string, lang: Lang): "ok" | "failed" {
-  const s = loadThemeState();
-  const gone = s.custom.find((c) => c.id === id && isOwnMade(c));
-  if (!gone) return "failed";
-  if (s.active === id && !applyTheme(defaultTheme, lang)) return "failed";
-  /* read again: applyTheme just changed `active` */
-  const now = loadThemeState();
-  return saveThemeState({ ...now, custom: now.custom.filter((c) => c.id !== id) }) ? "ok" : "failed";
+    When it is the store's design now, the store goes back to Bastah's default design in the same change, so the public
+    store, the designer, My themes and Diwan's "theme in use" agree. The changes he made in the deleted one go with it.
+    Deleting one not in use never touches the store design. */
+export async function deleteSavedTheme(id: string, lang: Lang): Promise<Outcome> {
+  if (!(await known())) return OFFLINE;
+  const { custom, active } = loadThemeState();
+  /* his copy of a Bastah theme is no design of his own to delete */
+  if (custom.some((c) => c.id === id && !isOwnMade(c))) return { result: "refused" };
+  const used = active === id;
+  return sendOp({ op: "remove", kind: "themes", id, v: onVersion(), ...(used ? { config: withLook(builtLook(defaultTheme, lang)) } : {}) });
 }
 
 /** Renames a theme in My themes. An empty name gives a Bastah or bought theme its own name back (a saved design keeps its old one). */
-export function renameTheme(id: string, name: string): ThemeState {
+export async function renameTheme(id: string, name: string): Promise<Outcome> {
+  if (!(await known())) return OFFLINE;
   const s = loadThemeState();
-  const v = name.trim().slice(0, NAME_MAX);
-  const mine = s.custom.some((c) => c.id === id);
-  const names = { ...s.names };
-  if (!mine) {
-    if (v) names[id] = v;
-    else delete names[id];
-  }
-  const next: ThemeState = { ...s, names, custom: mine && v ? s.custom.map((c) => (c.id === id ? { ...c, name: v } : c)) : s.custom };
-  saveThemeState(next);
-  return next;
+  return sendOp({ op: "rename", kind: "themes", id, was: s.custom.find((c) => c.id === id)?.name ?? s.names[id] ?? "", set: name.trim().slice(0, NAME_MAX) });
 }
 
 /** A saved design, shaped like a theme of the store so the same cards and previews can show it. */
@@ -1558,40 +1901,35 @@ export function savedThemeInfo(c: CustomTheme): ThemeInfo {
     features: [],
     look: c.look,
     custom: true,
-    from: c.from,
+    from: fromOf(c),
     copyOf: c.copyOf,
-    build: (_lang, _o) => composeDesign(loadConfig(), c.look),
+    build: (lang) => designWith(savedThemeInfo(c), lang),
   };
 }
 
-/** "Customize" on a bought theme: starts a copy of it in My themes (once), makes it the store design, and returns so the
-    designer can open on it. The bought theme itself is never changed. */
-export function customizeTheme(t: ThemeInfo, lang: Lang): "ok" | "full" | "not-bought" {
-  /* his copy goes on the store: a copy of a paid theme he has not bought can't */
-  if (unboughtBase(t.id)) return "not-bought";
-  const before = loadThemeState();
-  const s = keepWork(before, lang);
-  const mine = s.custom.find((c) => c.from === t.id && !isOwnMade(c));
-  const look = mine ? mine.look : lookOf(t.build(lang, { samples: demoActive(), storeName: loadSetup()?.name }));
-  const id = mine ? mine.id : newId();
-  const custom = mine ? s.custom : [...s.custom, { id, name: `${t.name[lang]} ${lang === "ar" ? "(نسختي)" : "(my copy)"}`, at: Date.now(), look, from: t.id }];
-  if (!saveThemeState({ ...s, custom }) || !putDesign(composeDesign(designNow(), look, pagesNow(), ownFooters(before, s, mine)))) return "full";
-  return saveThemeState({ ...s, custom, active: id }) ? "ok" : "full";
+/** The one copy "Customize" made of a bought theme, if it did */
+export const customizedCopy = (id: string, s: ThemeState = loadThemeState()) => s.custom.find((c) => c.from === id && c.copyOf === undefined);
+
+/** "Customize" on a bought theme that is not in use: it goes on the store as his copy of it in My themes (made once), so the
+    designer can open on it. The bought theme itself is never changed, and the design he leaves is kept (keepWork). */
+export async function customizeTheme(t: ThemeInfo, lang: Lang): Promise<Outcome> {
+  if (!(await known())) return OFFLINE;
+  const { s, design } = use(t, lang);
+  return sendOp({ op: "customize", kind: "themes", id: t.id, v: onVersion(), ...keptOf(loadThemeState(), s), copy: { id: newThemeId(), name: copyOf(t.name[lang], lang), look: lookOf(design) }, config: designFrom(design) });
 }
 
 /** Puts a customized copy back to the original look of the theme it came from. If it is the store's design now, the store goes back too. */
-export function resetCopy(id: string, lang: Lang): "ok" | "full" {
+export async function resetCopy(id: string, lang: Lang): Promise<Outcome> {
+  if (!(await known())) return OFFLINE;
   const s = loadThemeState();
-  const c = s.custom.find((x) => x.id === id);
-  const original = findTheme(c?.from);
-  if (!c || !original) return "full";
-  const look = lookOf(original.build(lang, { samples: demoActive(), storeName: loadSetup()?.name }));
-  if (s.active === id && !putDesign(composeDesign(designNow(), look, pagesNow(), true))) return "full";
-  return saveThemeState({ ...s, custom: s.custom.map((x) => (x.id === id ? { ...x, look } : x)) }) ? "ok" : "full";
+  const original = findTheme(s.custom.find((x) => x.id === id)?.from);
+  if (!original) return { result: "refused" };
+  const look = builtLook(original, lang);
+  return sendOp({ op: "reset", kind: "themes", id, v: onVersion(), look, ...(s.active === id ? { config: withLook(look, { reset: true }) } : {}) });
 }
 
-/* A new id for a theme of his own. "mine-" tells the server it is not a theme of the theme store (server/shops.ts themeOf). */
-const newId = () => `mine-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+/** A new id for a theme of his own. "mine-" tells the server it is not a theme of the theme store (server/shops.ts themeOf). */
+export const newThemeId = () => `mine-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6).replace(/[^a-z0-9]/g, "0")}`;
 
 /** The name of a copy: "<name> (copy)", or "(copy 2)", "(copy 3)"... when that name is taken. A copy of a copy is numbered
     from the first one's name ("Lamma (copy)" gives "Lamma (copy 2)"), not "Lamma (copy) (copy)". */
@@ -1605,26 +1943,14 @@ export function copyName(name: string, word: string, taken: string[]): string {
   }
 }
 
-/** "Make a copy" in My themes: a new theme of his own with the same design as `t` (a free design, a bought theme, its customized
-    copy, a design he saved or another copy), named `name`. It is not put on the store and `t` is not changed. A copy of a bought
-    or free theme keeps that theme as `from`, so it is no new purchase and its looks stay open to him (ownsLook). */
-export function copyTheme(t: ThemeInfo, name: string, sourceName: string, lang: Lang): { ok: true; id: string } | { ok: false; why: "limit" | "full" } {
-  const s = loadThemeState();
-  if (s.custom.filter(isOwnMade).length >= MAX_SAVED) return { ok: false, why: "limit" };
-  const src = s.custom.find((c) => c.id === t.id);
+/** "Make a copy" in My themes: a new theme of his own (`id`: newThemeId) with the same design as `t` (a free design, a
+    bought theme, its customized copy, a design he saved or another copy), named `name`. It is not put on the store and `t`
+    is not changed. A copy of a bought or free theme keeps that theme as `from`, so it is no new purchase and its looks stay
+    open to him (ownsLook). Refused "limit": he has as many as he can. */
+export async function copyTheme(id: string, t: ThemeInfo, name: string, sourceName: string, lang: Lang): Promise<Outcome> {
+  if (!(await known())) return OFFLINE;
+  const src = loadThemeState().custom.find((c) => c.id === t.id);
   /* a theme of his own: its look as kept; a free or bought theme: its look as the theme builds it (as "Use" would put it on) */
-  const look = src ? (JSON.parse(JSON.stringify(src.look)) as ThemeLook) : lookOf(t.build(lang, { samples: demoActive(), storeName: loadSetup()?.name }));
   const from = src ? src.from : findTheme(t.id) ? t.id : undefined;
-  const id = newId();
-  const copy: CustomTheme = { id, name: name.trim().slice(0, NAME_MAX) || sourceName, at: Date.now(), look, ...(from ? { from } : {}), copyOf: sourceName.slice(0, NAME_MAX) };
-  return saveThemeState({ ...s, custom: [...s.custom, copy] }) ? { ok: true, id } : { ok: false, why: "full" };
-}
-
-/** After the designer saves the store design: when the theme in use is one of his own (a copy, his customized copy of a bought
-    theme or a design he saved), it keeps the new look, so it is the same design when he comes back to it. Free and bought
-    themes are never changed (their look comes from Bastah). */
-export function keepActiveLook(c: StorefrontConfig): void {
-  const s = loadThemeState();
-  if (!s.custom.some((x) => x.id === s.active)) return;
-  saveThemeState({ ...s, custom: s.custom.map((x) => (x.id === s.active ? { ...x, look: lookOf(c) } : x)) });
+  return sendOp({ op: "add", kind: "themes", id, name: name.trim().slice(0, NAME_MAX) || sourceName.slice(0, NAME_MAX), look: src?.look ?? builtLook(t, lang), ...(from ? { from } : {}), copyOf: sourceName.slice(0, NAME_MAX) });
 }

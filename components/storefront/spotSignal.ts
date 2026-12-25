@@ -22,14 +22,14 @@ function publish() {
   listeners.forEach((f) => f());
 }
 
-export function spotOn(id: string, spot: Spot) {
+function spotOn(id: string, spot: Spot) {
   const was = stack.findIndex((e) => e.id === id);
   if (was >= 0 && stack[was].spot.key === spot.key && stack[was].spot.label === spot.label) return;
   stack = [...stack.filter((e) => e.id !== id), { id, spot }];
   publish();
 }
 
-export function spotOff(id: string) {
+function spotOff(id: string) {
   if (!stack.some((e) => e.id === id)) return;
   stack = stack.filter((e) => e.id !== id);
   publish();

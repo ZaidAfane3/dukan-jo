@@ -1,12 +1,16 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { saveFail, saveFailWords } from "@/components/diwan/saveFail";
+import { useSaid, useSending } from "@/components/useSending";
 import { ContactButton } from "@/components/diwan/Contact";
 import { ShopAndOwner, ShopOnly, useUrlParam } from "@/components/diwan/shopBits";
 import { oneOf, useListScroll, useListState } from "@/components/diwan/useListState";
-import { Accent, Empty, area, Badge, Btn, card, field, Loaded, PageHead, send, useApi, useFmt, useT, type Tone, chip } from "@/components/diwan/ui";
+import { Accent, Empty, area, Badge, Btn, card, field, Loaded, LoadMore, opensRows, PageHead, send, UnderRow, useFmt, useMore, useT, type Tone, chip } from "@/components/diwan/ui";
 import { DocumentsSkeleton } from "@/components/diwan/skeletons";
 import { FilterBar } from "@/components/diwan/Filters";
+import { useAskUnsaved, useUnsaved } from "@/components/diwan/useUnsaved";
+import { STAFF_TEXT } from "@/components/limits";
 
 /* Documents: papers shops send for checking (courier proof, commercial registration). Staff approve
    or reject each one with a note; the merchant's bell is told (documentStatus) and the activity log keeps it. Live
@@ -34,7 +38,8 @@ const documentFile = (id: string) => `/api/diwan/documents/${id}/file`;
 /* a file's size in the page's language: "1.2 MB" / "1.2 ميغابايت", "340 KB" / "340 كيلوبايت" (Western digits, as everywhere) */
 const sizeOf = (n: number, ar: boolean) =>
   n >= 1_000_000 ? `${(n / 1_000_000).toFixed(1)} ${ar ? "ميغابايت" : "MB"}` : `${Math.max(1, Math.round(n / 1000))} ${ar ? "كيلوبايت" : "KB"}`;
-type Data = { counts: Partial<Record<Status | "removed", number>>; documents: Row[]; shopName?: string | null };
+/* rows: the documents loaded so far ("Load more" asks for the ones before the last, next) */
+type Data = { counts: Partial<Record<Status | "removed", number>>; rows: Row[]; next: string | null; shopName?: string | null };
 
 const tone: Record<Status, Tone> = { waiting: "amber", approved: "green", rejected: "red" };
 const FILTERS = ["waiting", "approved", "rejected", "removed", "all"] as const;
@@ -46,13 +51,15 @@ export default function DocumentsPage() {
   /* a store page's links open this page on one store (?shop=) and on every status (?status=all), scrolled to one
      document (#doc-<id>) */
   const [list, setList] = useListState(LIST);
+  /* another list, or another row, closes the open one: asked first when its note is not saved */
+  const ask = useAskUnsaved("document");
   const status = list.status as (typeof FILTERS)[number];
   const kind = list.kind;
-  const setStatus = (x: (typeof FILTERS)[number]) => setList({ status: x });
-  const setKind = (k: string) => setList({ kind: k });
+  const setStatus = (x: (typeof FILTERS)[number]) => ask(() => (setList({ status: x }), setGone("")));
+  const setKind = (k: string) => ask(() => setList({ kind: k }));
   const [shopParam, setShop] = useUrlParam("shop");
   const shop = /^\d+$/.test(shopParam) ? shopParam : "";
-  const s = useApi<Data>(`/api/diwan/documents?${new URLSearchParams({ status, ...(kind ? { kind } : {}), ...(shop ? { shop } : {}) })}`);
+  const s = useMore<Data>(`/api/diwan/documents?${new URLSearchParams({ status, ...(kind ? { kind } : {}), ...(shop ? { shop } : {}) })}`, (d) => (d.next ? `before=${d.next}` : null));
   useListScroll(s);
   /* once the list is in, the document the link named comes into view */
   const [jumped, setJumped] = useState(false);
@@ -68,13 +75,13 @@ export default function DocumentsPage() {
   }, [s.data, jumped]);
 
   const statusName = (x: (typeof FILTERS)[number]) =>
-    ({ waiting: t("To review", "بانتظار المراجعة"), approved: t("Approved", "مقبول"), rejected: t("Rejected", "مرفوض"), removed: t("Removed", "محذوفة"), all: t("All", "الكل") })[x];
+    ({ waiting: t("To review", "بانتظار المراجعة"), approved: t("Approved", "مقبول"), rejected: t("Rejected", "مرفوض"), removed: t("Removed", "محذوف"), all: t("All", "الكل") })[x];
   const kindName = (k: Kind) =>
     ({ courier_proof: t("Proof of delivery", "إثبات التوصيل"), commercial_registration: t("Commercial registration", "سجل تجاري"), other: t("Other document", "مستند آخر") })[k];
 
   return (
     <div>
-      {/* the mock-up's heading (html:1327): «مستندات للمراجعة», no line under it */}
+      {/* the mock-up's heading: «مستندات للمراجعة», no line under it */}
       <PageHead
         title={t("Documents", "المستندات")}
         headline={
@@ -85,7 +92,7 @@ export default function DocumentsPage() {
         }
       />
 
-      <ShopOnly id={shop} name={s.data?.shopName || (s.data?.documents[0] ? s.data.documents[0].shopName || s.data.documents[0].ownerName : null)} onClear={() => setShop("")} />
+      <ShopOnly id={shop} name={s.data?.shopName || (s.data?.rows[0] ? s.data.rows[0].shopName || s.data.rows[0].ownerName : null)} onClear={() => ask(() => setShop(""))} />
 
       {/* the status chips at the start of the row, the filters at its end (FilterBar); hidden while there is no document at
           all (the counts are every status's, whatever the kind), only the empty state then (owner, 16 Dec 2026) */}
@@ -98,14 +105,13 @@ export default function DocumentsPage() {
           <button
             key={x}
             aria-pressed={status === x}
-            onClick={() => { setStatus(x); setGone(""); }}
+            onClick={() => setStatus(x)}
             className={chip(status === x)}
           >
             {statusName(x)}
           </button>
         ))}
       >
-        {/* PARITY: use <Gooey> (wip/gooey.js) */}
         <select className={`${field} sm:max-w-xs`} value={kind} onChange={(e) => setKind(e.target.value)} aria-label={t("Kind", "النوع")}>
           <option value="">{t("Every kind", "كل الأنواع")}</option>
           {(["courier_proof", "commercial_registration", "other"] as Kind[]).map((k) => (
@@ -123,15 +129,16 @@ export default function DocumentsPage() {
 
       <Loaded s={s} skeleton={<DocumentsSkeleton />}>
         {(d) =>
-          d.documents.length === 0 ? (
+          d.rows.length === 0 ? (
             <Empty
               title={t("No documents here.", "لا توجد مستندات هنا.")}
               sub={t("Stores send these when they add their own delivery partner.", "ترسلها المتاجر عند إضافة جهة التوصيل الخاصة بها.")}
             />
           ) : (
-            /* one table, as the mock-up (html:1327): «المتجر / المستند / الحالة / عرض →». A click on a row opens the
+            /* one table, as the mock-up: «المتجر / المستند / الحالة / عرض →». A click on a row opens the
                document's details and «قبول / رفض» under it; the link named in the address (#doc-<id>) starts open. */
-            <div className={`${card} overflow-x-auto p-0`}>
+            <>
+            <div className={`${card} overflow-x-auto p-0 ${opensRows}`}>
               <table className="w-full min-w-[640px] text-[13px]">
                 <thead>
                   <tr className="border-b border-dk-line">
@@ -141,12 +148,12 @@ export default function DocumentsPage() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-dk-line">
-                  {d.documents.map((row) => (
+                  {d.rows.map((row) => (
                     <DocRow
                       key={row.id}
                       row={row}
                       picked={row.id === picked}
-                      onPick={() => setPicked(picked === row.id ? "" : row.id)}
+                      onPick={() => ask(() => setPicked(picked === row.id ? "" : row.id))}
                       statusName={statusName}
                       kindName={kindName}
                       onDone={() => { setGone(""); s.reload(); }}
@@ -156,6 +163,8 @@ export default function DocumentsPage() {
                 </tbody>
               </table>
             </div>
+            <LoadMore s={s} />
+            </>
           )
         }
       </Loaded>
@@ -204,11 +213,9 @@ function DocRow({ row, picked, onPick, statusName, kindName, onDone, onGone }: {
         </td>
       </tr>
       {picked && (
-        <tr>
-          <td colSpan={4} className="bg-dk-soft/60 px-5 pb-4 pt-1">
-            <DocCard row={row} statusName={statusName} kindName={kindName} onDone={onDone} onGone={onGone} />
-          </td>
-        </tr>
+        <UnderRow cols={4} className="bg-dk-soft/60" pad="px-5 pb-4 pt-1">
+          <DocCard row={row} statusName={statusName} kindName={kindName} onDone={onDone} onGone={onGone} />
+        </UnderRow>
       )}
     </>
   );
@@ -221,8 +228,11 @@ function DocCard({ row, statusName, kindName, onDone, onGone }: {
   const f = useFmt();
   const [next, setNext] = useState<"approved" | "rejected" | null>(null);
   const [note, setNote] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [err, setErr] = useState("");
+  const sending = useSending(row.id);
+  const busy = sending.state === "loading";
+  const [err, setErr] = useSaid([next, note]);
+  const ask = useAskUnsaved("document");
+  useUnsaved(next && note.trim(), next, busy, "document");
   /* the answer just saved, shown at once until the list comes back with it (the reload can take a moment) */
   const [saved, setSaved] = useState<{ status: Status; note: string } | null>(null);
   useEffect(() => setSaved(null), [row]);
@@ -234,11 +244,12 @@ function DocCard({ row, statusName, kindName, onDone, onGone }: {
     e.preventDefault();
     if (!next) return;
     if (next === "rejected" && !note.trim()) return setErr(t("Say why: the merchant reads this note.", "اكتب السبب: يقرأ التاجر هذه الملاحظة."));
-    setBusy(true);
-    /* from: the status this card shows, so a document someone else reviewed meanwhile isn't changed a second time */
-    const r = await send(`/api/diwan/documents/${row.id}`, "POST", { status: next, note, from: row.status });
-    setBusy(false);
+    /* from: the status this card shows, so a document someone else reviewed meanwhile isn't changed a second time;
+       courierPhone: the courier it shows, so an approval never goes to another one */
+    const r = await sending.send(() => send(`/api/diwan/documents/${row.id}`, "POST", { status: next, note, from: row.status, courierPhone: row.courierPhone }));
+    if (!r) return;
     if (r.ok) {
+      sending.reset();
       setSaved({ status: next, note: note.trim() });
       setNext(null);
       onDone();
@@ -250,7 +261,10 @@ function DocCard({ row, statusName, kindName, onDone, onGone }: {
       /* another staff member got there first: nothing was changed, and the list shows the document as it is now */
       setNext(null);
       onGone(t("Someone else already reviewed this document, so your change wasn't saved. The list is up to date now.", "راجع شخص آخر هذا المستند قبلك، فلم يُحفظ تغييرك. القائمة محدَّثة الآن."));
-    } else setErr(t("That didn't work. Try again.", "لم ينجح ذلك. حاول مجددًا."));
+    } else if (r.status === 409 && r.data?.result === "courier-changed") {
+      setNext(null);
+      onGone(t("The merchant changed the courier meanwhile, so nothing was approved. Check the proof again for the courier shown now.", "غيّر التاجر المندوب في هذه الأثناء، فلم يُقبل شيء. راجع الإثبات مجددًا للمندوب الظاهر الآن."));
+    } else setErr(saveFailWords(t, saveFail(r)));
   };
 
   return (
@@ -321,29 +335,29 @@ function DocCard({ row, statusName, kindName, onDone, onGone }: {
           <ContactButton shopId={row.shopId} info={{ owner: row.ownerName, storePhone: row.storePhone }} />
         </div>
       </div>
-      {shownNote && <p dir="auto" className="mt-3 whitespace-pre-line rounded-xl bg-soft px-3 py-2 text-start text-sm">{shownNote}</p>}
+      {shownNote && <p dir="auto" className="mt-3 whitespace-pre-line break-words rounded-xl bg-soft px-3 py-2 text-start text-sm">{shownNote}</p>}
 
       {/* a removed document has no file left to check: it stays only as a record */}
       {row.removedAt ? null : next ? (
-        <form onSubmit={save} className="mt-4 space-y-3 border-t border-dk-line pt-4">
+        <form ref={sending.hold} onSubmit={save} className="mt-4 space-y-3 border-t border-dk-line pt-4">
           <label htmlFor={`doc-note-${row.id}`} className="block text-sm font-medium">
             {next === "rejected" ? t("Why it is rejected (the merchant sees this)", "سبب الرفض (يراه التاجر)") : t("Note for the merchant (optional)", "ملاحظة للتاجر (اختيارية)")}
           </label>
           {/* dir="auto": a note written in Arabic runs right to left from its first letter */}
-          <textarea id={`doc-note-${row.id}`} className={area} rows={2} maxLength={500} dir="auto" value={note} onChange={(e) => setNote(e.target.value)} />
+          <textarea id={`doc-note-${row.id}`} className={area} rows={2} maxLength={STAFF_TEXT.documentNote} dir="auto" value={note} onChange={(e) => setNote(e.target.value)} />
           {err && <p role="alert" className="text-sm text-red-600">{err}</p>}
           <div className="flex flex-wrap gap-2">
             <Btn type="submit" kind={next === "rejected" ? "danger" : "good"} disabled={busy}>
               {busy ? t("Saving…", "جارٍ الحفظ…") : next === "approved" ? t("Approve", "قبول") : t("Reject", "رفض")}
             </Btn>
-            <Btn type="button" kind="ghost" onClick={() => setNext(null)}>{t("Cancel", "إلغاء")}</Btn>
+            <Btn type="button" kind="ghost" disabled={busy} onClick={() => ask(() => setNext(null))}>{t("Cancel", "إلغاء")}</Btn>
           </div>
         </form>
       ) : (
         <div className="mt-4 flex flex-wrap gap-2 border-t border-dk-line pt-4">
-          {/* approve is the mock-up's green pill, reject its pale-red one (html:94-97) */}
-          <Btn kind="good" onClick={() => { setNext("approved"); setNote(""); setErr(""); }}>{t("Approve", "قبول")}</Btn>
-          <Btn kind="danger" onClick={() => { setNext("rejected"); setNote(""); setErr(""); }}>{t("Reject", "رفض")}</Btn>
+          {/* approve is the mock-up's green pill, reject its pale-red one */}
+          <Btn kind="good" onClick={() => { setNext("approved"); setNote(""); }}>{t("Approve", "قبول")}</Btn>
+          <Btn kind="danger" onClick={() => { setNext("rejected"); setNote(""); }}>{t("Reject", "رفض")}</Btn>
         </div>
       )}
     </div>

@@ -6,5 +6,6 @@
 - `<name>-near` is a crop of the same picture, for the row of close pictures. The `-near` of `abaya-daily*`, `abaya-farasha`,
   `abaya-linen`, `dress-linen`, `prayer-*` and `set-tunic` are older drawings, not used any more.
 - `band` and `fabric-*` (black cloth, crepe, linen, silk touch and wool) were drawn for Bastah by a program written for it.
+- `count-*.png` (the four small marks of the numbers) were drawn for Bastah.
 - `<name>.w480.webp` and wider: smaller copies of the same picture.
 - Before publishing: check that the Canva plan used allows commercial use of its AI pictures.

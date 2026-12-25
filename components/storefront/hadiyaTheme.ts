@@ -41,7 +41,7 @@ export function hadiyaConfig(lang: Lang, o: { samples: boolean; storeName?: stri
   /* the quiet line under a section's title */
   const under = (en: string, ar: string) => ({ titleLook: { sub: bi(en, ar) } });
 
-  c.theme = { ...c.theme, primary: HADIYA_ROSE, background: "#ffffff", text: HADIYA_INK, titleColor: "", radius: "none", font: "plex", headingFont: "plex", accent: HADIYA_ROSE, titleStyle: "bold", titleAlign: "start", hairlines: false, spacing: "airy", buttonShape: "slight", titleWeight: "medium", reveal: true, fx: ["buyStack", "phoneMenu", "ownInk", "flush", "plainOffers", "cartInk", "midTabs", "evenWords", "hadiya", "whiteInk"], sectionTitleSize: 40, buttonColor: HADIYA_ROSE, saleColor: SALE };
+  c.theme = { ...c.theme, primary: HADIYA_ROSE, background: "#ffffff", text: HADIYA_INK, titleColor: "", radius: "none", font: "messiri", headingFont: "messiri", accent: HADIYA_ROSE, titleStyle: "bold", titleAlign: "start", hairlines: false, spacing: "airy", buttonShape: "slight", titleWeight: "regular", reveal: true, fx: ["buyStack", "phoneMenu", "ownInk", "flush", "plainOffers", "cartInk", "midTabs", "evenWords", "hadiya", "whiteInk", "cartPick"], sectionTitleSize: 32, buttonColor: HADIYA_ROSE, saleColor: SALE };
   c.texture = { pattern: "none", watermark: NONE };
   /* a blush bar with the name, the search, the account and the basket; the links in a row of their own under it */
   c.header = { ...c.header, showMenu: false, showSearch: true, showUser: true, showCart: true, showLanguage: S, ...(S ? { storeLanguage: "both" as const } : {}), sticky: true, background: HADIYA_BLUSH };
@@ -49,6 +49,7 @@ export function hadiyaConfig(lang: Lang, o: { samples: boolean; storeName?: stri
   c.nav = {
     style: "button",
     searchLook: "icon",
+    cartTotal: false,
     links: S
       ? [
           { ...bi("Flowers", "الورد والباقات"), to: "products", menu: list("hadiya-type", { bouquets: TYPES.bouquets, vases: TYPES.vases, tulips: TYPES.tulips }) },
@@ -116,7 +117,7 @@ export function hadiyaConfig(lang: Lang, o: { samples: boolean; storeName?: stri
     id: "hero",
     type: "hero",
     visible: true,
-    settings: { layout: "banner", fullWidth: true, height: "tall", textPos: "center", title: NONE, subtitle: NONE, button: NONE, link: "products", backgrounds: [{ kind: "image", color: "", image: photo(S ? "cover" : "cover-plain"), pos: { x: 0, y: 0, zoom: 1 } }], autoplay: false, seconds: 6, showCards: false, shade: false, orbs: false },
+    settings: { layout: "banner", fullWidth: false, box: { height: 460 }, textPos: "center", title: NONE, subtitle: NONE, button: NONE, link: "products", backgrounds: [{ kind: "image", color: "", image: photo(S ? "cover" : "cover-plain"), pos: { x: 0, y: 0, zoom: 1 } }], autoplay: false, seconds: 6, showCards: false, shade: false, orbs: false },
   };
   const line: SectionConfig = {
     id: "line",
@@ -152,7 +153,7 @@ export function hadiyaConfig(lang: Lang, o: { samples: boolean; storeName?: stri
       title: S ? bi("A bouquet says it for you", "باقة تقول ما تريد قوله") : bi("Chosen with care", "مختارة بعناية"),
       body: S
         ? bi("Our flowers arrive in the morning and are tied the same day. We mix open blooms with closed ones, so the bouquet keeps changing on the table for days.", "يصل وردنا صباحًا ونربطه في اليوم نفسه. نجمع الأزهار المتفتحة مع المغلقة، فتتغيّر الباقة على الطاولة يومًا بعد يوم.")
-        : bi("We look at every piece ourselves before it goes on the shelf. Take your time, and ask us about anything.", "نعاين كل قطعة بأنفسنا قبل أن نعرضها. خذ وقتك، واسألنا عن أي شيء."),
+        : bi("We choose what goes on the shelf with care. Take your time, and ask us about anything.", "نختار بعناية ما نضعه على الرف. خذ وقتك، واسألنا عن أي شيء."),
       align: "start",
       tint: false,
       image: photo(S ? "story-jug" : "story"),
@@ -194,7 +195,7 @@ export function hadiyaConfig(lang: Lang, o: { samples: boolean; storeName?: stri
     settings: { title: bi("Little gifts", "هدايا صغيرة"), body: bi("Dried stems in a jar, a plant under glass or a few macarons, for a day that needs something light.", "أغصان مجففة في مرطبان، أو نبتة تحت الزجاج، أو حبات ماكرون، ليوم يكفيه شيء خفيف."), align: "start", tint: false, image: photo("small-gifts"), imageSide: "end", button: bi("Shop the gifts", "تسوّق الهدايا"), link: cat(TYPES.gifts) },
   };
   /* one question and a button, on the pale band */
-  const ask: SectionConfig = { id: "ask", type: "text", visible: true, settings: { title: bi("Do you have a question? Write to us", "عندك سؤال؟ راسلنا الآن"), body: NONE, align: "center", tint: false, button: bi("Contact us", "اتصل بنا"), link: S ? hadiyaLink("contact") : "footer", styles: { body: { align: "center" } }, sizes: { title: 28 } } };
+  const ask: SectionConfig = { id: "ask", type: "text", visible: true, settings: { title: bi("Do you have a question? Write to us", "عندك سؤال؟ راسلنا الآن"), body: NONE, align: "center", tint: false, button: bi("Contact us", "اتصل بنا"), link: S ? hadiyaLink("contact") : "footer", styles: { body: { align: "center" } }, sizes: { title: 24 } } };
   const only = pick("only", bi("Only at our shop", "تجدها عندنا فقط"), bi("Arranged by us, piece by piece", "ننسّقها بأيدينا قطعة قطعة"), [-14, -15, -18, -16, -17, -7], 6, false, "slide");
   const reasons: SectionConfig = {
     id: "reasons",
@@ -237,7 +238,7 @@ export function hadiyaConfig(lang: Lang, o: { samples: boolean; storeName?: stri
     },
   };
 
-  c.sections = S ? [cover, line, types, fresh, loved, occasions, story, tabs, offer1, team, offer2, collection, only, why, reasons, questions, ask] : [cover, line, types, fresh, loved, occasions, story, tabs, why, reasons, ask];
+  c.sections = S ? [line, cover, types, fresh, loved, occasions, story, tabs, offer1, team, offer2, collection, only, why, reasons, questions, ask] : [line, cover, types, fresh, loved, occasions, story, tabs, why, reasons, ask];
   return c;
 }
 
