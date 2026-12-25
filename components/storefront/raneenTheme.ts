@@ -5,8 +5,8 @@ import { raneenLink } from "./raneenPages";
 import type { StoreProduct } from "./useStoreData";
 
 /* "Raneen" (رنين, a ringing): a phone accessories shop (cases, cables, a charger, earphones, speakers). A black header with a wide search bar and the menu under it, the
-   product types on white cards first, a cover with two smaller panels, then best sellers, a flash sale strip, collections in
-   tabs, wide pictures, new arrivals, colored panels, brands, reviews and the reasons to buy. Black and white, light grey
+   product types on white cards first, a cover with two smaller panels, then best sellers, a flash sale strip, the
+   collections beside a big picture, wide pictures, new arrivals, colored panels, brands, reviews and the reasons to buy. Black and white, light grey
    behind every product, round black buttons, white ones on pictures, red sale prices, and calm panels in clay, teal, olive,
    amber and blue.
    Its order and its look follow the kind of big gadget shop customers know (studied on 23 Dec 2026); the code, the words, the
@@ -221,27 +221,30 @@ export function raneenConfig(lang: Lang, o: { samples: boolean; storeName?: stri
     settings: { items: S ? [bi("Flash sale now on", "عرض سريع الآن"), bi("Up to 25% off", "خصم حتى 25%"), bi("While stock lasts", "حتى نفاد الكمية")] : [bi("Just in", "وصل الآن"), bi("Best sellers", "الأكثر مبيعًا"), bi("All products", "كل المنتجات")], background: AMBER, color: RANEEN_INK, motion: "still", size: 24 },
   };
 
-  /* with samples: one tab for each collection. On his store: his products with his categories as filters */
-  const tab = (key: string, label: Bi, productIds: number[]) => ({ key, label, source: "picked" as const, productIds });
-  const products: SectionConfig = {
-    id: "products",
-    type: "products",
+  /* the collections as big words, a few products of the open one under them and its big picture beside them. On his store: his
+     own categories, each with the photo of one of its products, until he puts pictures of his own */
+  const group = (f: string, t: Bi, text: Bi) => ({ ...tile(f, t, type(t)), text, button: bi("Shop collection", "تسوّق المجموعة") });
+  const collections: SectionConfig = {
+    id: "collections",
+    type: "tiles",
     visible: true,
     settings: {
-      title: S ? bi("Collections", "المجموعات") : bi("All products", "كل المنتجات"),
-      columns: 3,
-      phoneColumns: 2,
-      arrange: "rows",
-      showFilters: !S,
-      limit: 6,
-      ...(S
-        ? {
-            tabName: bi("Everything", "الكل"),
-            tabs: [tab("flowers", bi("Flowers", "ورود"), [-3, -4, -2]), tab("color", bi("Color and pattern", "ألوان ونقوش"), [-1, -5, -6, -7]), tab("glitter", bi("Glitter", "لمعة"), [-8, -9]), tab("power", bi("Charging", "الشحن"), [-12, -11, -10]), tab("sound", bi("Sound", "الصوت"), [-15, -14, -13])],
-          }
-        : {}),
+      auto: true,
+      title: bi("Collections", "المجموعات"),
+      columns: 4,
+      style: "showcase",
+      items: S
+        ? [
+            group("real-case-flowers-blue", TYPES.cases, bi("Flowers, paint and glitter, with a soft edge that is easy to hold.", "ورد وألوان ولمعة، بحافة مرنة يسهل الإمساك بها.")),
+            group("real-mini-yellow", TYPES.speakers, bi("Small enough for your keys, loud enough for the kitchen.", "صغيرة تعلّقها مع مفاتيحك، وصوتها يملأ المطبخ.")),
+            group("real-cable-gold-b", TYPES.cables, bi("Woven sleeves and metal ends, made to be bent every day.", "غلاف منسوج وأطراف معدنية، تتحمّل الثني كل يوم.")),
+          ]
+        : [],
     },
   };
+
+  /* every product, where "View all" and the menu lead */
+  const products: SectionConfig = { id: "products", type: "products", visible: true, settings: { title: bi("All products", "كل المنتجات"), columns: 5, phoneColumns: 2, arrange: "rows", showFilters: !S, limit: 10 } };
 
   const slides: SectionConfig = {
     id: "slides",
@@ -370,7 +373,7 @@ export function raneenConfig(lang: Lang, o: { samples: boolean; storeName?: stri
     settings: { layout: "banner", box: { height: 242 }, textPos: "bottom-center", shade: false, orbs: false, eyebrow: NONE, title: S ? bi("Sound week: 21% off Dandan Splash", "أسبوع الصوت: خصم 21% على دندن سبلاش") : bi("Find your next favorite", "اعثر على مفضّلتك القادمة"), subtitle: NONE, button: SHOP, link: S ? type(TYPES.speakers) : "products", backgrounds: [{ kind: "image", color: "", image: photo(S ? "real-promo" : "free-promo"), pos: at }], autoplay: false, seconds: 6, showCards: false, sizes: { title: 28, button: 15 }, colors: { button: RANEEN_INK } },
   };
 
-  c.sections = [types, hero, sides, perks, words, best, flash, products, slides, again, deals, ...(S ? [fresh] : []), story, ...(S ? [band] : []), promo, ...(S ? [match, brands] : []), reviews, chips, why, reasons, newsletter];
+  c.sections = [types, hero, sides, perks, words, best, flash, collections, slides, again, products, deals, ...(S ? [fresh] : []), story, ...(S ? [band] : []), promo, ...(S ? [match, brands] : []), reviews, chips, why, reasons, newsletter];
   return c;
 }
 

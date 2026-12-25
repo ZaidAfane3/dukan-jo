@@ -673,7 +673,7 @@ function Products({ s, ctx, id }: { s: Extract<SectionConfig, { type: "products"
       )}
 
       {items.length ? (
-        <div ref={grid}>
+        <div ref={grid} data-sf-list="">
           <Grid items={items} ctx={ctx} columns={s.columns} rail={railCtl} look={look} />
           {main && items.length < all.length && (
             <div data-sf-more="" className="mt-8 text-center">

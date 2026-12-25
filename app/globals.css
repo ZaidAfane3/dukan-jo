@@ -2691,7 +2691,7 @@ button[data-save-state="offline"] {
   [data-sf-fx~="khatwa"] section:has(> [data-sf-tabs]) > [data-sf-head] { display: contents; }
   [data-sf-fx~="khatwa"] section:has(> [data-sf-tabs]) > [data-sf-head] > h2 { grid-column: 1 / -1; margin-bottom: 26px; }
   [data-sf-fx~="khatwa"] section:has(> [data-sf-tabs]) > [data-sf-head] > div { grid-area: 2 / 2; width: calc(var(--sf-w) * 0.33); max-width: 480px; margin-bottom: 20px; }
-  :is([data-sf-fx~="khatwa"], [data-sf-fx~="majlis"]) section:has(> [data-sf-tabs]) > .grid.mx-auto { width: 100%; margin-inline: 0; }
+  :is([data-sf-fx~="khatwa"], [data-sf-fx~="majlis"]) section:has(> [data-sf-tabs]) > [data-sf-list] > .grid.mx-auto { width: 100%; margin-inline: 0; }
   [data-sf-fx~="khatwa"] section > [data-sf-tabs] { grid-area: 2 / 1; }
   [data-sf-fx~="khatwa"] [data-sf="feature"] section { background: color-mix(in srgb, var(--sf-text) 4%, var(--sf-bg)); }
   [data-sf-fx~="khatwa"] [data-sf="story"] section > .grid-cols-2 { padding-inline: 90px; gap: 56px; }
@@ -4311,9 +4311,9 @@ button[data-save-state="offline"] {
 /* Raneen (theme.fx raneen): a wide column, plain header icons and a long search, category cards with a round arrow, the two small
    panels beside the cover, promises with round icons, collections as big words beside their products, bordered boxes of
    categories and brands, and the sign-up card beside the footer's links */
-[data-sf-fx~="raneen"] { --sf-gut: max(0px, calc((var(--sf-w) - 1404px) / 2)) !important; }
-[data-sf-fx~="raneen"] main { max-width: 1404px !important; }
-[data-sf-fx~="raneen"] :is(header[data-spot="header"], [data-sf="footer"]) { padding-inline: max(0px, calc(50% - 702px)) !important; }
+[data-sf-fx~="raneen"] { --sf-gut: max(0px, calc((var(--sf-w) - 1700px) / 2)) !important; }
+[data-sf-fx~="raneen"] main { max-width: 1700px !important; }
+[data-sf-fx~="raneen"] :is(header[data-spot="header"], [data-sf="footer"]) { padding-inline: max(0px, calc(50% - 850px)) !important; }
 [data-sf-fx~="raneen"] header[data-spot="header"] :is(button, [data-account-button]).rounded-full { width: fit-content; min-width: 40px; padding: 0; justify-content: center; background: none; color: inherit !important; box-shadow: none; }
 [data-sf-fx~="raneen"] header[data-spot="header"] .rounded-full svg { width: 23px; height: 23px; }
 [data-sf-fx~="raneen"] [data-spot="announcement"] bdi.font-extrabold { display: inline-block; margin-inline-end: 6px; padding: 3px 9px; border-radius: 999px; background: var(--sf-sale); color: var(--sf-onsale); font-size: 11px; line-height: 1.4; }
@@ -4479,12 +4479,15 @@ button[data-save-state="offline"] {
 [data-sf-fx~="raneen"]:where(:not([data-sf-under~="720"])) [data-sf="flash"] section > div > span { font-size: 0.48em; }
 [data-sf-fx~="raneen"]:where(:not([data-sf-under~="720"])) [data-sf="flash"] section > div > span:nth-of-type(3) { font-size: 1em; }
 [data-sf-fx~="raneen"]:where(:not([data-sf-under~="720"])) [data-sf="flash"] section > div > [aria-hidden] { display: none; }
-/* collections: their names as big words at the start side, the products beside them */
+/* the collections beside their big picture: a small title over the big names */
+[data-sf-fx~="raneen"] [data-sf-showcase] [data-sf-head] h2:where(:not([data-sf-own~="title-size"], [data-sf-own~="title-size"] *)) { font-size: 16px !important; }
+/* a product grid he gives tabs: their names as big words at the start side, the products beside them */
 [data-sf-fx~="raneen"]:where(:not([data-sf-under~="720"])) [data-sf="products"] section:has(> [data-sf-tabs]) { display: grid; grid-template-columns: minmax(0, 0.72fr) minmax(0, 1fr); grid-template-rows: auto 1fr; column-gap: 40px; padding-inline: 82px 32px; }
 [data-sf-fx~="raneen"]:where(:not([data-sf-under~="720"])) [data-sf="products"] section:has(> [data-sf-tabs]) > * { grid-column: 1; }
-[data-sf-fx~="raneen"]:where(:not([data-sf-under~="720"])) [data-sf="products"] section:has(> [data-sf-tabs]) > .grid { grid-area: 1 / 2 / 3 / 3; gap: 24px 8px !important; --sf-cardgap: 8px; max-width: none; margin: 0; }
-[data-sf-fx~="raneen"]:where(:not([data-sf-under~="720"])) [data-sf="products"] section:has(> [data-sf-tabs]) > .grid:where(:not([data-sf-own~="columns"], [data-sf-own~="columns"] *)) { grid-template-columns: repeat(3, minmax(0, 1fr)) !important; }
-[data-sf-fx~="raneen"]:where([data-sf-under~="1024"]):where(:not([data-sf-under~="720"])) [data-sf="products"] section:has(> [data-sf-tabs]) > .grid:where(:not([data-sf-own~="columns"], [data-sf-own~="columns"] *)) { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; }
+[data-sf-fx~="raneen"]:where(:not([data-sf-under~="720"])) [data-sf="products"] section:has(> [data-sf-tabs]) > :is([data-sf-list], .grid) { grid-area: 1 / 2 / 3 / 3; min-width: 0; }
+[data-sf-fx~="raneen"]:where(:not([data-sf-under~="720"])) [data-sf="products"] section:has(> [data-sf-tabs]) > [data-sf-list] > .grid { gap: 24px 8px !important; --sf-cardgap: 8px; max-width: none; margin: 0; }
+[data-sf-fx~="raneen"]:where(:not([data-sf-under~="720"])) [data-sf="products"] section:has(> [data-sf-tabs]) > [data-sf-list] > .grid:where(:not([data-sf-own~="columns"], [data-sf-own~="columns"] *)) { grid-template-columns: repeat(3, minmax(0, 1fr)) !important; }
+[data-sf-fx~="raneen"]:where([data-sf-under~="1024"]):where(:not([data-sf-under~="720"])) [data-sf="products"] section:has(> [data-sf-tabs]) > [data-sf-list] > .grid:where(:not([data-sf-own~="columns"], [data-sf-own~="columns"] *)) { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; }
 [data-sf-fx~="raneen"]:where(:not([data-sf-under~="720"])) [data-sf="products"] section:has(> [data-sf-tabs]) [data-sf-head] h2 { padding-top: 48px; }
 [data-sf-fx~="raneen"]:where(:not([data-sf-under~="720"])) [data-sf="products"] section:has(> [data-sf-tabs]) [data-sf-head] h2:where(:not([data-sf-own~="title-size"], [data-sf-own~="title-size"] *)) { font-size: 16px !important; }
 [data-sf-fx~="raneen"]:where(:not([data-sf-under~="720"])) [data-sf="products"] [data-sf-tabs] { flex-direction: column; flex-wrap: nowrap; align-items: flex-start; align-self: start; gap: 14px; max-height: 620px; overflow-y: auto; }
