@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { useCatalog } from "./catalog";
 import { signedInAs } from "./demoSandbox";
+import { onServer } from "./merchantApi";
 import { pageTab } from "./pageStorage";
 import { usePrefs, usePrefsReady } from "./Prefs";
 import { findTheme, leaveUnboughtTheme, themeAddress } from "./themes";
@@ -51,7 +52,8 @@ export function ThemeAccessNotice() {
     if (!langRead) return;
     const before = readNote();
     if (before) setLeft(before);
-    const me = signedInAs() ?? "";
+    /* (nobody's while the made-up store shows behind the welcome guide: his own is looked at after it) */
+    const me = onServer() ? (signedInAs() ?? "") : "";
     if (ran === me) return;
     ran = me;
     void leaveUnboughtTheme(lang).then((id) => {

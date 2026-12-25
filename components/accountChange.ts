@@ -21,7 +21,7 @@ export const onTourWritten = (f: () => void) => void tourForgets.add(f);
 /** The tour was written again (tourStart.ts reseedDemo only) */
 export const tourWritten = () => tourForgets.forEach((f) => f());
 
-/** The account changed (demoSandbox.ts signInAs), or the store shown behind the welcome guide (tourStart.ts) */
+/** The account changed (demoSandbox.ts signInAs), or the store shown behind the welcome guide did (tourStart.ts, demoSandbox.ts) */
 export function accountChanged() {
   for (const f of [...forgets]) {
     try {
