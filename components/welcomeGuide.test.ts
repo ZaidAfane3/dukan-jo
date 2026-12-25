@@ -1,7 +1,7 @@
 /* The welcome guide (welcomeGuideState.ts): its nine steps and their words, moving through it, what is kept of it, and
    when it may open by itself (WelcomeGuideStart.tsx). */
 import { existsSync } from "node:fs";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 class FakeStorage {
   kept = new Map<string, string>();
@@ -41,11 +41,12 @@ vi.mock("./MerchantPopup", () => ({ popupSlot: page.slot, onPopupSlot: on, popup
 /* the server: its answer to the ask, and what it was sent. Down: no answer. */
 let server: { ask?: boolean; step?: number | null; status: number };
 const sent: unknown[] = [];
-vi.stubGlobal("fetch", async (_url: string, o?: { method?: string; body?: string }) => {
+const fetched = async (_url: string, o?: { method?: string; body?: string }) => {
   if (o?.method === "POST") sent.push(JSON.parse(o.body ?? "null"));
   if (!server.status) throw new Error("no connection");
   return new Response(JSON.stringify({ result: "ok", ...server }), { status: server.status });
-});
+};
+vi.stubGlobal("fetch", fetched);
 const settle = () => new Promise((r) => setTimeout(r, 5));
 
 /* (only now: demoSandbox.ts takes the storage above as it loads) */
@@ -57,6 +58,11 @@ const { GUIDE_PAGES, stepAt } = await import("./welcomeGuidePages");
 const { guideWords } = await import("./welcomeGuideWords");
 const guide = await import("./welcomeGuideState");
 const { waitToStart } = await import("./WelcomeGuideStart");
+const { accountHere, demoActive, guideStoreOn, signedInAs } = await import("./demoSandbox");
+const { onServer } = await import("./merchantApi");
+const { pageTab } = await import("./pageStorage");
+const { kindNow, reload: readAgain } = await import("./store/memory");
+const { startDemo } = await import("./tourStart");
 installAccounts();
 
 let n = 0;
@@ -112,7 +118,7 @@ describe("the nine steps", () => {
 
 describe("going through it", () => {
   it("next to the end: each step is told to the server, then it ended", async () => {
-    guide.openGuide(1);
+    guide.openGuide({ step: 1, first: false });
     for (let i = 2; i <= 9; i++) {
       guide.guideTo(i, push);
       /* its page opens */
@@ -130,7 +136,7 @@ describe("going through it", () => {
   });
 
   it("back, by its button or the browser's, shows the step of the page", () => {
-    guide.openGuide(1);
+    guide.openGuide({ step: 1, first: false });
     guide.guideTo(2, push);
     guide.guideTo(3, push);
     guide.guideTo(2, push);
@@ -140,7 +146,7 @@ describe("going through it", () => {
   });
 
   it("a reload goes on; any other page closes it for now, and it is not an end", async () => {
-    guide.openGuide(1);
+    guide.openGuide({ step: 1, first: false });
     guide.guideTo(4, push);
     reload("/wallet");
     expect(guide.guideNow()).toEqual({ step: 4, ask: false });
@@ -149,14 +155,16 @@ describe("going through it", () => {
     reload("/wallet");
     expect(guide.guideNow()).toBeNull();
     server.step = 4;
-    guide.openGuide((await guide.askGuide()) ?? 0);
+    const at = await guide.askGuide();
+    expect(at).toEqual({ step: 4, first: false });
+    if (at) guide.openGuide(at);
     expect(guide.guideNow()).toEqual({ step: 4, ask: true });
     guide.guideTo(4, push);
     expect(guide.guideNow()).toEqual({ step: 4, ask: false });
   });
 
   it.each([0, 503, 429])("a skip the server did not take (%s) stays skipped here, and is sent again until it does", async (status) => {
-    guide.openGuide(1);
+    guide.openGuide({ step: 1, first: false });
     server.status = status;
     guide.endGuide("skip");
     await settle();
@@ -174,7 +182,7 @@ describe("going through it", () => {
   });
 
   it("taken again from the account menu, it changes nothing that is kept", async () => {
-    guide.openGuide(1);
+    guide.openGuide({ step: 1, first: false });
     guide.endGuide("skip");
     await settle();
     sent.length = 0;
@@ -187,7 +195,7 @@ describe("going through it", () => {
   });
 
   it("nothing of it stays after a log out, or for another account", async () => {
-    guide.openGuide(1);
+    guide.openGuide({ step: 1, first: false });
     forgetAccount(me, { keepUnsent: false });
     expect(RUNNING()).toBeNull();
     guide.endGuide("skip");
@@ -195,6 +203,91 @@ describe("going through it", () => {
     expect(ENDED()).toBe("1");
     forgetOtherAccounts("other@x.com");
     expect(ENDED()).toBeNull();
+  });
+});
+
+describe.each([
+  ["a merchant just signed up or in", true],
+  ["someone not signed in", false],
+])("the made-up store behind it, the first time: %s", (_who, signedIn) => {
+  let email = "";
+  const products = async () => {
+    await readAgain(["products"]);
+    return kindNow("products")?.length ?? 0;
+  };
+  const start = async () => {
+    const stop = waitToStart();
+    await settle();
+    return stop;
+  };
+  beforeEach(() => {
+    email = signedIn ? me : "";
+    if (!signedIn) signInAs(null);
+    if (!signedIn) me = "";
+    local.kept.clear();
+    if (!email) vi.stubGlobal("document", { cookie: "bastah-guest=1" });
+    tab.setItem("seen-tickets", "his own");
+  });
+  afterEach(() => {
+    guide.closeGuide();
+    vi.unstubAllGlobals();
+    vi.stubGlobal("fetch", fetched);
+    signInAs(null);
+  });
+
+  /* (an end is kept for the whole page, and everyone not signed in is one name: theirs is the last) */
+  it.each<[string, () => void]>([
+    ["left for another page", () => guide.guideArrives("/support", "")],
+    ...(signedIn ? [["finished", () => guide.endGuide("done")] as [string, () => void]] : []),
+    ["skipped", () => guide.endGuide("skip")],
+  ])("its products show until the guide is %s, then his own store is back and he is still signed in", async (_how, close) => {
+    await start();
+    expect([demoActive(), guideStoreOn(), guide.guideNow()?.step, signedInAs()]).toEqual([true, true, 1, email || null]);
+    expect(await products()).toBeGreaterThan(3);
+    guide.guideTo(3, push);
+    expect(await products()).toBeGreaterThan(3);
+    expect(guide.guideJustClosed()).toBe(false);
+    close();
+    expect([guide.guideNow(), demoActive(), tab.getItem("bastah-demo"), tab.getItem("bastah-demo-data")]).toEqual([null, false, null, null]);
+    expect([pageTab.getItem("seen-tickets"), signedInAs(), onServer(), guide.guideJustClosed()]).toEqual(["his own", email || null, !!email, true]);
+    guide.guideArrives("/orders", "");
+    expect(guide.guideJustClosed()).toBe(false);
+    await settle();
+    if (email) expect(sent.slice(0, 2)).toEqual([{ step: 1 }, { step: 3 }]);
+    else expect(await products()).toBe(0);
+  });
+
+  it(`taken again from the account menu: ${signedIn ? "his own store" : "the made-up one again"}`, async () => {
+    await start();
+    guide.endGuide("skip");
+    guide.guideTo(1, push);
+    expect([guide.guideNow()?.step, demoActive()]).toEqual([1, !signedIn]);
+    guide.endGuide("skip");
+    expect(demoActive()).toBe(false);
+  });
+});
+
+describe("the made-up store is not behind it", () => {
+  it("when it is continued on a later visit", async () => {
+    server.step = 4;
+    waitToStart();
+    await settle();
+    expect([guide.guideNow(), demoActive()]).toEqual([{ step: 4, ask: true }, false]);
+    guide.guideTo(4, push);
+    expect([guide.guideNow()?.step, demoActive()]).toEqual([4, false]);
+  });
+
+  it("when it was left on its first step", async () => {
+    server.step = 1;
+    waitToStart();
+    await settle();
+    expect([guide.guideNow()?.step, demoActive()]).toEqual([1, false]);
+  });
+
+  it("and the tour at /demo is not touched by it", () => {
+    startDemo("ar");
+    guide.guideArrives("/orders", "");
+    expect([demoActive(), guideStoreOn(), guide.guideNow(), accountHere()]).toEqual([true, false, null, false]);
   });
 });
 

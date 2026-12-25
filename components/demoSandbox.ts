@@ -1,9 +1,9 @@
 import { useEffect, useState } from "react";
 import { accountChanged } from "./accountChange";
 import type { Lang } from "./content";
-import { demoActive, dropTour, keptTour, keysIn, takeTourStorage, tourNow, writeTour, type Tour } from "./pageStorage";
+import { demoActive, dropTour, guideStoreOn, keptTour, keysIn, takeTourStorage, tourNow, writeTour, type Tour } from "./pageStorage";
 
-export { demoActive };
+export { demoActive, guideStoreOn };
 
 /* Raise this whenever the demo's data changes (demoData.ts): a tab that holds an older copy then loads the new one by itself */
 export const DEMO_SEED_VERSION = 29;
@@ -129,12 +129,19 @@ export function installTour(fresh?: (lang: Lang) => Tour) {
   /* a tab opened before the demo's data changed still holds the old copy: the current one is written (in the language in use) */
   if (t?.v !== DEMO_SEED_VERSION) {
     if (!fresh) return;
-    let lang: Lang = "ar";
-    try { lang = localStorage.getItem("seen-lang") === "en" ? "en" : "ar"; } catch { /* storage blocked */ }
-    t = fresh(lang);
+    t = fresh(langKept());
     writeTour(t);
   }
   takeTourStorage(t);
+}
+
+/** The language in use, as the browser keeps it */
+export function langKept(): Lang {
+  try {
+    return localStorage.getItem("seen-lang") === "en" ? "en" : "ar";
+  } catch {
+    return "ar";
+  }
 }
 
 /* ---------------- the account signed in ----------------
@@ -143,9 +150,10 @@ const ACCOUNT = "bastah-account";
 let account: string | null = null;
 let accountRead = false;
 
-/** Called before any page reads its data, like the tour. In the tour nobody is signed in. */
+/** Called before any page reads its data, like the tour. In the tour nobody is signed in; with its store behind the
+    welcome guide he still is. */
 export function installAccounts() {
-  if (accountRead || typeof window === "undefined" || demoActive()) return;
+  if (accountRead || typeof window === "undefined" || (demoActive() && !guideStoreOn())) return;
   accountRead = true;
   try {
     account = localStorage.getItem(ACCOUNT);
@@ -170,6 +178,21 @@ export function signInAs(email: string | null, o: { renamed?: boolean } = {}) {
 
 /** The email of the account signed in, or null */
 export const signedInAs = () => account;
+
+/** Whether an account is signed in here, also while the welcome guide shows the made-up store: its session and its one
+    active tab go on. (onServer(), merchantApi.ts, is what the pages ask: false then, so they show and save nothing of his.) */
+export const accountHere = () => !!account && (!demoActive() || guideStoreOn());
+
+/** The welcome guide closed: the made-up store behind it (tourStart.ts startGuideStore) goes, and his own is back.
+    Gives whether it was there. */
+export function endGuideStore(): boolean {
+  if (!guideStoreOn()) return false;
+  dropTour();
+  takeTourStorage(null);
+  installAccounts();
+  accountChanged();
+  return true;
+}
 
 /** True while the platform tour runs. False on the first render, so the page matches what the server sent. */
 export function useDemo(): boolean {

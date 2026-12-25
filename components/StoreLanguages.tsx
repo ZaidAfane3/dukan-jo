@@ -83,7 +83,7 @@ export function useStoreLanguagesRow(lang: Lang, closeMenu: () => void): { row: 
       }}
     >
       <span>
-        <DkIcon name="store" size={20} />
+        <DkIcon name="translate" size={20} />
         {w.row}
       </span>
       <i aria-hidden dir="ltr" className={`flex h-5 w-9 shrink-0 items-center rounded-full p-0.5 transition ${on ? "justify-end bg-ink" : "justify-start bg-fg/20"}`}>

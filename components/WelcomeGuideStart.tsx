@@ -6,7 +6,8 @@ import { TWO_STEP_ASK, TWO_STEP_BACK } from "./accounts";
 import { heardAboutPending, onHeardAboutChange } from "./HeardAbout";
 import { onPopupSlot, popupSlot, popupSlotChanged, watchStarted } from "./MerchantPopup";
 import { loadGuideCard } from "./WelcomeGuide";
-import { askGuide, guideNow, guideWaiting, openGuide, sendGuideEnd, useGuide } from "./welcomeGuideState";
+import { changesDone } from "./store/memory";
+import { askGuide, guideJustClosed, guideNow, guideWaiting, openGuide, sendGuideEnd, useGuide } from "./welcomeGuideState";
 import { stepAt } from "./welcomeGuidePages";
 /* the card's look, here and not with its own code: while a style file is on its way no other page opens */
 import "./welcomeGuide.css";
@@ -37,13 +38,15 @@ export function waitToStart(): () => void {
     popupSlot.open = held = true;
     const asked = Date.now();
     const card = loadGuideCard().then(() => true, () => false);
-    void askGuide().then(async (step) => {
-      const ready = step !== null && (await card);
+    void askGuide().then(async (at) => {
+      const ready = at !== null && (await card);
+      /* the pages are about to show another store: a change of his on its way gets its answer before */
+      if (ready && at.first) await changesDone();
       if (over) return;
       const busy = watch.busy();
       stop();
       if (guideNow()) return;
-      if (ready && !busy && Date.now() - asked <= LATE) return openGuide(step);
+      if (ready && !busy && Date.now() - asked <= LATE) return openGuide(at);
       popupSlot.open = held = false;
       popupSlotChanged();
     });
@@ -71,7 +74,7 @@ export function WelcomeGuideStart() {
     if (stepAt(path, window.location.search) === 1) return waitToStart();
   }, [path]);
   useLayoutEffect(() => {
-    if (!on) return;
+    if (!on && !guideJustClosed()) return;
     popupSlot.open = true;
     return () => void (popupSlot.open = false);
   }, [on]);
