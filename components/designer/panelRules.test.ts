@@ -57,13 +57,14 @@ describe("a choice list offers what the theme gave the block", () => {
     const panels = ["panels", "elementForm", "sectionForms", "productForms", "coverForms"].map((f) => readFileSync(`components/designer/${f}.tsx`, "utf8")).join("\n");
     /* the names the lists of these settings offer (Seg options, by the setting they change) */
     const list = (set: string) => [...new Set(panels.split(/\r?\n/).filter((l) => l.includes("<Seg") && l.includes(set)).flatMap((l) => [...l.matchAll(/key: "([\w-]+)"/g)].map((m) => m[1])))];
-    const has: Record<string, string[]> = { "hero.textPos": list("set({ textPos })"), "tiles.style": [...list("set({ style })"), "accordion", "journal"], "tiles.nameLook": list("set({ nameLook })"), "text.imageSide": list("set({ imageSide })"), "text.width": list("set({ width })"), "slides.ratio": ["wide", "standard"], "ribbon.speed": list("set({ speed })") };
+    const has: Record<string, string[]> = { "hero.textPos": list("set({ textPos })"), "tiles.style": [...list("set({ style })"), "accordion", "journal", "showcase"], "tiles.nameLook": list("set({ nameLook })"), "text.imageSide": list("set({ imageSide })"), "text.width": list("set({ width })"), "slides.ratio": ["wide", "standard"], "ribbon.speed": list("set({ speed })") };
     const missing = new Set<string>();
     for (const t of themes) for (const s of t.build("en", { samples: false }).sections) for (const [k, v] of Object.entries(s.settings)) if (has[`${s.type}.${k}`] && v !== undefined && !has[`${s.type}.${k}`].includes(String(v))) missing.add(`${t.id} ${s.type}.${k} ${v}`);
     expect([...missing]).toEqual([]);
-    /* the two looks only a theme gives are offered while the block has one or came with it */
+    /* the looks only a theme gives are offered while the block has one or came with it */
     expect(themeSetting("ghosn", { id: "all", type: "tiles" }, "style")).toBe("accordion");
     expect(themeSetting("nada", { id: "sets", type: "tiles" }, "style")).toBe("journal");
+    expect(themeSetting("raneen", { id: "collections", type: "tiles" }, "style")).toBe("showcase");
   });
 });
 

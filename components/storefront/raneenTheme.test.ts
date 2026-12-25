@@ -53,6 +53,13 @@ describe("Raneen", () => {
       if (s.type === "faq") expect(s.settings.items.every((r) => !r.a.en && !r.a.ar)).toBe(true);
     }
   });
+  it("the collections follow his own categories, and a list of every product stays on the page", () => {
+    const c = raneenConfig("en", { samples: false });
+    const block = c.sections.find((s) => s.id === "collections");
+    expect(block?.type === "tiles" && [block.settings.style, block.settings.auto, block.settings.items]).toEqual(["showcase", true, []]);
+    const all = c.sections.find((s) => s.type === "products");
+    expect([all?.id, all?.type === "products" && (all.settings.source ?? "all")]).toEqual(["products", "all"]);
+  });
   it("never changes the default design", () => {
     const before = JSON.stringify(defaultConfig);
     raneenConfig("en", { samples: true }).sections.length = 0;

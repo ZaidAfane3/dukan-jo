@@ -22,7 +22,7 @@ import { bannerSurface, readsOn } from "../storefront/footerColors";
 import { popT, hiddenWords, tilePageGoneWords, tilePageUntitledWords, itemWords, limitWords, picturesFullNote, megaWords, listB } from "./panelWords";
 import { why, settingsSetter, ic, gripIcon, sizeIcon, popPastels, FromTheme, ThemeMark, IfChoices, Seg, FillPicker, StoreColorNow, PageLookNow, BlockNow, ColorChip, SubFontField, TitleLookFields, Stepper, roundBtnSm, StyleBar, ShopNow, hasWords, flagCls, openFlagged, Leads, Part, CharCount, cuttable, useAlive, Bad, PhotoPicker, themeSetting, cutFor, UsingTheme, PreviewProducts, DrawnFrame } from "./panelParts";
 import { ItemList, AddLimited, ItemCard, newKey, orderBtn, StackArrows, useDragRow, ChangePicture } from "./listParts";
-import { categoryTiles,picsCategory } from "../storefront/Banners";
+import { categoryTiles,picsCategory,SHOWCASE_BUTTON } from "../storefront/Banners";
 import { categoryItemOf } from "../storefront/categories";
 import { mayUseLook } from "../themes";
 
@@ -231,12 +231,14 @@ export function TilesForm({ lang, s, onChange, text }: { lang: Lang; s: TilesEl;
   const t = dc[lang].form;
   const lx = dc[lang].luxe;
   const items = s.settings.items ?? [];
-  /* the two looks a theme gives (no list offers them otherwise): there while the block has one, or came with it, so trying another look can be taken back */
+  /* the looks only a theme gives (no list offers them otherwise): there while the block has one, or came with it, so trying another look can be taken back */
   const usingTheme = useContext(UsingTheme);
   const cameAs = themeSetting(usingTheme, s, "style");
-  const ownLooks = (["accordion", "journal"] as const).filter((k) => s.settings.style === k || cameAs === k).map((k) => ({ key: k, label: k === "accordion" ? popT[lang].tilesAccordion : popT[lang].tilesJournal }));
-  /* both place their pictures themselves, and show them wide */
-  const placed = s.settings.style === "accordion" || s.settings.style === "journal";
+  const ownLooks = (["accordion", "journal", "showcase"] as const).filter((k) => s.settings.style === k || cameAs === k).map((k) => ({ key: k, label: { accordion: popT[lang].tilesAccordion, journal: popT[lang].tilesJournal, showcase: popT[lang].tilesShowcase }[k] }));
+  /* they place their pictures themselves: the first two show them wide, the showcase nearly square, like the circles */
+  const showcase = s.settings.style === "showcase";
+  const placed = s.settings.style === "accordion" || s.settings.style === "journal" || showcase;
+  const square = s.settings.style === "circles" || showcase;
   const [bad, setBad] = useState<PicNote>(null);
   /* a tile leading to a category or product the store no longer has is hidden from customers (Tiles in storefront/Banners.tsx) */
   const tileCats = useStoreCategories(lang);
@@ -282,7 +284,7 @@ export function TilesForm({ lang, s, onChange, text }: { lang: Lang; s: TilesEl;
     const row = now.settings.items?.length || !now.settings.auto || !ok.length ? undefined : categoryTiles(autoNow.current, now.settings.catPics).map((x) => {
       /* the category's name in both languages: the row itself had the visitor's */
       const c = categoryItemOf(x.label.en, tileList);
-      return { ...x, key: newKey(), ...(c ? { label: { en: c.en || c.ar, ar: c.ar || c.en } } : {}) };
+      return { ...x, key: newKey(), ...(c ? { label: { en: c.en || c.ar, ar: c.ar || c.en } } : {}), ...(now.settings.style === "showcase" ? { button: { ...SHOWCASE_BUTTON } } : {}) };
     });
     const cur = row ?? now.settings.items ?? [];
     const added = ok.map((image) => ({ key: newKey(), image, label: { en: "", ar: "" }, link: "" })).slice(0, Math.max(0, 10 - cur.length));
@@ -408,7 +410,7 @@ export function TilesForm({ lang, s, onChange, text }: { lang: Lang; s: TilesEl;
                   /* one place picks the shape: «شكل المعرض» / "Tile style" (designer notes: the cropper asked for a shape too, and
                      the style's own frame won); the cut fits the style's frame (editorial frames are wide: the whole picture), and in
                      the classic style the frame the theme draws */
-                  shapes={s.settings.style === "circles" ? ["square"] : s.settings.style === "editorial" || s.settings.style === "logos" || placed ? ["original"] : [cutFor(frame)]}
+                  shapes={square ? ["square"] : s.settings.style === "editorial" || s.settings.style === "logos" || placed ? ["original"] : [cutFor(frame)]}
                   out={1600}
                   type="image/jpeg"
                   onLive={(image) => edit(i, { image })}
@@ -452,14 +454,14 @@ export function TilesForm({ lang, s, onChange, text }: { lang: Lang; s: TilesEl;
               })}
               </Blocked>
               {/* «صورة كبيرة»: two columns and two rows, so big and small pictures mix */}
-              <Blocked when={s.settings.style === "circles" || s.settings.style === "logos"} why={why(lang, `لا يعمل مع «${s.settings.style === "logos" ? popT[lang].tilesLogos : popT[lang].tilesCircles}» (من «${lx.tilesStyle}»).`, `Doesn't work with “${s.settings.style === "logos" ? popT[lang].tilesLogos : popT[lang].tilesCircles}” (in “${lx.tilesStyle}”).`)}>
+              {!showcase && <Blocked when={s.settings.style === "circles" || s.settings.style === "logos"} why={why(lang, `لا يعمل مع «${s.settings.style === "logos" ? popT[lang].tilesLogos : popT[lang].tilesCircles}» (من «${lx.tilesStyle}»).`, `Doesn't work with “${s.settings.style === "logos" ? popT[lang].tilesLogos : popT[lang].tilesCircles}” (in “${lx.tilesStyle}”).`)}>
                 <Toggle on={!!x.big} onChange={(big) => edit(i, { big: big || undefined })} label={popT[lang].tileBig} />
-              </Blocked>
+              </Blocked>}
               {/* drag the picture to choose which part shows in its frame (the circle, or the tall card) */}
               {cropping?.key !== x.key && s.settings.style !== "logos" && (
                 <Field label={listB[lang].tilePic}>
                   <DrawnFrame id={s.id} image={x.image} at={i} usual={4 / 5}>{(frame) => (
-                    <PictureMover lang={lang} image={x.image} value={x.pos} onChange={(pos) => edit(i, { pos })} fill ratio={s.settings.style === "circles" ? "1 / 1" : s.settings.style === "editorial" || placed ? "4 / 3" : String(frame)} radius={s.settings.style === "circles" ? "999px" : "12px"} />
+                    <PictureMover lang={lang} image={x.image} value={x.pos} onChange={(pos) => edit(i, { pos })} fill ratio={square ? "1 / 1" : s.settings.style === "editorial" || placed ? "4 / 3" : String(frame)} radius={s.settings.style === "circles" ? "999px" : "12px"} />
                   )}</DrawnFrame>
                 </Field>
               )}
@@ -478,7 +480,7 @@ export function TilesForm({ lang, s, onChange, text }: { lang: Lang; s: TilesEl;
       <p className="flex items-start gap-1.5 text-xs text-muted">
         {sizeIcon}
         {/* the size that fits the shape he picked (designer notes: it said tall pictures work best even for circles) */}
-        <span><b className="font-semibold text-fg">{t.sizeLabel}:</b> {s.settings.style === "circles" ? (lang === "ar" ? "1000 × 1000 بكسل (مربعة)" : "1000 × 1000 px (square)") : s.settings.style === "editorial" || placed ? (lang === "ar" ? "1200 × 900 بكسل (عريضة، 4 إلى 3)" : "1200 × 900 px (wide, 4 to 3)") : s.settings.style === "logos" ? (lang === "ar" ? "شعار بخلفية شفافة (PNG أو SVG)" : "A logo on a clear background (PNG or SVG)") : t.tilesSpec}</span>
+        <span><b className="font-semibold text-fg">{t.sizeLabel}:</b> {square ? (lang === "ar" ? "1000 × 1000 بكسل (مربعة)" : "1000 × 1000 px (square)") : s.settings.style === "editorial" || placed ? (lang === "ar" ? "1200 × 900 بكسل (عريضة، 4 إلى 3)" : "1200 × 900 px (wide, 4 to 3)") : s.settings.style === "logos" ? (lang === "ar" ? "شعار بخلفية شفافة (PNG أو SVG)" : "A logo on a clear background (PNG or SVG)") : t.tilesSpec}</span>
       </p>
 
       <Part lang={lang} label={lx.tilesStyle}>
@@ -498,7 +500,7 @@ export function TilesForm({ lang, s, onChange, text }: { lang: Lang; s: TilesEl;
         </Part>
       </Blocked>
 
-      {/* the two looks that place their pictures themselves, a row that opens and a list of articles, have no number per row */}
+      {/* the looks that place their pictures themselves (a row that opens, a list of articles, the showcase) have no number per row */}
       <Blocked when={placed} why={why(lang, "هذا الشكل يرتّب الصور بطريقته، فليس له عدد في الصف.", "This look places its pictures in its own way, so it has no number per row.")}>
         <Part lang={lang} label={t.tilesPerRow}>
           <div className="flex gap-2">

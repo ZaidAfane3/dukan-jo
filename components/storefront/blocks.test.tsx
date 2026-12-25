@@ -61,11 +61,37 @@ describe("the designer draws a block with the same elements as the store", () =>
 });
 
 describe("a picture row shows every picture it holds", () => {
-  for (const style of ["accordion", "journal"] as const)
+  for (const style of ["accordion", "journal", "showcase"] as const)
     it(style, () => {
       const s = { id: "row", type: "tiles", visible: true, settings: { title: bi("", ""), columns: 4, style, items: Array.from({ length: 10 }, (_, i) => tile(i + 1)) } } as SectionConfig;
       for (const compact of [false, true]) expect(Array.from({ length: 10 }, (_, i) => draw(s, ctx("ar", { compact })).includes(`>صورة ${i + 1}<`))).not.toContain(false);
     });
+});
+
+describe("the collections beside a big picture", () => {
+  const block = (items: unknown[], auto = true) => ({ id: "collections", type: "tiles", visible: true, settings: { auto, title: bi("Collections", "المجموعات"), columns: 4, style: "showcase", items } }) as unknown as SectionConfig;
+  it.each(["ar", "en"] as const)("fill themselves with his categories, each with its products and a button (%s)", (lang) => {
+    for (const design of [false, true])
+      for (const compact of [false, true]) {
+        const html = draw(block([]), ctx(lang, { design, compact }));
+        for (const c of catList) expect(html).toContain(`>${c[lang]}<`);
+        expect(count(html, /role="tab"/g)).toBe(2);
+        expect(html).toContain(lang === "ar" ? "تسوّق المجموعة" : "Shop collection");
+        /* the open one's product, and only its own */
+        const pics = html.split("data-sf-showpics")[1].split("</p>")[0];
+        expect([pics.includes("/p1.jpg"), pics.includes("/p2.jpg")]).toEqual([true, compact ? pics.includes("/p2.jpg") : false]);
+      }
+  });
+  it("leaves out a button he did not write, on collections of his own", () => {
+    const html = draw(block([{ ...tile(1), link: "products" }, { ...tile(2), link: "products" }]), ctx("en"));
+    expect(html).not.toContain("Shop collection");
+    expect(html).toContain(">Pic 2<");
+  });
+  it("one category alone is no choice: customers see nothing", () => {
+    const c = ctx("en");
+    const one = { ...c, data: { ...c.data, categories: ["Shoes"], products: c.data.products.slice(0, 1) } } as Ctx;
+    expect(draw(block([]), one)).not.toContain("data-sf-showcase");
+  });
 });
 
 it("the one-at-a-time reviews have a button for each of twelve", () => {

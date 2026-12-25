@@ -62,6 +62,73 @@ export function BesidePhoto({ s, ctx, items, photo }: { s: Extract<SectionConfig
   );
 }
 
+/** The button of a collection in the showcase while he wrote none of his own (his categories shown by themselves) */
+export const SHOWCASE_BUTTON = { en: "Shop collection", ar: "تسوّق المجموعة" };
+
+/* the small pictures of the open collection: one of each of its products, then their other colors, four at most */
+function showcasePics(x: Tile, ctx: Ctx): { id: number; name: string; image: string }[] {
+  const cat = tileCategory(x, ctx);
+  if (cat === null) return [];
+  const mine = ctx.data.products.filter((p) => inCategory(p, cat, ctx.data.catList));
+  const all = [...mine.map((p) => ({ id: p.id, name: p.name, image: p.image })), ...mine.flatMap((p) => (p.colours ?? []).map((k) => ({ id: p.id, name: p.name, image: k.images?.[0] })))];
+  const seen = new Set<string>();
+  return all.filter((p): p is { id: number; name: string; image: string } => !!p.image && !seen.has(p.image) && !!seen.add(p.image)).slice(0, 4);
+}
+
+/** The collections as big words, one open: a few of its products, its text and its button under the words, and its big picture
+    beside them (under the words on a phone, so a press shows at once). */
+function ShowcaseTiles({ list, title, own, ctx }: { list: Tile[]; title: string; /* his own tiles, not his categories shown by themselves */ own: boolean; ctx: Ctx }) {
+  const imgLoad = useImgLoad();
+  const [open, setOpen] = useState(0);
+  const at = Math.min(open, list.length - 1);
+  const x = list[at];
+  const labels = [x.label?.en, x.label?.ar];
+  const line = inLang(x.text, ctx.lang).trim();
+  const button = x.link?.trim() ? inLang(x.button, ctx.lang).trim() || (own ? "" : SHOWCASE_BUTTON[ctx.lang]) : "";
+  const btn = "mt-6 inline-flex min-h-[48px] w-fit items-center bg-[var(--sf-primary)] px-8 text-[15px] font-bold text-[var(--sf-on)] transition hover:opacity-85";
+  const thumb = "block aspect-square w-[100px] min-w-0 overflow-hidden rounded-[6px] bg-sf-text/[0.08]";
+  const pics = showcasePics(x, ctx);
+  const size = ctx.compact ? (list.length > 5 ? 22 : 28) : list.length > 6 ? 26 : 40;
+  /* every picture is there from the start, so the next one is ready when it is pressed */
+  const photos = list.map((p, n) => (
+    /* eslint-disable-next-line @next/next/no-img-element */
+    <img key={n} data-sf-pic={n === at ? "" : undefined} {...imgLoad} {...pictureProps(p.image, PIC_SIZES.half)} alt="" loading="lazy" aria-hidden={n !== at} className={`absolute inset-0 h-full w-full object-cover transition-opacity duration-300 motion-reduce:transition-none ${n === at ? "" : "!opacity-0"}`} style={picFill(p.pos)} />
+  ));
+  const frame = "relative block aspect-[768/787] w-full overflow-hidden rounded-[var(--sf-r)] bg-sf-text/[0.06]";
+  const photo = x.link?.trim() && !ctx.design ? <a {...linkProps(x.link, ctx, labels)} data-sf-showphoto="" aria-label={inLang(x.label, ctx.lang)} className={frame}>{photos}</a> : <div data-sf-showphoto="" className={frame} onClick={designOpen(x.link, ctx)}>{photos}</div>;
+  return (
+    <section className={section(ctx.compact)}>
+      <div data-sf-showcase="" className={ctx.compact ? "" : "grid grid-cols-2 items-center gap-10 px-[min(50px,3%)]"}>
+        <div className="min-w-0">
+          {title && <Heading title={title} ctx={ctx} />}
+          <div role="tablist" aria-orientation="vertical" aria-label={title || undefined} className={`flex flex-col items-start ${ctx.compact ? "gap-1" : "gap-3"}`}>
+            {list.map((t, n) => (
+              <button key={n} type="button" role="tab" aria-selected={n === at} onClick={(e) => { e.stopPropagation(); setOpen(n); }} className={`min-h-[44px] max-w-full border-b-2 text-start font-bold leading-[1.2] transition-colors [overflow-wrap:anywhere] hover:!text-[var(--sf-text)] ${n === at ? "border-current" : "border-transparent"}`} style={{ fontFamily: "var(--sf-heading)", fontSize: ctx.compact ? size : `min(${size}px, calc(var(--sf-w) * ${size / 1100}))`, color: n === at ? "var(--sf-text)" : "color-mix(in srgb, var(--sf-text) 58%, var(--sf-bg))" }}>
+                <Say>{inLang(t.label, ctx.lang)}</Say>
+              </button>
+            ))}
+          </div>
+          {ctx.compact && <div className="mt-5">{photo}</div>}
+          <div role="tabpanel" aria-label={inLang(x.label, ctx.lang)}>
+            {pics.length > 0 && (
+              <div data-sf-showpics="" className={`flex gap-1 ${ctx.compact ? "mt-4" : "mt-6"}`}>
+                {pics.map((p) => {
+                  /* eslint-disable-next-line @next/next/no-img-element */
+                  const img = <img {...pictureProps(p.image, PIC_SIZES.small)} alt="" loading="lazy" className="h-full w-full object-cover" />;
+                  return ctx.design ? <span key={p.image} className={thumb}>{img}</span> : <a key={p.image} {...linkProps(`product:${p.id}`, ctx)} aria-label={p.name} className={`${thumb} transition hover:opacity-80`}>{img}</a>;
+                })}
+              </div>
+            )}
+            <p className="mt-6 max-w-[300px] text-[15px] leading-[1.6] text-sf-text/75 empty:hidden">{line ? <Say>{line}</Say> : tileCount(x, ctx)}</p>
+            {button && (ctx.design ? <span className={btn} style={{ borderRadius: "var(--sf-btn)" }} onClick={designOpen(x.link, ctx)}><Say>{button}</Say></span> : <a {...linkProps(x.link, ctx, labels)} data-sf-button="" className={btn} style={{ borderRadius: "var(--sf-btn)" }}><Say>{button}</Say></a>)}
+          </div>
+        </div>
+        {!ctx.compact && photo}
+      </div>
+    </section>
+  );
+}
+
 /** Pictures side by side, one open with its words and button, the others narrow with the name written upward; the one under
     the mouse (or pressed) opens. On a phone they lie one under the other. */
 function AccordionTiles({ list, title, ctx }: { list: Tile[]; title: string; ctx: Ctx }) {
@@ -164,11 +231,13 @@ export function categoryTiles(data: Pick<StoreData, "categories" | "products" | 
     leaves an empty one out (emptyForCustomers) both read them here. */
 export const tilesOf = (s: Extract<SectionConfig, { type: "tiles" }>["settings"], data: Pick<StoreData, "categories" | "products" | "catList">): Tile[] => (s.auto && !s.items?.length ? categoryTiles(data, s.catPics) : s.items ?? []);
 
+/* the category a tile leads to, if any (in the designer and a small preview a tile opens nothing, but it shows as on the live store) */
+const tileCategory = (x: Tile, ctx: Ctx) => linkCategory([x.label?.en, x.label?.ar], x.link, ctx.design || !ctx.openCategory ? { ...ctx, design: undefined, openCategory: () => {} } : ctx);
+
 /* how many products the category of a tile has (theme.fx tileCount); a tile that leads elsewhere, or an empty category, says nothing */
 function tileCount(x: Tile, ctx: Ctx): React.ReactNode {
   if (!ctx.config.theme.fx?.includes("tileCount")) return null;
-  /* (in the designer a tile opens nothing, but its count shows as on the live store) */
-  const cat = linkCategory([x.label?.en, x.label?.ar], x.link, ctx.design ? { ...ctx, design: undefined, openCategory: () => {} } : ctx);
+  const cat = tileCategory(x, ctx);
   const n = cat === null ? 0 : ctx.data.products.filter((p) => inCategory(p, cat)).length;
   if (!n) return null;
   const words = ctx.lang === "en" ? `${n} ${n === 1 ? "product" : "products"}` : n === 1 ? "منتج واحد" : n === 2 ? "منتجان" : `${n} ${n % 100 >= 3 && n % 100 <= 10 ? "منتجات" : "منتجًا"}`;
@@ -230,6 +299,7 @@ export function Tiles({ s, ctx }: { s: Extract<SectionConfig, { type: "tiles" }>
   }
   if (s.style === "accordion") return <AccordionTiles list={list} title={title} ctx={ctx} />;
   if (s.style === "journal") return <JournalTiles list={list} title={title} ctx={ctx} />;
+  if (s.style === "showcase") return <ShowcaseTiles list={list} title={title} own={!!s.items?.length} ctx={ctx} />;
   /* On a phone the row keeps 2 to 4 pictures (more columns on the computer, more on the phone) so each stays easy to tap */
   const want = s.columns || 4;
   const cols = Math.min(ctx.compact ? (want >= 8 ? 4 : want >= 5 ? 3 : 2) : want, list.length);
