@@ -142,3 +142,12 @@ export function liveProblem(r: Pick<ListingRow, "source" | "name" | "tagline" | 
   if (!r.design || typeof r.design !== "object") return "design";
   return null;
 }
+
+/** Every theme's id in its new order, after staff put the featured ones and the others in order (each list whole). Featured
+    themes always come first in the store, so each list only trades places among its own: a theme that stops being featured
+    goes back among the others where it was, not to the top. `rows`: the list as it is now, in its order. */
+export function orderWith(rows: Pick<ListingRow, "id" | "featured">[], featured: string[], others: string[]): string[] {
+  let f = 0;
+  let o = 0;
+  return rows.map((r) => (r.featured ? featured[f++] : others[o++]));
+}

@@ -97,6 +97,7 @@ const W: Record<string, [en: string, ar: string]> = {
   "theme.edit": ["Edited a theme", "عدّل ثيمًا"],
   "theme.design": ["Changed a theme's design", "عدّل تصميم ثيم"],
   "theme.status": ["Changed a theme's status", "غيّر حالة ثيم"],
+  "theme.order": ["Changed the order of the theme store", "غيّر ترتيب متجر الثيمات"],
   "theme.delete": ["Deleted a theme", "حذف ثيمًا"],
   "marketplace.developer_add": ["Added a developer", "أضاف مطورًا"],
   "marketplace.developer_change": ["Changed a developer", "عدّل مطورًا"],

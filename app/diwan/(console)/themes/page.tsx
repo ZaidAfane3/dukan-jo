@@ -5,9 +5,11 @@ import { ChangedMeanwhile } from "@/components/diwan/ChangedMeanwhile";
 import { movedMeanwhile, saveFail, saveFailWords } from "@/components/diwan/saveFail";
 import { useSaid, useSending } from "@/components/useSending";
 import { createPortal } from "react-dom";
+import { motion, Reorder } from "framer-motion";
 import { askConfirm } from "@/components/diwan/dialogs";
 import { Accent, Empty, area, Badge, Btn, SaveBtn, chip, field, Loaded, PageHead, send, useApi, useFmt, useT, type Tone } from "@/components/diwan/ui";
 import { useSaveState } from "@/components/saveState";
+import { OrderRow } from "@/components/dash/OrderRow";
 import { useAskUnsaved } from "@/components/diwan/useUnsaved";
 import { useLeaveGuard } from "@/components/leaveGuard";
 import { THEME_CHECKOUT_CHARGES } from "@/components/diwan/platformSettings";
@@ -20,7 +22,7 @@ import { visibleLength } from "@/components/safe";
 import { defaultConfig } from "@/components/storefront/config";
 import { designFrom } from "@/components/storefront/storage";
 import { defaultTheme, designTheme, madaTheme, themeAddress, themes, withListing, type ThemeInfo } from "@/components/themes";
-import { LISTING_LIMITS, listingProblem, listingProblemText, NEXT_STATUS, themeIdOk, type Bi, type ListingRow, type ThemeStatus } from "@/components/themeListing";
+import { LISTING_LIMITS, listingProblem, listingProblemText, NEXT_STATUS, orderWith, themeIdOk, type Bi, type ListingRow, type ThemeStatus } from "@/components/themeListing";
 
 /* The theme store, run by Bastah's staff. Every theme merchants can buy is listed here (components/themeListing.ts):
    - Bastah's code themes (Misk, Lamma): their look is in the code; here staff show or hide them, set the price, the order,
@@ -73,6 +75,7 @@ export default function ThemesPage() {
   const s = useApi<Data>("/api/diwan/themes");
   const [openId, setOpenId] = useState<string | null>(null);
   const [making, setMaking] = useState(false);
+  const [ordering, setOrdering] = useState(false);
   const [list, setList] = useListState(LIST);
   const filter = list.show as Filter;
   const setFilter = (x: Filter) => setList({ show: x });
@@ -88,7 +91,12 @@ export default function ThemesPage() {
             <Accent>{t("themes", "بسطة")}</Accent>
           </>
         }
-        actions={<Btn onClick={() => setMaking(true)}>+ {t("New theme", "ثيم جديد")}</Btn>}
+        actions={
+          <>
+            <Btn kind="ghost" disabled={!s.data} onClick={() => setOrdering(true)}>{t("Order themes", "ترتيب الثيمات")}</Btn>
+            <Btn onClick={() => setMaking(true)}>+ {t("New theme", "ثيم جديد")}</Btn>
+          </>
+        }
       />
       <Steps />
       <Loaded s={s} skeleton={<ThemesSkeleton />}>
@@ -130,6 +138,7 @@ export default function ThemesPage() {
               </section>}
               {open && <ThemePanel entry={open} nums={d.nums[open.row.id] ?? noNums} reload={s.reload} onClose={() => setOpenId(null)} />}
               {openFree && <FreePanel theme={openFree} nums={d.nums[openFree.id] ?? noNums} onClose={() => setOpenId(null)} />}
+              {ordering && <OrderThemes entries={all} rows={d.themes} reload={s.reload} onClose={() => setOrdering(false)} />}
               {making && (
                 <NewTheme
                   from={all.map((e) => e.theme)}
@@ -268,6 +277,112 @@ function Num({ label, value }: { label: string; value: React.ReactNode }) {
       <p className="text-lg font-bold tabular-nums">{value}</p>
       <p className="text-[11px] text-muted">{label}</p>
     </div>
+  );
+}
+
+/* ---------------- the order of the store ---------------- */
+
+/* Every theme in the order merchants see, dragged by its handle or moved by its arrows, and saved together. Featured themes
+   are always first in the store, so they are a list of their own. Hidden ones are here too, marked: their place is where
+   they come back. */
+function OrderThemes({ entries, rows, reload, onClose }: { entries: Entry[]; rows: ListingRow[]; reload: () => void; onClose: () => void }) {
+  const t = useT();
+  const f = useFmt();
+  const w = useWords();
+  /* the list as the window opened with it (or as it was read again): what is saved is checked against it */
+  const [base, setBase] = useState(rows);
+  const idsOf = (list: ListingRow[], featured: boolean) => list.filter((r) => r.featured === featured).map((r) => r.id);
+  const [featured, setFeatured] = useState(() => idsOf(rows, true));
+  const [others, setOthers] = useState(() => idsOf(rows, false));
+  const saving = useSaveState();
+  const [busy, setBusy] = useState(false);
+  /* nothing moves while it saves, nor while "Saved" shows before the window closes */
+  const still = busy || saving.state === "success";
+  const order = orderWith(base, featured, others);
+  const was = base.map((r) => r.id);
+  const dirty = order.join() !== was.join();
+  const [msg, setMsg] = useSaid([order.join()]);
+  const [changed, setChanged] = useState(false);
+  const leave = useLeaveGuard(dirty, busy);
+  const byId = new Map(entries.map((e) => [e.row.id, e]));
+  const fill = (list: ListingRow[]) => {
+    setBase(list);
+    setFeatured(idsOf(list, true));
+    setOthers(idsOf(list, false));
+    setChanged(false);
+  };
+
+  const save = async () => {
+    if (busy || !dirty) return;
+    setBusy(true);
+    setMsg("");
+    setChanged(false);
+    saving.start();
+    const r = await send("/api/diwan/themes", "PUT", { order, was });
+    setBusy(false);
+    saving.finish(r.ok);
+    if (r.ok) {
+      setBase([...base].sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id)));
+      reload();
+      saving.afterSaved(onClose);
+    } else if (r.status === 409) {
+      setChanged(true);
+      reload();
+    } else setMsg(saveFailWords(t, saveFail(r)));
+  };
+
+  const group = (ids: string[], set: (x: string[]) => void, from: number) => {
+    const move = (i: number, d: -1 | 1) => {
+      const next = [...ids];
+      [next[i], next[i + d]] = [next[i + d], next[i]];
+      set(next);
+    };
+    return (
+      <Reorder.Group axis="y" values={ids} onReorder={(x: string[]) => !still && set(x)} className="grid gap-0.5">
+        {ids.map((id, i) => {
+          const e = byId.get(id);
+          const name = e ? t(e.theme.name.en, e.theme.name.ar) : id;
+          return (
+            <OrderRow key={id} value={id} first={still || i === 0} last={still || i === ids.length - 1} onUp={() => move(i, -1)} onDown={() => move(i, 1)} words={{ drag: t(`Drag ${name}`, `اسحب ${name}`), up: t(`Move ${name} up`, `انقل ${name} للأعلى`), down: t(`Move ${name} down`, `انقل ${name} للأسفل`) }}>
+              <span className="w-7 shrink-0 text-center text-xs tabular-nums text-muted">{f.num(from + i + 1)}</span>
+              <b dir="auto" className="min-w-0 flex-1 truncate py-2.5 text-start text-sm font-semibold">{name}</b>
+              {e && e.row.status !== "live" && <Badge tone={statusTone[e.row.status]}>{w.status(e.row.status)}</Badge>}
+              {e && <span className="shrink-0 px-1 text-xs text-muted">{e.row.price > 0 ? f.jod(e.row.price) : t("Free", "مجاني")}</span>}
+            </OrderRow>
+          );
+        })}
+      </Reorder.Group>
+    );
+  };
+
+  return (
+    <Modal label={t("Order themes", "ترتيب الثيمات")} onClose={() => leave(onClose)} wide={false}>
+      <p className="border-b border-fg/10 px-5 py-3 text-sm text-muted">{t("Drag a theme by its handle, or use the arrows. Merchants see the theme store in this order.", "اسحب الثيم من مقبضه أو استخدم الأسهم. يرى التجار متجر الثيمات بهذا الترتيب.")}</p>
+      {/* layoutScroll: the rows are measured right while this box is scrolled */}
+      <motion.div layoutScroll className="min-h-0 flex-1 space-y-4 overflow-y-auto p-3">
+        {featured.length > 0 && (
+          <section>
+            <h4 className="mb-1 px-2 text-sm font-bold">★ {t("Featured: always first", "المميّزة: دائمًا أولًا")}</h4>
+            {group(featured, setFeatured, 0)}
+          </section>
+        )}
+        <section>
+          {featured.length > 0 && <h4 className="mb-1 px-2 text-sm font-bold">{t("The other themes", "بقية الثيمات")}</h4>}
+          {group(others, setOthers, featured.length)}
+        </section>
+      </motion.div>
+      <div className="flex flex-wrap items-center gap-3 border-t border-fg/10 px-5 py-3">
+        <SaveBtn type="button" state={saving.state} disabled={!dirty && saving.state === "idle"} onClick={save}>{t("Save", "حفظ")}</SaveBtn>
+        <Btn type="button" kind="ghost" disabled={busy} onClick={() => leave(onClose)}>{t("Cancel", "إلغاء")}</Btn>
+        {changed && (
+          <span role="alert" className="text-sm text-red-600">
+            {t("Not saved: another staff member changed the list meanwhile.", "لم يُحفظ: غيّر أحد أعضاء الفريق القائمة في هذه الأثناء.")}{" "}
+            <button type="button" disabled={rows.map((r) => r.id).join() === was.join()} onClick={() => fill(rows)} className="font-semibold underline disabled:opacity-50">{t("Load the new order", "تحميل الترتيب الجديد")}</button>
+          </span>
+        )}
+        {msg && <span role="alert" className="text-sm text-red-600">{msg}</span>}
+      </div>
+    </Modal>
   );
 }
 
