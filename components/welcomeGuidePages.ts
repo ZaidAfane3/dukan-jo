@@ -5,7 +5,7 @@ export const GUIDE_PAGES = [
   { key: "products", href: "/products" },
   { key: "wallet", href: "/wallet" },
   { key: "marketing", href: "/marketing/discounts" },
-  { key: "store", href: "/themes/mine" },
+  { key: "store", href: "/themes" },
   { key: "pages", href: "/pages" },
   { key: "reports", href: "/reports" },
   { key: "settings", href: "/settings" },
