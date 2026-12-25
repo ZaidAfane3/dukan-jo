@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { DashScrollbars } from "./DashScrollbars";
 import { DemoStrip } from "./DemoBoot";
-import { demoActive, useDemo } from "./demoSandbox";
+import { demoActive, guideStoreOn, useDemo } from "./demoSandbox";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -551,9 +551,9 @@ export function DashboardBar({
   const { lang } = usePrefs();
   const pathname = usePathname();
   const router = useRouter();
-  /* The platform tour does not show the delivery options page */
+  /* The platform tour does not show the delivery options page (its store behind the welcome guide does: the guide names it) */
   const [tour, setTour] = useState(false);
-  useEffect(() => setTour(demoActive()), []);
+  useEffect(() => setTour(demoActive() && !guideStoreOn()), []);
   const sb = content[lang].sidebar;
   const support = content[lang].support;
   const ar = lang === "ar";

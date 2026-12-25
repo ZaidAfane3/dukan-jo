@@ -1,11 +1,13 @@
 import { useSyncExternalStore } from "react";
-import { demoActive, signedInAs } from "./demoSandbox";
+import { demoActive, guideStoreOn, signedInAs } from "./demoSandbox";
 import { isGuest } from "./guest";
 import { merchantCall, onServer } from "./merchantApi";
+import { endGuideStore, startGuideStore } from "./tourStart";
 import { GUIDE_PAGES, stepAt, type GuideEnd } from "./welcomeGuidePages";
 
 /* THE WELCOME GUIDE («جولة تعريفية», owner, 24 Dec 2026): nine cards that show a new merchant his dashboard's pages, each
    with its page open behind it. Called "guide" in the code: "tour" is the made-up store at /demo, where it never shows.
+   Someone not signed in sees that made-up store behind the cards, until the guide closes (tourStart.ts startGuideStore).
    This file is its state and what is kept of it; it is on every page, so it is small and draws nothing:
    - WelcomeGuideStart.tsx (the dashboard's bar) opens it by itself, once;
    - WelcomeGuide.tsx (DemoBoot.tsx, which stays while pages change) loads the card, WelcomeGuideCard.tsx, with its words.
@@ -58,7 +60,7 @@ const write = (area: () => Storage, key: string, v: string | null) => {
 };
 
 /* whose guide it is: his email, "" for a guest (testing: this browser only), null for nobody (signed out, the demo) */
-const who = () => (onServer() ? signedInAs() : !demoActive() && isGuest() ? "" : null);
+const who = () => (onServer() ? signedInAs() : (!demoActive() || guideStoreOn()) && isGuest() ? "" : null);
 const ended = (name: string) => endedHere.has(name) || read(() => localStorage, ENDED + name) !== null;
 const running = () => (!!guide && !guide.ask) || read(() => sessionStorage, RUNNING + (who() ?? "")) === "1";
 
@@ -108,6 +110,7 @@ export async function askGuide(): Promise<number | null> {
 let told = "";
 function show(step: number) {
   const name = who();
+  if (name === "") startGuideStore();
   if (guide?.step !== step || guide.ask) set({ step, ask: false });
   write(() => sessionStorage, RUNNING + (name ?? ""), "1");
   /* never waited for: a step the server misses only makes "Continue" start earlier */
@@ -128,7 +131,7 @@ export function guideTo(step: number, push: (href: string) => void) {
 /** A page opened: its address decides the step, so the browser's Back goes a step back. Another page closes it for now
     (Home asks to continue). */
 export function guideArrives(path: string, search: string) {
-  if (!running()) return guide && set(null);
+  if (!running()) return (guide || guideStoreOn()) && closeGuide();
   const step = who() === null ? 0 : stepAt(path, search);
   if (step) show(step);
   else closeGuide();
@@ -136,6 +139,7 @@ export function guideArrives(path: string, search: string) {
 
 /** Closed for now: not an end */
 export function closeGuide() {
+  endGuideStore();
   set(null);
   write(() => sessionStorage, RUNNING + (who() ?? ""), null);
 }

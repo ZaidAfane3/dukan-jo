@@ -1,7 +1,7 @@
 /* The welcome guide (welcomeGuideState.ts): its nine steps and their words, moving through it, what is kept of it, and
    when it may open by itself (WelcomeGuideStart.tsx). */
 import { existsSync } from "node:fs";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 class FakeStorage {
   kept = new Map<string, string>();
@@ -41,11 +41,12 @@ vi.mock("./MerchantPopup", () => ({ popupSlot: page.slot, onPopupSlot: on, popup
 /* the server: its answer to the ask, and what it was sent. Down: no answer. */
 let server: { ask?: boolean; step?: number | null; status: number };
 const sent: unknown[] = [];
-vi.stubGlobal("fetch", async (_url: string, o?: { method?: string; body?: string }) => {
+const fetched = async (_url: string, o?: { method?: string; body?: string }) => {
   if (o?.method === "POST") sent.push(JSON.parse(o.body ?? "null"));
   if (!server.status) throw new Error("no connection");
   return new Response(JSON.stringify({ result: "ok", ...server }), { status: server.status });
-});
+};
+vi.stubGlobal("fetch", fetched);
 const settle = () => new Promise((r) => setTimeout(r, 5));
 
 /* (only now: demoSandbox.ts takes the storage above as it loads) */
@@ -57,6 +58,10 @@ const { GUIDE_PAGES, stepAt } = await import("./welcomeGuidePages");
 const { guideWords } = await import("./welcomeGuideWords");
 const guide = await import("./welcomeGuideState");
 const { waitToStart } = await import("./WelcomeGuideStart");
+const { demoActive, guideStoreOn } = await import("./demoSandbox");
+const { hereValue, setHereValues } = await import("./pageStorage");
+const { kindNow, reload: readAgain } = await import("./store/memory");
+const { startDemo } = await import("./tourStart");
 installAccounts();
 
 let n = 0;
@@ -195,6 +200,59 @@ describe("going through it", () => {
     expect(ENDED()).toBe("1");
     forgetOtherAccounts("other@x.com");
     expect(ENDED()).toBeNull();
+  });
+});
+
+describe("the made-up store behind it, for someone not signed in", () => {
+  const products = async () => {
+    await readAgain(["products"]);
+    return kindNow("products")?.length ?? 0;
+  };
+  beforeEach(() => {
+    signInAs(null);
+    me = "";
+    local.kept.clear();
+    vi.stubGlobal("document", { cookie: "bastah-guest=1" });
+    setHereValues({ "seen-goal": "77" });
+  });
+  afterEach(() => {
+    guide.closeGuide();
+    vi.unstubAllGlobals();
+    vi.stubGlobal("fetch", fetched);
+  });
+
+  it.each([
+    ["skipped", () => guide.endGuide("skip")],
+    ["finished", () => guide.endGuide("done")],
+    ["left for another page", () => guide.guideArrives("/support", "")],
+  ])("its products show while the guide is open, and his own store is back once it is %s", async (_how, close) => {
+    expect(await products()).toBe(0);
+    guide.openGuide(1);
+    expect([demoActive(), guideStoreOn(), guide.guideNow()?.step]).toEqual([true, true, 1]);
+    expect(await products()).toBeGreaterThan(3);
+    guide.guideTo(3, push);
+    expect(await products()).toBeGreaterThan(3);
+    close();
+    expect([guide.guideNow(), demoActive(), tab.getItem("bastah-demo"), tab.getItem("bastah-demo-data")]).toEqual([null, false, null, null]);
+    expect(hereValue("seen-goal")).toBe("77");
+    expect(await products()).toBe(0);
+  });
+
+  it("a reload in the middle goes on over it", () => {
+    guide.openGuide(1);
+    guide.guideTo(2, push);
+    guide.guideArrives("/orders", "");
+    expect([guide.guideNow()?.step, guideStoreOn()]).toEqual([2, true]);
+  });
+
+  it("the tour at /demo is not touched by it, and a signed-in merchant sees his own store", () => {
+    startDemo("ar");
+    guide.guideArrives("/orders", "");
+    expect([demoActive(), guideStoreOn(), guide.guideNow()]).toEqual([true, false, null]);
+    tab.kept.clear();
+    signInAs("own@x.com");
+    guide.openGuide(1);
+    expect([guide.guideNow()?.step, demoActive()]).toEqual([1, false]);
   });
 });
 

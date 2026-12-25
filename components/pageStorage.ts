@@ -15,28 +15,34 @@ type Texts = Record<string, string>;
 export type Tour = { values: Texts; local: Texts; tab: Texts; v: number; lang: Lang };
 
 const FLAG = "bastah-demo";
+/* FLAG's value: the tour itself (/demo), or its store shown behind the welcome guide only (tourStart.ts) */
+type TourMark = "1" | "guide";
 const TOUR = "bastah-demo-data";
 /* { values }: the store of a guest ("Continue without an account"), shared by the browser's tabs */
 const GUEST = "bastah-guest-store";
 
 /* ---------------- the tour ---------------- */
 
-/** Whether the tour runs in this tab */
-export function demoActive(): boolean {
+function markNow(): TourMark | null {
   try {
-    return typeof window !== "undefined" && sessionStorage.getItem(FLAG) === "1";
+    const m = typeof window === "undefined" ? null : sessionStorage.getItem(FLAG);
+    return m === "1" || m === "guide" ? m : null;
   } catch {
-    return false;
+    return null;
   }
 }
+/** Whether this tab's pages show the tour's made-up store */
+export const demoActive = (): boolean => markNow() !== null;
+/** ...and only behind the welcome guide: no tour bar, and it goes as the guide closes */
+export const guideStoreOn = (): boolean => markNow() === "guide";
 
 /* The tour's copy, once this page is the tour's (takeTourStorage). Never by the tab's mark alone: another store's own page,
    opened in the tab of the tour, keeps its visitor's basket in the browser itself. */
 let tour: Tour | null = null;
 /** The tour's copy, on a page of the tour */
 export const tourNow = (): Tour | null => tour;
-/** This page is the tour's (DemoBoot.tsx): from now on everything here is the tour's copy */
-export const takeTourStorage = (t: Tour): void => void (tour = t);
+/** This page is the tour's (DemoBoot.tsx): from now on everything here is the tour's copy. Null: no longer. */
+export const takeTourStorage = (t: Tour | null): void => void (tour = t);
 
 /** The tour's copy as this tab keeps it (null: none, or it can't be read) */
 export function keptTour(): Tour | null {
@@ -52,10 +58,10 @@ function putTour(t: Tour) {
   if (demoActive()) sessionStorage.setItem(TOUR, JSON.stringify(t));
   if (tour) tour = t;
 }
-/** Starts the tour in this tab, or writes its copy again */
-export function writeTour(t: Tour): void {
+/** Starts the tour in this tab, or writes its copy again (its mark stays then) */
+export function writeTour(t: Tour, mark: TourMark = markNow() ?? "1"): void {
   try {
-    sessionStorage.setItem(FLAG, "1");
+    sessionStorage.setItem(FLAG, mark);
     putTour(t);
   } catch {
     /* storage full or blocked: this page still shows it */
