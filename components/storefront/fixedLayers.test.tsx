@@ -31,10 +31,10 @@ describe("the store's root is never a size container", () => {
     /* 50cqi: the group of pictures in a one-colour card takes half of that card on a phone; the card around it is the
        container (the next check) */
     const inCard = "min(5.5rem, calc((50cqi + ";
-    for (const l of uses) if (!l.includes(inCard)) expect(l).toMatch(/177\.78cqh|56\.25cqw|const fitTitle/);
+    for (const l of uses) if (!l.includes(inCard)) expect(l).toMatch(/177\.78cqh|56\.25cqw|const fitTitle|const fitWord/);
     const code = file("./Banners.tsx");
     const card = code.slice(code.indexOf('if (b.variant === "card") {'), code.indexOf(inCard));
-    expect(card).toMatch(/<div key=\{n\} data-item=\{itemOf\(b\)\} className=\{`[^`]*\[container-type:inline-size\]/);
+    expect(card).toMatch(/<div key=\{n\} data-item=\{itemOf\(b\)\}(?: data-sf-own=\{[^}]*\})? className=\{`[^`]*\[container-type:inline-size\]/);
   });
 });
 

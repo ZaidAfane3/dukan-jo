@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { Fragment, useEffect, useState } from "react";
 import { FREE_DELIVERY_AMOUNT, type StorefrontConfig } from "./config";
 import { copy, icons, onColor } from "./parts";
 import { inLang, RETURN_WORDS, type Design } from "./sections";
@@ -12,6 +12,14 @@ import { returnsWords } from "../returnsPromise";
 import { jodText } from "../moneyText";
 import { type Network, resolveLink } from "./storeLinks";
 import { SpotHole, holeWords } from "./SpotHole";
+
+/* An email address in a narrow column: on one line where it fits, else the part after its @ goes to the next line whole, and only
+   a part too long for a line of its own is cut, after a dot first (it broke in the middle of a word) */
+export function Address({ text }: { text: string }) {
+  const at = text.indexOf("@") + 1;
+  const dots = (s: string) => (s.match(/[^.]+\.*|\.+/g) ?? []).map((part, i) => <Fragment key={i}>{i > 0 && <wbr />}{part}</Fragment>);
+  return <>{dots(text.slice(0, at))}<wbr /><span className="inline-block max-w-full">{dots(text.slice(at))}</span></>;
+}
 
 /* The "free delivery above ..." offer from the Marketing menu, worded for the customer's basket:
    the offer itself, how much is left to add, or that the order already gets it. */

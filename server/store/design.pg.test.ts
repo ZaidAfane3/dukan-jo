@@ -319,13 +319,13 @@ describe.skipIf(!ok)("the design, its draft, its pages and its themes on a local
 
     it("its looks leave a design, and a theme he keeps too", async () => {
       const s = await live();
-      const paid = design("paid", { sections: [{ id: "bn-1", type: "banners", visible: true, settings: { items: [{ variant: "card", image: "", title: { en: "a", ar: "a" }, text: { en: "", ar: "" }, button: { en: "", ar: "" }, link: "" }] } }] });
-      const variant = (c: Body) => c.sections[0].settings.items[0].variant;
+      const paid = design("paid", { sections: [{ id: "hero-1", type: "hero", visible: true, settings: { layout: "pop", title: { en: "a", ar: "a" }, subtitle: { en: "", ar: "" } } }] });
+      const layout = (c: Body) => c.sections[0].settings.layout;
       const r = await did(s, await publish(s, { config: paid }));
       expect(Object.keys(r.data.fixed)).toEqual(["sections"]);
-      expect(variant(await kept(s, "seen-storefront"))).toBe("photo");
+      expect(layout(await kept(s, "seen-storefront"))).toBe("banner");
       await did(s, { op: "add", kind: "themes", id: "mine-paid1234", name: "Paid", look: lookOf(paid) });
-      expect(variant((await kept(s, "seen-themes")).custom[0].look)).toBe("photo");
+      expect(layout((await kept(s, "seen-themes")).custom[0].look)).toBe("banner");
     });
   });
 

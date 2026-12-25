@@ -225,6 +225,15 @@ function PriceBadge({ price }: { price: number }) {
 
 function Modal({ label, onClose, children, wide = true }: { label: string; onClose: () => void; children: React.ReactNode; wide?: boolean }) {
   const t = useT();
+  const panel = useRef<HTMLDivElement>(null);
+  /* the keyboard goes into the window (unless a field of it took it already) and back to the button that opened it */
+  useEffect(() => {
+    const opener = document.activeElement instanceof HTMLElement && !panel.current?.contains(document.activeElement) ? document.activeElement : null;
+    if (opener || document.activeElement === document.body) panel.current?.focus({ preventScroll: true });
+    return () => {
+      if (opener?.isConnected) opener.focus({ preventScroll: true });
+    };
+  }, []);
   useEffect(() => {
     const key = (e: KeyboardEvent) => e.key === "Escape" && onClose();
     window.addEventListener("keydown", key);
@@ -237,8 +246,9 @@ function Modal({ label, onClose, children, wide = true }: { label: string; onClo
   }, [onClose]);
   /* on the page's root: the entrance animation around it would keep the dark behind it to the content only */
   return createPortal(
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-3 sm:p-6" onClick={onClose}>
-      <div role="dialog" aria-modal="true" aria-label={label} className={`flex max-h-full w-full flex-col overflow-hidden rounded-2xl bg-card shadow-2xl ring-1 ring-fg/10 ${wide ? "max-w-6xl" : "max-w-lg"}`} onClick={(e) => e.stopPropagation()}>
+    /* (no margin: the space between the page's blocks would leave a strip at the top uncovered) */
+    <div className="fixed inset-0 z-50 !m-0 flex items-center justify-center bg-black/50 p-3 sm:p-6" onClick={onClose}>
+      <div ref={panel} tabIndex={-1} role="dialog" aria-modal="true" aria-label={label} className={`flex max-h-full w-full flex-col overflow-hidden rounded-2xl bg-card shadow-2xl outline-none ring-1 ring-fg/10 ${wide ? "max-w-6xl" : "max-w-lg"}`} onClick={(e) => e.stopPropagation()}>
         <div className="flex items-center justify-between gap-3 border-b border-fg/10 px-5 py-3">
           <h3 className="truncate text-lg font-bold">{label}</h3>
           <button type="button" onClick={onClose} aria-label={t("Close", "إغلاق")} className="rounded-lg p-2 hover:bg-soft">
@@ -648,7 +658,8 @@ function NewTheme({ from, taken, onClose, onMade }: { from: ThemeInfo[]; taken: 
       design = j.template ? designFrom(j.template) : defaultConfig;
     } else if (start.startsWith("theme:")) {
       const src = [madaTheme, ...from].find((x) => x.id === start.slice(6));
-      if (src) design = src.build("en", { samples: true });
+      /* the theme as a merchant gets it, never with the reviews, products and pages made up for its preview */
+      if (src) design = src.build("en", { samples: false });
     }
     const body = { id: themeIdFor(name.en, taken), name, design };
     const r = await send("/api/diwan/themes", "POST", body);

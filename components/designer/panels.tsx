@@ -3,7 +3,7 @@
 import { Fragment, useContext, useEffect, useState } from "react";
 import { foldText } from "../foldText";
 import type { Lang } from "../content";
-import { drawnWhere, defaultConfig, fontFamily, newBanners, newChips, newCollection, newPerks, newContact, newFaq, newNewsletter, newVideo, newRibbon, newSlides, newTextSection, newTiles, type PatternKey, type ThemeFont, type SectionConfig, type SectionType, type StorefrontConfig } from "../storefront/config";
+import { drawnWhere, defaultConfig, fontFamily, newBanners, newChips, newCollection, newPerks, newContact, newFaq, newNewsletter, newVideo, newRibbon, newSlides, newTextSection, newTiles, type PatternKey, type ThemeFont, type SectionConfig, type SectionType, type StorefrontConfig, HeroBg } from "../storefront/config";
 import { icons as storeIcons, onColor } from "../storefront/parts";
 import { patterns } from "../storefront/patterns";
 import { FocusPicker } from "../FocusPicker";
@@ -19,13 +19,14 @@ import { emptyForCustomers, partUnseen, showOnWords } from "../storefront/sectio
 import { cardGround, dimOn, inkOn, legibleOn, readsOn } from "../storefront/footerColors";
 import { isDarkPageText, isLightPageBg } from "../storefront/lightPage";
 import { cartT, productPageT, categoryPageT, popT, limitWords } from "./panelWords";
-import { why, type Draft, type Update, type Focus, configSetter, ic, gripIcon, Seg, StoreColorNow, BlockNow, ColorChip, Stepper, roundBtnSm, menuBtn, roundBtn, ShopNow, usePartData, PartFocus, Part, SampleProducts, type SubKey, type FootBlock, subSpot, RowLink, SubShell, FontGrid, Bad } from "./panelParts";
+import { why, type Draft, type Update, type Focus, configSetter, ic, gripIcon, Seg, StoreColorNow, BlockNow, ColorChip, Stepper, roundBtnSm, menuBtn, roundBtn, ShopNow, usePartData, PartFocus, Part, SampleProducts, type SubKey, type FootBlock, subSpot, RowLink, SubShell, FontGrid, Bad, Cropping } from "./panelParts";
 import { LimitLine, newId } from "./listParts";
 import { PageBgChoice } from "./pageBackground";
 import { NameLogoForm } from "./identityForms";
 import { SidebarSettingsForm, SearchCartForm, NavigationForm, AnnouncementForm, HeaderLookForm } from "./headerForms";
 import { FooterForm } from "./footerForms";
 import { emptyRow, focusField, ElementForm } from "./elementForm";
+import { cameWith } from "../storefront/ownChoices";
 
 function Accordion({ title, info, open, onToggle, children }: { title: string; info: string; open: boolean; onToggle: () => void; children: React.ReactNode }) {
   return (
@@ -43,6 +44,10 @@ function Accordion({ title, info, open, onToggle, children }: { title: string; i
     </section>
   );
 }
+
+/** What Cancel puts back of a cover background a picture took the place of: all that the picture changed, its kind too (a
+    plain color became a picture) */
+export const bgBefore = ({ kind, color, image, pos }: HeroBg): NonNullable<Cropping["before"]> => ({ kind, color, image, pos });
 
 /** A block's name in the designer's lists: its kind, numbered when the page has more than one of that kind ("Promo banners 2") */
 function blockName(s: SectionConfig, all: SectionConfig[], lang: Lang): string {
@@ -295,7 +300,7 @@ export function PagesPanel({ lang, draft, update, editing, setEditing, focus, on
                 <div className="flex flex-wrap gap-1 border-t border-fg/10 px-2 py-1.5">
                   <button type="button" onClick={() => { setEditing(s.id); setMenuId(null); }} className={menuBtn}>{ic.edit}{t.actions.edit}</button>
                   <button type="button" onClick={() => { setSections((all) => all.map((x) => (x.id === s.id ? ({ ...x, visible: !x.visible } as SectionConfig) : x))); setMenuId(null); }} className={menuBtn}>{s.visible ? ic.eyeOff : ic.eye}{s.visible ? t.actions.hide : t.actions.show}</button>
-                  <button type="button" disabled={full} title={full ? limitWords[lang].blocks.full(SECTIONS_MAX) : undefined} onClick={() => { setSections((all) => { if (all.length >= SECTIONS_MAX) return all; const n = [...all]; n.splice(i + 1, 0, { ...(JSON.parse(JSON.stringify(s)) as SectionConfig), id: newId(s.type) }); return n; }); setMenuId(null); }} className={`${menuBtn} disabled:cursor-not-allowed disabled:opacity-45`}>{ic.copy}{t.actions.duplicate}</button>
+                  <button type="button" disabled={full} title={full ? limitWords[lang].blocks.full(SECTIONS_MAX) : undefined} onClick={() => { setSections((all) => { if (all.length >= SECTIONS_MAX) return all; const n = [...all]; n.splice(i + 1, 0, { ...(JSON.parse(JSON.stringify(s)) as SectionConfig), id: newId(s.type), like: s.like ?? s.id }); return n; }); setMenuId(null); }} className={`${menuBtn} disabled:cursor-not-allowed disabled:opacity-45`}>{ic.copy}{t.actions.duplicate}</button>
                   <button type="button" onClick={() => { setConfirm(s.id); setMenuId(null); }} className={`${menuBtn} hover:!text-rose-600`}>{ic.trash}{t.actions.delete}</button>
                   {/* «يظهر على»: the live store leaves the block out on the other screen size; the designer keeps it, marked */}
                   <div role="group" aria-label={showOnMenu[lang].label} className="flex w-full flex-wrap items-center gap-1 pt-1">
@@ -596,13 +601,14 @@ export function OptionsPanel({ lang, draft, update, attn, ask, openStorePage }: 
         {(["showName", "showShort", "showBrand", "showCategory", "showColours", "showPrice", "showOldPrice", "showBadge", "showStock", "showAdd", "hoverImage"] as const).map((k) => (
           <Toggle key={k} on={draft.config.cards[k] ?? k === "showColours"} onChange={(v) => update((d) => ({ ...d, config: { ...d.config, cards: { ...d.config.cards, [k]: v } } }))} label={t[k]} />
         ))}
+        {(draft.config.cards.showAdd ?? true) && th.fx?.includes("bareeq") && <p className="mt-1.5 text-xs text-muted">{lang === "ar" ? "في هذا الثيم يظهر زر الإضافة إلى السلة في صفحات التصنيفات والبحث، وليس في الصفحة الرئيسية." : "In this theme the Add to cart button shows on the category and search pages, not on the home page."}</p>}
       </div>
       <Part lang={lang} label={lx.cardInfo}>
         <Seg value={draft.config.cards.info ?? "stack"} onChange={(info) => update((d) => ({ ...d, config: { ...d.config, cards: { ...d.config.cards, info } } }))} cols={3} options={[{ key: "stack", label: lx.infoStack }, { key: "row", label: lx.infoRow }, { key: "center", label: popT[lang].infoCenter }]} />
       </Part>
       <Blocked when={!(draft.config.cards.showAdd ?? true)} why={why(lang, `يعمل فقط عند تشغيل «${t.showAdd}».`, `Works only when “${t.showAdd}” is on.`)}>
         <Part lang={lang} label={popT[lang].cardAdd}>
-          <Seg value={draft.config.cards.add ?? "wide"} onChange={(add) => update((d) => ({ ...d, config: { ...d.config, cards: { ...d.config.cards, add } } }))} options={[{ key: "wide", label: popT[lang].addWide }, { key: "plus", label: popT[lang].addPlus }]} />
+          <Seg value={draft.config.cards.add ?? "wide"} onChange={(add) => update((d) => ({ ...d, config: { ...d.config, cards: { ...d.config.cards, add } } }))} options={[{ key: "wide", label: popT[lang].addWide }, { key: "plus", label: popT[lang].addPlus }, { key: "hover", label: popT[lang].addHover }]} />
         </Part>
       </Blocked>
       <Part lang={lang} label={popT[lang].saleColor} hint={popT[lang].saleColorHint}>
@@ -700,9 +706,11 @@ export function OptionsPanel({ lang, draft, update, attn, ask, openStorePage }: 
       <Bad show={!readsOn(th.text, th.background)} text={popT[lang].lowContrastText} />
       </div>
       <Part lang={lang} label={t.font}>
-        <FontGrid lang={lang} value={th.font ?? "readex"} onChange={(k) => k && set({ font: k as ThemeFont })} text />
+        <FontGrid lang={lang} value={th.font ?? "readex"} onChange={(k) => k && set({ font: k as ThemeFont, /* titles in the same font as the page go with it (a theme names both) */ ...(th.headingFont && th.headingFont === (th.font ?? "readex") ? { headingFont: k } : {}) })} text />
       </Part>
       <Toggle on={!!th.hairlines} onChange={(hairlines) => set({ hairlines })} label={popT[lang].hairlines} />
+      <Toggle on={th.titleWeight === "regular"} onChange={(on) => set({ titleWeight: on ? "regular" : cameWith(th, "title-weight") === "medium" ? "medium" : "bold" })} label={buttonWords[lang].thinTitles} />
+      <Toggle on={!!th.reveal} onChange={(reveal) => set({ reveal })} label={buttonWords[lang].reveal} />
       <Part lang={lang} label={lx.spacing}>
         <Seg value={th.spacing ?? "normal"} onChange={(spacing) => set({ spacing })} options={[{ key: "normal", label: lx.spaceNormal }, { key: "airy", label: lx.spaceAiry }]} />
       </Part>
@@ -730,7 +738,8 @@ export function OptionsPanel({ lang, draft, update, attn, ask, openStorePage }: 
       {/* the buttons on the big picture and the banners: their shape and the color of the white ones (missing features #52) */}
       <Part lang={lang} label={buttonWords[lang].title}>
         <p className="mb-3 text-xs text-muted">{buttonWords[lang].hint}</p>
-        <Seg lang={lang} value={th.buttonShape ?? "auto"} cols={2} onChange={(k) => set({ buttonShape: k === "auto" ? undefined : k })} options={[{ key: "auto", label: buttonWords[lang].auto }, { key: "round", label: buttonWords[lang].round }, { key: "soft", label: buttonWords[lang].soft }, { key: "square", label: buttonWords[lang].square }]} />
+        <Seg lang={lang} value={th.buttonShape ?? "auto"} cols={2} onChange={(buttonShape) => set({ buttonShape })} options={[{ key: "auto", label: buttonWords[lang].auto }, { key: "round", label: buttonWords[lang].round }, { key: "soft", label: buttonWords[lang].soft }, { key: "slight", label: buttonWords[lang].slight }, { key: "square", label: buttonWords[lang].square }]} />
+        <Toggle on={th.buttonText === "spaced"} onChange={(on) => set({ buttonText: on ? "spaced" : "plain" })} label={buttonWords[lang].spaced} />
         <div className="mt-3">
           <ColorChip lang={lang} label={buttonWords[lang].color} value={th.buttonColor} auto="#ffffff" onChange={(buttonColor) => set({ buttonColor })} onReset={() => set({ buttonColor: undefined })} />
         </div>
@@ -774,9 +783,9 @@ export function OptionsPanel({ lang, draft, update, attn, ask, openStorePage }: 
 }
 
 /* the buttons on the big picture and the banners (theme.buttonShape, theme.buttonColor) */
-const buttonWords: Record<Lang, { title: string; hint: string; auto: string; round: string; soft: string; square: string; color: string }> = {
-  en: { title: "Buttons", hint: "The buttons on the big picture and the banners.", auto: "Like the corners", round: "Round", soft: "Slightly rounded", square: "Square", color: "Button color (white when not set)" },
-  ar: { title: "الأزرار", hint: "الأزرار على الصورة الكبيرة والبانرات.", auto: "مثل الزوايا", round: "دائرية", soft: "مستديرة قليلًا", square: "مربعة", color: "لون الأزرار (أبيض إن لم تختر)" },
+export const buttonWords: Record<Lang, { title: string; hint: string; auto: string; round: string; soft: string; slight: string; square: string; color: string; spaced: string; reveal: string; thinTitles: string; cartFull: string }> = {
+  en: { title: "Buttons", hint: "The buttons on the big picture and the banners.", auto: "Like the corners", round: "Round", soft: "Slightly rounded", slight: "Barely rounded", square: "Square", color: "Button color (white when not set)", spaced: "Thin, spaced capitals", reveal: "Titles and products fade in while scrolling", thinTitles: "Light titles (not bold)", cartFull: "Fill the whole screen" },
+  ar: { title: "الأزرار", hint: "الأزرار على الصورة الكبيرة والبانرات.", auto: "مثل الزوايا", round: "دائرية", soft: "مستديرة قليلًا", slight: "شبه مربعة", square: "مربعة", color: "لون الأزرار (أبيض إن لم تختر)", spaced: "كلمات الأزرار بخط رفيع", reveal: "ظهور العناوين والمنتجات بهدوء أثناء التمرير", thinTitles: "عناوين رفيعة (غير عريضة)", cartFull: "ملء الشاشة كاملة" },
 };
 /* the section titles' slanted words (theme.titleSlant) */
 const slantWords: Record<Lang, { label: string; none: string; last: string; all: string; hint: string }> = {

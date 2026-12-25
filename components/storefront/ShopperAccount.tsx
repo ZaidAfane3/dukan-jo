@@ -261,7 +261,7 @@ export function AccountButtonLook({ lang, className, style, word = false }: { la
   );
 }
 
-export function AccountButton({ lang, className, style, word = false, onOpen, onSignOut }: { lang: Lang; className: string; style?: CSSProperties; word?: boolean; onOpen: (tab: AccountTab) => void; /* signed out from the menu: the account's pages, if open, give way to the store */ onSignOut: () => void }) {
+export function AccountButton({ lang, className, style, ink, word = false, onOpen, onSignOut }: { lang: Lang; className: string; style?: CSSProperties; /* the page's words worked out for white: the menu is a white card, also under a dark or see-through header, whose words are white */ ink?: CSSProperties; word?: boolean; onOpen: (tab: AccountTab) => void; /* signed out from the menu: the account's pages, if open, give way to the store */ onSignOut: () => void }) {
   const w = ACCOUNT_WORDS[lang];
   const who = useShopper(true);
   const [open, setOpen] = useState(false);
@@ -346,7 +346,7 @@ export function AccountButton({ lang, className, style, word = false, onOpen, on
           aria-label={w.menu}
           onKeyDown={keys}
           className="absolute top-full z-50 mt-2 w-64 overflow-hidden bg-white py-2 text-[var(--sf-text)] shadow-[0_12px_32px_-8px_rgba(0,0,0,0.22),0_2px_6px_rgba(0,0,0,0.06)] ring-1 ring-black/[0.06]"
-          style={{ [side]: 0, borderRadius: "min(var(--sf-r2), 16px)" } as CSSProperties}
+          style={{ ...ink, [side]: 0, borderRadius: "min(var(--sf-r2), 16px)" } as CSSProperties}
         >
           {who.name && <p className="flex whitespace-pre px-4 pb-2 pt-1 text-xs font-semibold opacity-60">{hello(w.hello, who.name)}</p>}
           {MENU.map((m) => (

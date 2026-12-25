@@ -1,4 +1,4 @@
-import { lineNow } from "../safeOrder";
+import { cartQty, lineNow } from "../safeOrder";
 import type { StoreProduct } from "./useStoreData";
 
 /* The basket's entry of one product (StorefrontTheme's qty, the kept basket in visitorBasket.ts): its id, "id|size" for
@@ -51,6 +51,25 @@ export function withoutOrdered(basket: Record<string, number>, ordered: readonly
     }
   }
   return changed ? next : basket;
+}
+
+/** The basket with one line in another size or colour, in its place in the list: added to the line that already has them,
+    never more than the store has. The same object when nothing moves (none left of it). */
+type Pick = { size?: string; colour?: string };
+export function movedLine(basket: Record<string, number>, p: StoreProduct, from: Pick, to: Pick): Record<string, number> {
+  const keyOf = (x: Pick) => basketKey(p.id, x.size, p.colours?.length ? x.colour : undefined);
+  const was = keyOf(from);
+  const now = keyOf(to);
+  if (was === now || !basket[was]) return basket;
+  const n = cartQty(basket[was] + (basket[now] ?? 0), lineStock(p, to.size, to.colour));
+  if (n <= 0) return basket;
+  const next: Record<string, number> = {};
+  for (const [k, v] of Object.entries(basket)) {
+    if (k === now) next[now] = n;
+    else if (k !== was) next[k] = v;
+    else if (!(now in basket)) next[now] = n;
+  }
+  return next;
 }
 
 /** How many of a product (of one size, of one colour) the store has: the colour's own stock (of that size) for a product

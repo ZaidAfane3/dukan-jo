@@ -72,6 +72,8 @@ it("the open search stays where the links were", () => {
 it("the first page's script needs nothing from outside itself", () => {
   const r = row(768, six);
   vi.stubGlobal("MutationObserver", class { constructor(public go: () => void) {} observe() { this.go(); } disconnect() {} });
+  /* (this row stands for the store too: it has no side column to take away) */
+  Object.assign(r, { toggleAttribute() {} });
   vi.stubGlobal("window", { addEventListener() {} });
   vi.stubGlobal("document", { documentElement: {}, querySelectorAll: () => [r] });
   new Function(HEADER_FIT_SCRIPT)();

@@ -21,6 +21,7 @@ import { footerColors, hex, legibleOn, readsOn } from "../storefront/footerColor
 import { ACCOUNT_LIMITS } from "../safeAccount";
 import { popT } from "./panelWords";
 import { why, type Draft, type Update, type SetCfg, icon, Seg, TextColorNow, StoreColorNow, PageLookNow, ColorChip, Stepper, Part, CharCount, UploadBox, FontGrid, Bad } from "./panelParts";
+import { withMainColor } from "../storefront/mainColor";
 
 const tile = "grid h-11 w-11 place-items-center rounded-xl border transition";
 
@@ -63,7 +64,7 @@ function LogoChoice({ lang, draft, update }: { lang: Lang; draft: Draft; update:
           </button>
         ))}
       </div>
-      <UploadBox lang={lang} current={logo.kind === "image" ? logo.image : undefined} onImage={(image) => set({ kind: "image", image })} onRemove={() => set({ kind: "auto", image: "" })} had={{ kind: logo.kind, image: logo.image }} onBack={set} /* twice the widest it shows (a 4:1 logo at the biggest size, 120: 480 px), so it stays sharp on sharp screens */ size={960} shapes={["square", "wide", "original"]} spec={t.form.sizes.logo} words={t.form.ups.logo} />
+      <UploadBox lang={lang} current={logo.kind === "image" ? logo.image : undefined} onImage={(image) => set({ kind: "image", image })} onRemove={() => set({ kind: "auto", image: "" })} had={{ kind: logo.kind, image: logo.image }} onBack={set} /* twice the widest it shows (a 4:1 logo at the biggest size, 120: 480 px), so it stays sharp on sharp screens */ size={960} /* the whole logo first: a square cut of a wide one lost its letters */ shapes={["original", "square", "wide"]} spec={t.form.sizes.logo} words={t.form.ups.logo} />
     </div>
   );
 }
@@ -166,6 +167,11 @@ export function NameLogoForm({ lang, cfg, setCfg, draft, update }: { lang: Lang;
         </Part>
         <Stepper lang={lang} label={pt.logoSize} value={id.logoSize ?? 40} auto={id.logoSize === undefined} min={LOGO_SIZES[0]} max={LOGO_SIZES[1]} onChange={(logoSize) => setId({ logoSize })} onReset={() => setId({ logoSize: undefined })} />
       </Blocked>
+      <div data-attn="color">
+        <Part lang={lang} label={t.identity.color}>
+          <ColorPicker value={cfg.theme.primary || draft.identity.color} onChange={(color) => { setStore({ color }); if (cfg.theme.primary && HEXISH.test(color)) setCfg((c) => withMainColor(c, color)); }} label={t.identity.hex} bad={t.identity.hexBad} />
+        </Part>
+      </div>
       <NamePlace lang={lang} cfg={cfg} setCfg={setCfg} />
       {/* the name hidden in the header: its size there does nothing, and its font and color only reach the footer's name
           (when the footer shows it), so they go grey like the logo's settings or say so (designer notes) */}
@@ -214,11 +220,6 @@ export function NameLogoForm({ lang, cfg, setCfg, draft, update }: { lang: Lang;
       <Part lang={lang} label={t.identity.favicon} hint={t.identity.faviconHint}>
         <FaviconChoice lang={lang} draft={draft} update={update} />
       </Part>
-      <div data-attn="color">
-        <Part lang={lang} label={t.identity.color}>
-          <ColorPicker value={draft.identity.color} onChange={(color) => setStore({ color })} label={t.identity.hex} bad={t.identity.hexBad} />
-        </Part>
-      </div>
     </>
   );
 }

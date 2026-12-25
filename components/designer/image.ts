@@ -26,8 +26,30 @@ export function decode(file: Blob, svg: boolean): Promise<HTMLImageElement | nul
   });
 }
 
+/** Whether a drawn picture has parts that are not solid (more than a few stray dots at its edges) */
+function seeThrough(ctx: CanvasRenderingContext2D, w: number, h: number): boolean {
+  const d = ctx.getImageData(0, 0, w, h).data;
+  let n = 0;
+  for (let i = 3; i < d.length; i += 16) if (d[i] < 200) n++;
+  return n > (d.length / 16) * 0.005;
+}
+
+/** The same question for a picture already read, asked on a small copy of it */
+function hasClear(img: HTMLImageElement): boolean {
+  const c = document.createElement("canvas");
+  c.width = c.height = 96;
+  const ctx = c.getContext("2d");
+  if (!ctx) return false;
+  try {
+    ctx.drawImage(img, 0, 0, 96, 96);
+    return seeThrough(ctx, 96, 96);
+  } catch {
+    return false; /* a picture of another site can't be read */
+  }
+}
+
 /** Draws a picture no bigger than max on its longer side. PNG (and WebP) keep transparency; a JPEG gets a white background. */
-function redraw(img: HTMLImageElement, max: number, type: "image/png" | "image/jpeg" | "image/webp", quality?: number): string | null {
+function redraw(img: HTMLImageElement, max: number, type: "image/png" | "image/jpeg" | "image/webp", quality?: number, clear = false): string | null {
   /* An SVG without a size of its own is drawn as a square */
   const w0 = img.naturalWidth || max;
   const h0 = img.naturalHeight || max;
@@ -37,11 +59,13 @@ function redraw(img: HTMLImageElement, max: number, type: "image/png" | "image/j
   c.height = Math.max(1, Math.round(h0 * scale));
   const ctx = c.getContext("2d");
   if (!ctx) return null;
-  if (type === "image/jpeg") {
+  if (type === "image/jpeg" && !clear) {
     ctx.fillStyle = "#fff";
     ctx.fillRect(0, 0, c.width, c.height);
   }
   ctx.drawImage(img, 0, 0, c.width, c.height);
+  /* a picture with see-through parts (a cut-out product) keeps them: as a JPEG it got a white box around it */
+  if (clear && type === "image/jpeg") return seeThrough(ctx, c.width, c.height) ? c.toDataURL("image/webp", 0.86) : redraw(img, max, type, quality);
   const url = c.toDataURL(type, quality);
   return url.length > 30 ? url : null;
 }
@@ -87,7 +111,7 @@ async function pick(file: File | undefined, rule: ImageRule, max: number, type: 
     return url ? { url: url.replace(/^data:[^;]*;/, `data:image/${check.kind};`), w: check.w, h: check.h } : { problem: "broken" };
   }
   const img = await decode(file!, check.kind === "svg");
-  const url = img && redraw(img, max, type, quality);
+  const url = img && redraw(img, max, type, quality, check.kind === "png" || check.kind === "webp" || check.kind === "svg");
   /* a moving WebP over the limit for moving pictures is drawn as its first frame: said (pickedNote), not done quietly */
   return url ? { url, w: check.w, h: check.h, ...(check.stilled ? { still: true } : {}) } : { problem: "broken" };
 }
@@ -209,7 +233,9 @@ export async function cropPicture(src: string, ratio: number, c: Crop, out: numb
   cv.height = Math.max(1, H);
   const ctx = cv.getContext("2d");
   if (!ctx) return null;
-  if (type === "image/jpeg") {
+  /* a picture kept with its see-through parts (redraw) keeps them when it is cut too */
+  const clear = type === "image/jpeg" && !/^data:image\/jpe?g/i.test(src) && hasClear(img);
+  if (type === "image/jpeg" && !clear) {
     ctx.fillStyle = "#fff";
     ctx.fillRect(0, 0, cv.width, cv.height);
   }
@@ -219,6 +245,6 @@ export async function cropPicture(src: string, ratio: number, c: Crop, out: numb
   ctx.translate((b.left / 100) * cv.width + bw / 2, (b.top / 100) * cv.height + bh / 2);
   if (c.r) ctx.rotate((c.r * Math.PI) / 180);
   ctx.drawImage(img, -bw / 2, -bh / 2, bw, bh);
-  const url = cv.toDataURL(type, type === "image/jpeg" ? 0.85 : undefined);
+  const url = clear ? cv.toDataURL("image/webp", 0.88) : cv.toDataURL(type, type === "image/jpeg" ? 0.85 : undefined);
   return url.length > 30 ? url : null;
 }

@@ -53,9 +53,9 @@ export function readsOn(color: string | undefined, bg: string | undefined, min =
 }
 
 /** `color` where it reads on `bg`; otherwise `fallback` where that reads; otherwise the soft light or soft dark, whichever reads best */
-export function legibleOn(color: string, bg: string, fallback?: string): string {
-  if (readsOn(color, bg)) return color;
-  if (fallback && readsOn(fallback, bg)) return fallback;
+export function legibleOn(color: string, bg: string, fallback?: string, min = 3): string {
+  if (readsOn(color, bg, min)) return color;
+  if (fallback && readsOn(fallback, bg, min)) return fallback;
   const stops = stopsOf(bg);
   const worst = (c: string) => Math.min(...stops.map((s) => contrast(c, s)));
   return worst(SOFT_LIGHT) >= worst(SOFT_DARK) ? SOFT_LIGHT : SOFT_DARK;

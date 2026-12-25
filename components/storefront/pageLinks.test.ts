@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { designLinksTo, designWithCategoryRenames, withoutMegaMenu } from "./categoryLinks";
 import { defaultConfig, dropPageLinks, hideDeadPageLinks, newChip, newChips, relinkPages, type StorefrontConfig } from "./config";
 import { pageMissingIn, pageNotIn, pageOpensIn, pagesOpenIn, shownLangs, storeLinkLang } from "./pageLanguage";
 import { keptOldAddresses, pageAtParam, pageIdOfParam } from "../pageAddress";
@@ -207,5 +208,37 @@ describe("old page addresses", () => {
     ]) as { id: number; was?: string[] }[];
     expect(out[0].was).toEqual(["about"]);
     expect(out[1].was).toBeUndefined();
+  });
+});
+
+/* The button on the picture beside a row of products (collection.photoButton) is a button like the others */
+describe("the button on the picture beside products", () => {
+  const beside = (photoLink: string): StorefrontConfig => ({
+    ...defaultConfig,
+    sections: [
+      { id: "grid", type: "products", visible: true, settings: { ...(defaultConfig.sections.find((s) => s.type === "products")!.settings as object) } } as StorefrontConfig["sections"][number],
+      { id: "side", type: "collection", visible: true, settings: { title: bi("Picked"), productIds: [], count: 4, columns: 2, photo: "/a.jpg", photoTitle: bi("For him"), photoButton: bi("View all"), photoLink } },
+    ],
+  });
+  const side = (c: StorefrontConfig) => c.sections[1].settings as { photoLink?: string; photoButton?: { en: string; ar: string } };
+
+  it("goes away for customers when its page can't be opened, and stays when it can", () => {
+    expect(side(hideDeadPageLinks(beside("page:77"), () => false))).toMatchObject({ photoLink: "", photoButton: { en: "", ar: "" } });
+    const kept = beside("page:77");
+    expect(hideDeadPageLinks(kept, () => true)).toBe(kept);
+  });
+  it("is counted by its own words and loses its link when the page is deleted", () => {
+    const found: { en: string; ar: string }[] = [];
+    expect(side(dropPageLinks(beside("page:77"), 77, found))).toMatchObject({ photoLink: "", photoButton: bi("View all") });
+    expect(found).toEqual([bi("View all")]);
+  });
+  it("leads from a theme's sample page to the store's products", () => {
+    expect(side(relinkPages(beside("page:9264"), [])).photoLink).toBe("grid");
+  });
+  it("follows a renamed category, and is a plain link with Diwan's switch off", () => {
+    const r = new Map([["أحذية", "Shoes"]]);
+    expect(side(designWithCategoryRenames(beside("cat:أحذية"), r)).photoLink).toBe("cat:Shoes");
+    expect(side(withoutMegaMenu(beside("cat:أحذية"))).photoLink).toBe("grid");
+    expect(designLinksTo(beside("cat:أحذية"), (l) => l === "cat:أحذية", "en")).toEqual({ names: ["View all"], count: 1 });
   });
 });

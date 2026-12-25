@@ -11,8 +11,8 @@ import { defaultConfig, type StorefrontConfig } from "@/components/storefront/co
 import { loadConfig, loadTemplate, refreshTemplate, storeIsLive, TEMPLATE_EVENT } from "@/components/storefront/storage";
 import { defaultStoreName } from "@/components/setup";
 import { useCatalog } from "@/components/catalog";
-import { designNow, findTheme, loadThemeState, onHisStore, previewProducts } from "@/components/themes";
-import { sampleProducts, useStoreLists, type StoreProduct } from "@/components/storefront/useStoreData";
+import { designNow, findTheme, loadThemeState, previewProducts, savedThemeInfo } from "@/components/themes";
+import { sampleProducts, useStoreLists, type StoreData, type StoreProduct } from "@/components/storefront/useStoreData";
 import { refreshProofs } from "@/components/proofStatus";
 import { useKind } from "@/components/store/memory";
 import { KindFailed } from "@/components/store/words";
@@ -64,7 +64,7 @@ export function StorePreview({ preview = false, address }: { preview?: boolean; 
   const [demo, setDemo] = useState(false);
   /* /store?theme=mada: a ready theme's own made-up store, with its photos and products, to look at (nothing of his is shown or saved) */
   /* products: the theme's made-up ones; none: his own (a design he saved is shown on his own store) */
-  const [showcase, setShowcase] = useState<{ products?: StoreProduct[]; name?: string; color?: string } | null>(null);
+  const [showcase, setShowcase] = useState<{ products?: StoreProduct[]; pages?: StoreData["pages"]; name?: string; color?: string } | null>(null);
   /* His saved design is read in the browser, so show a placeholder until it is ready */
   const [ready, setReady] = useState(false);
   /* the store paused for maintenance (dashboard): visitors get the "back soon" page, with his message */
@@ -177,7 +177,7 @@ export function StorePreview({ preview = false, address }: { preview?: boolean; 
     const shown = findTheme(q.get("theme"));
     if (shown) {
       setConfig(shown.build(lang, { samples: true }));
-      setShowcase({ products: previewProducts(lang, shown), name: shown.demo?.name[lang] ?? shown.name[lang], color: shown.demo?.color ?? "" });
+      setShowcase({ products: previewProducts(lang, shown), pages: shown.opensPages ? shown.pages?.().map((p) => ({ id: p.id, title: p.title[lang], content: p.content[lang], rich: p.rich?.[lang], sections: p.sections ?? [] })) : undefined, name: shown.demo?.name[lang] ?? shown.name[lang], color: shown.demo?.color ?? "" });
       setReady(true);
       return;
     }
@@ -187,7 +187,7 @@ export function StorePreview({ preview = false, address }: { preview?: boolean; 
     if (!fromDesigner.current && !original && !starter && !known) return;
     const saved = loadThemeState().custom.find((c) => c.id === q.get("saved"));
     if (saved) {
-      setConfig(onHisStore(saved.look));
+      setConfig(savedThemeInfo(saved).build(lang, { samples: false }));
       setShowcase({});
       setReady(true);
       return;
@@ -250,7 +250,7 @@ export function StorePreview({ preview = false, address }: { preview?: boolean; 
   }
 
   return (
-    <div className="min-h-screen bg-white">
+    <div data-store-page="" className="min-h-screen bg-white">
       {title}
       {opened && <StoreOpenedGreeting />}
       {preview && !live && !framed && <PreviewBanner b={b} />}
@@ -266,7 +266,7 @@ export function StorePreview({ preview = false, address }: { preview?: boolean; 
             designer handed over is his, with samples while he has no product. */}
         <MadeUpStore.Provider value={!his || !!showcase?.products || (demo && !now)}>
           {showcase ? (
-            <StorefrontTheme addressed config={config} products={showcase.products} store={showcase.name ? { name: showcase.name, color: showcase.color } : undefined} />
+            <StorefrontTheme addressed config={config} products={showcase.products} samplePages={showcase.pages} store={showcase.name ? { name: showcase.name, color: showcase.color } : undefined} />
           ) : (
             /* his store in one language shows here as his customers see it (components/storeEnglish.ts) */
             <StorefrontTheme addressed config={config} owner={!demo} sample={demo} onlyLang={onlyLang ?? undefined} store={storeNow} />

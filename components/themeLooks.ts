@@ -4,7 +4,8 @@
    its visitors (server/publicStore.ts, asking the purchases it recorded), so a design saved around the designer can't
    put a paid look on a store that did not buy it.
 
-   Today only "lamma" has looks of its own: the "pop" hero, the "card" banners and the "pop" titles. Round category
+   Today only "lamma" has looks of its own: the "pop" hero, the "card" banners and the "pop" titles. The free "jawhar" is
+   drawn with a "card" banner too, so a store that may use Jawhar may use that one. Round category
    pictures belong to the free Mada design, so every store keeps them. The round-photo hero ("orbit"), the centered
    statement text and the ornament titles came with a jewelry theme removed on 2026-10-28: no theme offers them any more,
    but a design that already uses one keeps it; the designer no longer offers them. */
@@ -39,6 +40,7 @@ export function withLookOf(cur: Partial<StorefrontConfig>, base: Partial<Storefr
     is; a design with nothing to change comes back as the same object. */
 export function stripPaidLooks<T>(c: T, owns: (themeId: string) => boolean): T {
   if (!isObj(c) || owns("lamma")) return c;
+  const cards = owns("jawhar");
   let changed = false;
   /* one section with its paid look put back (the same for the home page's sections and the blocks of the product,
      category and search pages) */
@@ -48,7 +50,7 @@ export function stripPaidLooks<T>(c: T, owns: (themeId: string) => boolean): T {
       changed = true;
       return { ...s, settings: { ...s.settings, layout: "banner" } };
     }
-    if (s.type === "banners" && Array.isArray(s.settings.items) && s.settings.items.some((b: unknown) => isObj(b) && b.variant === "card")) {
+    if (!cards && s.type === "banners" && Array.isArray(s.settings.items) && s.settings.items.some((b: unknown) => isObj(b) && b.variant === "card")) {
       changed = true;
       return { ...s, settings: { ...s.settings, items: s.settings.items.map((b: unknown) => (isObj(b) && b.variant === "card" ? { ...b, variant: "photo" } : b)) } };
     }

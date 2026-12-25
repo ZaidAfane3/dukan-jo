@@ -12,7 +12,7 @@ import { bannerAuto, bannerButtonIdle } from "./autoLook";
 import { ImageCropper } from "../ImageCropper";
 import { RudeNote } from "../RudeNote";
 import { PicNoteLine } from "./PicNoteLine";
-import { matchCategory } from "../storefront/useStoreData";
+import { matchCategory, useStoreData } from "../storefront/useStoreData";
 import { categoryOfLink, productOfLink } from "../storefront/categoryLinks";
 import { Blocked, ColorPicker, Field, input, SecondsPicker, Toggle } from "./controls";
 import { dc } from "./copy";
@@ -20,8 +20,11 @@ import { LinkPicker, LinkTargets, NameOpensCategory, PictureMover, pageLinkState
 import { useTextLang } from "./translations";
 import { bannerSurface, readsOn } from "../storefront/footerColors";
 import { popT, hiddenWords, tilePageGoneWords, tilePageUntitledWords, itemWords, limitWords, picturesFullNote, megaWords, listB } from "./panelWords";
-import { why, settingsSetter, ic, gripIcon, sizeIcon, popPastels, FromTheme, ThemeMark, IfChoices, Seg, FillPicker, StoreColorNow, PageLookNow, BlockNow, ColorChip, SubFontField, TitleLookFields, Stepper, roundBtnSm, StyleBar, ShopNow, hasWords, flagCls, openFlagged, Leads, Part, CharCount, cuttable, useAlive, Bad, PhotoPicker } from "./panelParts";
-import { ItemList, AddLimited, ItemCard, newKey, orderBtn, StackArrows, useDragRow } from "./listParts";
+import { why, settingsSetter, ic, gripIcon, sizeIcon, popPastels, FromTheme, ThemeMark, IfChoices, Seg, FillPicker, StoreColorNow, PageLookNow, BlockNow, ColorChip, SubFontField, TitleLookFields, Stepper, roundBtnSm, StyleBar, ShopNow, hasWords, flagCls, openFlagged, Leads, Part, CharCount, cuttable, useAlive, Bad, PhotoPicker, themeSetting, cutFor, UsingTheme, PreviewProducts, DrawnFrame } from "./panelParts";
+import { ItemList, AddLimited, ItemCard, newKey, orderBtn, StackArrows, useDragRow, ChangePicture } from "./listParts";
+import { categoryTiles,picsCategory } from "../storefront/Banners";
+import { categoryItemOf } from "../storefront/categories";
+import { mayUseLook } from "../themes";
 
 /* ------------------------------------------------------------------ */
 /*  Animated pictures: his pictures and GIFs                           */
@@ -44,7 +47,7 @@ export function SlidesForm({ lang, s, onChange }: { lang: Lang; s: SlidesEl; onC
   };
   /* the pictures just added (several can be picked at once) are cropped one after another, each in its own card; the
      slider shows each cut as he moves it. By the picture's own name, so moving it keeps its card on it. */
-  const [queue, setQueue] = useState<{ key: string; src: string }[]>([]);
+  const [queue, setQueue] = useState<{ key: string; src: string; before?: Pick<Tile, "image" | "pos"> }[]>([]);
   const cropping = queue[0];
   /* the section as it is now: pictures are read for a moment, and what he changed meanwhile (or another picture added)
      must not be undone by the list as it was when he picked them */
@@ -68,6 +71,19 @@ export function SlidesForm({ lang, s, onChange }: { lang: Lang; s: SlidesEl; onC
     latest.current = next;
     onChange(next);
     setQueue((q) => [...q, ...added.filter((x) => cuttable(x.image)).map((x) => ({ key: x.key, src: x.image }))]);
+  };
+  /* another picture in the place of one: the card keeps its link and words */
+  const change = async (key: string, f: File) => {
+    const r = await readPicture(f, lang);
+    setBad(r.note ?? null);
+    const now = latest.current;
+    const old = (now.settings.slides ?? []).find((x, i) => (x.key ?? String(i)) === key);
+    if (!r.url || !old) return;
+    const image = r.url, own = old.key ?? newKey();
+    const next = { ...now, settings: { ...now.settings, slides: (now.settings.slides ?? []).map((x) => (x === old ? { ...x, key: own, image, pos: undefined } : x)) } };
+    latest.current = next;
+    onChange(next);
+    if (cuttable(image)) setQueue((q) => [...q.filter((c) => c.key !== own), { key: own, src: image, before: { image: old.image, pos: old.pos } }]);
   };
   /* a picture has no words of its own: it is named by where it leads (a part of the page, a page, a web address) */
   const sections = useContext(LinkTargets);
@@ -111,6 +127,8 @@ export function SlidesForm({ lang, s, onChange }: { lang: Lang; s: SlidesEl; onC
                   onLive={(image) => edit(i, { image })}
                   onCancel={() => {
                     setQueue((q) => q.slice(1));
+                    /* a picture that took another's place gives it back; one just added goes */
+                    if (cropping.before) return edit(i, cropping.before);
                     set({ slides: slides.filter((_, j) => j !== i) });
                   }}
                   onDone={(image) => {
@@ -119,6 +137,7 @@ export function SlidesForm({ lang, s, onChange }: { lang: Lang; s: SlidesEl; onC
                   }}
                 />
               )}
+              {cropping?.key !== x.key && <ChangePicture lang={lang} image={x.image} wide onFile={(f) => void change(x.key ?? String(i), f)} />}
               {slides.length > 1 && (
                 <Field label={itemWords[lang].order}>
                   <div className="flex gap-2">
@@ -149,7 +168,7 @@ export function SlidesForm({ lang, s, onChange }: { lang: Lang; s: SlidesEl; onC
               </Part>
               {cropping?.key !== x.key && (
                 <Field label={itemWords[lang].place}>
-                  <PictureMover lang={lang} image={x.image} value={x.pos} onChange={(pos) => edit(i, { pos })} fill ratio={s.settings.ratio === "standard" ? "2 / 1" : "3 / 1"} radius="10px" />
+                  <DrawnFrame id={s.id} image={x.image} at={i} usual={s.settings.ratio === "standard" ? 2 : 3}>{(frame) => <PictureMover lang={lang} image={x.image} value={x.pos} onChange={(pos) => edit(i, { pos })} fill ratio={String(frame)} radius="10px" />}</DrawnFrame>
                 </Field>
               )}
             </ItemCard>
@@ -195,10 +214,29 @@ export function SlidesForm({ lang, s, onChange }: { lang: Lang; s: SlidesEl; onC
 type TilesEl = Extract<SectionConfig, { type: "tiles" }>;
 type BannersEl = Extract<SectionConfig, { type: "banners" }>;
 
+/** A picture added to the row of the categories (settings.auto) made its categories tiles of their own (`row`); with that
+    picture taken back and nothing else changed, the row is empty again, so it goes on following the categories. */
+export const tilesWithout = (items: Tile[], i: number, row?: Tile[]): Tile[] => {
+  const rest = items.filter((_, j) => j !== i);
+  return row && JSON.stringify(rest) === JSON.stringify(row) ? [] : rest;
+};
+
+/* the row of pictures that follows his categories by itself */
+const autoRowWords = {
+  en: { hint: "This row shows your categories by itself, each with a photo of one of its products. A new category appears here on its own. You can change any picture.", back: "Use the product's photo again", lost: (n: string) => `Your picture for “${n}”, a category your store no longer has`, use: "Use it for a category", choose: "Choose a category", drop: "Remove this picture" },
+  ar: { hint: "يعرض هذا الصف أقسامك تلقائيًا، ومع كل قسم صورة من أحد منتجاته. ويظهر القسم الجديد هنا وحده. ويمكنك تغيير أي صورة.", back: "ارجع إلى صورة المنتج", lost: (n: string) => `صورتك لقسم «${n}»، ولم يعد في متجرك`, use: "استخدمها لقسم آخر", choose: "اختر القسم", drop: "احذف هذه الصورة" },
+};
+
 export function TilesForm({ lang, s, onChange, text }: { lang: Lang; s: TilesEl; onChange: (s: SectionConfig) => void; text: (v: { en: string; ar: string }, set: (b: { en: string; ar: string }) => void, label: string, area?: boolean, field?: string, more?: React.ReactNode) => React.ReactNode }) {
   const t = dc[lang].form;
   const lx = dc[lang].luxe;
   const items = s.settings.items ?? [];
+  /* the two looks a theme gives (no list offers them otherwise): there while the block has one, or came with it, so trying another look can be taken back */
+  const usingTheme = useContext(UsingTheme);
+  const cameAs = themeSetting(usingTheme, s, "style");
+  const ownLooks = (["accordion", "journal"] as const).filter((k) => s.settings.style === k || cameAs === k).map((k) => ({ key: k, label: k === "accordion" ? popT[lang].tilesAccordion : popT[lang].tilesJournal }));
+  /* both place their pictures themselves, and show them wide */
+  const placed = s.settings.style === "accordion" || s.settings.style === "journal";
   const [bad, setBad] = useState<PicNote>(null);
   /* a tile leading to a category or product the store no longer has is hidden from customers (Tiles in storefront/Banners.tsx) */
   const tileCats = useStoreCategories(lang);
@@ -222,8 +260,9 @@ export function TilesForm({ lang, s, onChange, text }: { lang: Lang; s: TilesEl;
     set({ items: n });
   };
   /* the pictures just added are cropped one after another, each in its own card; the tiles show each cut as he moves it */
-  const [queue, setQueue] = useState<{ key: string; src: string }[]>([]);
+  const [queue, setQueue] = useState<{ key: string; src: string; before?: Pick<Tile, "image" | "pos">; /* the row of the categories it was added to (tilesWithout) */ row?: Tile[] }[]>([]);
   const cropping = queue[0];
+  const autoNow = useRef<Parameters<typeof categoryTiles>[0]>({ categories: [], products: [], catList: [] });
   /* the section as it is now (see SlidesForm): what he changed while the pictures were read stays */
   const latest = useRef(s);
   latest.current = s;
@@ -239,20 +278,97 @@ export function TilesForm({ lang, s, onChange, text }: { lang: Lang; s: TilesEl;
     if (!alive.current) return;
     const ok = read.map((r) => r.url).filter((u): u is string => !!u);
     const now = latest.current;
-    const cur = now.settings.items ?? [];
+    /* a picture added to the row of his categories comes after them: they stay, as tiles of his own */
+    const row = now.settings.items?.length || !now.settings.auto || !ok.length ? undefined : categoryTiles(autoNow.current, now.settings.catPics).map((x) => {
+      /* the category's name in both languages: the row itself had the visitor's */
+      const c = categoryItemOf(x.label.en, tileList);
+      return { ...x, key: newKey(), ...(c ? { label: { en: c.en || c.ar, ar: c.ar || c.en } } : {}) };
+    });
+    const cur = row ?? now.settings.items ?? [];
     const added = ok.map((image) => ({ key: newKey(), image, label: { en: "", ar: "" }, link: "" })).slice(0, Math.max(0, 10 - cur.length));
     /* the first refusal, else that some did not fit, else the first warning: never dropped without a word */
     setBad(read.find((r) => r.note?.tone === "error")?.note ?? (all.length > fits.length || ok.length > added.length ? picturesFullNote(lang, 10) : null) ?? read.find((r) => r.note)?.note ?? null);
     const next = { ...now, settings: { ...now.settings, items: [...cur, ...added] } };
     latest.current = next;
     onChange(next);
-    setQueue((q) => [...q, ...added.filter((x) => cuttable(x.image)).map((x) => ({ key: x.key, src: x.image }))]);
+    setQueue((q) => [...q, ...added.filter((x) => cuttable(x.image)).map((x) => ({ key: x.key, src: x.image, row }))]);
+  };
+  /* another picture in the place of one: the card keeps its name, link and words */
+  const change = async (key: string, f: File) => {
+    const r = await readPicture(f, lang, { max: 1600 });
+    setBad(r.note ?? null);
+    const now = latest.current;
+    const old = (now.settings.items ?? []).find((x, i) => (x.key ?? String(i)) === key);
+    if (!r.url || !old) return;
+    const image = r.url, own = old.key ?? newKey();
+    const next = { ...now, settings: { ...now.settings, items: (now.settings.items ?? []).map((x) => (x === old ? { ...x, key: own, image, pos: undefined } : x)) } };
+    latest.current = next;
+    onChange(next);
+    if (cuttable(image)) setQueue((q) => [...q.filter((c) => c.key !== own), { key: own, src: image, before: { image: old.image, pos: old.pos } }]);
+  };
+  /* the row that shows his categories by itself (settings.auto, no pictures of its own): each category with its picture,
+     which he can change; the row goes on following his categories */
+  const autoData = useStoreData(lang, useContext(PreviewProducts).sample);
+  autoNow.current = autoData;
+  const autoRow = s.settings.auto && !items.length ? categoryTiles(autoData, s.settings.catPics) : [];
+  const catPics = s.settings.catPics ?? [];
+  /* a picture is kept with its category's name, in either language (picsCategory) */
+  const isPicOf = (x: { name: string }, name: string) => picsCategory(x.name, autoData) === name;
+  /* pictures whose category is not on his list any more (kept from before it was renamed): he can give them to another */
+  const lostPics = autoRow.length ? catPics.filter((x) => !picsCategory(x.name, autoData) && !categoryItemOf(x.name, tileList)) : [];
+  const changeCat = async (name: string, f: File) => {
+    const r = await readPicture(f, lang, { max: 1600 });
+    setBad(r.note ?? null);
+    if (!r.url) return;
+    const now = latest.current;
+    const next = { ...now, settings: { ...now.settings, catPics: [...(now.settings.catPics ?? []).filter((x) => !isPicOf(x, name)), { name, image: r.url }] } };
+    latest.current = next;
+    onChange(next);
   };
 
   return (
     <>
       {text(s.settings.title, (title) => set({ title }), t.title, false, "title", <TitleLookFields lang={lang} s={s} value={s.titleLook} onChange={(titleLook) => onChange({ ...s, titleLook })} />)}
-      <p className="text-xs leading-relaxed text-muted">{t.tilesHint}</p>
+      <p className="text-xs leading-relaxed text-muted">{autoRow.length ? autoRowWords[lang].hint : t.tilesHint}</p>
+
+      {autoRow.length > 0 && (
+        <ItemList>
+          {autoRow.map((x) => (
+            <ItemCard
+              key={x.label.en}
+              lang={lang}
+              name={x.label[lang]}
+              empty=""
+              /* eslint-disable-next-line @next/next/no-img-element */
+              icon={<img src={x.image} alt="" className="h-8 w-7 shrink-0 rounded-md object-cover ring-1 ring-black/10" />}
+              onRemove={catPics.some((p) => isPicOf(p, x.label.en)) ? () => set({ catPics: catPics.filter((p) => !isPicOf(p, x.label.en)) }) : undefined}
+              removeLabel={autoRowWords[lang].back}
+            >
+              <ChangePicture lang={lang} image={x.image} onFile={(f) => void changeCat(x.label.en, f)} />
+            </ItemCard>
+          ))}
+          {lostPics.map((x) => (
+            <ItemCard
+              key={`lost:${x.name}`}
+              lang={lang}
+              name={x.name}
+              empty=""
+              /* eslint-disable-next-line @next/next/no-img-element */
+              icon={<img src={x.image} alt="" className="h-8 w-7 shrink-0 rounded-md object-cover opacity-60 ring-1 ring-black/10" />}
+              onRemove={() => set({ catPics: catPics.filter((p) => p !== x) })}
+              removeLabel={autoRowWords[lang].drop}
+              note={<p className="flex items-start gap-1.5 rounded-lg bg-amber-50 px-2.5 py-1.5 text-[11px] font-semibold leading-relaxed text-amber-800"><span aria-hidden>⚠</span>{autoRowWords[lang].lost(x.name)}</p>}
+            >
+              <Field label={autoRowWords[lang].use}>
+                <select value="" onChange={(e) => { const name = e.target.value; if (name) set({ catPics: [...catPics.filter((p) => p !== x && !isPicOf(p, name)), { ...x, name }] }); }} aria-label={autoRowWords[lang].use} className={`${input} h-10`}>
+                  <option value="">{autoRowWords[lang].choose}</option>
+                  {autoRow.map((c) => <option key={c.label.en} value={c.label.en}>{c.label[lang]}</option>)}
+                </select>
+              </Field>
+            </ItemCard>
+          ))}
+        </ItemList>
+      )}
 
       {items.length > 0 && (
         <ItemList>
@@ -268,8 +384,9 @@ export function TilesForm({ lang, s, onChange, text }: { lang: Lang; s: TilesEl;
               extra={<StackArrows lang={lang} first={i === 0} last={i === items.length - 1} onMove={(d) => move(i, d)} />}
               force={!!cropping && cropping.key === x.key}
               onRemove={() => {
+                const row = queue.find((c) => c.key === x.key && !c.before)?.row;
                 setQueue((q) => q.filter((c) => c.key !== x.key));
-                set({ items: items.filter((_, j) => j !== i) });
+                set({ items: tilesWithout(items, i, row) });
               }}
               removeLabel={t.removeTile}
               note={(() => {
@@ -280,28 +397,35 @@ export function TilesForm({ lang, s, onChange, text }: { lang: Lang; s: TilesEl;
               })()}
             >
               {cropping && cropping.key === x.key && (
+                <DrawnFrame id={s.id} image={x.image} at={i} usual={4 / 5}>{(frame) => (
                 <ImageCropper
+                  key={cutFor(frame)}
                   lang={lang}
                   src={cropping.src}
                   /* the picture's zoom is the slider under it (decision #62), but a logo tile has no slider under it (the logos style
                      shows the whole logo, not moved in a frame): its zoom stays here */
                   zoom={s.settings.style === "logos"}
                   /* one place picks the shape: «شكل المعرض» / "Tile style" (designer notes: the cropper asked for a shape too, and
-                     the style's own frame won); the cut fits the style's frame (editorial frames are wide: the whole picture) */
-                  shapes={s.settings.style === "circles" ? ["square"] : s.settings.style === "editorial" || s.settings.style === "logos" ? ["original"] : ["tall"]}
+                     the style's own frame won); the cut fits the style's frame (editorial frames are wide: the whole picture), and in
+                     the classic style the frame the theme draws */
+                  shapes={s.settings.style === "circles" ? ["square"] : s.settings.style === "editorial" || s.settings.style === "logos" || placed ? ["original"] : [cutFor(frame)]}
                   out={1600}
                   type="image/jpeg"
                   onLive={(image) => edit(i, { image })}
                   onCancel={() => {
                     setQueue((q) => q.slice(1));
-                    set({ items: items.filter((_, j) => j !== i) });
+                    /* a picture that took another's place gives it back; one just added goes */
+                    if (cropping.before) return edit(i, cropping.before);
+                    set({ items: tilesWithout(items, i, cropping.row) });
                   }}
                   onDone={(image) => {
                     setQueue((q) => q.slice(1));
                     edit(i, { image });
                   }}
                 />
+                )}</DrawnFrame>
               )}
+              {cropping?.key !== x.key && <ChangePicture lang={lang} image={x.image} onFile={(f) => void change(x.key ?? String(i), f)} />}
               <Field label={listB[lang].tileName}>
                 <input value={x.label?.[lang] ?? ""} onChange={(e) => edit(i, { label: { ...(x.label ?? { en: "", ar: "" }), [lang]: e.target.value } })} placeholder={listB[lang].tileNamePh} aria-label={t.tileLabel} maxLength={40} className={`${input} h-10`} />
                 <CharCount value={x.label?.[lang] ?? ""} text={x.label} max={40} />
@@ -334,7 +458,9 @@ export function TilesForm({ lang, s, onChange, text }: { lang: Lang; s: TilesEl;
               {/* drag the picture to choose which part shows in its frame (the circle, or the tall card) */}
               {cropping?.key !== x.key && s.settings.style !== "logos" && (
                 <Field label={listB[lang].tilePic}>
-                  <PictureMover lang={lang} image={x.image} value={x.pos} onChange={(pos) => edit(i, { pos })} fill ratio={s.settings.style === "circles" ? "1 / 1" : s.settings.style === "editorial" ? "4 / 3" : "4 / 5"} radius={s.settings.style === "circles" ? "999px" : "12px"} />
+                  <DrawnFrame id={s.id} image={x.image} at={i} usual={4 / 5}>{(frame) => (
+                    <PictureMover lang={lang} image={x.image} value={x.pos} onChange={(pos) => edit(i, { pos })} fill ratio={s.settings.style === "circles" ? "1 / 1" : s.settings.style === "editorial" || placed ? "4 / 3" : String(frame)} radius={s.settings.style === "circles" ? "999px" : "12px"} />
+                  )}</DrawnFrame>
                 </Field>
               )}
               <Blocked when={s.settings.style !== "editorial"} why={why(lang, `يعمل فقط مع «${lx.tilesEditorial}» (من «${lx.tilesStyle}»).`, `Works only with “${lx.tilesEditorial}” (in “${lx.tilesStyle}”).`)} fix={{ label: why(lang, `اختر «${lx.tilesEditorial}»`, `Use “${lx.tilesEditorial}”`), run: () => set({ style: "editorial" }) }}>
@@ -352,11 +478,11 @@ export function TilesForm({ lang, s, onChange, text }: { lang: Lang; s: TilesEl;
       <p className="flex items-start gap-1.5 text-xs text-muted">
         {sizeIcon}
         {/* the size that fits the shape he picked (designer notes: it said tall pictures work best even for circles) */}
-        <span><b className="font-semibold text-fg">{t.sizeLabel}:</b> {s.settings.style === "circles" ? (lang === "ar" ? "1000 × 1000 بكسل (مربعة)" : "1000 × 1000 px (square)") : s.settings.style === "editorial" ? (lang === "ar" ? "1200 × 900 بكسل (عريضة، 4 إلى 3)" : "1200 × 900 px (wide, 4 to 3)") : s.settings.style === "logos" ? (lang === "ar" ? "شعار بخلفية شفافة (PNG أو SVG)" : "A logo on a clear background (PNG or SVG)") : t.tilesSpec}</span>
+        <span><b className="font-semibold text-fg">{t.sizeLabel}:</b> {s.settings.style === "circles" ? (lang === "ar" ? "1000 × 1000 بكسل (مربعة)" : "1000 × 1000 px (square)") : s.settings.style === "editorial" || placed ? (lang === "ar" ? "1200 × 900 بكسل (عريضة، 4 إلى 3)" : "1200 × 900 px (wide, 4 to 3)") : s.settings.style === "logos" ? (lang === "ar" ? "شعار بخلفية شفافة (PNG أو SVG)" : "A logo on a clear background (PNG or SVG)") : t.tilesSpec}</span>
       </p>
 
       <Part lang={lang} label={lx.tilesStyle}>
-        <Seg lang={lang} value={s.settings.style ?? "classic"} onChange={(style) => set({ style })} options={[{ key: "classic", label: lx.tilesClassic }, { key: "editorial", label: lx.tilesEditorial }, { key: "circles", label: popT[lang].tilesCircles }, { key: "logos", label: popT[lang].tilesLogos }]} cols={2} />
+        <Seg lang={lang} value={s.settings.style ?? "classic"} onChange={(style) => set({ style })} options={[{ key: "classic", label: lx.tilesClassic }, { key: "editorial", label: lx.tilesEditorial }, { key: "circles", label: popT[lang].tilesCircles }, { key: "logos", label: popT[lang].tilesLogos }, ...ownLooks]} cols={2} />
         {s.settings.style === "logos" && <p className="mt-2 text-xs leading-relaxed text-muted">{popT[lang].tilesLogosHint}</p>}
       </Part>
       {/* where the names sit on the classic tiles: on a dark fade (as before), on a small white label, or under the picture */}
@@ -372,16 +498,19 @@ export function TilesForm({ lang, s, onChange, text }: { lang: Lang; s: TilesEl;
         </Part>
       </Blocked>
 
-      <Part lang={lang} label={t.tilesPerRow}>
-        <div className="flex gap-2">
-          {/* 6 and 8 suit small circles; on a phone the row keeps 2 to 4 */}
-          {([3, 4, 5, 6, 8] as const).map((n) => (
-            <button key={n} type="button" onClick={() => set({ columns: n })} aria-pressed={s.settings.columns === n} className={`h-10 flex-1 rounded-xl border text-sm font-semibold transition ${s.settings.columns === n ? "border-ink bg-ink text-onink [&_.text-muted]:!text-onink/80" : "border-fg/15 hover:bg-soft"}`}>
-              {n}
-            </button>
-          ))}
-        </div>
-      </Part>
+      {/* the two looks that place their pictures themselves, a row that opens and a list of articles, have no number per row */}
+      <Blocked when={placed} why={why(lang, "هذا الشكل يرتّب الصور بطريقته، فليس له عدد في الصف.", "This look places its pictures in its own way, so it has no number per row.")}>
+        <Part lang={lang} label={t.tilesPerRow}>
+          <div className="flex gap-2">
+            {/* 6 and 8 suit small circles; on a phone the row keeps 2 to 4 */}
+            {([3, 4, 5, 6, 8] as const).map((n) => (
+              <button key={n} type="button" onClick={() => set({ columns: n })} aria-pressed={s.settings.columns === n} className={`h-10 flex-1 rounded-xl border text-sm font-semibold transition ${s.settings.columns === n ? "border-ink bg-ink text-onink [&_.text-muted]:!text-onink/80" : "border-fg/15 hover:bg-soft"}`}>
+                {n}
+              </button>
+            ))}
+          </div>
+        </Part>
+      </Blocked>
     </>
   );
 }
@@ -417,13 +546,21 @@ export function BannersForm({ lang, s, onChange }: { lang: Lang; s: BannersEl; o
   /* The "color card" look has no frosted panel, outline button or fixed height: those fields belong to the photo look only */
   const anyPhoto = items.some((x) => x.variant !== "card");
   const bi = (i: number, k: "title" | "text" | "button" | "eyebrow", v: string) => edit(i, { [k]: { ...(items[i][k] ?? { en: "", ar: "" }), [lang]: v } } as Partial<Banner>);
-  /* the photo look, and the color card of the Lamma theme */
-  const variants = [{ key: "photo" as const, label: popT[lang].variantPhoto }, { key: "card" as const, label: popT[lang].variantCard, theme: "lamma" }];
+  /* the photo look, and the color card of the Lamma theme and of the free Jawhar */
+  const using = useContext(UsingTheme);
+  const cardOf = using === "jawhar" || !mayUseLook("lamma") ? "jawhar" : "lamma";
+  /* banners a theme lays out as one picture wall (globals.css): Mawja's three, and the two beside Raneen's cover */
+  const oneHeight = (using === "mawja" && (s.like ?? s.id) === "trio") || (using === "raneen" && (s.like ?? s.id) === "sides");
+  /* a banner with no panel that its theme draws in a place of its own (Wahj's and Mawja's pairs): that place is a choice
+     too, so it is shown as picked and can be picked again */
+  const theirs = (themeSetting(using, s, "items") as Banner[] | undefined)?.map((x): Banner["position"] => ((x.panel ?? "none") === "none" && x.position !== "center" && x.position !== "bottom-start" ? x.position : undefined));
+  const ownPlace = (i: number) => (theirs?.includes(items[i].position) ? items[i].position : theirs?.[i]);
+  const variants = [{ key: "photo" as const, label: popT[lang].variantPhoto }, { key: "card" as const, label: popT[lang].variantCard, theme: cardOf }];
 
   return (
     <>
       <p className="text-xs leading-relaxed text-muted">{t.bannersHint}</p>
-      <Blocked when={!anyPhoto} why={why(lang, `يعمل فقط عندما يكون «${popT[lang].bannerVariant}» في بنر واحد على الأقل «${popT[lang].variantPhoto}».`, `Works only when at least one banner has “${popT[lang].bannerVariant}” set to “${popT[lang].variantPhoto}”.`)}>
+      <Blocked when={!anyPhoto || oneHeight} why={oneHeight ? why(lang, "في هذا الثيم ارتفاع هذه البنرات من ترتيبها معًا، فلا يتغيّر وحده.", "In this theme these banners get their height from how they sit together, so it doesn't change on its own.") : why(lang, `يعمل فقط عندما يكون «${popT[lang].bannerVariant}» في بنر واحد على الأقل «${popT[lang].variantPhoto}».`, `Works only when at least one banner has “${popT[lang].bannerVariant}” set to “${popT[lang].variantPhoto}”.`)}>
       <Part lang={lang} label={lx.bannerHeight}>
         <Seg value={s.settings.height ?? "normal"} onChange={(height) => onChange({ ...s, settings: { ...s.settings, height } })} options={[{ key: "normal", label: lx.heightNormal }, { key: "tall", label: lx.heightTall }]} />
       </Part>
@@ -471,14 +608,14 @@ export function BannersForm({ lang, s, onChange }: { lang: Lang; s: BannersEl; o
           <Field label={listB[lang].bannerPic}>
             <div className="space-y-3">
               <PhotoPicker lang={lang} value={x.image} onChange={(image) => edit(i, { image, pos: undefined })} max={1600} />
-              <PictureMover lang={lang} image={x.image} value={x.pos} onChange={(pos) => edit(i, { pos })} ratio={x.variant === "card" ? "3 / 4" : "16 / 9"} radius={x.variant === "card" ? (x.shape === "tilt" ? "20px" : "999px 999px 20px 20px") : "12px"} />
+              <DrawnFrame id={s.id} image={x.image} at={i} usual={x.variant === "card" ? 3 / 4 : 16 / 9}>{(frame) => <PictureMover lang={lang} image={x.image} value={x.pos} onChange={(pos) => edit(i, { pos })} ratio={String(x.variant === "card" ? 3 / 4 : frame)} radius={x.variant === "card" ? (x.shape === "tilt" ? "20px" : "999px 999px 20px 20px") : "12px"} />}</DrawnFrame>
             </div>
           </Field>
           {/* every part of the banner on its own: its box, and its own options behind the ▾ */}
           <div className="divide-y divide-fg/10 [&>*]:py-4">
             <Part lang={lang} label={t.bannerTitle} more={
               <>
-                <StyleBar lang={lang} value={x.styles?.title} onChange={(v) => edit(i, { styles: { ...(x.styles ?? {}), title: v } })} boldNow />
+                <StyleBar lang={lang} value={x.styles?.title} onChange={(v) => edit(i, { styles: { ...(x.styles ?? {}), title: v } })} boldNow drawn={{ id: s.id, words: x.title?.[lang] }} />
                 <Field label={lx.bannerFont}>
                   <Seg value={x.font ?? "default"} onChange={(font) => edit(i, { font })} options={fonts} />
                 </Field>
@@ -492,7 +629,7 @@ export function BannersForm({ lang, s, onChange }: { lang: Lang; s: BannersEl; o
             </Part>
             <Part lang={lang} label={t.bannerText} more={
               <>
-                <StyleBar lang={lang} value={x.styles?.text} onChange={(v) => edit(i, { styles: { ...(x.styles ?? {}), text: v } })} boldNow={false} />
+                <StyleBar lang={lang} value={x.styles?.text} onChange={(v) => edit(i, { styles: { ...(x.styles ?? {}), text: v } })} boldNow={false} drawn={{ id: s.id, words: x.text?.[lang] }} />
                 <Field label={lx.bannerTextFont}>
                   <Seg value={x.textFont ?? "default"} onChange={(textFont) => edit(i, { textFont })} options={fonts} />
                 </Field>
@@ -506,7 +643,7 @@ export function BannersForm({ lang, s, onChange }: { lang: Lang; s: BannersEl; o
             </Part>
             <Part lang={lang} label={lx.bannerEyebrow} more={
               <>
-                <StyleBar lang={lang} value={x.styles?.eyebrow} onChange={(v) => edit(i, { styles: { ...(x.styles ?? {}), eyebrow: v } })} boldNow />
+                <StyleBar lang={lang} value={x.styles?.eyebrow} onChange={(v) => edit(i, { styles: { ...(x.styles ?? {}), eyebrow: v } })} boldNow drawn={{ id: s.id, words: x.eyebrow?.[lang] }} />
                 {(x.variant === "card" || (x.panel !== "light" && x.panel !== "dark")) && <Stepper lang={lang} label={popT[lang].eyebrowSize} value={x.eyebrowSize ?? (x.variant === "card" ? 24 : 13)} auto={x.eyebrowSize === undefined} min={10} max={60} onChange={(eyebrowSize) => edit(i, { eyebrowSize })} onReset={() => edit(i, { eyebrowSize: undefined })} />}
                 <ColorChip lang={lang} label={lx.bannerEyebrowColor} value={x.eyebrowColor} auto={bannerAuto(x, look, storeColor, "eyebrow")} onChange={(eyebrowColor) => edit(i, { eyebrowColor })} onReset={() => edit(i, { eyebrowColor: undefined })} on={bannerSurface(x, page.primary, storeColor)} />
               </>
@@ -556,7 +693,7 @@ export function BannersForm({ lang, s, onChange }: { lang: Lang; s: BannersEl; o
                 {/* with no panel the words sit at the bottom of the picture, or in the middle */}
                 <Blocked when={(x.panel ?? "none") !== "none"} why={why(lang, `يعمل فقط مع «${lx.panelNone}» (من «${lx.bannerPanel}»).`, `Works only with “${lx.panelNone}” (in “${lx.bannerPanel}”).`)}>
                   <Part lang={lang} label={popT[lang].heroTextPos}>
-                    <Seg value={x.position === "center" ? "center" : "bottom-start"} onChange={(position) => edit(i, { position })} options={[{ key: "bottom-start", label: lx.posBottomStart }, { key: "center", label: popT[lang].bannerCenter }]} />
+                    <Seg value={x.position === "center" || (x.position && ownPlace(i) === x.position) ? x.position : "bottom-start"} onChange={(position) => edit(i, { position })} options={[{ key: "bottom-start", label: lx.posBottomStart }, { key: "center", label: popT[lang].bannerCenter }, ...(ownPlace(i) ? [{ key: ownPlace(i)!, label: popT[lang].bannerThemePlace }] : [])]} />
                   </Part>
                 </Blocked>
               </div>

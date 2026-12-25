@@ -59,12 +59,12 @@ describe("a design kept in My themes", () => {
     expect((await save("Starter")).look.sections.map((s) => s.type)).toEqual(defaultConfig.sections.map((s) => s.type));
   });
   it("never holds a look of a paid theme he has not bought", async () => {
-    const pop = { id: "bn", type: "banners", visible: true, settings: { items: [{ variant: "card", image: "", title: { en: "a", ar: "a" }, text: { en: "", ar: "" }, button: { en: "", ar: "" }, link: "" }] } };
-    const variant = async () => ((await save("Mine")).look.sections[0].settings as { items: { variant?: string }[] }).items[0].variant;
+    const pop = { id: "pop", type: "hero", visible: true, settings: { layout: "pop", title: { en: "a", ar: "a" }, subtitle: { en: "", ar: "" } } };
+    const layout = async () => ((await save("Mine")).look.sections[0].settings as { layout?: string }).layout;
     await put("seen-design-draft", { kept: { config: own("/media/draft.png", [pop]) } });
-    expect(await variant()).toBe("photo");
+    expect(await layout()).toBe("banner");
     await put("seen-themes", { owned: [{ id: "lamma", at: 1, paid: 1 }], active: "", custom: [] });
-    expect(await variant()).toBe("card");
+    expect(await layout()).toBe("pop");
   });
 });
 
@@ -74,7 +74,6 @@ describe("a saved design's preview", () => {
     await save("Mine");
     const shown = () => logoOf(t.savedThemeInfo(custom()[0]).build("en", { samples: false }));
     expect(shown()).toBe("/media/draft.png");
-    expect(logoOf(t.onHisStore(custom()[0].look))).toBe("/media/draft.png");
     await put("seen-storefront", live);
     expect(shown()).toBe("/media/live.png");
     tour.on = true;

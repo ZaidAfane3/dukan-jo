@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, Fragment, useContext, useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { createContext, Fragment, useContext, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { pageLocal, pageTab } from "../pageStorage";
 import { sendChange } from "../sendChange";
 import type { Lang } from "../content";
@@ -14,10 +14,11 @@ import { jordanMobile } from "../phone";
 import { lineName } from "../productWords";
 import { checkCheckout, isCity, pickedIn, KNOWN_CITIES, freeCovers, freeKeys, orderPays, ownSpeeds, OWN_SPEED_ID, speedKey, speedName, type OwnSpeed, ORDER_LIMITS, sameDayPast, savedPays, shipSpeeds, storeDelivery, storeFulfils, type Payment, type SpeedOffer, colourName, type CheckoutField, type CheckoutValue, type Fulfil, type PricedLine, lineNow, sizeNow } from "../safeOrder";
 import { cleanCoupon, COUPON_CODE, discountType, type Coupon, type CouponRefusal } from "../records";
-import { appliedLabel, moreForFree, priceDiscounts, runningNextCoupon, sentDiscounts, type DiscountInput } from "../discounts";
+import { appliedLabel, cartRewards, getsAt, moreForFree, priceDiscounts, runningNextCoupon, sentDiscounts, type DiscountInput } from "../discounts";
 import { loadDiscounts } from "../freeDeliveryStore";
 import type { PlacedPreview } from "../store/previewOrder";
-import type { CartPart, CartStyle } from "./config";
+import type { CartPart, CartStyle, ThemeFx } from "./config";
+import { canPick, CartNote, LinePicks, RewardSteps } from "./cartParts";
 import { basketMost, freeWord, icons, mostWords, priceOf, ProductImage } from "./parts";
 import { categoriesOf, type StoreProduct } from "./useStoreData";
 import { anyCategoryOf, type CategoryItem } from "./categories";
@@ -238,8 +239,8 @@ function PolicyLink({ link, newTab }: { link: StorePolicyLink; newTab: string })
   );
 }
 
-export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fdIn, priceLanguage, onCleared, pickup: pickupSaved = false, ownFee = null, ownCities, shipMode, freeSpeeds, ownOptions, chosenPays, look = "drawer", contained = false, showStep, doneWords, hide = [], checkoutWord = "", buyNowWord = "", orderTo, notice, onNoticeSeen, onFree, autoDiscounts, quick = false, basketAsked = 0, terms, policies = [], catList }: { /* goes up each time the store opens the panel to show the basket itself ("View cart"), whatever step it was left on */ basketAsked?: number; /* the store's published policies (returns, terms, privacy) in the visitor's language: links by the order button, the return policy on the thank-you. `href`: its own address (opens in a new tab, the checkout stays); else `onOpen` opens it in the store */ policies?: StorePolicyLink[]; /* his categories list: a discount on categories covers a product by either name of one, as the server reads it */ catList?: CategoryItem[]; /* «أوافق على الشروط» / "I agree to the terms" (designer: cart, cart.terms): a tick box the customer must tick before placing the order, with the store's words ("": the store's own) and a way to open the page it names */ terms?: { text: string; onOpen?: () => void }; open: boolean; onClose: () => void; lang: Lang; lines: Line[]; products: StoreProduct[]; setQty: (p: StoreProduct, n: number, size?: string, colour?: string) => void; fd: FreeDelivery; priceLanguage: Lang; /* an order is in: which checkout it came from and the lines it holds, so only those leave the basket */ onCleared: (from: Checkout, ordered: readonly PricedLine[], sent: readonly PricedLine[]) => void; pickup?: boolean; ownFee?: number | "ask" | null; /* his own courier's cities as saved (none: all) */ ownCities?: string[]; shipMode: "own" | "seen" | null; chosenPays?: Payment[]; look?: CartStyle; /* drawn inside its box (the designer's preview) instead of over the window */ contained?: boolean; /* the designer's page menu: the step of the checkout to show (the thank-you with a sample order) */ showStep?: "cart" | "details" | "done"; /* the merchant's own thank-you title and message ("": the store's own words) */ doneWords?: { title: string; text: string }; /* the parts he switched off in the designer (suggestions, coupon box) */ hide?: CartPart[]; /* his own words for the Checkout button ("": the store's) */ checkoutWord?: string; /* his own words for the «اشترِ الآن» / "Buy it now" button, the title of its checkout too ("": the store's) */ buyNowWord?: string; orderTo?: string; /* lines a kept basket lost when the page opened again (visitorBasket.ts), and told once he has seen them */ notice?: LostLine[]; onNoticeSeen?: () => void; /* told the free delivery offer as this basket stands (FreeShown), so the store's bar and product page say what the cart does */ onFree?: (v: FreeShown) => void; /* the public store: its automatic discounts as the server sent them (server/storeOrders.ts publicDiscounts) */ autoDiscounts?: unknown[]; /* with Bastah Ship: the faster speeds his free delivery covers as saved (left out: Diwan's default) */ freeSpeeds?: string[]; ownOptions?: OwnSpeed[]; /* «اشترِ الآن» / "Buy it now": `lines` are the one product bought now (not the basket), the panel opens on the
-     details, and the basket (kept on the server for reminders too) is left as it is */ quick?: boolean }) {
+export function CartPanel({ fx = [], moveLine, sampleOffers, page: pageIn = false, startAt = "cart", turn, holdEscape, open, onClose, lang, lines, products, setQty, fd: fdIn, priceLanguage, onCleared, pickup: pickupSaved = false, ownFee = null, ownCities, shipMode, freeSpeeds, ownOptions, chosenPays, look = "drawer", contained = false, showStep, doneWords, hide = [], checkoutWord = "", buyNowWord = "", onWide, orderTo, notice, onNoticeSeen, onFree, autoDiscounts, quick = false, basketAsked = 0, terms, policies = [], catList }: { /* the theme's switches (theme.fx): what its cart page has */ fx?: readonly ThemeFx[]; /* a line in another size or colour, from the cart itself (cartPick) */ moveLine?: (p: StoreProduct, from: { size?: string; colour?: string }, to: { size?: string; colour?: string }) => void; /* a ready theme's preview: its sample offers, where the store looking at it has none */ sampleOffers?: Coupon[]; /* goes up each time the store opens the panel to show the basket itself ("View cart"), whatever step it was left on */ basketAsked?: number; /* the store's published policies (returns, terms, privacy) in the visitor's language: links by the order button, the return policy on the thank-you. `href`: its own address (opens in a new tab, the checkout stays); else `onOpen` opens it in the store */ policies?: StorePolicyLink[]; /* his categories list: a discount on categories covers a product by either name of one, as the server reads it */ catList?: CategoryItem[]; /* «أوافق على الشروط» / "I agree to the terms" (designer: cart, cart.terms): a tick box the customer must tick before placing the order, with the store's words ("": the store's own) and a way to open the page it names */ terms?: { text: string; onOpen?: () => void; /* its own address: opens in a new tab instead, the checkout stays */ href?: string }; open: boolean; onClose: () => void; lang: Lang; lines: Line[]; products: StoreProduct[]; setQty: (p: StoreProduct, n: number, size?: string, colour?: string) => void; fd: FreeDelivery; priceLanguage: Lang; /* an order is in: which checkout it came from and the lines it holds, so only those leave the basket */ onCleared: (from: Checkout, ordered: readonly PricedLine[], sent: readonly PricedLine[]) => void; pickup?: boolean; ownFee?: number | "ask" | null; /* his own courier's cities as saved (none: all) */ ownCities?: string[]; shipMode: "own" | "seen" | null; chosenPays?: Payment[]; look?: CartStyle; /* drawn inside its box (the designer's preview) instead of over the window */ contained?: boolean; /* the designer's page menu: the step of the checkout to show (the thank-you with a sample order) */ showStep?: "cart" | "details" | "done"; /* the merchant's own thank-you title and message ("": the store's own words) */ doneWords?: { title: string; text: string }; /* the parts he switched off in the designer (suggestions, coupon box) */ hide?: CartPart[]; /* his own words for the Checkout button ("": the store's) */ checkoutWord?: string; /* his own words for the «اشترِ الآن» / "Buy it now" button, the title of its checkout too ("": the store's) */ buyNowWord?: string; orderTo?: string; /* lines a kept basket lost when the page opened again (visitorBasket.ts), and told once he has seen them */ notice?: LostLine[]; onNoticeSeen?: () => void; /* told the free delivery offer as this basket stands (FreeShown), so the store's bar and product page say what the cart does */ onFree?: (v: FreeShown) => void; /* the public store: its automatic discounts as the server sent them (server/storeOrders.ts publicDiscounts) */ autoDiscounts?: unknown[]; /* with Bastah Ship: the faster speeds his free delivery covers as saved (left out: Diwan's default) */ freeSpeeds?: string[]; ownOptions?: OwnSpeed[]; /* «اشترِ الآن» / "Buy it now": `lines` are the one product bought now (not the basket), the panel opens on the
+     details, and the basket (kept on the server for reminders too) is left as it is */ quick?: boolean; /* the cart page under the store's header (config cart.page) */ page?: boolean; /* where that page opens: the products, or straight at his details ("Checkout" in the small "added" box) */ startAt?: "cart" | "details"; /* a design with a cart page: counts each opening (cartMoves.ts), so every one starts at `startAt`, its side panel too; left out: the cart opens at the step it was left on */ turn?: number; /* a menu, dropdown or search list open over the cart page takes this Escape: the cart stays */ holdEscape?: () => boolean; /* the side cart in front of a cart page (theme.fx cartFoot with cart.page): opens the page, from "View cart" and from its checkout button */ onWide?: () => void }) {
   const w = words[lang];
   /* the public store: after an order (or a "changed" answer) the store's products are read again, so what just sold out shows as sold out */
   const refreshStore = useVisitorRefresh();
@@ -251,6 +252,9 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
      The setters below write to the checkout of the render they come from: an order's answer goes to the checkout that
      sent it, whichever is open by then. */
   const which: Checkout = quick ? "quick" : "basket";
+  const page = pageIn && look === "luxe";
+  /* what the theme's cart page has (config.ts themeFx) */
+  const has = (x: ThemeFx) => page && fx.includes(x);
   const [views, setViews] = useState<Record<Checkout, CheckoutView>>(() => ({ basket: freshView(contained && showStep ? showStep : "cart"), quick: freshView("details") }));
   const view = views[which];
   const setView = (c: Checkout, v: Partial<CheckoutView> | ((x: CheckoutView) => Partial<CheckoutView>)) => setViews((m) => ({ ...m, [c]: { ...m[c], ...(typeof v === "function" ? v(m[c]) : v) } }));
@@ -434,6 +438,17 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
   useEffect(() => {
     if (contained && showStep) setStep(showStep);
   }, [contained, showStep]);
+  /* the cart opens where its button said: the products, or his details (before it is drawn, so the step it was left on
+     doesn't show first). A thank-you not seen yet comes first. */
+  useLayoutEffect(() => {
+    if (open && (page || turn !== undefined) && !quick) setStep((x) => (x === "done" ? x : startAt));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, startAt, turn]);
+  /* the cart page starts at its top at each step: the form's first fields are never above the screen */
+  const scroller = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    if (open && page && scroller.current) scroller.current.scrollTop = 0;
+  }, [open, page, step, which]);
   /* "Buy it now" opens straight on the details, a new checkout each time (its own notes, none of an earlier one), and
      is gone once closed; the basket's view stays as it was, with its own notes (its thank-you waits to be seen) */
   const quickNow = useRef(quick);
@@ -559,13 +574,19 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
   const previewIds = useRef<Partial<Record<Checkout, { run: number; id: string }>>>({});
   const panel = useRef<HTMLDivElement>(null);
 
-  /* Escape closes it, and it opens on the basket again */
+  /* Escape closes it (one that already cleared the header's search, or closes something open over the cart page, is not
+     for the cart) */
+  const escape = useRef({ onClose, holdEscape });
+  escape.current = { onClose, holdEscape };
   useEffect(() => {
     if (!open) return;
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && !(turn !== undefined && e.defaultPrevented) && !escape.current.holdEscape?.()) escape.current.onClose();
+    };
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
-  }, [open, onClose]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open]);
   /* Opening takes the keyboard into the panel, once (not again at each change of the basket); closing gives it back to
      what opened it, or to the store's cart button when that is gone (the "added" box). In the designer the preview stays
      where it is (focus would scroll it). */
@@ -581,12 +602,12 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
       back?.focus({ preventScroll: true });
     };
   }, [open, contained]);
-  /* Tab stays inside the open panel: one step past either end (the two guards around its content) goes to the other end */
+  /* Tab stays inside the open panel (not on a cart page, where the store's header stays in use): one step past either end (the two guards around its content) goes to the other end */
   const wrapFocus = (end: "first" | "last") => {
     const list = Array.from(panel.current?.querySelectorAll<HTMLElement>("a[href], button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled)") ?? []).filter((e) => e.tabIndex >= 0 && e.getClientRects().length > 0);
     (end === "first" ? list[0] : list[list.length - 1])?.focus();
   };
-  const guard = (to: "first" | "last") => open && !contained && <span tabIndex={0} aria-hidden className="fixed h-px w-px opacity-0" onFocus={() => wrapFocus(to)} />;
+  const guard = (to: "first" | "last") => open && !contained && !page && <span tabIndex={0} aria-hidden className="fixed h-px w-px opacity-0" onFocus={() => wrapFocus(to)} />;
   /* the thank-you goes once he has seen it: closed after it showed, the cart opens on the basket again. An order
      that came in while the cart was closed (he closed it while it was being sent) keeps its thank-you for when he
      opens it again. */
@@ -642,7 +663,7 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
   /* the discounts: the merchant's own as saved in his browser, or on the public store the automatic ones it sent and the
      code the server accepted (components/discounts.ts works out which the cart gets, as the server does) */
   const autos = (): Coupon[] => autosFix ?? sentDiscounts(autoDiscounts);
-  const couponList = (): Coupon[] => (orderTo ? [...(remoteCoupon ? [remoteCoupon] : []), ...autos()] : storeCoupons());
+  const couponList = (): Coupon[] => (orderTo ? [...(remoteCoupon ? [remoteCoupon] : []), ...autos()] : sampleOffers?.length ? sampleOffers : storeCoupons());
   const discountInput = (list: Coupon[], code: string, sub: { id: number; qty: number; price: number }[]): DiscountInput => ({
     list,
     code: code || undefined,
@@ -839,6 +860,8 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
     if (done === "basket") serverCart.restart();
     setTermsFix(null);
     settleBasketCode(done, got.coupon);
+    /* its note was for that order: the next one starts without it */
+    if (done === "basket") setForm((f) => ({ ...f, note: "" }));
     /* (a "Buy it now" no longer open has nothing left to empty: it never comes back) */
     if (done === "basket" || live) onCleared(done, items.length ? items : ordered, ordered);
     void refreshStore?.();
@@ -1123,7 +1146,13 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
     return { cities: ci, pickup: c.pickup === true, pays: savedPays(c.pays) ?? [] };
   };
 
-  const suggestions = suggestFor(products, lines.map((l) => l.p), 3);
+  /* a side cart that leads to the cart page: no steps, the products to add one at a time, the code by the sums */
+  const side = !!onWide && !quick;
+  const suggestions = suggestFor(products, lines.map((l) => l.p), page || side ? 8 : 3);
+  const rail = useRef<HTMLDivElement>(null);
+  const slide = (d: 1 | -1) => rail.current?.scrollBy({ left: d * (lang === "ar" ? -1 : 1) * rail.current.clientWidth, behavior: "smooth" });
+  /* the phone's bar under the cart page: the total alone, the rest on a press */
+  const [sumsOpen, setSumsOpen] = useState(false);
   const field = (bad?: string) => { const k = skins[look] ?? skins.drawer; return `${k.field} ${bad ? k.fieldBad : k.fieldOk}`; };
   const set = (k: keyof typeof form, v: string) => {
     setForm((f) => ({ ...f, [k]: v }));
@@ -1161,7 +1190,7 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
           };
         }),
       };
-      return m.placeInPreview(id, form, total, { madeUp, feeOpen, to, categories: catList ?? [], terms: { cities, delivers: canDeliver, pickup, pays, fulfils, fulfil, speeds, speed, fee: DELIVERY_FEE, feeAsk, covered } });
+      return m.placeInPreview(id, form, total, { madeUp, feeOpen, to, categories: catList ?? [], discounts: couponList(), terms: { cities, delivers: canDeliver, pickup, pays, fulfils, fulfil, speeds, speed, fee: DELIVERY_FEE, feeAsk, covered } });
     }).catch(() => ({ result: "offline" }) as const);
     placing.current = false;
     setSending(false);
@@ -1197,6 +1226,7 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
       else setView("basket", { step: "done", placed: placedNow });
       setDoneId(got.number);
       settleBasketCode(mine, got.coupon);
+      if (mine === "basket") setForm((f) => ({ ...f, note: "" }));
       if (live) {
         const sentLines = lines.map((l) => ({ id: l.p.id, name: l.p.name, qty: l.qty, price: priceAt(l.p), ...(l.size ? { size: l.size } : {}), ...((c) => (c ? { colour: { id: c.id, ar: c.ar, en: c.en, hex: c.hex } } : {}))(colourOfLine(l)) }));
         /* (a sample's line has no number of its own) */
@@ -1272,7 +1302,11 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
      step and what he typed wait, for a basket that fills again. Not while his order is being sent: its answer comes */
   const nothing = lines.length === 0 && step !== "done" && !(sending && step === "details");
   const progress = freeNow || !freeLeft ? 100 : (afterCoupon / (afterCoupon + freeLeft)) * 100;
-  const next = () => (step === "cart" ? setStep("details") : place());
+  const next = () => {
+    if (step !== "cart") return place();
+    onWide?.();
+    setStep("details");
+  };
   /* every way to pay is off (Bastah's settings in Diwan, or none he chose), or no delivery set up and no pickup: no
      order can be placed, and the button shows it */
   /* (or the store's new orders are paused for now: said from the basket on, and the details aren't asked at all) */
@@ -1283,6 +1317,13 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
   /* in place of the checkout's details while orders are paused: nothing to fill in */
   const pausedView = <p role="status" className="py-10 text-center text-base font-semibold">{w.ordersPaused}</p>;
 
+  /* the reward steps (cartRewards): the store's own offers by amount. A discount this basket doesn't get at its amount
+     (another one takes its place: getsAt) is not shown, so nothing is promised that the total won't have */
+  const rewards = has("cartRewards") && !quick && lines.length > 0
+    ? cartRewards(couponList(), platform.discount_features)
+        .map((r) => ({ ...r, left: r.gives === "ship" ? (freeNow ? 0 : canDeliver && ships && fulfil === "delivery" && covered ? freeLeft ?? -1 : -1) : dz.applied.some((a) => a.id === r.id) ? 0 : r.min > subtotal && getsAt(discountInput(couponList(), code, lines.map((l) => ({ id: l.p.id, qty: l.qty, price: priceAt(l.p) }))), r.id, roundFils(r.min - subtotal)) ? roundFils(r.min - subtotal) : -1 }))
+        .filter((r) => r.left >= 0)
+    : [];
   /* free delivery is only promised when the order can be delivered and is not picked up */
   /* (not while a speed his free delivery does not cover is chosen) */
   const freeLine = fd.on && canDeliver && ships && fulfil === "delivery" && covered && lines.length > 0 && (freeNow || !!freeLeft) && (
@@ -1323,12 +1364,12 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
             </button>
           )}
         </div>
-        <LineChoice p={p} size={size} colour={colour} lang={lang} />
+        {!(has("cartPick") && moveLine && canPick(p)) && <LineChoice p={p} size={size} colour={colour} lang={lang} />}
         {/* a product on sale shows its old price crossed out beside the price, as on its card and its page */}
-        <p className={s.unit} dir="auto">
-          {itemAmount(priceAt(p))}
+        <p data-sf-unit="" className={s.unit} dir="auto">
+          <span data-sf-amount="">{itemAmount(priceAt(p))}</span>
           {p.sale !== null && p.price !== null && p.price > priceAt(p) && (
-            <s className="ms-2 text-[0.85em] font-normal opacity-60">
+            <s data-sf-amount="" className="ms-2 text-[0.85em] font-normal opacity-60">
               <span className="sr-only">{lang === "ar" ? "بدلًا من" : "was"} </span>
               {itemAmount(p.price)}
             </s>
@@ -1336,12 +1377,13 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
         </p>
         {/* all it can take of it: + stops, and it says why */}
         {qty >= basketMost(lineStock(p, size, colour)) && <p role="status" className="mt-0.5 text-xs font-semibold text-amber-600">{mostWords(lineStock(p, size, colour), lang)}</p>}
+        {has("cartPick") && moveLine && canPick(p) && <LinePicks p={p} size={size} colour={colour} lang={lang} onPick={(to) => moveLine(p, { size, colour }, to)} />}
         <div className="mt-auto flex flex-wrap items-center justify-between gap-x-2 gap-y-1.5 pt-2">
           <div className="flex items-center gap-3">
             {qtyControl(p, qty, size, colour)}
-            {!iconRemove && <button type="button" onClick={() => setQty(p, 0, size, colour)} className={s.remove}>{w.remove}</button>}
+            {!iconRemove && <button type="button" onClick={() => setQty(p, 0, size, colour)} className={s.remove}>{page && trash}{w.remove}</button>}
           </div>
-          <p className={s.lineTotal} dir="auto">{itemAmount(qty * priceAt(p))}</p>
+          <p className={s.lineTotal} dir="auto">{page && <span data-sf-totalword="">{lang === "ar" ? "المجموع" : "Total"}: </span>}<span data-sf-amount="">{itemAmount(qty * priceAt(p))}</span></p>
         </div>
       </div>
     </li>
@@ -1349,26 +1391,37 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
   };
 
   const suggest = suggestions.length > 0 && !hide.includes("suggest") && (
-    <div>
-      <p className={s.sTitle} style={luxe ? heading : undefined}>{w.suggest}</p>
-      <div className="grid grid-cols-3 gap-2.5">
+    <div data-sf-cartmore={page ? "page" : side ? "side" : undefined}>
+      <div className="flex items-center justify-between gap-3">
+        <p className={s.sTitle} style={luxe ? heading : undefined}>{w.suggest}</p>
+        {(page || side) && suggestions.length > 1 && (
+          /* (the browser turns these two marks around in Arabic by itself) */
+          <div data-sf-morearrows="">
+            <button type="button" onClick={() => slide(-1)} aria-label={lang === "ar" ? "السابق" : "Previous"}><span aria-hidden>‹</span></button>
+            <button type="button" onClick={() => slide(1)} aria-label={lang === "ar" ? "التالي" : "Next"}><span aria-hidden>›</span></button>
+          </div>
+        )}
+      </div>
+      <div ref={rail} className={page || side ? "flex" : "grid grid-cols-3 gap-2.5"} data-sf-morerail={page || side ? "" : undefined}>
         {suggestions.map((p) => (
           <div key={p.id} className={s.sCard} style={s.itemStyle}>
             <div className="relative">
               <ProductImage p={p} className={`w-full ${s.sImg}`} sizes={PIC_SIZES.small} />
-              {iconRemove && (
+              {iconRemove && !side && (
                 <button type="button" onClick={() => setQty(p, 1)} aria-label={`${w.add}: ${p.name}`} className={s.sPlus}>+</button>
               )}
             </div>
             <p dir="auto" className={`${s.sName} ltr:text-left rtl:text-right`}>{p.name}</p>
             <p className={s.sPrice} dir="auto">{itemAmount(priceOf(p))}</p>
-            {!iconRemove && <button type="button" onClick={() => setQty(p, 1)} className={s.sAdd}>+ {w.add}</button>}
+            {(side || !iconRemove) && <button type="button" data-sf-moreadd="" onClick={() => setQty(p, 1)} aria-label={`${w.add}: ${p.name}`} className={s.sAdd}>{page ? <><span aria-hidden>{icons.bag}</span>{lang === "ar" ? "أضف إلى السلة" : "Add to cart"}</> : side ? w.add : <>+ {w.add}</>}</button>}
           </div>
         ))}
       </div>
     </div>
   );
 
+  const howMany = lang === "ar" ? (count === 1 ? "منتج واحد" : count === 2 ? "منتجان" : count <= 10 ? `${count} منتجات` : `${count} منتجًا`) : count === 1 ? "1 item" : `${count} items`;
+  const totalLine = <p className={s.totalRow}><span>{feeOpen || wayLater ? w.totalBeforeDelivery : w.total}{page && <span data-sf-howmany=""> ({howMany})</span>}</span><span data-sf-amount="" dir="auto">{amount(wayLater ? roundFils(total - delivery) : total)}</span></p>;
   const sums = (
     <div className={s.sums}>
       <p className="flex justify-between gap-3"><span className="opacity-70">{w.subtotal}</span><span dir="auto">{amount(subtotal)}</span></p>
@@ -1385,7 +1438,7 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
         <p className="flex justify-between gap-3"><span className="opacity-70">{w.delivery}{fast && <> · <bdi>{speedName(fast, lang)}</bdi></>}</span><span dir="auto">{delivery === 0 ? w.free : <CountUp value={delivery} format={amount} />}</span></p>
       )}
       {shipCodeNote && <p role="status" className="text-xs font-semibold text-amber-700">{shipCodeNote}</p>}
-      <p className={s.totalRow}><span>{feeOpen || wayLater ? w.totalBeforeDelivery : w.total}</span><span dir="auto">{amount(wayLater ? roundFils(total - delivery) : total)}</span></p>
+      {totalLine}
     </div>
   );
   const cta = (
@@ -1397,17 +1450,21 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
           <input id="co-terms" type="checkbox" checked={agreed} onChange={(e) => { setAgreed(e.target.checked); if (e.target.checked) setSendErr(""); }} className="mt-0.5 h-4 w-4 shrink-0 accent-[var(--sf-primary)]" />
           <label htmlFor="co-terms" className="leading-snug">
             {terms.text || (lang === "ar" ? "أوافق على شروط المتجر وسياساته" : "I agree to the store's terms and policies")}
-            {terms.onOpen && (
+            {(terms.href || terms.onOpen) && (
               <>
                 {" "}
-                <button type="button" onClick={terms.onOpen} className="font-semibold underline underline-offset-2">{lang === "ar" ? "(اقرأها)" : "(read them)"}</button>
+                {terms.href ? (
+                  <a href={terms.href} target="_blank" rel="noopener" className="font-semibold underline underline-offset-2">{lang === "ar" ? "(اقرأها)" : "(read them)"}<span className="sr-only"> ({w.newTab})</span></a>
+                ) : (
+                  <button type="button" onClick={terms.onOpen} className="font-semibold underline underline-offset-2">{lang === "ar" ? "(اقرأها)" : "(read them)"}</button>
+                )}
               </>
             )}
           </label>
         </div>
       )}
       {(cantOrder || (sendErr && step === "details")) && <p role="alert" className="mb-2 text-center text-xs font-semibold text-rose-600">{cantOrder ? cantOrderText : sendErr}</p>}
-      <button type="button" onClick={next} disabled={sending || blocked} aria-disabled={sending || blocked} aria-busy={sending} className={`${s.cta} ${blocked ? "disabled:cursor-not-allowed disabled:opacity-40 disabled:saturate-0" : "disabled:cursor-wait disabled:opacity-70"}`} style={s.ctaStyle}>
+      <button type="button" onClick={next} disabled={sending || blocked} aria-disabled={sending || blocked} aria-busy={sending} data-sf-button="" className={`${s.cta} ${blocked ? "disabled:cursor-not-allowed disabled:opacity-40 disabled:saturate-0" : "disabled:cursor-wait disabled:opacity-70"}`} style={s.ctaStyle}>
         <span>{step === "cart" ? checkoutWord || w.checkout : sending ? w.placing : `${w.place} · ${amount(total)}`}</span>
         {sending ? <span aria-hidden className="h-4 w-4 shrink-0 animate-spin rounded-full border-2 border-current border-t-transparent motion-reduce:animate-none" /> : <span aria-hidden>{icons.arrow}</span>}
       </button>
@@ -1506,6 +1563,13 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
     </div>
   ) : null;
 
+  /* where the free delivery line stands: over the products (Masar), under the page's name (Nada), else with the sums */
+  const freeAt = !page || step !== "cart" ? "side" : rewards.some((r) => r.gives === "ship") ? "none" : fx.includes("masar") ? "main" : fx.includes("nada") ? "title" : "side";
+  const noteBox = (has("cartNote") || has("cartNoteFold")) && step === "cart" && !quick && lines.length > 0 && !ordersPaused && (
+    <CartNote value={form.note} onChange={(v) => set("note", v)} title={w.note} max={ORDER_LIMITS.note} fold={has("cartNoteFold")} />
+  );
+  /* the page's name as the theme writes it: "Cart", "Your cart", or with its count ("Shopping bag: 3 items") */
+  const cartTitleWord = has("cartClear") ? (lang === "ar" ? "حقيبة التسوق" : "Shopping bag") : has("cartWord") ? (lang === "ar" ? "السلة" : "Cart") : has("cartYours") ? (lang === "ar" ? "سلتك" : "Your cart") : lang === "ar" ? "سلة التسوق" : "Shopping cart";
   const cartView = (
     <div className={s.stack}>
       {(changed || lostShown.length > 0) && (
@@ -1517,9 +1581,14 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
           {!!changed?.gone?.length && <ul className="mt-1.5 list-disc space-y-0.5 ps-4">{changed.gone.map((g, i) => <li key={i}>{(g.why === "new" ? w.goneNew : g.why === "back" ? w.goneBack : w.goneOnce).replace("{name}", g.name)}</li>)}</ul>}
         </div>
       )}
-      {!luxe && freeLine}
+      {!luxe && freeLine && <div data-sf-cartfree="">{freeLine}</div>}
+      {rewards.length > 0 && <RewardSteps steps={rewards} lang={lang} amount={amount} />}
+      {freeAt === "main" && freeLine && <div data-sf-cartfree="">{freeLine}</div>}
+      {/* the column names of a theme's cart table (theme.fx cartTable, globals.css): for the eye only */}
+      {page && <div data-sf-carthead="" aria-hidden><span>{lang === "ar" ? "المنتجات" : "Item"}</span><span>{lang === "ar" ? "السعر" : "Price"}</span><span>{lang === "ar" ? "الكمية" : "Quantity"}</span><span>{lang === "ar" ? "المجموع" : "Total"}</span></div>}
       <ul className={s.list}>{lines.map(item)}</ul>
-      {!luxe && couponBox}
+      {has("cartClear") && lines.length > 1 && <button type="button" data-sf-clear="" onClick={() => lines.forEach((l) => setQty(l.p, 0, l.size, l.colour))}>{lang === "ar" ? "إفراغ السلة" : "Clear all"}</button>}
+      {!luxe && !side && couponBox}
       {suggest}
     </div>
   );
@@ -1729,7 +1798,7 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
         <h3 className={s.stateTitle} style={heading}>{title}</h3>
         <p className="mt-1.5 text-sm leading-relaxed opacity-70">{text}</p>
         {extra && <p dir="auto" className="mt-1 text-xs font-semibold opacity-70">{extra}</p>}
-        <button type="button" onClick={onClose} className={`${s.cta} mx-auto mt-5 !w-auto px-7`} style={s.ctaStyle}>{button}</button>
+        <button type="button" onClick={onClose} data-sf-button="" className={`${s.cta} mx-auto mt-5 !w-auto px-7`} style={s.ctaStyle}>{button}</button>
       </div>
     </div>
   );
@@ -1815,7 +1884,7 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
           {w.returnsAsk} <PolicyLink link={returnsPolicy} newTab={w.newTab} />
         </p>
       )}
-      <button type="button" onClick={onClose} className={`${s.cta} mt-5`} style={s.ctaStyle}>{w.done}</button>
+      <button type="button" onClick={onClose} data-sf-button="" className={`${s.cta} mt-5`} style={s.ctaStyle}>{w.done}</button>
     </div>
   ) : centered(check, doneWords?.title || w.doneTitle, w.doneText.replace("{id}", String(doneId)), w.done, pay === "cliq" ? payNext("cliq", "delivery") : undefined);
   const emptyView = centered(icons.bag, w.empty, w.emptyHint, w.keepShopping);
@@ -1827,7 +1896,7 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
         <h3 className={s.stateTitle} style={heading}>{w.soldOutTitle}</h3>
         <p role="alert" className="mt-1.5 text-sm leading-relaxed opacity-70">{w.soldOutAll}</p>
         <ul className="mt-2 space-y-0.5 text-xs font-semibold opacity-70">{lostShown.map((l, i) => <li key={i}>{lostWords(l)}</li>)}</ul>
-        <button type="button" onClick={onClose} className={`${s.cta} mx-auto mt-5 !w-auto px-7`} style={s.ctaStyle}>{w.keepShopping}</button>
+        <button type="button" onClick={onClose} data-sf-button="" className={`${s.cta} mx-auto mt-5 !w-auto px-7`} style={s.ctaStyle}>{w.keepShopping}</button>
       </div>
     </div>
   );
@@ -1851,7 +1920,7 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
     </button>
   );
   /* the side panel shows where he is: the basket, then his details */
-  const steps = look === "drawer" && step !== "done" && lines.length > 0 && !quick && (
+  const steps = look === "drawer" && !side && step !== "done" && lines.length > 0 && !quick && (
     <div className="flex gap-1.5 px-4 pb-3 text-[11px] font-bold">
       {(["cart", "details"] as const).map((k, i) => (
         <div key={k} className="flex-1">
@@ -1862,16 +1931,33 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
     </div>
   );
 
+  /* the cart as a page under the store's header (config cart.page): where he is, and the way back to the shop */
+  const crumbs = page && (
+    <nav data-sf-cartcrumbs="" data-step={step} aria-label={lang === "ar" ? "مكانك" : "You are here"}>
+      <h2 data-sf-carttitle="" style={heading}>{quick ? buyNowWord.trim() || w.quickTitle : cartTitleWord}{count > 0 && (has("cartClear") ? <span data-sf-pagecount="">: {howMany}</span> : <span data-sf-pagecount=""> ({count})</span>)}</h2>
+      {/* a theme whose cart page offers it beside the title (globals.css) */}
+      {step === "cart" && !quick && <button type="button" data-sf-goon="" onClick={onClose}>{lang === "ar" ? "متابعة التسوق" : "Continue shopping"}</button>}
+      <p>
+        <button type="button" onClick={onClose}>{lang === "ar" ? "الرئيسية" : "Home"}</button>
+        <span aria-hidden>›</span>
+        {quick ? <span aria-current="page">{step === "done" ? w.headPlaced : buyNowWord.trim() || w.quickTitle}</span> : step === "details" ? <button type="button" onClick={() => setStep("cart")}>{lang === "ar" ? "سلة التسوق" : "Shopping cart"}</button> : <span aria-current="page">{step === "done" ? w.headPlaced : lang === "ar" ? "سلة التسوق" : "Shopping cart"}</span>}
+        {step === "details" && !quick && <><span aria-hidden>›</span><span aria-current="page">{w.stepDetails}</span></>}
+      </p>
+      {freeAt === "title" && freeLine && <div data-sf-cartfree="">{freeLine}</div>}
+    </nav>
+  );
+
   return (
     /* closed, it is not there at all (nothing to see or reach, no shadow at the page's edge) once it has slid away; opening
        shows it at once, so it can take the keyboard */
-    <div className={`${contained ? "absolute" : "fixed"} inset-0 z-[60] ${open ? "" : "pointer-events-none invisible transition-[visibility] duration-300 motion-reduce:transition-none"}`} aria-hidden={!open} onClick={contained ? (e) => e.stopPropagation() : undefined}>
+    <div data-sf-cartwrap={page ? "page" : undefined} className={`${contained ? "absolute" : "fixed"} inset-0 z-[60] ${open ? "" : "pointer-events-none invisible transition-[visibility] duration-300 motion-reduce:transition-none"}`} aria-hidden={!open} onClick={contained ? (e) => e.stopPropagation() : undefined}>
       {/* the page dims behind the basket; a click on it closes it */}
       <div onClick={onClose} className={`absolute inset-0 transition-opacity duration-300 motion-reduce:transition-none ${s.dim} ${open ? "opacity-100" : "opacity-0"}`} />
       <div
         ref={panel}
+        data-sf-cartbox=""
         role="dialog"
-        aria-modal="true"
+        aria-modal={page ? undefined : true}
         aria-label={step === "done" ? w.headPlaced : quick ? buyNowWord.trim() || w.quickTitle : w.title}
         tabIndex={-1}
         /* on a computer everything in it is drawn a little smaller, as at 90% (owner, 15 Dec 2026: "zoom out a bit"), only
@@ -1880,7 +1966,7 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
         style={s.shellStyle}
       >
         {guard("last")}
-        {luxe ? (
+        {page ? null : luxe ? (
           <div className={s.head}>
             <div>{step === "details" && !nothing && back}</div>
             <div className="text-center">
@@ -1901,7 +1987,8 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
         )}
         {steps}
 
-        <div className="min-h-0 flex-1 overflow-y-auto">
+        <div ref={scroller} className="min-h-0 flex-1 overflow-y-auto">
+          {crumbs}
           <div className={s.body}>
           {step === "done" ? (
             doneView
@@ -1909,21 +1996,27 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
             /* ("Buy it now" holds one product: it can only have gone, his cart is not what is empty) */
             lostShown.length || quick ? soldOutView : emptyView
           ) : luxe ? (
-            <div className="mx-auto grid max-w-5xl gap-6 md:grid-cols-[minmax(0,1fr)_330px] md:gap-10">
-              <div>{step === "details" ? (ordersPaused ? pausedView : detailsView) : cartView}</div>
+            <div data-sf-cartgrid={step} data-title={page ? (step === "details" ? w.stepDetails : lang === "ar" ? "السلة" : "Cart") : undefined} className="mx-auto grid max-w-5xl gap-6 md:grid-cols-[minmax(0,1fr)_330px] md:gap-10">
+              <div data-sf-cartmain="">{step === "details" ? (ordersPaused ? pausedView : detailsView) : cartView}</div>
               {/* the summary stays beside the products (under them on a phone) */}
-              {(wideCart || step === "details" || !!freeLine || !!couponBox) && (
-              <aside className="self-start rounded-[var(--sf-r2,16px)] border border-[color-mix(in_srgb,var(--sf-accent)_28%,transparent)] bg-sf-text/[0.03] p-5 md:sticky md:top-0">
+              {(wideCart || step === "details" || (freeAt === "side" && !!freeLine) || !!couponBox || !!noteBox) && (
+              <aside data-sf-cartside="" className="self-start rounded-[var(--sf-r2,16px)] border border-[color-mix(in_srgb,var(--sf-accent)_28%,transparent)] bg-sf-text/[0.03] p-5 md:sticky md:top-0">
                 <h3 className="text-lg" style={heading}>{w.summary}</h3>
                 {step === "details" && (
                   <ul className="mt-3 space-y-2 border-b border-sf-text/10 pb-3">
                     {boughtRows}
                   </ul>
                 )}
-                {freeLine && <div className="mt-3">{freeLine}</div>}
-                {couponBox && <div className="mt-3">{couponBox}</div>}
-                {wideCart && <div className="mt-3">{sums}</div>}
-                {wideCart && <div className="mt-4">{cta}</div>}
+                {freeAt === "side" && freeLine && <div data-sf-cartfree="" className="mt-3">{freeLine}</div>}
+                {noteBox}
+                {couponBox && <div data-sf-cartcode="" className="mt-3">{page && <p>{lang === "ar" ? "لديك كود خصم؟" : "Have a discount code?"}</p>}{couponBox}</div>}
+                {wideCart && (
+                  <div data-sf-cartsums="">
+                    {page && <h3 style={heading}>{w.summary}</h3>}
+                    <div className="mt-3">{sums}</div>
+                    <div className="mt-4">{cta}</div>
+                  </div>
+                )}
               </aside>
               )}
             </div>
@@ -1936,8 +2029,21 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
           {/* the sums and the next step follow the products (no empty gap), and stay in view when the list is long */}
           {(!luxe || !wideCart) && step !== "done" && lines.length > 0 && (
             <div className={`sticky bottom-0 bg-[var(--sf-bg)] ${s.foot}`}>
-              {sums}
-              {cta}
+              {side && step === "cart" && couponBox && <div data-sf-sidecode="">{couponBox}</div>}
+              {page && step === "cart" ? (
+                <>
+                  {sumsOpen && sums}
+                  <button type="button" data-sf-sumsopen="" aria-expanded={sumsOpen} aria-label={w.summary} onClick={() => setSumsOpen((x) => !x)}>{sumsOpen ? <span>{w.summary}</span> : totalLine}<span aria-hidden className={sumsOpen ? "" : "rotate-180"}>{chevron}</span></button>
+                </>
+              ) : sums}
+              {side && step === "cart" ? (
+                <div data-sf-sidebtns="">
+                  <button type="button" data-sf-viewcart="" onClick={onWide}>{lang === "ar" ? "عرض السلة" : "View cart"}</button>
+                  <div>{cta}</div>
+                  {/* shown by a theme with three buttons here (globals.css) */}
+                  <button type="button" data-sf-sidegoon="" onClick={onClose}>{lang === "ar" ? "متابعة التسوق" : "Continue shopping"}</button>
+                </div>
+              ) : cta}
             </div>
           )}
         </div>
@@ -2010,6 +2116,8 @@ const svg = (d: string, w = 2) => (
   <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth={w} strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d={d} /></svg>
 );
 const trash = svg("M4 7h16M10 11v6M14 11v6M5 7l1 12a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2l1-12M9 7V4h6v3");
+
+const chevron = svg("m6 9 6 6 6-6");
 const cross = svg("M7 7l10 10M17 7 7 17", 2.6);
 const truck = svg("M3 6h11v10H3zM14 9h4l3 3v4h-7M7.5 19a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3ZM17.5 19a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3Z");
 const check = <svg viewBox="0 0 24 24" className="h-7 w-7" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="m5 12 4 4 10-10" /></svg>;

@@ -34,6 +34,20 @@ const FAMILIES: Record<ThemeFont, string[]> = {
   messiri: ["El Messiri", "Readex Pro"],
   almarai: ["Almarai", "Readex Pro"],
   kufi: ["Noto Kufi Arabic", "Readex Pro"],
+  fraunces: ["Fraunces", "Amiri"],
+  instrument: ["Instrument Sans", "IBM Plex Sans Arabic"],
+  inter: ["Inter", "IBM Plex Sans Arabic"],
+  newsreader: ["Newsreader", "Amiri"],
+  mono: ["Roboto Mono", "IBM Plex Sans Arabic"],
+  prompt: ["Prompt", "Readex Pro"],
+  work: ["Work Sans", "IBM Plex Sans Arabic"],
+  geist: ["Geist", "IBM Plex Sans Arabic"],
+  harmattan: ["Harmattan", "Readex Pro"],
+  oswald: ["Oswald", "Cairo"],
+  rubik: ["Rubik"],
+  archivo: ["Archivo", "IBM Plex Sans Arabic"],
+  vazir: ["Vazirmatn", "Readex Pro"],
+  epilogue: ["Epilogue", "IBM Plex Sans Arabic"],
 };
 
 /** The files of a font's plain text: its regular weight (the nearest it has), for Arabic and for Latin letters */

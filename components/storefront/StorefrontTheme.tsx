@@ -3,32 +3,34 @@
 import { pageLocal } from "../pageStorage";
 import { KeyArrow, StoreMissingArt } from "../StoreMissingArt";
 import { sendChange } from "../sendChange";
-import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { usePrefs, usePrefsReady } from "../Prefs";
 import { KindFailed } from "../store/words";
-import { coverUnderHeader, defaultConfig, drawerShows, drawnAt, drawnWhere, firstDrawn, homeOrder, HAS_SAVED_LIST, heroTitleFamily, hideDeadPageLinks, pageIdOf, samplePageId, type NavMenu, type StorefrontConfig } from "./config";
+import { coverUnderHeader, defaultConfig, drawerShows, drawnAt, drawnWhere, firstDrawn, homeOrder, HAS_SAVED_LIST, heroTitleFamily, hideDeadPageLinks, pageIdOf, samplePageId, type NavMenu, type StorefrontConfig, cartAfterOf, blockSel } from "./config";
 import { copy, icons, ProductImage, LogoMark, onColor, picFill, priceLang, priceOf, readableOn, resolveLogo, drawerHeading, freeWord } from "./parts";
 import { patterns } from "./patterns";
-import { basketKey, basketParts, lineStock, withoutOrdered, withSizesNow } from "./basketKeys";
+import { basketKey, basketParts, lineStock, movedLine, withoutOrdered, withSizesNow } from "./basketKeys";
 import { CategoryPage, emptyForCustomers, footerSignups, partEmptyAt, shopAt, partUnseen, gridPerRow, welcomeSignup, inLang, linkProps, ProductPage, renderSection, SearchResults, sellsOf, surfaceInk, type Ctx, type Design } from "./sections";
 import { usePublicSettings } from "../platformPublic";
 import { LEGAL_PAGES } from "../diwan/platformSettings";
 import { categoryLink, categoryOfLink, partLinkShows, productLink, productOfLink, withoutMegaMenu } from "./categoryLinks";
 import { DrawerDropdown, MegaMenu, type MegaCard, type MegaItem } from "./MegaMenu";
-import { fitHeader, phoneRoom } from "./headerFit";
+import { fitHeader, phoneRoom, storeUnder } from "./headerFit";
 import { useWindowFocus } from "./useWindowFocus";
 import { SEARCH_MAX, searchCopy, searchIndex, searchProducts } from "./search";
 import { useMediaUrl } from "./mediaStore";
 import { StoreToneContext } from "./NoPhoto";
 import { storeVars } from "./storeVars";
-import { loadFreeDelivery, onDiscounts, type FreeDelivery } from "../freeDeliveryStore";
+import { sampleOffers } from "./cartParts";
+import { freeDeliveryShown } from "../discounts";
+import { loadDiscounts, loadFreeDelivery, onDiscounts, type FreeDelivery } from "../freeDeliveryStore";
 import { pageWords } from "./config";
 import { storeLinkLang } from "./pageLanguage";
 import { lostGoesHome } from "./partWay";
 import { categoriesOf, inCategory, matchCategory, pageShows, sampleProducts, storeDataReady, useStoreData, useStoreLists, type StoreData, type StoreProduct } from "./useStoreData";
 import { isOther, menuCategories, nestCategories, sameCategory } from "./categories";
 import { cartQty, ORDER_LIMITS, productId } from "../safeOrder";
-import { CartPanel, freeAsSaved, LineChoice, picturedIn, type FreeShown, type LostLine, type StorePolicyLink } from "./Cart";
+import { CartPanel, freeAsSaved, LineChoice, MadeUpStore, picturedIn, type FreeShown, type LostLine, type StorePolicyLink } from "./Cart";
 import { hex, legibleOn, readsOn } from "./footerColors";
 import { lightPage } from "./lightPage";
 import { shownMobile } from "../phone";
@@ -44,13 +46,17 @@ import { basketAsWritten, basketStorageKey, readBasket, withRestored, writeBaske
 import { keepCartLink } from "./visitorCart";
 import { RichBody } from "../richText";
 import { pageIdOfParam, pageParam } from "../pageAddress";
-import { jodText, roundFils } from "../moneyText";
+import { currencyWord, jodText, moneyText, roundFils } from "../moneyText";
 import { Jod } from "../Jod";
 import { STORE_COLUMN, COLUMN_PAD } from "./storeColumn";
 import { linkGoneIn, resolveLink, whatsappHref } from "./storeLinks";
 import { SpotHole, holeWords } from "./SpotHole";
 import { freeDeliveryText, AnnouncementBar } from "./AnnouncementBar";
 import { Footer } from "./Footer";
+import { cartClosed,CartMove,cartMove,cartIsPage } from "./cartMoves";
+import { headShape } from "./headShape";
+import { storeOwn } from "./ownChoices";
+import { sidedBlocks } from "./sidedPictures";
 
 /* the shopper's pages, once he opens one */
 const AccountView = loadedPage(() => import("./ShopperPages").then((m) => m.AccountView));
@@ -60,16 +66,19 @@ const AccountView = loadedPage(() => import("./ShopperPages").then((m) => m.Acco
     code runs, and the loading screen already reach the edges, and nothing moves once it is measured. That counts the
     scrollbar too: a few pixels the root cuts off, and the words stay in the column whatever the room is (sectionBase.tsx
     bleed). A preview (the designer, a theme's card) takes its own width. `width`: as measured (null: not yet);
-    `windowWidth`: the window's then.
+    `windowWidth`: the window's then; `side`: the room a theme's header column takes of it (SIDE_W).
     Never `container-type` on the root: iPhones before iOS 18.4 (Chrome before 129, Firefox before 133) then place every
     `position: fixed` part inside it (the basket, the side menu, the windows) on the whole page, not on the screen.
     `contain: inline-size`, with `flow-root` on the root, keeps the rest of what it did: what is inside never widens the
     store, and margins stay inside. */
-export const storeWidthVars = (width: number | null, windowWidth = 0) => ({
+export const storeWidthVars = (width: number | null, windowWidth = 0, side = 0) => ({
   contain: "inline-size",
-  "--sf-w": width === null || Math.abs(windowWidth - width) <= 40 ? "100vw" : `${width}px`,
+  "--sf-w": width === null || Math.abs(windowWidth - width) <= 40 ? (side ? `calc(100vw - ${side}px)` : "100vw") : `${width - side}px`,
   "--sf-gut": `max(0px, calc((var(--sf-w) - ${STORE_COLUMN}px) / 2))`,
 });
+
+/* the width of a theme's header column (theme.fx sideMenu) */
+const SIDE_W = 320;
 
 /* The public store gives each product, each page and each category of the store its own address: /<store>?p=<product
    id>, ?page=<page id> (or the page's readable address, pageAddress.ts: ?page=about, the number working too) or
@@ -144,6 +153,9 @@ type Props = {
   owner?: boolean;
   /* Show these products instead of the saved ones (theme previews) */
   products?: StoreProduct[];
+  /* The sample pages of a theme being previewed, opened by its links as a store's own pages are (only a theme that asks for
+     it: themes.ts opensPages; none: the pages of this browser's store, as always) */
+  samplePages?: StoreData["pages"];
   /* Designer only: the page of the store to show in place of the home page */
   showPage?: number | null;
   /* Designer only: show the page of the first product (the "product page" of the page menu) */
@@ -193,7 +205,7 @@ export function StorefrontTheme(props: Props) {
   return failed ? <div className="grid min-h-[50vh] place-items-center bg-white px-5 text-center"><KindFailed lang={lang} kinds={["products", "categories"]} /></div> : <Store {...props} />;
 }
 
-function Store({ config: given = defaultConfig, device = "auto", interactive = true, store, design, sample = false, owner = false, products, showPage = null, showProduct = false, showProductId = null, showCart = false, showMenu = false, showView = null, cartStep, onCartClose, onCartOpen, addressed = false, firstView, firstWidth, firstLang, onlyLang, skeleton = false }: Props) {
+function Store({ config: given = defaultConfig, device = "auto", interactive = true, store, design, sample = false, owner = false, products, samplePages, showPage = null, showProduct = false, showProductId = null, showCart = false, showMenu = false, showView = null, cartStep, onCartClose, onCartOpen, addressed = false, firstView, firstWidth, firstLang, onlyLang, skeleton = false }: Props) {
   /* stores are always light (lightPage.ts): a design saved with a dark page or light text is drawn with the light page and dark text */
   /* Diwan's mega menu switch off: dropdowns and links to categories are drawn as plain links (categoryLinks.ts; the public
      store gets its design that way from the server already) */
@@ -209,7 +221,8 @@ function Store({ config: given = defaultConfig, device = "auto", interactive = t
   const langRead = usePrefsReady();
   const lang = onlyLang ?? (firstLang && !(awake && langRead) ? firstLang : prefs.lang);
   const c = copy[lang];
-  const saved = useStoreData(lang, sample);
+  const stored = useStoreData(lang, sample);
+  const saved = useMemo(() => (samplePages ? { ...stored, pages: samplePages, hiddenPages: undefined } : stored), [stored, samplePages]);
   /* For customers (never in the designer, whose panels mark such a link in red), nothing leads to a page they can't open:
      one he deleted or hid, or with nothing in this language (config.ts hideDeadPageLinks: the link or button is not
      shown, rather than leading to the products or the home page). A theme's sample page (its own preview) is left to
@@ -220,7 +233,12 @@ function Store({ config: given = defaultConfig, device = "auto", interactive = t
     const ids = new Set(openIds ? openIds.split(",").map(Number) : []);
     return (id: number) => ids.has(id) || samplePageId(id);
   }, [openIds]);
-  const config = useMemo(() => (forCustomers ? hideDeadPageLinks(shaped, pageOpens) : shaped), [shaped, forCustomers, pageOpens]);
+  const linked = useMemo(() => (forCustomers ? hideDeadPageLinks(shaped, pageOpens) : shaped), [shaped, forCustomers, pageOpens]);
+  /* a theme's pictures that come in two (the thing on the side the words leave free): the one of the visitor's language */
+  const config = useMemo(() => {
+    const sections = sidedBlocks(linked.sections, lang);
+    return sections === linked.sections ? linked : { ...linked, sections };
+  }, [linked, lang]);
   /* the public store (app/[slug]): the store as Bastah's server sent it, for a visitor (see visitorStore.ts) */
   const visitor = useVisitorStore();
   /* Kept the same object while nothing in it changes, so the parts of the store that use it do not draw again on every key in the designer */
@@ -228,6 +246,8 @@ function Store({ config: given = defaultConfig, device = "auto", interactive = t
   /* how wide the store is drawn, and whether it is laid out for a phone: which blocks are drawn (config.ts drawnAt) */
   const [width, setWidth] = useState(firstWidth ?? 1100);
   const compact = device === "mobile" || (device === "auto" && width < 720);
+  /* the header as a column beside the page (theme.fx sideMenu), where the page keeps a computer's width beside it */
+  const sideMenu = !compact && width >= 1024 && !!config.theme.fx?.includes("sideMenu");
   const designing = !!design;
   /* the store's customers' ratings its reviews block shows (ratings.ts: the ones the server sent the public store, his own
      in his preview and the designer): asked once here, so the block and every check of what is empty read the same ones */
@@ -252,6 +272,8 @@ function Store({ config: given = defaultConfig, device = "auto", interactive = t
       ...saved,
       ...(products ? goods : {}),
       ratings,
+      /* a theme's preview store (it is no real store): its cart shows a delivery fee, not "delivery is not set up" */
+      ...(samplePages && !saved.shipMode && !saved.pickup ? { shipMode: "own" as const, ownFee: 2 } : {}),
       ...(blank.length ? { pages: saved.pages.filter(shows), hiddenPages: [...(saved.hiddenPages ?? []), ...blank.map((pg) => ({ ...pg, blank: true as const }))] } : {}),
       name: sName?.trim() || saved.name,
       description: sDescription ?? saved.description,
@@ -260,7 +282,7 @@ function Store({ config: given = defaultConfig, device = "auto", interactive = t
       /* the designer (it passes the store) shows only the design's own WhatsApp, which it fills from setup when it opens */
       whatsapp: sPhone !== undefined ? "" : saved.whatsapp,
     };
-  }, [saved, storeGoods, storeSells, products, ratings, sName, sDescription, sColor, sPhone, lang, pageShop, compact, designing]);
+  }, [saved, storeGoods, storeSells, products, ratings, sName, sDescription, sColor, sPhone, lang, pageShop, compact, designing, samplePages]);
 
   const root = useRef<HTMLDivElement>(null);
   const [query, setQuery] = useState("");
@@ -300,15 +322,20 @@ function Store({ config: given = defaultConfig, device = "auto", interactive = t
   useWindowFocus(menu && !design, menuBox, () => setMenu(false));
   const [reduceMotion, setReduceMotion] = useState(false);
   useEffect(() => setReduceMotion(window.matchMedia("(prefers-reduced-motion: reduce)").matches), []);
+  /* a ready theme's preview whose cart shows what a bigger basket gets: its sample offers, unless the store looking at it has
+     its own discounts. Never in a merchant's store. */
+  const madeUp = useContext(MadeUpStore);
+  const wantsOffers = madeUp && !visitor && !!config.theme.fx?.some((x) => x === "cartRewards" || x === "cartFree");
+  const madeOffers = useMemo(() => (wantsOffers ? sampleOffers(data.products).filter((c) => config.theme.fx?.includes("cartRewards") || c.dtype === "ship") : []), [wantsOffers, data.products, config.theme.fx]);
   /* What is in the basket: how many of each product (by product id) */
   const [fd, setFd] = useState<FreeDelivery>({ on: false, min: 25 });
   /* his own preview: again when his discounts come or change (a new object each time, so the cart draws again too) */
   useEffect(() => {
     if (visitor) return setFd(visitor.freeDelivery);
-    const show = () => setFd(loadFreeDelivery());
+    const show = () => setFd(madeOffers.length && !loadDiscounts().length ? freeDeliveryShown(madeOffers) : loadFreeDelivery());
     show();
     return onDiscounts(show);
-  }, [visitor]);
+  }, [visitor, madeOffers]);
   /* by product id, or "id|size" for clothing and shoes (one entry per size) */
   const [qty, setQtyMap] = useState<Record<string, number>>({});
   const qtyNow = useRef(qty);
@@ -355,10 +382,12 @@ function Store({ config: given = defaultConfig, device = "auto", interactive = t
     if (w) setWidth(w);
     setMeasured(true);
   }, []);
+  /* the first script's mark (headerFit.ts): from here the column is drawn, or not, by the width itself */
+  useLayoutEffect(() => { if (measured) root.current?.removeAttribute("data-sf-noside"); }, [measured]);
   useEffect(() => {
     const el = root.current;
     if (!el) return;
-    const ro = new ResizeObserver(([entry]) => setWidth(entry.contentRect.width));
+    const ro = new ResizeObserver(() => { /* (0 while it is not laid out yet: no width at all) */ if (el.clientWidth) setWidth(el.clientWidth); } /* with the room of a theme's header column (sideMenu), or that column would come and go */);
     ro.observe(el);
     return () => ro.disconnect();
   }, []);
@@ -371,13 +400,29 @@ function Store({ config: given = defaultConfig, device = "auto", interactive = t
   const nameEnd = config.identity.align === "end";
   const primary = config.theme.primary || data.color;
 
+  /* The cart: open or not, as a page or over the store, the basket or "Buy it now", and the step it opens at. Everything
+     that opens or closes it is a move of cartMoves.ts (the whole table is there). */
+  /* the cart as a page under the header (config cart.page); cartFoot with it: the products first in a side panel, its
+     "View cart" and its checkout open the page */
+  const cartPage = !!config.cart?.page && !!config.cart.full && config.cart.style === "luxe";
+  const sideCart = cartPage && !!config.theme.fx?.includes("cartFoot");
+  const [cartNow, setCartNow] = useState(cartClosed);
+  const cartKind = useRef({ page: cartPage, side: sideCart });
+  cartKind.current = { page: cartPage, side: sideCart };
+  /* the last move, for the cart page's place in Back and Forward (below) */
+  const cartMoved = useRef<CartMove["to"]>("close");
+  const moveCart = useCallback((m: CartMove) => {
+    cartMoved.current = m.to;
+    setCartNow((x) => cartMove(x, m, cartKind.current));
+  }, []);
+
   const setQty = useCallback((p: StoreProduct, n: number, size?: string, colour?: string) => {
     /* a product in sizes needs its size first, and one in colours its colour: an add without it (a card's button) opens
        its page to choose it */
     if ((p.sizes?.length && !size) || (p.colours?.length && !colour)) {
       if (n > 0) {
         /* from the cart (its "You may also like"): the cart closes, so the page that opens is in sight */
-        setCartOpen(false);
+        moveCart({ to: "close" });
         latest.current.openProduct(p.id);
       }
       return;
@@ -398,7 +443,9 @@ function Store({ config: given = defaultConfig, device = "auto", interactive = t
       else next[key] = v;
       return next;
     });
-  }, []);
+  }, [moveCart]);
+  /* a line of the cart in another size or colour (cartPick) */
+  const moveLine = useCallback((p: StoreProduct, from: { size?: string; colour?: string }, to: { size?: string; colour?: string }) => setQtyMap((m) => movedLine(m, p, from, to)), []);
   /* The designer's cart: a suggestion in sizes or colours added with no choice yet opens its page, as on the live store
      (setQty opens it there; in the designer the preview's page is the designer's, so it is asked to show it) */
   const designCartQty = useCallback((p: StoreProduct, n: number, size?: string, colour?: string) => {
@@ -406,25 +453,30 @@ function Store({ config: given = defaultConfig, device = "auto", interactive = t
     setQty(p, n, size, colour);
   }, [setQty]);
   /* The basket panel: the cart button opens it (not in the designer, where a click edits the header) */
-  const [cartOpen, setCartOpen] = useState(false);
+  const cartOpen = cartNow.open;
+  const addToast = !!config.theme.fx?.includes("addToast");
   /* «اشترِ الآن» / "Buy it now" (product page, productPage.buyNow): the one product (its size and colour) and how many,
      checked out on its own in the same panel; the basket is not touched. null: the panel is the basket. */
-  const [quick, setQuick] = useState<Record<string, number> | null>(null);
+  const quick = cartNow.quick;
+  const setQuick = useCallback((f: (m: Record<string, number> | null) => Record<string, number> | null) => setCartNow((x) => {
+    const m = f(x.quick);
+    return m === x.quick ? x : { ...x, quick: m };
+  }), []);
+  /* the cart drawn as its page now (the designer always shows the page) */
+  const cartAsPage = cartPage && (!!design || cartIsPage(cartNow, { page: cartPage, side: sideCart }));
   /* the basket itself, with what he just added ("View cart", or the cart opening after an add): the panel goes to its
      basket step. The header's cart button opens it where he left it. */
   const [basketAsked, setBasketAsked] = useState(0);
-  const showBasket = useCallback(() => {
-    setQuick(null);
+  const showBasket = useCallback((from: "added" | "view") => {
     setBasketAsked((n) => n + 1);
-    setCartOpen(true);
-  }, []);
+    moveCart({ to: "open", from });
+  }, [moveCart]);
   const buyNow = useCallback((p: StoreProduct, n: number, size?: string, colour?: string) => {
     if ((p.sizes?.length && !size) || (p.colours?.length && !colour) || n <= 0) return;
     const v = cartQty(n, lineStock(p, size, colour));
     if (v <= 0) return;
-    setQuick({ [basketKey(p.id, size, p.colours?.length ? colour : undefined)]: v });
-    setCartOpen(true);
-  }, []);
+    moveCart({ to: "buy", item: { [basketKey(p.id, size, p.colours?.length ? colour : undefined)]: v } });
+  }, [moveCart]);
   /* the quantity changed in its checkout (the server cut it to the stock): only a line it holds, and only while it is
      open. A closed "Buy it now" is gone for good: nothing (a late answer) brings it back or adds to another one */
   const setQuickQty = useCallback((p: StoreProduct, n: number, size?: string, colour?: string) => {
@@ -437,7 +489,7 @@ function Store({ config: given = defaultConfig, device = "auto", interactive = t
       else next[key] = v;
       return next;
     });
-  }, []);
+  }, [setQuick]);
   /* «بعد "أضف إلى السلة"» / "After 'Add to cart'" (designer: cart page, cart.after): a shopper's add from a product card
      or a product page (not the cart's own buttons) opens the cart, shows a small "Added to your cart" box with "View
      cart" (the default), or only changes the button. Only a real add counts: a new product (or size) going into the
@@ -446,7 +498,7 @@ function Store({ config: given = defaultConfig, device = "auto", interactive = t
      ("": the store's own), and the page it names when visitors can see it (the cart closes and the page opens) */
   const termsPage = config.cart?.termsPage;
   const cartTerms = config.cart?.terms
-    ? { text: inLang(config.cart.termsText, lang), onOpen: termsPage && data.pages.some((pg) => pg.id === termsPage) ? () => { setCartOpen(false); setQuick(null); openPageS(termsPage); } : undefined }
+    ? { text: inLang(config.cart.termsText, lang), onOpen: termsPage && data.pages.some((pg) => pg.id === termsPage) ? () => { moveCart({ to: "close" }); openPageS(termsPage); } : undefined }
     : undefined;
   /* «نافذة ترحيب» / "Welcome pop-up" (a home page sign-up with newsletter.welcome): a few seconds into a shopper's first
      visit to this store in this browser, once; not in the designer (it shows the block in its place, saying so) */
@@ -469,13 +521,18 @@ function Store({ config: given = defaultConfig, device = "auto", interactive = t
   const welcomeBox = useRef<HTMLDivElement>(null);
   const welcomeClose = useRef<HTMLButtonElement>(null);
   useWindowFocus(welcomeOpen && !design && welcomeOn, welcomeBox, () => setWelcomeOpen(false), { first: welcomeClose });
-  const [addedBox, setAddedBox] = useState<{ p: StoreProduct; size?: string; colour?: string; at: number } | null>(null);
+  const [addedBox, setAddedBox] = useState<{ p: StoreProduct; n: number; at: number; size?: string; colour?: string } | null>(null);
   useEffect(() => {
     if (!addedBox) return;
     const t = setTimeout(() => setAddedBox(null), 5000);
     return () => clearTimeout(t);
   }, [addedBox]);
-  const afterAdd = config.cart?.after ?? "box";
+  const afterAdd = cartAfterOf(config);
+  /* what the small box says of the product just added: the colour chosen, its price and the one before its sale */
+  const addedShade = addedBox?.colour ? addedBox.p.colours?.find((x) => x.id === addedBox.colour) : undefined;
+  const addedColour = addedShade ? (lang === "ar" ? addedShade.ar || addedShade.en : addedShade.en || addedShade.ar) : "";
+  const addedWas = addedBox && addedBox.p.sale !== null && addedBox.p.price !== null && addedBox.p.price > priceOf(addedBox.p) ? addedBox.p.price : null;
+  const boxMoney = (n: number) => { const l = priceLang(config.theme.prices, lang); return n === 0 ? freeWord(l) : jodText(n, l, { within: lang }); };
   const addQty = useCallback((p: StoreProduct, n: number, size?: string, colour?: string) => {
     const needs = (p.sizes?.length && !size) || (p.colours?.length && !colour);
     const key = basketKey(p.id, size, p.colours?.length ? colour : undefined);
@@ -483,8 +540,8 @@ function Store({ config: given = defaultConfig, device = "auto", interactive = t
     const fits = was > 0 || Object.keys(qtyNow.current).length < ORDER_LIMITS.lines;
     setQty(p, n, size, colour);
     if (design || !interactive || needs || was > 0 || n <= 0 || !fits || cartQty(n, lineStock(p, size, colour)) <= 0) return;
-    if (afterAdd === "open") showBasket();
-    else if (afterAdd === "box") setAddedBox({ p, size, colour, at: Date.now() });
+    if (afterAdd === "open") showBasket("added");
+    else if (afterAdd === "box") setAddedBox({ p, n: cartQty(n, lineStock(p, size, colour)), at: Date.now(), size, colour });
   }, [setQty, design, interactive, afterAdd, showBasket]);
   const openCart = (e?: React.MouseEvent) => {
     /* in the designer the cart button shows the cart page of the designer (instead of picking the header) */
@@ -495,7 +552,7 @@ function Store({ config: given = defaultConfig, device = "auto", interactive = t
       }
       return;
     }
-    if (interactive) setCartOpen(true);
+    if (interactive) moveCart({ to: "open", from: "header" });
   };
   /* in the designer the cart is drawn inside the preview: where he is looking (not at the top of the page), and it stays in
      view while he scrolls. Measured against the box the preview scrolls in; the preview may be shown smaller than it is. */
@@ -587,6 +644,7 @@ function Store({ config: given = defaultConfig, device = "auto", interactive = t
   };
   /* the public store: a new address for what opens (Back comes back here, to where he was on the page) */
   const moveTo = (v: View) => {
+    moveCart({ to: "away" });
     putAcct(null);
     setLost(false);
     if (!routed) return;
@@ -654,6 +712,7 @@ function Store({ config: given = defaultConfig, device = "auto", interactive = t
      and a reload come back to them */
   const openAccount = (tab: AccountTab) => {
     if (!routed || !visitor) return;
+    moveCart({ to: "away" });
     if (queryNow.current) endSearch(false);
     setMenu(false);
     setOwnProduct(null);
@@ -695,7 +754,7 @@ function Store({ config: given = defaultConfig, device = "auto", interactive = t
     const pg = data.pages.find((x) => x.legal === k);
     if (!pg || !pg.title.trim()) return [];
     const href = addressFor({ product: null, page: pg.id });
-    return [{ key: k, title: pg.title, ...(href ? { href } : { onOpen: () => { setCartOpen(false); setQuick(null); openPageS(pg.id); } }) }];
+    return [{ key: k, title: pg.title, ...(href ? { href } : { onOpen: () => { moveCart({ to: "close" }); openPageS(pg.id); } }) }];
   });
   /* its return policy as text, shown on the return page before a request is sent */
   const returnPage = data.pages.find((x) => x.legal === "returns");
@@ -703,6 +762,8 @@ function Store({ config: given = defaultConfig, device = "auto", interactive = t
   /* a page of the store's own address (?page=<its address or number>), for its links: only a page customers can open
      (one that is gone has no link at all: hideDeadPageLinks) */
   const pageHref = (id: number) => (data.pages.some((p) => p.id === id) ? addressFor({ product: null, page: id }) : undefined);
+  /* on a cart page the page of terms opens in a new tab too, so what he typed and a "Buy it now" order stay */
+  const cartTermsLink = cartTerms && cartPage && cartTerms.onOpen && termsPage ? { ...cartTerms, href: pageHref(termsPage) } : cartTerms;
   /* A menu link that names one of the store's categories (its words, in either language) and leads to a part of the
      home page ("Women" to the products) leads to that category's own page instead. Links to a page of the store or a
      web address, and links that name no category, stay as they are. Not in the designer. */
@@ -819,21 +880,52 @@ function Store({ config: given = defaultConfig, device = "auto", interactive = t
         if (!got.back) {
           if (!Array.isArray(j.lines) || !j.lines.length) return;
           setBasketLost((l) => [...l, { name: "", qty: 0 }]);
-          setCartOpen(true);
+          moveCart({ to: "open", from: "link" });
           return;
         }
         setQtyMap(got.qty);
-        setCartOpen(true);
+        moveCart({ to: "open", from: "link" });
       })
       .catch(() => {
         /* offline or the link is too old: the store opens as usual */
       });
-  }, [settled, routed, visitor, cartLink]);
+  }, [settled, routed, visitor, cartLink, moveCart]);
+  /* The cart page has its own place in the browser's Back and Forward (the address stays the one under it): Back closes it
+     and shows what was under it, never a page he can't see changing behind it. Its place is marked (`sfCart`); closed by
+     its own buttons, the place goes too, so the next Back is not a dead press. */
+  const cartPlace = !routed || design || !cartOpen || !cartAsPage ? "" : quick ? "quick" : "cart";
+  const cartPlaced = useRef("");
+  const ownBack = useRef(false);
+  useEffect(() => {
+    const was = cartPlaced.current;
+    cartPlaced.current = cartPlace;
+    if (was === cartPlace) return;
+    try {
+      const at = window.history.state as { sfCart?: unknown } | null;
+      if (cartPlace) {
+        if (at?.sfCart) return window.history.replaceState({ ...at, sfCart: cartPlace }, "", window.location.href);
+        window.history.replaceState({ ...at, sfY: window.scrollY }, "", window.location.href);
+        window.history.pushState({ sfY: window.scrollY, sfCart: cartPlace }, "", window.location.href);
+      } else if (at?.sfCart) {
+        /* (a link to where he already is, "away" with no new address, only scrolls: going back would undo its scroll) */
+        if (cartMoved.current === "away") window.history.replaceState({ ...at, sfCart: undefined }, "", window.location.href);
+        else {
+          ownBack.current = true;
+          window.history.back();
+        }
+      }
+    } catch {
+      /* no place of its own: the cart still opens and closes */
+    }
+  }, [cartPlace]);
   /* Back and Forward: the product or page of that address, at the place on the page he left it */
   const [popAt, setPopAt] = useState<{ y: number | null } | null>(null);
   useEffect(() => {
     if (!routed) return;
     const onPop = (e: PopStateEvent) => {
+      /* the cart page's place taken back as it closed (above): nothing else changed */
+      if (ownBack.current) return void (ownBack.current = false);
+      moveCart((e.state as { sfCart?: unknown } | null)?.sfCart === "cart" ? { to: "open", from: "history" } : { to: "away" });
       const d = dataNow.current;
       const v = viewInAddress(d.pages);
       const product = v.product !== null && d.products.some((p) => p.id === v.product) ? v.product : null;
@@ -862,7 +954,7 @@ function Store({ config: given = defaultConfig, device = "auto", interactive = t
     };
     window.addEventListener("popstate", onPop);
     return () => window.removeEventListener("popstate", onPop);
-  }, [routed]);
+  }, [routed, moveCart]);
   useLayoutEffect(() => {
     if (!popAt) return;
     if (popAt.y !== null) window.scrollTo(0, popAt.y);
@@ -1025,6 +1117,9 @@ function Store({ config: given = defaultConfig, device = "auto", interactive = t
       scrollNext.current = homeY.current ?? "top";
       homeY.current = null;
     }
+    /* the results are on the home page, under an open cart page: it closes after the same short pause in typing */
+    clearTimeout(searchTimers.current.leave);
+    if (now && cartOpen) searchTimers.current.leave = setTimeout(() => moveCart({ to: "away" }), 450);
     markQuery(now, !now);
   };
   /* the search is over without going back anywhere (a page of the store or a part of the home page was chosen) */
@@ -1044,6 +1139,7 @@ function Store({ config: given = defaultConfig, device = "auto", interactive = t
   const showResults = () => {
     const q = queryNow.current.trim();
     if (!q) return;
+    moveCart({ to: "away" });
     setSuggestShut(true);
     putAcct(null);
     if (design) return setResultsQ(q);
@@ -1119,7 +1215,10 @@ function Store({ config: given = defaultConfig, device = "auto", interactive = t
     } else if (e.key === "Enter" && query.trim() && !design) {
       e.preventDefault();
       if (awayNow()) leaveToResults();
-      else root.current?.scrollIntoView({ block: "start", behavior: reduceMotion ? "auto" : "smooth" });
+      else {
+        moveCart({ to: "away" });
+        root.current?.scrollIntoView({ block: "start", behavior: reduceMotion ? "auto" : "smooth" });
+      }
       /* on a phone the keyboard goes away, so the results can be seen */
       if (compact) e.currentTarget.blur();
     }
@@ -1198,14 +1297,18 @@ function Store({ config: given = defaultConfig, device = "auto", interactive = t
   const headGround = headBg || config.theme.background;
   const headInk = legibleOn(hex(config.header.text) || pageText, headGround, pageText);
   const headOwn = !!headBg || !!hex(config.header.text);
-  const headVars = (headOwn ? { "--sf-bg": headGround, "--sf-text": headInk, "--sf-title": headInk, "--sf-primarytext": readableOn(primary, headGround, headInk), "--sf-accenttext": readableOn(config.theme.accent || primary, headGround, headInk), color: headInk } : {}) as React.CSSProperties;
+  const headLook = (headInk: string, own = true) => (own ? { "--sf-bg": headGround, "--sf-text": headInk, "--sf-title": headInk, "--sf-primarytext": readableOn(primary, headGround, headInk), "--sf-accenttext": readableOn(config.theme.accent || primary, headGround, headInk), color: headInk } : {}) as React.CSSProperties;
+  const headVars = headLook(headInk, headOwn);
+  /* the header as a column (theme.fx sideMenu) takes the same two colors; the black Anaqa ships with is for the phone's bar,
+     the column's words keep the page's color until he picks another */
+  const sideVars = headLook(hex(config.header.text).toLowerCase() === "#000000" ? legibleOn(pageText, headGround) : headInk);
   const vars = {
     ...own.vars,
     "--sf-sy": config.theme.spacing === "airy" ? "96px" : "40px",
     "--sf-syc": config.theme.spacing === "airy" ? "56px" : "28px",
     "--sf-sb": config.theme.spacing === "airy" ? "16px" : "40px",
     "--sf-sbc": config.theme.spacing === "airy" ? "8px" : "28px",
-    ...(measured ? storeWidthVars(width, window.innerWidth) : storeWidthVars(null)),
+    ...(measured ? storeWidthVars(width, window.innerWidth, sideMenu ? SIDE_W : 0) : storeWidthVars(null)),
   } as React.CSSProperties;
 
   /* the search bar and the basket are always there, and the header always stays in view while scrolling (no longer
@@ -1271,9 +1374,10 @@ function Store({ config: given = defaultConfig, device = "auto", interactive = t
     ) : null;
   /* The shopper's account icon (ShopperAccount.tsx): the public store only, drawn like the header's other buttons; a text
      header (`word`) writes «حسابي» instead. The loading screen keeps its place, so the header does not change as the store arrives,
-     and the merchant's preview (`addressed`, the designer's phone view too) shows it, so its header is the customers' */
+     and the merchant's preview (`addressed`, the designer's phone view too) shows it, so its header is the customers'. A
+     theme's preview that opens its sample pages shows its look too */
   const accountButton = (className: string, style?: React.CSSProperties, word = false) =>
-    routed && visitor ? <AccountButton lang={lang} className={className} style={style} word={word} onOpen={openAccount} onSignOut={() => acctNow.current && closeAccount()} /> : design || skeleton || addressed ? <AccountButtonLook lang={lang} className={className} style={style} word={word} /> : null;
+    routed && visitor ? <AccountButton lang={lang} className={className} style={style} ink={onWhite} word={word} onOpen={openAccount} onSignOut={() => acctNow.current && closeAccount()} /> : design || samplePages || skeleton || addressed ? <AccountButtonLook lang={lang} className={className} style={style} word={word} /> : null;
   const tagline = inLang(config.identity.tagline, lang);
   /* the name shows beside the logo unless he switched it off; with no logo the name always shows */
   const nameShown = config.identity.showName !== false || !config.identity.showLogo;
@@ -1284,7 +1388,7 @@ function Store({ config: given = defaultConfig, device = "auto", interactive = t
   /* on a phone with many buttons in the name's row, smaller ones, and the language button in the side menu, whatever the
      header's look (headerFit.ts phoneRoom); the links look with the name on a line of its own has the room already */
   const ownLine = config.nav.style === "links" && config.nav.place === "start";
-  const phoneFit = phoneRoom([h.showMenu, h.showLanguage, h.showSearch, h.showCart, (routed && visitor) || design || skeleton || addressed]);
+  const phoneFit = phoneRoom([h.showMenu, h.showLanguage, h.showSearch, h.showCart, (routed && visitor) || design || samplePages || skeleton || addressed]);
   const tight = compact && !ownLine && phoneFit.tight;
   const langInMenu = tight && phoneFit.langInMenu;
   /* a name on a phone goes on to a second line, and only then ends with "…": never broken in the middle of a word (a long
@@ -1332,6 +1436,18 @@ function Store({ config: given = defaultConfig, device = "auto", interactive = t
     ro.observe(el);
     headSeen.current = ro;
   }, []);
+  /* a theme's header that leaves while he scrolls down and comes back on the way up (theme.fx hideHeader) */
+  const hidesHead = !design && !!config.theme.fx?.includes("hideHeader");
+  useEffect(() => {
+    if (!hidesHead) return;
+    let last = window.scrollY;
+    const on = () => {
+      const y = window.scrollY, el = headNode.current;
+      if (el && Math.abs(y - last) > 6) { el.toggleAttribute("data-sf-away", y > last && y > 160 && !el.contains(document.activeElement)); last = y; }
+    };
+    window.addEventListener("scroll", on, { passive: true });
+    return () => window.removeEventListener("scroll", on);
+  }, [hidesHead]);
   /* where the header ends on the screen now (--sf-headend on the store's root): what opens under it over the page (the
      "Added to cart" box, a dropdown's room) sits there, below a bar above the header at the page's top too, and at the
      screen's top once the header has scrolled away. Kept as the page scrolls or changes size, on the root itself so the
@@ -1344,30 +1460,40 @@ function Store({ config: given = defaultConfig, device = "auto", interactive = t
     const put = () => {
       frame = 0;
       const el = headNode.current;
-      box.style.setProperty("--sf-headend", el ? `${Math.max(0, Math.round(el.getBoundingClientRect().bottom))}px` : "0px");
+      /* (a theme may hang the row of links under the header's own box: Mawja) */
+      const low = el ? Math.max(...[el, ...el.querySelectorAll(":scope > nav")].map((x) => x.getBoundingClientRect().bottom)) : 0;
+      box.style.setProperty("--sf-headend", `${Math.max(0, Math.round(low))}px`);
     };
     const soon = () => { if (!frame) frame = requestAnimationFrame(put); };
     put();
     /* (any scroll: the store may be inside a box of its own that scrolls) */
     window.addEventListener("scroll", soon, { passive: true, capture: true });
     window.addEventListener("resize", soon);
+    /* a header that slides away and back (hideHeader, above) ends somewhere else once its slide is over */
+    const slid = (e: TransitionEvent) => { if (e.target === headNode.current) soon(); };
+    box.addEventListener("transitionend", slid);
+    box.addEventListener("transitioncancel", slid);
     const ro = new ResizeObserver(soon);
     ro.observe(box);
     return () => {
       cancelAnimationFrame(frame);
       window.removeEventListener("scroll", soon, { capture: true });
       window.removeEventListener("resize", soon);
+      box.removeEventListener("transitionend", slid);
+      box.removeEventListener("transitioncancel", slid);
       ro.disconnect();
       box.style.removeProperty("--sf-headend");
     };
   }, [design, headH]);
   /* see-through right now (an open dropdown is checked where the header is drawn): his name and small line take the white */
-  const glassTop = overCover && (!!design || !scrolled);
+  const glassTop = overCover && !(cartAsPage && cartOpen) && (!!design || !scrolled);
   /* the name's and the small line's own colors, on the header (the page's background): one that vanishes there gives way to the theme's */
   const nameColor = glassTop ? undefined : (config.identity.nameColor && readsOn(config.identity.nameColor, headGround) && config.identity.nameColor) || undefined;
   const taglineColor = glassTop ? "inherit" : (config.identity.taglineColor && readsOn(config.identity.taglineColor, headGround) && config.identity.taglineColor) || (headBg ? "var(--sf-accenttext)" : "var(--sf-accent)");
   /* in the pill header the name sits on a pill of the text color: his name color there too, where it reads on that pill */
-  const pillNameColor = (config.identity.nameColor && readsOn(config.identity.nameColor, pageText) && config.identity.nameColor) || "var(--sf-bg)";
+  /* (the pill takes the header's words colour, white over the cover; in the side menu the page's) */
+  const pillInk = glassTop ? "#ffffff" : headInk;
+  const pillNameColor = (config.identity.nameColor && readsOn(config.identity.nameColor, pillInk) && readsOn(config.identity.nameColor, pageText) && config.identity.nameColor) || "var(--sf-pillname, var(--sf-bg))";
   /* a link's own color, where it reads on what the link sits on (the page, or a white pill); otherwise the usual color */
   const linkColor = (c: string | undefined, on: string) => (c && readsOn(c, on) ? c : undefined);
   const drawerLinkOn = config.theme.titleStyle === "pop" ? "#ffffff" : config.theme.background;
@@ -1399,32 +1525,37 @@ function Store({ config: given = defaultConfig, device = "auto", interactive = t
     e.preventDefault();
     goHome();
   };
-  const brand = (
+  /* `nameColor`, `taglineColor`: the ones that read on what it sits on (the header here, the page in the side menu) */
+  const brandIn = (nameColor: string | undefined, taglineColor: string) => (
     <a href={homeHref} data-spot="identity" onClick={brandClick} className={`flex min-w-0 items-center ${compact ? "gap-2" : "gap-2.5"} ${design ? "rounded-md outline-2 outline-offset-4 outline-transparent transition hover:outline-dashed hover:outline-primary" : ""}`}>
       {/* (with no name beside it a wide logo gives way on a phone too, or it lies over the buttons; on a wider screen the
           links beside it go under the row first, headerFit.ts) */}
-      {config.identity.showLogo && <LogoMark logo={logo} name={data.name} size={logoPx} give={nameShown || compact} tile />}
+      {config.identity.showLogo && <LogoMark logo={logo} name={data.name} size={logoPx} give={nameShown || compact} alone={!nameShown} tile />}
       {(nameShown || tagline || taglineHole) && (
         /* beside a wide logo the logo gives way first (LogoMark give), so the name keeps its room; when the row is shorter
            still the name ends with "…" in its own place (a fixed least width pushed it out under the buttons, cut with no "…") */
         <span className={`flex min-w-0 flex-col ${centered ? "items-center" : nameEnd ? "items-end" : ""}`}>
           {/* his own size wins (a little smaller on a phone); without one, the theme's */}
           {!nameShown ? null : namePlace ?? (config.identity.nameFont ? (
-            <span dir="auto" className={`max-w-full font-bold ${tight ? nameLines : "truncate"} ${centered ? "" : nameEnd ? "ltr:text-right rtl:text-left" : "ltr:text-left rtl:text-right"}`} style={{ fontFamily: heroTitleFamily(config.identity.nameFont), color: nameColor, fontSize: nameSizeOwn ?? (tight ? 20 : compact ? 30 : 40), lineHeight: NAME_LINE }} title={data.name}>{data.name}</span>
+            <span dir="auto" data-sf-bigname={compact && data.name.trim().length > 7 ? "long" : ""} /* a size he set wins over a theme's own */ data-sf-ownsize={config.identity.nameSize ? "" : undefined} className={`max-w-full font-bold ${tight ? nameLines : "truncate"} ${centered ? "" : nameEnd ? "ltr:text-right rtl:text-left" : "ltr:text-left rtl:text-right"}`} style={{ fontFamily: heroTitleFamily(config.identity.nameFont), color: nameColor, fontSize: nameSizeOwn ?? (tight ? 20 : compact ? 30 : 40), lineHeight: NAME_LINE }} title={data.name}>{data.name}</span>
           ) : (
             /* on a phone a name with no room on one line goes on to a second (whole words), and only then ends with "…"
                (pages test, 18 Dec 2026: «متجر الحافة» showed as «متجر...» at 360–390px beside the language button) */
             <span dir="auto" className={`max-w-full font-extrabold tracking-tight ${compact ? `${nameLines} text-base leading-tight` : "truncate text-xl"} ${centered ? "" : nameEnd ? "ltr:text-right rtl:text-left" : "ltr:text-left rtl:text-right"}`} style={{ color: nameColor, fontSize: nameSizeOwn, lineHeight: nameSizeOwn ? NAME_LINE : undefined }} title={data.name}>{data.name}</span>
           ))}
-          {/* the small line under the name ("FINE JEWELRY"), in an elegant italic; Arabic is never slanted or spaced out (it breaks the joined letters) */}
+          {/* the small line under the name ("FINE JEWELRY"), in an elegant italic; Arabic is never slanted or spaced out (it breaks the joined letters).
+              On a phone it is smaller and not spaced out: the row has little room, and it was cut */}
           {taglineHole && <SpotHole spot="identity:tagline" text={holeWords[lang].tagline} className="mt-1" />}
           {tagline && (
-            <span data-spot="identity:tagline" dir="auto" className={`mt-1 max-w-full truncate ${centered ? "" : nameEnd ? "ltr:text-right rtl:text-left" : "ltr:text-left rtl:text-right"} text-sm ${config.identity.taglineFont || hasArabic(tagline) ? "" : "tracking-[0.2em]"}`} style={{ fontFamily: config.identity.taglineFont ? heroTitleFamily(config.identity.taglineFont) : "var(--font-elegant-latin), Georgia, serif", fontStyle: config.identity.taglineFont || hasArabic(tagline) ? undefined : "italic", color: taglineColor }}>{tagline}</span>
+            <span data-spot="identity:tagline" dir="auto" title={tagline} className={`mt-1 max-w-full truncate ${centered ? "" : nameEnd ? "ltr:text-right rtl:text-left" : "ltr:text-left rtl:text-right"} ${compact ? "text-xs" : "text-sm"} ${compact || config.identity.taglineFont || hasArabic(tagline) ? "" : "tracking-[0.2em]"}`} style={{ fontFamily: config.identity.taglineFont ? heroTitleFamily(config.identity.taglineFont) : "var(--font-elegant-latin), Georgia, serif", fontStyle: config.identity.taglineFont || hasArabic(tagline) ? undefined : "italic", color: taglineColor }}>{tagline}</span>
           )}
         </span>
       )}
     </a>
   );
+  const brand = brandIn(nameColor, taglineColor);
+  const onPage = (c: string | undefined) => (c && readsOn(c, config.theme.background) ? c : undefined);
+  const menuBrand = brandIn(glassTop ? undefined : onPage(config.identity.nameColor), glassTop ? "inherit" : onPage(config.identity.taglineColor) ?? (headBg ? "var(--sf-accenttext)" : "var(--sf-accent)"));
 
   /* the search bar opened from its icon (declared before the buttons that use it) */
   const [searchOpen, setSearchOpen] = useState(false);
@@ -1434,6 +1565,7 @@ function Store({ config: given = defaultConfig, device = "auto", interactive = t
   /* the white buttons and boxes of the header and the menu: their icons and words in the page's colors worked out again
      for white (the page text's rule), so the light text of a dark page never sits on white */
   const onWhite = surfaceInk(ctx, "#ffffff");
+  const rowCart = !!config.theme.fx?.includes("hadiya");
   /* the search as an icon beside the basket (it opens its field right beside it), or as a full bar: his choice, and with
      none an icon when the name is in the middle. On a phone there is no room for a bar in the row: always the icon */
   const searchIcon = compact || (config.nav.searchLook ?? (centered ? "icon" : "bar")) === "icon";
@@ -1467,7 +1599,7 @@ function Store({ config: given = defaultConfig, device = "auto", interactive = t
      to the far side), so the field opens toward the middle and never past the edge, whichever side the name and buttons are on */
   const [searchAt, setSearchAt] = useState<{ right: boolean; room: number }>({ right: true, room: 288 });
   function measureAt(el: Element) {
-    const row = el.closest("header")?.getBoundingClientRect();
+    const row = el.closest("header, [data-sf-side]")?.getBoundingClientRect();
     const r = el.getBoundingClientRect();
     if (!row || !row.width) return;
     const right = r.left + r.width / 2 > row.left + row.width / 2;
@@ -1535,10 +1667,10 @@ function Store({ config: given = defaultConfig, device = "auto", interactive = t
   /* the field a search icon opens: as wide as he chose (small, medium, large), never past the row */
   const popWidth = { small: 200, medium: 288, large: 420 }[config.nav.searchSize ?? "medium"];
   const searchPop = (trigger: React.ReactNode) => (
-    <span data-search-zone onClickCapture={(e) => measureAt(e.currentTarget)} className="relative inline-flex shrink-0">
+    <span data-search-zone onClickCapture={(e) => measureAt(e.currentTarget)} onFocusCapture={(e) => measureAt(e.currentTarget)} className="relative inline-flex shrink-0">
       {trigger}
       {searchOpen && h.showSearch && (
-        <span className={`absolute z-30 ${compact ? `top-full mt-2 ${searchAt.right ? "right-0" : "left-0"}` : `top-1/2 -translate-y-1/2 ${searchAt.right ? "right-full mr-2" : "left-full ml-2"}`}`} style={{ width: Math.max(160, Math.min(compact ? 256 : popWidth, searchAt.room)) }}>
+        <span className={`absolute z-30 ${compact || sideMenu ? `top-full mt-2 ${searchAt.right ? "right-0" : "left-0"}` : `top-1/2 -translate-y-1/2 ${searchAt.right ? "right-full mr-2" : "left-full ml-2"}`}`} style={{ width: Math.max(160, Math.min(compact || sideMenu ? 256 : popWidth, searchAt.room)), /* its box is white: a theme that gives the header's buttons the header's own colour leaves its × dark */ color: "#1c1a17" }}>
           <input
             {...suggestProps("pop")}
             ref={searchField}
@@ -1578,7 +1710,9 @@ function Store({ config: given = defaultConfig, device = "auto", interactive = t
     </label>
   );
 
-  const menuBtn = h.showMenu && (
+  /* a theme whose links would take rows of their own on a phone: one row there, with the menu button (theme.fx phoneMenu) */
+  const phoneMenu = compact && !!config.theme.fx?.includes("phoneMenu");
+  const menuBtn = (h.showMenu || phoneMenu) && (
     <button type="button" onClick={(e) => { /* only opens the menu: in the designer it must not also pick the header and leave the settings he is in */ e.stopPropagation(); setMenu(true); }} aria-label={c.menu} data-spot="menu" className={iconBtn} style={onWhite}>
       {icons.menu}
     </button>
@@ -1630,7 +1764,7 @@ function Store({ config: given = defaultConfig, device = "auto", interactive = t
        which is drawn with the home page, so "empty" means customers see nothing of it wherever it is (round 10: a footer
        sign-up measured in the home blocks was always "empty", and every link to it was taken away) */
     const foot = root.current?.querySelector('[data-sf="footer"]');
-    const empty = config.sections.filter((s) => !(drawnWhere(s, true) === "footer" ? foot : home)?.querySelector(`[data-sf="${CSS.escape(s.id)}"]`)?.childElementCount).map((s) => s.id);
+    const empty = config.sections.filter((s) => !(drawnWhere(s, true) === "footer" ? foot : home)?.querySelector(blockSel(s.id))?.childElementCount).map((s) => s.id);
     setEmptyParts((was) => (was.join() === empty.join() ? was : empty));
   });
 
@@ -1728,6 +1862,18 @@ function Store({ config: given = defaultConfig, device = "auto", interactive = t
     sideListed.add(r.page);
     return true;
   };
+  /* A header link that would repeat what the side menu lists already: the dropdown of all the categories while the menu has its
+     own list of them (one with pictures of his stays), and a link to a part of the page with the same words as a store page listed there
+     («تواصل معنا»). Turning that list off brings the link back, so nothing is ever missing from the menu. */
+  const sideGroup = (kind: "categories" | "pages") => config.drawer.items.find((x) => x.kind === kind && drawerShows(x));
+  const sideTwice = (l: { name: string; to?: string; cat?: string | null; menu?: NavMenu }) => {
+    if (l.menu) {
+      const group = sideGroup("categories");
+      return l.menu.kind === "categories" && !l.menu.cards?.length && !!group && menuCategories(data.categories).some((name) => !(group.hidden ?? []).some((h) => sameCategory(h, name, data.catList)));
+    }
+    const group = !l.cat && resolveLink(l.to ?? "", { sections: [...config.sections.map((s) => s.id), "footer"] })?.kind === "section" ? sideGroup("pages") : undefined;
+    return !!group && data.links.some((p) => p.title.trim() === l.name && !(group.hidden ?? []).includes(String(p.id)));
+  };
   const navOwn = config.nav.links
     .map((l, at) => ({ at, name: inLang(l, lang).trim(), to: l.to?.trim() || undefined, color: l.color as string | undefined, hole: false, cat: l.menu ? null : linkCategory([l.en, l.ar], l.to), menu: l.menu as NavMenu | undefined }))
     /* a link to a category stays while its part of the page is hidden: it leads to the category's own page. A dropdown
@@ -1805,8 +1951,11 @@ function Store({ config: given = defaultConfig, device = "auto", interactive = t
   });
   /* From a page of the store back to the home page, then to its part */
   const showSection = (to: string) => {
-    const find = () => root.current?.querySelector(`[data-sf="${CSS.escape(to)}"]`);
-    const scroll = () => find()?.scrollIntoView({ behavior: reduceMotion ? "auto" : "smooth", block: "start" });
+    moveCart({ to: "away" });
+    const find = () => root.current?.querySelector(blockSel(to));
+    /* a button to a block customers do not see (hidden, deleted, or empty: no sale now) leads to the products, never nowhere */
+    const seen = (el?: Element | null) => (el && (design || el.childElementCount) ? el : null);
+    const scroll = () => (seen(find()) ?? (shop ? root.current?.querySelector(blockSel(shop)) : null))?.scrollIntoView({ behavior: reduceMotion ? "auto" : "smooth", block: "start" });
     /* the shopper's account open: the home page first, then its part */
     if (acctNow.current) {
       moveTo({ product: null, page: null });
@@ -1889,16 +2038,23 @@ function Store({ config: given = defaultConfig, device = "auto", interactive = t
     return false;
   });
   const navOn = navHere >= 0 ? navHere : onHome && navPicked !== null ? navPicked : design && navSpotted ? 0 : -1;
+  /* the button of a theme's phone bar for what is open now: none on a product, a page, a category or his account */
+  const barHere = cartAsPage && cartOpen ? "cart" : searchQ ? "search" : onHome && !notFoundShown ? "home" : null;
+  /* the search box's hint, dark enough to read in the themes (Lamma's own is lighter) */
+  const pillHint = config.theme.fx?.length ? "placeholder:text-sf-text/75" : "placeholder:text-sf-text/50";
+  /* (smaller on a phone in the themes, as their other headers' buttons are: beside five of them the name had no room) */
+  const pillSmall = compact && !!config.theme.fx?.length;
+  const pillSize = pillSmall ? "h-9 w-9" : tight ? "h-10 w-10 max-[374px]:h-9 max-[374px]:w-9" : "h-11 w-11";
   /* The pill header: the name in a dark pill, the links in a white pill (the chosen one colored), and a round basket button */
   const pillBrand = (
-    <a href={homeHref} data-spot="identity" onClick={brandClick} className={`inline-flex min-w-0 max-w-full items-center font-extrabold ${tight ? "gap-1.5 px-1.5 py-1.5 text-base leading-tight" : "gap-2.5 px-5 py-2 text-xl"}`} style={{ background: "var(--sf-text)", color: pillNameColor, fontFamily: "var(--sf-heading)", borderRadius: "var(--sf-r2)" }}>
+    <a href={homeHref} data-spot="identity" onClick={brandClick} className={`inline-flex min-w-0 max-w-full items-center font-extrabold ${pillSmall ? "gap-1.5 px-3 py-2 text-base" : tight ? "gap-1.5 px-1.5 py-1.5 text-base leading-tight" : "gap-2.5 px-5 py-2 text-xl"}`} style={{ background: "var(--sf-text)", color: pillNameColor, fontFamily: "var(--sf-heading)", borderRadius: "var(--sf-r2)" }}>
       {config.identity.showLogo && <LogoMark logo={logo} name={data.name} size={logoPx} give tile />}
       {namePlace ?? <span dir="auto" className={`min-w-0 ${tight ? nameLines : "truncate"} ltr:text-left rtl:text-right`} style={{ fontSize: nameSizeOwn }} title={data.name}>{data.name}</span>}
     </a>
   );
   /* With the search open, the pill of links turns into the search field in the same place, and the links are hidden until it closes */
   const pillSearch = (
-    <label data-search-zone onClick={(e) => e.stopPropagation()} className={`relative flex h-[46px] w-full min-w-[16rem] ${underRow} ${{ small: "max-w-xs", medium: "max-w-md", large: "max-w-xl" }[config.nav.searchSize ?? "medium"]} items-center gap-2 border-2 border-[var(--sf-text)] bg-white px-4`} style={{ borderRadius: "var(--sf-pill)" }}>
+    <label data-search-zone onClick={(e) => e.stopPropagation()} className={`relative flex h-[46px] w-full min-w-[16rem] ${underRow} ${{ small: "max-w-xs", medium: "max-w-md", large: "max-w-xl" }[config.nav.searchSize ?? "medium"]} items-center gap-2 border-2 border-[var(--sf-text)] bg-white px-4`} style={{ ...onWhite, borderRadius: "var(--sf-pill)" }}>
       <span className="shrink-0 text-sf-text/60">{icons.search}</span>
       <input
         {...suggestProps("pill")}
@@ -1910,7 +2066,7 @@ function Store({ config: given = defaultConfig, device = "auto", interactive = t
         enterKeyHint="search"
         placeholder={config.texts.search[lang] || c.search}
         aria-label={config.texts.search[lang] || c.search}
-        className="h-full min-w-0 flex-1 bg-transparent text-sm font-semibold outline-none placeholder:text-sf-text/50"
+        className={`h-full min-w-0 flex-1 bg-transparent text-sm font-semibold outline-none ${pillHint}`}
       />
       <button type="button" onClick={() => { setSearchOpen(false); if (query) typeQuery(""); }} aria-label={c.close} className="grid h-7 w-7 shrink-0 place-items-center rounded-full transition hover:bg-black/[0.06]">
         {icons.close}
@@ -1942,7 +2098,7 @@ function Store({ config: given = defaultConfig, device = "auto", interactive = t
     <div className="mt-3 flex overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">{pillNav}</div>
   ) : null;
   /* The other buttons of the header follow their switches in the pill header too: menu, search, account, language */
-  const pillIcon = `relative grid ${tight ? "h-10 w-10 max-[374px]:h-9 max-[374px]:w-9" : "h-11 w-11"} shrink-0 place-items-center rounded-full border-2 border-[var(--sf-text)] bg-white transition hover:-translate-y-0.5`;
+  const pillIcon = `relative grid ${pillSize} shrink-0 place-items-center rounded-full border-2 border-[var(--sf-text)] bg-white transition hover:-translate-y-0.5`;
   const pillMenu = h.showMenu && (
     <button type="button" onClick={(e) => { e.stopPropagation(); setMenu(true); }} aria-label={c.menu} data-spot="menu" className={pillIcon} style={onWhite}>
       {icons.menu}
@@ -1954,7 +2110,7 @@ function Store({ config: given = defaultConfig, device = "auto", interactive = t
   const pillBar = (
     <label data-bar className={`relative flex h-11 shrink-0 items-center gap-2 border-2 border-[var(--sf-text)] bg-white px-4 ${searchWidthMid}`} style={{ ...onWhite, borderRadius: "var(--sf-pill)" }}>
       <span className="shrink-0 text-sf-text/60">{icons.search}</span>
-      <input {...suggestProps("pillbar")} value={query} onChange={(e) => typeQuery(e.target.value)} onKeyDown={searchKeys} maxLength={SEARCH_MAX} enterKeyHint="search" placeholder={config.texts.search[lang] || c.search} aria-label={config.texts.search[lang] || c.search} className="h-full min-w-0 flex-1 bg-transparent text-sm font-semibold outline-none placeholder:text-sf-text/50" />
+      <input {...suggestProps("pillbar")} value={query} onChange={(e) => typeQuery(e.target.value)} onKeyDown={searchKeys} maxLength={SEARCH_MAX} enterKeyHint="search" placeholder={config.texts.search[lang] || c.search} aria-label={config.texts.search[lang] || c.search} className={`h-full min-w-0 flex-1 bg-transparent text-sm font-semibold outline-none ${pillHint}`} />
       {clearX("-me-2")}
       {suggestList("pillbar")}
     </label>
@@ -1975,14 +2131,18 @@ function Store({ config: given = defaultConfig, device = "auto", interactive = t
      picked none (Lamma has its mint because its theme sets cartColor itself) */
   const pillCartBg = config.nav.cartColor || "#ae72ff";
   const pillCart = h.showCart && (
-    <button type="button" onClick={openCart} data-open-cart aria-label={`${c.cart}: ${cart.count}`} className={`relative grid ${tight ? "h-10 w-10 max-[374px]:h-9 max-[374px]:w-9" : "h-11 w-11"} shrink-0 place-items-center rounded-full border-2 border-[var(--sf-text)]`} style={{ background: pillCartBg, ...surfaceInk(ctx, pillCartBg), ...(config.nav.cartColor ? {} : { color: "#1f0433" }) }}>
+    <button type="button" onClick={openCart} data-open-cart aria-label={`${c.cart}: ${cart.count}`} className={`relative grid ${pillSize} shrink-0 place-items-center rounded-full border-2 border-[var(--sf-text)]`} style={{ background: pillCartBg, ...surfaceInk(ctx, pillCartBg), ...(config.nav.cartColor ? {} : { color: "#1f0433" }) }}>
       {icons.bag}
       {cart.count > 0 && <span className="absolute -start-1.5 -top-1.5 grid h-5 min-w-5 place-items-center rounded-full border-2 border-[var(--sf-text)] px-1 text-[10px] font-extrabold text-[var(--sf-text)]" style={config.theme.saleColor ? { background: "var(--sf-sale)", color: "var(--sf-onsale)" } : { background: "#ff8fb1", ...surfaceInk(ctx, "#ff8fb1") }}>{cart.count}</span>}
     </button>
   );
   const plain = `relative grid ${tight ? "h-10 w-10 max-[374px]:h-9 max-[374px]:w-9" : "h-11 w-11"} shrink-0 place-items-center rounded-full text-[var(--sf-text)] transition hover:bg-black/[0.05]`;
-  /* (words for buttons only where they have the room: on a phone, in the name's own row, icons) */
-  const textCart = config.nav.cartLook === "text" && (!compact || ownLine);
+  /* (words for buttons only where they have the room: on a phone, in the name's own row, icons; in a theme also on a tablet:
+     the words would push the name and the basket off the screen) */
+  const textCart = config.nav.cartLook === "text" && (!compact || ownLine) && !((compact || width < 1024) && config.theme.fx?.length);
+  /* the number beside the word: the sale colour, where it reads on the header (well over the least when the header lets a
+     little of the page through; in the designs made before, as it always was) */
+  const countColor = config.theme.saleColor && (!config.theme.fx?.length || (!glassTop && readsOn(config.theme.saleColor, headGround, headBg ? 4.5 : 7))) ? "var(--sf-sale)" : undefined;
   /* the Latin digits in both languages, like every number of the store (moneyText.ts) */
   const digits = (n: number) => String(n);
   const wordBtn = "inline-flex min-h-[44px] items-center whitespace-nowrap text-sm font-light tracking-[0.04em] transition hover:opacity-70";
@@ -2003,7 +2163,7 @@ function Store({ config: given = defaultConfig, device = "auto", interactive = t
           <span aria-hidden className="opacity-50">·</span>
         </>
       )}
-      {routed && visitor && (
+      {((routed && visitor) || samplePages) && (
         <>
           {accountButton(wordBtn, undefined, true)}
           <span aria-hidden className="opacity-50">·</span>
@@ -2016,7 +2176,7 @@ function Store({ config: given = defaultConfig, device = "auto", interactive = t
           <span aria-hidden className="opacity-50">·</span>
         </>
       )}
-      {h.showCart && <button type="button" onClick={openCart} data-open-cart aria-label={`${c.cart}: ${cart.count}`} className={wordBtn}>{c.cart} <span className={`ms-1 ${settled ? "" : "invisible"}`} style={config.theme.saleColor ? { color: "var(--sf-sale)" } : undefined}>({digits(cart.count)})</span></button>}
+      {h.showCart && <button type="button" onClick={openCart} data-open-cart aria-label={`${c.cart}: ${cart.count}`} className={wordBtn}>{c.cart} <span className={`ms-1 ${settled ? "" : "invisible"}`} style={countColor ? { color: countColor } : undefined}>({digits(cart.count)})</span></button>}
     </div>
   ) : (
     <div className={`flex items-center ${plainRow}`}>
@@ -2047,7 +2207,8 @@ function Store({ config: given = defaultConfig, device = "auto", interactive = t
     {/* a very long word with no spaces breaks onto the next line instead of running out of its column (designer notes) */}
     {/* overflow-clip, not overflow-hidden: it cuts what spills out the same way, but is no scroll box of its own, so the
         header, the page background picture and Back to top can stay in view while the page scrolls (decision #22) */}
-    <div ref={root} dir={lang === "ar" ? "rtl" : "ltr"} className="store-preview relative isolate flow-root overflow-clip text-[var(--sf-text)] [overflow-wrap:break-word]" style={{ ...vars, "--sf-head": `${headH}px` } as React.CSSProperties} {...(skeleton ? { "data-sf-skeleton": "", inert: true, "aria-busy": true } : {})}>
+    {/* suppressHydrationWarning: the store's first script sets data-sf-under to this screen before React is here (headerFit.ts) */}
+    <div suppressHydrationWarning ref={root} data-sf-btntext={config.theme.buttonText} data-sf-btns={config.theme.buttonShape === "slight" ? "slight" : undefined} data-sf-titles={config.theme.titleWeight} data-sf-fx={config.theme.fx?.length ? config.theme.fx.join(" ") : undefined} data-sf-under={config.theme.fx?.length && measured ? storeUnder(sideMenu ? width - SIDE_W : width) : undefined} data-sf-words={config.theme.fx?.length && readsOn("#1f0433", config.theme.background, 4.5) ? "" : undefined} data-sf-own={storeOwn(config)} data-sf-headshape={config.theme.fx?.length ? headShape(config, textCart) : undefined} data-sf-cart={config.cart?.full && config.cart.style === "luxe" && (!cartPage || cartAsPage) ? "full" : undefined} data-sf-cartpage={cartAsPage ? "" : undefined} data-sf-reveal={config.theme.reveal && !design ? "" : undefined} dir={lang === "ar" ? "rtl" : "ltr"} className="store-preview relative isolate flow-root overflow-clip text-[var(--sf-text)] [overflow-wrap:break-word]" style={{ ...vars, "--sf-head": `${headH}px`, ...(sideMenu ? { paddingInlineStart: SIDE_W, "--sf-sidew": `${SIDE_W}px` } : {}) } as React.CSSProperties} {...(skeleton ? { "data-sf-skeleton": "", inert: true, "aria-busy": true } : {})}>
       {/* the public store's tab says what is open: the product or the page, then the store (the home page: the store) */}
       {routed && visitor && settled && <StoreTabTitle title={[shownProduct?.name ?? (pageId !== null ? shownPage?.title : shownCat ?? ""), data.name].map((x) => x?.trim()).filter(Boolean).join(" · ") || data.name} />}
       {/* The page background: behind the banners, products and everything else. The picture is the size of the screen and
@@ -2085,7 +2246,7 @@ function Store({ config: given = defaultConfig, device = "auto", interactive = t
 
       {/* see-through over the cover (glassTop above): no bar, no line, white words with a soft shadow (the white buttons and
           the search box keep their own words, with no shadow); it takes no room, so the cover runs up under it */}
-      <header ref={headEl} onClick={() => design?.select("header")} className={`group/sel z-20 ${glass ? "border-b border-transparent [&_.bg-white]:[text-shadow:none]" : pillHeader ? "" : config.theme.hairlines ? "border-b border-[color-mix(in_srgb,var(--sf-primary)_60%,transparent)] backdrop-blur-xl" : "border-b border-black/[0.06] backdrop-blur-xl"} ${overCover ? "transition-[background-color,color] duration-300" : ""} ${h.sticky ? "sticky top-0" : "relative"} ${design ? "cursor-pointer" : ""}`} data-spot="header" style={{ ...headVars, background: headBg || (pillHeader ? "color-mix(in srgb, var(--sf-bg) 94%, transparent)" : "color-mix(in srgb, var(--sf-bg) 86%, transparent)"), paddingInline: COLUMN_PAD, ...(overCover ? { marginBottom: -headH } : {}), ...(glass ? ({ background: "transparent", "--sf-text": "#ffffff", "--sf-title": "#ffffff", "--sf-primarytext": "#ffffff", "--sf-accenttext": "#ffffff", color: "#ffffff", textShadow: "0 1px 3px rgba(0,0,0,.45)" } as React.CSSProperties) : {}) }}>
+      <header ref={headEl} onClick={() => design?.select("header")} className={`group/sel z-20 ${sideMenu ? "hidden" : ""} ${glass ? "border-b border-transparent [&_.bg-white]:[text-shadow:none]" : pillHeader ? "" : config.theme.hairlines ? "border-b border-[color-mix(in_srgb,var(--sf-primary)_60%,transparent)] backdrop-blur-xl" : "border-b border-black/[0.06] backdrop-blur-xl"} ${overCover ? "transition-[background-color,color] duration-300" : ""} ${h.sticky ? "sticky top-0" : "relative"} ${design ? "cursor-pointer" : ""}`} data-spot="header" data-sf-glass={glass ? "" : undefined} style={{ ...(config.theme.fx?.some((x) => x === "nada" || x === "riwaq") ? ({ "--sf-namelen": Math.max(4, data.name.trim().length) } as React.CSSProperties) : {}), ...headVars, background: headBg || (pillHeader ? "color-mix(in srgb, var(--sf-bg) 94%, transparent)" : "color-mix(in srgb, var(--sf-bg) 86%, transparent)"), paddingInline: COLUMN_PAD, ...(overCover ? { marginBottom: headH ? -headH : "calc(-1 * var(--sf-head0, 0px))" } : {}), ...(glass ? ({ background: "transparent", "--sf-text": "#ffffff", "--sf-title": "#ffffff", "--sf-primarytext": "#ffffff", "--sf-accenttext": "#ffffff", ...(pillHeader && !readsOn(headGround, pillInk) ? { "--sf-pillname": onColor(pillInk) } : {}), color: "#ffffff", textShadow: "0 1px 3px rgba(0,0,0,.45)" } as React.CSSProperties) : {}) }}>
         {pillHeader ? (
           centered ? (
             /* The name in the middle: menu | name | buttons, and the links under it */
@@ -2145,7 +2306,7 @@ function Store({ config: given = defaultConfig, device = "auto", interactive = t
                 ))}
               </nav>
             </div>
-          ) : compact && config.nav.place === "start" ? (
+          ) : compact && config.nav.place === "start" && !phoneMenu ? (
             /* on a phone: the name on top, the links and the basket under it */
             <div className="px-4 py-4">
               <div className="flex justify-center">{brand}</div>
@@ -2209,21 +2370,63 @@ function Store({ config: given = defaultConfig, device = "auto", interactive = t
         )}
         {/* with the sidebar button, his links sit in a bar of their own under the header, above the first section
             (like "Men, Women, Kids"); on a phone the bar slides sideways */}
-        {config.nav.style === "button" && navLinks.length > 0 && (
-          <nav aria-label={c.pages} className={`flex items-center gap-7 overflow-x-auto whitespace-nowrap border-t text-[14px] font-semibold [scrollbar-width:none] ${compact ? "px-4 py-2" : "px-8 py-2.5"} ${centered && !compact ? "[&>:first-child]:ms-auto [&>:last-child]:me-auto" : ""}`} style={{ borderTopColor: "color-mix(in srgb, var(--sf-text) 10%, transparent)" }}>
+        {config.nav.style === "button" && !phoneMenu && navLinks.length > 0 && (
+          <nav aria-label={c.pages} className={`flex items-center gap-7 overflow-x-auto whitespace-nowrap border-t text-[14px] font-semibold [scrollbar-width:none] ${compact ? "px-4 py-2" : "px-8 py-2.5"} ${centered && !compact ? "[&>:first-child]:ms-auto [&>:last-child]:me-auto" : ""}`} data-sf-linkrow="" style={{ borderTopColor: "color-mix(in srgb, var(--sf-text) 10%, transparent)", ...(rowCart ? onWhite : {}) }}>
             {navLinks.map((l, i) => l.menu ? megaFor(l, "inline-flex min-h-[36px] shrink-0 items-center text-[var(--sf-text)] transition duration-200 hover:text-[var(--sf-primarytext,var(--sf-primary))]", linkColor(l.color, headGround) ? { color: l.color } : undefined) : (
               <a key={i} {...navA(l)} className="inline-flex min-h-[36px] shrink-0 items-center text-[var(--sf-text)] transition duration-200 hover:text-[var(--sf-primarytext,var(--sf-primary))]" style={linkColor(l.color, headGround) ? { color: l.color } : undefined}>{l.hole ? <SpotHole spot="nav" text={l.name ?? ""} /> : <bdi>{l.name}</bdi>}</a>
             ))}
+            {/* Hadiya: the basket with its word closes the row of links */}
+            {rowCart && config.header.showCart && !compact && (
+              <button type="button" onClick={openCart} aria-label={`${c.cart}: ${cart.count}`} data-sf-rowcart="" className="ms-auto inline-flex min-h-[36px] shrink-0 items-center gap-5"><span>{lang === "ar" ? "سلة التسوق" : "Shopping basket"}</span><span className="relative">{icons.bag}<b dir="ltr">{digits(cart.count)}</b></span>{/* "Icon and cart total" picked (the theme ships with the icon alone) */}{config.nav.cartTotal && <span dir="ltr" className={settled ? undefined : "invisible"}>{moneyText(roundFils(cart.total))} <small>{currencyWord(priceLang(config.theme.prices, lang))}</small></span>}</button>
+            )}
           </nav>
         )}
         {design && <span aria-hidden className={`pointer-events-none absolute inset-1 rounded-xl ring-2 ring-primary transition ${design.selected === "header" ? "opacity-100" : "opacity-0 group-hover/sel:opacity-100"}`} />}
       </header>
+      {/* a theme's header as a column at the start side (theme.fx sideMenu, a computer only): the name, the buttons and the links
+          one under the other, staying in view beside the page; the header above is not shown then */}
+      {sideMenu && (
+        <aside data-sf-side="" onClick={() => design?.select("header")} className="absolute inset-y-0 start-0 z-30 border-e border-sf-text/10 bg-[var(--sf-bg)]" style={{ ...sideVars, width: SIDE_W }}>
+          <div className={`flex flex-col px-8 pb-5 pt-10 ${design ? "min-h-[720px]" : "sticky top-0 h-dvh"}`}>
+            <div className={`flex ${centered ? "justify-center" : nameEnd ? "justify-end" : "justify-start"}`}>{brand}</div>
+            <div className={`mt-8 flex items-center gap-2 ${centered ? "justify-center" : nameEnd ? "justify-end" : "justify-start"}`}>
+              {accountButton(plain)}
+              {h.showCart && (
+                <button type="button" onClick={openCart} aria-label={`${c.cart}: ${cart.count}`} className={plain}>
+                  {icons.bag}
+                  <span className={`absolute end-0.5 top-1 text-[11px] font-bold tabular-nums ${settled ? "" : "invisible"}`}>{cart.count}</span>
+                </button>
+              )}
+              {h.showSearch && searchPop(<button type="button" onClick={(e) => { e.stopPropagation(); setSearchOpen((v) => !v); }} aria-label={config.texts.search[lang] || c.search} aria-expanded={searchOpen} className={plain}>{icons.search}</button>)}
+              {langButton(plain)}
+            </div>
+            <nav aria-label={c.pages} className="mt-6 min-h-0 flex-1 overflow-y-auto text-[18px] [scrollbar-width:thin]">
+              {navLinks.map((l, i) => {
+                const tint = linkColor(l.color, headGround) ? { color: l.color } : undefined;
+                if (!l.menu) return <a key={i} {...navA(l)} className="flex min-h-[48px] items-center px-4 transition hover:opacity-60" style={tint}>{l.hole ? <SpotHole spot="nav" text={l.name ?? ""} /> : <bdi>{l.name}</bdi>}</a>;
+                const { items, viewAll } = megaOf(l.menu as NavMenu, l.to);
+                return (
+                  <details key={i} className="group/side">
+                    <summary className="flex min-h-[48px] cursor-pointer list-none items-center justify-between px-4 transition hover:opacity-60 [&::-webkit-details-marker]:hidden" style={tint}>
+                      <bdi>{l.name}</bdi>
+                      <span aria-hidden className="text-xl font-light transition group-open/side:rotate-45">+</span>
+                    </summary>
+                    <div className="pb-2 ps-8">
+                      {[...items.flatMap((x) => [x, ...(x.children ?? [])]), ...(viewAll ? [viewAll] : [])].map((x) => <a key={x.key} {...x.link} className="flex min-h-[36px] items-center text-[18px] transition hover:opacity-60"><bdi>{x.title}</bdi></a>)}
+                    </div>
+                  </details>
+                );
+              })}
+            </nav>
+          </div>
+        </aside>
+      )}
 
       {design && showCart && (
         /* the cart drawn inside the preview where he is looking, filled with the first products when nothing was added
            (sample products while the store has none, so the cart's design can be seen) */
         <div className={`absolute z-[60] ${cartAt ? "" : "inset-x-0 top-0 h-[min(100%,880px)]"}`} style={cartAt ? { top: cartAt.top, height: cartAt.height, left: cartAt.left, width: cartAt.width } : undefined}>
-          <CartPanel contained open onClose={onCartClose ?? (() => {})} lang={lang} catList={data.catList} lines={cartLines.length ? cartLines : (data.products.length ? data.products : sampleProducts(lang)).flatMap((p) => sampleLine(p)).slice(0, 2)} products={data.products} setQty={designCartQty} fd={fd} priceLanguage={priceLang(config.theme.prices, lang)} onCleared={(_from, ordered, sent) => setQtyMap((m) => withoutOrdered(m, ordered, sent))} pickup={data.pickup} ownFee={data.ownFee} ownCities={data.ownCities} shipMode={data.shipMode} freeSpeeds={data.freeSpeeds} ownOptions={data.ownOptions} chosenPays={data.pays} look={config.cart?.style} showStep={cartStep} doneWords={doneWords} hide={config.cart?.off} checkoutWord={config.texts.checkout?.[lang]?.trim() ?? ""} buyNowWord={config.productPage?.buyNowText?.[lang]?.trim() ?? ""} terms={cartTerms} policies={cartPolicies} />
+          <CartPanel fx={config.theme.fx} moveLine={cartLines.length ? moveLine : undefined} contained open page={cartPage} startAt={cartStep === "details" ? "details" : "cart"} onClose={onCartClose ?? (() => {})} lang={lang} catList={data.catList} lines={cartLines.length ? cartLines : (data.products.length ? data.products : sampleProducts(lang)).flatMap((p) => sampleLine(p)).slice(0, 2)} products={data.products} setQty={designCartQty} fd={fd} priceLanguage={priceLang(config.theme.prices, lang)} onCleared={(_from, ordered, sent) => setQtyMap((m) => withoutOrdered(m, ordered, sent))} pickup={data.pickup} ownFee={data.ownFee} ownCities={data.ownCities} shipMode={data.shipMode} freeSpeeds={data.freeSpeeds} ownOptions={data.ownOptions} chosenPays={data.pays} look={config.cart?.style} showStep={cartStep} doneWords={doneWords} hide={config.cart?.off} checkoutWord={config.texts.checkout?.[lang]?.trim() ?? ""} buyNowWord={config.productPage?.buyNowText?.[lang]?.trim() ?? ""} terms={cartTerms} policies={cartPolicies} />
         </div>
       )}
       {/* on the public store the order goes to Bastah's server for the merchant (a test order: no payment yet), in his preview it is saved in his browser */}
@@ -2242,7 +2445,7 @@ function Store({ config: given = defaultConfig, device = "auto", interactive = t
           </div>
         </div>
       )}
-      {addedBox && !design && !cartOpen && (
+      {addedBox && !design && !cartOpen && !cartPage && (
         /* the small "Added to your cart" box (cart.after "box"), in the store's own colours and fonts, at the top on the
            end side, just under the header (which stays in view: the box never hides its cart button); it goes by itself
            after 5 seconds */
@@ -2256,15 +2459,59 @@ function Store({ config: given = defaultConfig, device = "auto", interactive = t
             </div>
             <button type="button" onClick={() => setAddedBox(null)} aria-label={lang === "ar" ? "إغلاق" : "Close"} className="grid h-8 w-8 shrink-0 place-items-center rounded-full text-lg opacity-60 transition hover:bg-black/[0.06] hover:opacity-100">×</button>
           </div>
-          <button type="button" onClick={() => { setAddedBox(null); showBasket(); }} className="mt-3 h-10 w-full rounded-[min(var(--sf-r),12px)] bg-[var(--sf-primary)] text-sm font-bold text-[var(--sf-on)] transition hover:opacity-90">
+          <button type="button" data-sf-viewcart="" onClick={() => { setAddedBox(null); showBasket("view"); }} className="mt-3 h-10 w-full rounded-[min(var(--sf-r),12px)] bg-[var(--sf-primary)] text-sm font-bold text-[var(--sf-on)] transition hover:opacity-90">
             {lang === "ar" ? "عرض السلة" : "View cart"}
           </button>
         </div>
       )}
+      {addedBox && !design && !cartOpen && cartPage && addToast && (
+        /* the theme.fx "addToast": one green line at the top on the end side, a thin line running out under it */
+        <div role="status" key={addedBox.at} data-sf-addtoast="" className="fixed end-4 top-3 z-[70] flex w-[min(19rem,calc(100vw-2rem))] items-center gap-3 overflow-hidden rounded-[4px] bg-green-600 px-4 py-3 text-sm font-semibold text-white shadow-xl">
+          <span aria-hidden className="grid h-6 w-6 shrink-0 place-items-center rounded-full border-2 border-current [&>svg]:h-3 [&>svg]:w-3">{icons.check}</span>
+          <p className="min-w-0 flex-1">{lang === "ar" ? "تمت إضافة المنتج بنجاح" : "Added to your cart"}</p>
+          <button type="button" onClick={() => setAddedBox(null)} aria-label={lang === "ar" ? "إغلاق" : "Close"} className="grid h-7 w-7 shrink-0 place-items-center text-lg">×</button>
+          <span aria-hidden data-sf-addedtime="" className="absolute inset-x-0 bottom-0 h-0.5 bg-white" />
+        </div>
+      )}
+      {addedBox && !design && !cartOpen && cartPage && !addToast && (
+        /* a theme with a cart page (cart.page): a white card at the top corner on the end side, with a line that runs out,
+           the product with what was chosen and its price, and the two ways on; it goes by itself after 5 seconds */
+        <div role="status" key={addedBox.at} data-sf-addedcard="" className="fixed end-4 top-4 z-[70] w-[min(25rem,calc(100vw-2rem))] rounded-lg bg-white p-5 text-[#1c1a17] shadow-2xl">
+          <span aria-hidden className="block h-2 overflow-hidden bg-black/[0.06]"><span data-sf-addedtime="" className="block h-full bg-green-500" /></span>
+          <div className="flex items-center gap-2 border-b border-black/10 py-4">
+            <span aria-hidden className="grid h-4 w-4 shrink-0 place-items-center rounded-full bg-emerald-500 text-white [&>svg]:h-2.5 [&>svg]:w-2.5">{icons.check}</span>
+            <p className="min-w-0 flex-1 text-sm font-semibold">{lang === "ar" ? "تمت الإضافة إلى سلة التسوق" : "Added to your cart"}</p>
+            <button type="button" onClick={() => setAddedBox(null)} aria-label={lang === "ar" ? "إغلاق" : "Close"} className="grid h-7 w-7 shrink-0 place-items-center text-xl opacity-60 transition hover:opacity-100">×</button>
+          </div>
+          <div className="flex items-start gap-3 py-4">
+            <ProductImage p={picturedIn(addedBox.p, addedBox.colour)} className="h-[86px] w-[86px] shrink-0 overflow-hidden rounded-lg border border-black/[0.06]" sizes="86px" />
+            <div className="min-w-0 flex-1">
+              <p dir="auto" className="line-clamp-2 text-sm font-semibold ltr:text-left rtl:text-right">{addedBox.p.name}</p>
+              {addedColour && <p className="mt-1 text-xs opacity-70">{lang === "ar" ? "اللون" : "Colour"}: <bdi>{addedColour}</bdi></p>}
+              {addedBox.size && <p className="mt-1 text-xs opacity-70">{lang === "ar" ? "المقاس" : "Size"}: <bdi>{addedBox.size}</bdi></p>}
+            </div>
+            <p className="shrink-0 text-end text-sm font-bold" dir="auto">
+              <span className={addedWas ? "text-red-700" : undefined}>{boxMoney(priceOf(addedBox.p) * addedBox.n)}</span>
+              {addedWas !== null && <s className="mt-1 block text-xs font-normal opacity-60"><span className="sr-only">{lang === "ar" ? "بدلًا من" : "was"} </span>{boxMoney(addedWas * addedBox.n)}</s>}
+            </p>
+          </div>
+          <div data-sf-addedbtns="" className="grid grid-cols-2 gap-3 text-sm font-semibold">
+            <button type="button" data-sf-checkout="" onClick={() => { setAddedBox(null); moveCart({ to: "open", from: "checkout" }); }} className="flex h-11 min-w-0 items-center justify-center gap-2 bg-[var(--sf-primary)] px-2 text-[var(--sf-on)] transition hover:opacity-90">
+              {/* his own words for the button (Store wording), as in the basket; long ones end with "…" */}
+              <span className="min-w-0 truncate">{config.texts.checkout?.[lang]?.trim() || (lang === "ar" ? "إتمام الطلب" : "Checkout")}</span>
+              <svg viewBox="0 0 24 24" className="h-[18px] w-[18px] shrink-0" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" aria-hidden><rect x="3" y="5" width="18" height="14" rx="2.5" /><path d="M3 10h18M14 15h4" /></svg>
+            </button>
+            <button type="button" data-sf-viewcart="" onClick={() => { setAddedBox(null); showBasket("view"); }} className="flex h-11 items-center justify-center gap-2 border border-black/10 bg-white transition hover:bg-black/[0.04]">
+              {lang === "ar" ? "عرض السلة" : "View cart"}
+              <span aria-hidden className="[&>svg]:h-[18px] [&>svg]:w-[18px]">{icons.bag}</span>
+            </button>
+          </div>
+        </div>
+      )}
       {/* never in the loading screen: its cart asked about an order on its way, took the answer and forgot the order, so the
           store that replaced it showed a full basket and no thank-you, and he ordered twice */}
-      {!design && interactive && !skeleton && <CartPanel catList={data.catList} onFree={quick ? undefined : setCartFree} open={cartOpen} onClose={() => { setCartOpen(false); setQuick(null); }} lang={lang} lines={quick ? linesOf(quick) : cartLines} products={data.products} setQty={quick ? setQuickQty : setQty} quick={!!quick} basketAsked={basketAsked} fd={fd} priceLanguage={priceLang(config.theme.prices, lang)} onCleared={(from, ordered, sent) => (from === "quick" ? setQuick((m) => (m ? {} : m)) : setQtyMap((m) => withoutOrdered(m, ordered, sent)))} pickup={data.pickup} ownFee={data.ownFee} ownCities={data.ownCities} shipMode={data.shipMode} chosenPays={data.pays} look={config.cart?.style} doneWords={doneWords} hide={config.cart?.off} checkoutWord={config.texts.checkout?.[lang]?.trim() ?? ""} buyNowWord={config.productPage?.buyNowText?.[lang]?.trim() ?? ""} terms={cartTerms} policies={cartPolicies} orderTo={visitor ? visitor.setup.slug : undefined} autoDiscounts={visitor?.discounts} freeSpeeds={data.freeSpeeds} ownOptions={data.ownOptions} notice={quick ? undefined : basketLost} onNoticeSeen={noticeSeen} />}
-      <main style={{ maxWidth: STORE_COLUMN, marginInline: "auto", ...(overCover ? ({ "--sf-over": `${headH}px` } as React.CSSProperties) : {}) }}>
+      {!design && interactive && !skeleton && <CartPanel fx={config.theme.fx} moveLine={quick ? undefined : moveLine} sampleOffers={madeOffers.length && !loadDiscounts().length ? madeOffers : undefined} catList={data.catList} onFree={quick ? undefined : setCartFree} open={cartOpen} onClose={() => moveCart({ to: "close" })} holdEscape={() => cartAsPage && (menu || !!root.current?.querySelector(':is(header, [data-sf-side]) [aria-expanded="true"]'))} onWide={sideCart && !cartAsPage ? () => moveCart({ to: "widen" }) : undefined} page={cartAsPage} startAt={cartNow.start} turn={cartPage ? cartNow.turn : undefined} lang={lang} lines={quick ? linesOf(quick) : cartLines} products={data.products} setQty={quick ? setQuickQty : setQty} quick={!!quick} fd={fd} priceLanguage={priceLang(config.theme.prices, lang)} basketAsked={basketAsked} onCleared={(from, ordered, sent) => (from === "quick" ? setQuick((m) => (m ? {} : m)) : setQtyMap((m) => withoutOrdered(m, ordered, sent)))} pickup={data.pickup} ownFee={data.ownFee} ownCities={data.ownCities} shipMode={data.shipMode} chosenPays={data.pays} look={sideCart && !cartAsPage ? "drawer" : config.cart?.style} doneWords={doneWords} hide={config.cart?.off} checkoutWord={config.texts.checkout?.[lang]?.trim() ?? ""} buyNowWord={config.productPage?.buyNowText?.[lang]?.trim() ?? ""} terms={cartTermsLink} policies={cartPolicies} orderTo={visitor ? visitor.setup.slug : undefined} autoDiscounts={visitor?.discounts} freeSpeeds={data.freeSpeeds} ownOptions={data.ownOptions} notice={quick ? undefined : basketLost} onNoticeSeen={noticeSeen} />}
+      <main style={{ maxWidth: STORE_COLUMN, marginInline: "auto", ...(overCover ? ({ "--sf-over": headH ? `${headH}px` : "var(--sf-head0, 0px)" } as React.CSSProperties) : {}) }}>
         {acct && routed && visitor ? (
           <AccountView tab={acct} landed={acctLanded.current} lang={lang} prices={priceLang(config.theme.prices, lang)} compact={compact} slug={visitor.setup.slug} policy={returnPolicy} onTab={openAccount} onClose={closeAccount} />
         ) : shownProduct ? (
@@ -2360,6 +2607,23 @@ function Store({ config: given = defaultConfig, device = "auto", interactive = t
       <Footer onReturns={forCustomers && routed && visitor?.returns ? () => openAccount("returns") : undefined} shop={shop} pays={config.footer.showPays ? sells.pays : []} langSwitch={footLang ? <button type="button" onClick={switchLang} lang={lang === "ar" ? "en" : "ar"} className="inline-flex min-h-[32px] items-center gap-1.5 rounded-full border px-3 font-semibold transition hover:opacity-70" style={{ borderColor: "color-mix(in srgb, currentColor 30%, transparent)" }}><svg aria-hidden viewBox="0 0 24 24" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth={1.8}><circle cx="12" cy="12" r="9" /><path d="M3 12h18M12 3c2.5 2.6 3.8 5.6 3.8 9s-1.3 6.4-3.8 9c-2.5-2.6-3.8-5.6-3.8-9S9.5 5.6 12 3Z" /></svg>{lang === "ar" ? "English" : "العربية"}</button> : null} signup={footerSignups(config.sections, ctx)} config={config} data={data} compact={compact} lang={lang} design={design} logo={logo} namePlace={namePlace} onPage={openPage} pageHref={pageHref} onSection={(id) => { if (!design) showSection(id); }} toCategory={{ of: linkCategory, href: categoryHref, open: openCategory }} toProduct={(id) => linkProps(productLink(id), ctx)} partShows={partShows} reportSlug={!design && interactive && !owner && !products && !data.isDemo ? data.slug : ""} />
 
       {config.footer.backToTop && <BackToTop lang={lang} design={!!design} />}
+      {/* a theme's phone bar (theme.fx bottomBar): home, menu, search and basket within the thumb's reach; he can switch it off (header.phoneBar) */}
+      {compact && config.theme.fx?.includes("bottomBar") && config.header.phoneBar !== false && (
+        <nav data-sf-bottombar="" aria-label={lang === "ar" ? "التنقل السريع" : "Quick links"} className="sticky bottom-0 z-40 flex items-stretch justify-around border-t border-sf-text/10 bg-[var(--sf-bg)] px-2 pb-[env(safe-area-inset-bottom)] text-[11px] text-[var(--sf-text)] shadow-[0_-6px_20px_-12px_rgb(0_0_0/0.35)]">
+          {([
+            ["home", lang === "ar" ? "الرئيسية" : "Home", <svg key="i" viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="m3 11 9-7 9 7M5 9.500V20h5v-6h4v6h5V9.500" /></svg>, () => { goHome(); window.scrollTo({ top: 0 }); }],
+            ["menu", lang === "ar" ? "القائمة" : "Menu", icons.menu, () => setMenu(true)],
+            ["search", lang === "ar" ? "البحث" : "Search", icons.search, () => setSearchOpen((v) => !v)],
+            ["cart", c.cart, icons.bag, openCart],
+          ] as [string, string, React.ReactNode, () => void][]).map(([key, word, icon, go]) => (
+            <button key={key} type="button" aria-current={key === barHere ? "page" : undefined} {...(key === "search" ? { "data-search-zone": "" } : {})} aria-label={key === "cart" ? `${word}: ${cart.count}` : word} onClick={(e) => { e.stopPropagation(); if (!design) go(); }} className="relative flex min-h-[56px] min-w-0 flex-1 flex-col items-center justify-center gap-1">
+              {icon}
+              <span className="max-w-full truncate">{word}</span>
+              {key === "cart" && settled && cart.count > 0 && <span className="absolute end-[calc(50%-1.4rem)] top-1.5 grid h-4 min-w-4 place-items-center rounded-full bg-[var(--sf-sale)] px-1 text-[10px] font-bold text-[var(--sf-onsale)]">{cart.count}</span>}
+            </button>
+          ))}
+        </nav>
+      )}
 
       {menu && (
         /* the sidebar opens from the side its button is on (the end, when the name and the menu button sit there). The
@@ -2370,7 +2634,7 @@ function Store({ config: given = defaultConfig, device = "auto", interactive = t
           <button type="button" tabIndex={-1} aria-label={c.close} onClick={() => setMenu(false)} className="absolute inset-0 bg-black/40" />
           <nav className={`relative z-10 flex h-full w-80 max-w-[85%] flex-col gap-6 overflow-y-auto overscroll-contain p-6 shadow-2xl ${config.theme.titleStyle === "pop" ? (nameEnd ? "border-s-2 border-[var(--sf-text)]" : "border-e-2 border-[var(--sf-text)]") : ""}`} style={{ background: "var(--sf-bg)", color: "var(--sf-text)" }}>
             <div className="flex items-center justify-between">
-              {config.nav.style === "pill" ? pillBrand : brand}
+              {config.nav.style === "pill" ? pillBrand : menuBrand}
               <button type="button" onClick={() => setMenu(false)} aria-label={c.close} style={onWhite} className={config.theme.titleStyle === "pop" ? "grid h-11 w-11 shrink-0 place-items-center rounded-full border-2 border-[var(--sf-text)] bg-white transition hover:-translate-y-0.5" : iconBtn}>
                 {icons.close}
               </button>
@@ -2417,7 +2681,7 @@ function Store({ config: given = defaultConfig, device = "auto", interactive = t
                               if (lp.onClick) lp.onClick({ preventDefault() {} } as React.MouseEvent<HTMLAnchorElement>);
                             },
                           }))
-                    : navLinks.filter((l) => !l.hole).map((l) => ({ key: l.at, title: l.name, color: l.color, page: l.menu || l.cat ? undefined : sidePageOf(l.to ?? ""), href: l.cat ? categoryHref(l.cat) : undefined, on: () => { setMenu(false); goTo({ preventDefault() {} } as React.MouseEvent, l.to, l.cat); }, ...(l.menu ? { sub: megaOf(l.menu, l.to) } : {}) }));
+                    : navLinks.filter((l) => !l.hole && !sideTwice(l)).map((l) => ({ key: l.at, title: l.name, color: l.color, page: l.menu || l.cat ? undefined : sidePageOf(l.to ?? ""), href: l.cat ? categoryHref(l.cat) : undefined, on: () => { setMenu(false); goTo({ preventDefault() {} } as React.MouseEvent, l.to, l.cat); }, ...(l.menu ? { sub: megaOf(l.menu, l.to) } : {}) }));
               /* the items he left out of this group in the designer */
               /* (the "Other" group left out in one language is left out in the other too: «أخرى» / "Other") */
               const left = (key: string) => (it.hidden ?? []).some((h) => h === key || (it.kind === "categories" && ((isOther(h) && isOther(key)) || sameCategory(h, key, data.catList))));

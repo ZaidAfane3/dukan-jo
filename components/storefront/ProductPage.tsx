@@ -529,10 +529,14 @@ export function ProductPage({ p, ctx, onBack, look = "classic", fd, pickup = fal
   );
 
   const step = `grid h-full place-items-center leading-none transition active:scale-90 disabled:cursor-not-allowed disabled:opacity-35 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--sf-text)] ${s.step}`;
+  /* theme.fx buyPair, buyStack, buyRow (globals.css): how the count and the two buttons stand */
+  const buyShape = ctx.config.theme.fx?.some((x) => x === "buyPair" || x === "buyStack" || x === "buyRow");
   const buy = (
-    <div className={`flex flex-wrap items-stretch gap-3 ${luxe ? "justify-center" : ""}`}>
+    <div data-sf-buyrow="" className={`flex flex-wrap items-stretch gap-3 ${luxe ? "justify-center" : ""}`}>
+      {/* what the count comes to: hidden unless a theme shows it (globals.css) */}
+      {!out && p.price !== null && now > 0 && <p data-sf-buytotal="" className="hidden"><span>{ctx.lang === "ar" ? "السعر" : "Price"}</span><span>{amount(now * count)}</span></p>}
       {!out && p.price !== null && (
-        <div dir="ltr" role="group" aria-label={w.qty} className={`inline-flex shrink-0 items-center ${s.stepper}`}>
+        <div dir="ltr" role="group" data-sf-pageqty="" aria-label={w.qty} className={`inline-flex shrink-0 items-center ${s.stepper}`}>
           <button type="button" className={step} disabled={inBasket === 0 && pick <= 1} onClick={() => setCount(count - 1)} aria-label={`${w.less}: ${p.name}`}>−</button>
           <span aria-live="polite" className="min-w-[2.5rem] text-center text-base font-extrabold tabular-nums">{count}</span>
           <button type="button" className={step} disabled={count >= most} onClick={() => setCount(count + 1)} aria-label={`${w.more}: ${p.name}`}>+</button>
@@ -543,20 +547,21 @@ export function ProductPage({ p, ctx, onBack, look = "classic", fd, pickup = fal
         /* sold out (or the size chosen is): the visitor can leave an email to hear when it is back */
         <BackInStock key={`${p.id}|${size ?? ""}|${chosen?.id ?? ""}`} p={p} size={size} colour={chosen?.id ?? null} ctx={ctx} buttonClass={s.buy} />
       ) : inBasket > 0 ? (
-        <div role="status" className={`flex min-w-[12rem] flex-1 flex-wrap content-center items-center justify-center gap-x-2 text-center leading-tight ${s.added}`}>
+        <div role="status" data-sf-pagein="" className={`flex min-w-[12rem] flex-1 flex-wrap content-center items-center justify-center gap-x-2 text-center leading-tight ${s.added}`}>
           <span className="inline-flex items-center gap-1.5">{icons.check}{w.inCart(inBasket)}</span>
           <span className="opacity-70">· {w.total} {amount(now * inBasket)}</span>
         </div>
       ) : (
         <button
           type="button"
+          data-sf-pageadd=""
           disabled={out || p.price === null || needSize}
           onClick={() => ctx.setQty(p, pick, size ?? undefined, chosen?.id)}
           className={`inline-flex min-w-[12rem] flex-1 items-center justify-center gap-2 transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--sf-text)] disabled:cursor-not-allowed disabled:opacity-50 disabled:shadow-none ${s.buy}`}
         >
           {icons.bag}
           {out ? c.soldOut : needColour ? w.pickColour : needSize ? w.pickSize : (ownWords(ctx, "addToCart") || c.add)}
-          {!out && !needSize && p.price !== null && pick > 1 && <span className="opacity-80">· {amount(now * pick)}</span>}
+          {!out && !needSize && p.price !== null && (pick > 1 || ctx.config.theme.fx?.includes("wahj")) && <span className="opacity-80">· {amount(now * pick)}</span>}
         </button>
       )}
       {/* «اشترِ الآن» / "Buy it now": straight to the checkout with this product alone (as many as chosen, or as in the
@@ -564,10 +569,12 @@ export function ProductPage({ p, ctx, onBack, look = "classic", fd, pickup = fal
       {buyNow && !out && p.price !== null && (
         <button
           type="button"
+          data-sf-buynow=""
           disabled={needSize}
           onClick={() => ctx.buyNow?.(p, count, size ?? undefined, chosen?.id)}
           className={`inline-flex w-full items-center justify-center gap-2 transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--sf-text)] disabled:cursor-not-allowed disabled:border-dashed disabled:opacity-35 ${s.now}`}
         >
+          {buyShape && <svg viewBox="0 0 24 24" className="h-5 w-5 shrink-0" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round" aria-hidden><path d="M4 8.5h15a1.5 1.5 0 0 1 1.5 1.5v8a1.5 1.5 0 0 1-1.5 1.5H5A1.5 1.5 0 0 1 3.500 18V8l12-3.500v4M20.500 12H16a2 2 0 0 0 0 4h4.500" /></svg>}
           {inLang(buyNow, ctx.lang) || w.buyNow}
         </button>
       )}

@@ -83,8 +83,8 @@ const design = (name: string, o: { wa?: string; lang?: "ar" | "en" | "both"; sec
     sections: [{ id: "faq-1", type: "faq", visible: true, settings: { title: { en: name, ar: name }, items: [] } }, ...(o.section ? [o.section] : [])],
   });
 const nameOf = (c: { sections: unknown[] } | null | undefined) => c && (c.sections[0] as { settings: { title: { en: string } } }).settings.title.en;
-const paidBlock = { id: "bn-1", type: "banners", visible: true, settings: { items: [{ variant: "card", image: "", title: { en: "a", ar: "a" }, text: { en: "", ar: "" }, button: { en: "", ar: "" }, link: "" }] } };
-const variantOf = (c: { sections: unknown[] }) => (c.sections[1] as { settings: { items: { variant?: string }[] } }).settings.items[0].variant;
+const paidBlock = { id: "hero-1", type: "hero", visible: true, settings: { layout: "pop", title: { en: "a", ar: "a" }, subtitle: { en: "", ar: "" } } };
+const paidLookOf = (c: { sections: unknown[] }) => (c.sections[1] as { settings: { layout?: string } }).settings.layout;
 const [LIVE, DRAFT, NEXT, WORK] = [design("live"), design("draft"), design("next"), design("work")];
 const page = (id: number, name: string, more: Partial<InfoPage> = {}): InfoPage => ({ id, type: 0, published: true, footer: false, title: { en: name, ar: name }, content: { en: `${name} text`, ar: `${name} text` }, created: 5, ...more });
 const SETUP = { name: "Olive", description: "", color: "#112233", phone: "+962791234567", whatsapp: "", slug: "olive", done: [true, true, true, true, true, false], pickup: true, logo: undefined, product: null, shipping: null } as SetupPart;
@@ -229,7 +229,7 @@ describe("publish", () => {
     const sent = { ...design("next", { section: paidBlock }), pageBackground: { ...NEXT.pageBackground, kind: "video" } } as StorefrontConfig;
     const r = await did(publish({ config: sent }));
     expect(Object.keys(r.data?.fixed as Row).sort()).toEqual(["pageBackground", "sections"]);
-    expect(variantOf(published())).toBe("photo");
+    expect(paidLookOf(published())).toBe("banner");
     expect(published().pageBackground.kind).toBe("none");
     /* sent as it is kept, nothing is put right */
     expect((await did(publish({ config: { ...NEXT, sections: [...NEXT.sections].reverse() } }))).data).toBeUndefined();
@@ -432,9 +432,9 @@ describe("the draft", () => {
   it("a paid look he did not buy is not in what he keeps, and stays in his unsaved work", async () => {
     const config = design("draft", { section: paidBlock });
     await did(work({ config }));
-    expect(variantOf(unsaved().config)).toBe("card");
+    expect(paidLookOf(unsaved().config)).toBe("pop");
     expect((await did(keep({}, { config }))).data).toMatchObject({ fixed: { sections: expect.any(Array) } });
-    expect(variantOf(kept().config)).toBe("photo");
+    expect(paidLookOf(kept().config)).toBe("banner");
   });
 
   it("his unsaved work writes nothing else, live or not, and goes with drop", async () => {
@@ -569,15 +569,18 @@ describe("themes", () => {
     expect(Object.keys(r.data?.fixed as Row)).toEqual(["sections"]);
     const made = value("themes").custom[10];
     expect(made).toMatchObject({ id: NEW, name: "Mine", at: NOW, from: "mada", copyOf: "Founders" });
-    expect(variantOf(made.look)).toBe("photo");
+    expect(paidLookOf(made.look)).toBe("banner");
     await refused(add(NEW, { name: "Another" }), "changed");
     await refused(add("mine-eleventh"), "limit");
   });
   it("add takes the look of every ready theme as it is", async () => {
     facts.owns = () => true;
     const looks = codeThemes.map((t) => lookOf(designFrom(t.build("ar", { samples: true }))));
-    for (const [i, look] of looks.entries()) await did(add(`${NEW}${i}`, { look }));
-    expect(value("themes").custom.map((c) => c.look)).toEqual(looks);
+    for (const look of looks) {
+      put("themes", themesNow());
+      await did(add(NEW, { look }));
+      expect(value("themes").custom[0].look).toEqual(look);
+    }
   });
 
   it("rename: his own, or a name of his for a ready one; empty gives it its own back", async () => {

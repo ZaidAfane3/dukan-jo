@@ -4,7 +4,7 @@
 
 import { useContext, useEffect, useState } from "react";
 import type { Lang } from "../content";
-import { dropNavHidden, NAV_MENU_CARDS_MAX, NAV_MENU_LINKS_MAX, NAV_MENU_NAME_MAX, NAV_MENU_SUB_MAX, type NavLink, type NavMenu, type NavMenuCard, type NavMenuLink, type NavMenuSubLink, ANNOUNCE_MESSAGES_MAX, ANNOUNCE_TEXT_MAX, HAS_SAVED_LIST, type StorefrontConfig, ANNOUNCE_LEAD_MAX, BAR_LINKS_MAX, BAR_LINK_MAX } from "../storefront/config";
+import { dropNavHidden, NAV_MENU_CARDS_MAX, NAV_MENU_LINKS_MAX, NAV_MENU_NAME_MAX, NAV_MENU_SUB_MAX, type NavLink, type NavMenu, type NavMenuCard, type NavMenuLink, type NavMenuSubLink, ANNOUNCE_MESSAGES_MAX, ANNOUNCE_TEXT_MAX, HAS_SAVED_LIST, type StorefrontConfig, ANNOUNCE_LEAD_MAX, BAR_LINKS_MAX, BAR_LINK_MAX, swapNavHidden, FREE_DELIVERY_AMOUNT } from "../storefront/config";
 import { copy as storeCopy, onColor } from "../storefront/parts";
 import { useItemKeys } from "./itemKeys";
 import { RudeNote } from "../RudeNote";
@@ -46,6 +46,7 @@ export function SidebarSettingsForm({ lang, cfg, setCfg }: { lang: Lang; cfg: St
       <div>
         <Toggle on={cfg.header.showMenu} onChange={(v) => setCfg((c) => ({ ...c, header: { ...c.header, showMenu: v } }))} label={t.header.showMenu} />
         {!cfg.header.showMenu && <Tip text={t.header.tipMenu} />}
+        {cfg.theme.fx?.includes("sideMenu") && <p className="mt-1 text-[11px] leading-relaxed text-muted">{why(lang, "في هذا الثيم يظهر رأس الصفحة على الكمبيوتر عمودًا بجانب الصفحة بلا هذا الزر، وعلى الهاتف يظهر الزر دائمًا.", "On a computer this theme shows the header as a column beside the page, without this button; on phones the button always shows.")}</p>}
       </div>
       <Blocked when={!cfg.header.showMenu} why={why(lang, `يعمل فقط عند تشغيل «${t.header.showMenu}».`, `Works only when “${t.header.showMenu}” is on.`)}>
         <DrawerItemsForm lang={lang} cfg={cfg} setCfg={setCfg} />
@@ -120,6 +121,13 @@ const scT = {
   },
 } as const;
 
+/** Anaqa's header is a column beside the page on a computer (theme.fx sideMenu): the choices that shape the header row say
+    where they show */
+function SideHeadNote({ lang, cfg, tablet }: { lang: Lang; cfg: StorefrontConfig; /* the choice shows on tablets only (a phone always has the icon) */ tablet?: boolean }) {
+  if (!cfg.theme.fx?.includes("sideMenu")) return null;
+  return <p className="text-[11px] leading-relaxed text-muted">{tablet ? why(lang, "في هذا الثيم يظهر رأس الصفحة على الكمبيوتر عمودًا بجانب الصفحة، لذلك يظهر هذا على الجهاز اللوحي فقط.", "On a computer this theme shows the header as a column beside the page, so this shows on tablets only.") : why(lang, "في هذا الثيم يظهر رأس الصفحة على الكمبيوتر عمودًا بجانب الصفحة، لذلك يظهر هذا على الهاتف والجهاز اللوحي فقط.", "On a computer this theme shows the header as a column beside the page, so this shows on phones and tablets only.")}</p>;
+}
+
 /** Search and cart: how the header's search and cart look, their size and where they sit, in one screen */
 export function SearchCartForm({ lang, cfg, setCfg }: { lang: Lang; cfg: StorefrontConfig; setCfg: SetCfg }) {
   const w = scT[lang];
@@ -140,6 +148,7 @@ export function SearchCartForm({ lang, cfg, setCfg }: { lang: Lang; cfg: Storefr
           <div>
             <Toggle on={bar} onChange={(on) => setNav({ searchLook: on ? "bar" : "icon" })} label={w.searchLook} />
             <p className="mt-1 text-[11px] leading-relaxed text-muted">{bar ? w.barOn : w.barOff}</p>
+            <SideHeadNote lang={lang} cfg={cfg} tablet />
           </div>
         )}
         {/* the width of the always-open bar, or of the field the icon opens */}
@@ -171,8 +180,14 @@ export function SearchCartForm({ lang, cfg, setCfg }: { lang: Lang; cfg: Storefr
       <div className="space-y-3 border-t border-fg/10 pt-4">
         <h3 className={heading}>{w.cart}</h3>
         <Part lang={lang} label={w.cartLook}>
-          {nav.style === "button" && <Seg value={nav.cartTotal === false ? "icon" : "total"} onChange={(v) => setNav({ cartTotal: v === "total" })} options={[{ key: "total", label: w.withTotal }, { key: "icon", label: w.iconAlone }]} />}
-          {nav.style === "links" && <Seg value={nav.cartLook ?? "icon"} onChange={(cartLook) => setNav({ cartLook })} options={[{ key: "icon", label: popT[lang].cartIcon }, { key: "text", label: popT[lang].cartText }]} />}
+          {nav.style === "button" && <Seg value={/* (Hadiya's cart in the row of links has no total until it is asked for) */ nav.cartTotal ?? !cfg.theme.fx?.includes("hadiya") ? "total" : "icon"} onChange={(v) => setNav({ cartTotal: v === "total" })} options={[{ key: "total", label: w.withTotal }, { key: "icon", label: w.iconAlone }]} />}
+          {nav.style === "links" && (
+            <Blocked when={!!cfg.theme.fx?.includes("sideMenu")} why={why(lang, "في هذا الثيم تبقى السلة أيقونة: على الكمبيوتر رأس الصفحة عمود بجانب الصفحة، وعلى الهاتف والجهاز اللوحي لا مكان للكلمات.", "In this theme the cart stays an icon: on a computer the header is a column beside the page, and phones and tablets have no room for the words.")}>
+              <Seg value={nav.cartLook ?? "icon"} onChange={(cartLook) => setNav({ cartLook })} options={[{ key: "icon", label: popT[lang].cartIcon }, { key: "text", label: popT[lang].cartText }]} />
+              {nav.cartLook === "text" && !!cfg.theme.fx?.length && <p className="mt-1 text-[11px] leading-relaxed text-muted">{why(lang, "على الهاتف والجهاز اللوحي تبقى أيقونات، لضيق المكان.", "On phones and tablets they stay icons, as there is little room.")}</p>}
+            </Blocked>
+          )}
+          {nav.style === "button" && <SideHeadNote lang={lang} cfg={cfg} tablet />}
           {nav.style === "pill" && <p className="text-xs text-muted">{w.pillCart}</p>}
         </Part>
         {/* the heart (or the word "Saved") beside the basket: only the links header has one, and only once there is a
@@ -416,26 +431,11 @@ export function NavigationForm({ lang, cfg, setCfg }: { lang: Lang; cfg: Storefr
     <>
       <Part lang={lang} label={lx.navStyle}>
         <Seg value={cfg.nav.style} onChange={(style) => setCfg((c) => ({ ...c, nav: { ...c.nav, style } }))} cols={3} options={[{ key: "button", label: lx.navButton }, { key: "links", label: lx.navLinks }, { key: "pill", label: popT[lang].navPill }]} />
+        <SideHeadNote lang={lang} cfg={cfg} />
       </Part>
       {/* a style that would show nothing says why, instead of seeming to do nothing (outside the fold, so it shows while closed) */}
       {cfg.nav.style === "button" && !cfg.header.showMenu && !cfg.nav.links.some((l) => (l.en.trim() || l.ar.trim()) && (l.to?.trim() || l.menu)) && <p className="rounded-lg bg-amber-50 px-2.5 py-1.5 text-[11px] font-semibold leading-relaxed text-amber-800">{popT[lang].navSidebarOff}</p>}
       {cfg.nav.style !== "button" && !cfg.nav.links.some((l) => (l.en.trim() || l.ar.trim()) && (l.to?.trim() || l.menu)) && <p className="rounded-lg bg-amber-50 px-2.5 py-1.5 text-[11px] font-semibold leading-relaxed text-amber-800">{popT[lang].navNoLinks}</p>}
-      <Blocked
-        when={cfg.nav.style !== "links" || cfg.identity.align !== "center"}
-        why={why(lang, `يعمل فقط عندما تكون الروابط داخل رأس الصفحة («${lx.navLinks}») والاسم في المنتصف («${popT[lang].placeCenter}»).`, `Works only with the links in the header (“${lx.navLinks}”) and the name in the middle (“${popT[lang].placeCenter}”).`)}
-        fix={{ label: why(lang, "اضبطهما الآن", "Set both now"), run: () => setCfg((c) => ({ ...c, nav: { ...c.nav, style: "links" }, identity: { ...c.identity, align: "center" } })) }}
-      >
-        <Part lang={lang} label={popT[lang].navPlace}>
-          <Seg value={cfg.nav.place ?? "below"} onChange={(place) => setCfg((c) => ({ ...c, nav: { ...c.nav, place } }))} options={[{ key: "below", label: popT[lang].navBelow }, { key: "start", label: popT[lang].navStart }]} />
-        </Part>
-      </Blocked>
-      <Blocked when={cfg.nav.style !== "pill"} why={why(lang, `يعمل فقط مع «${popT[lang].navPill}» (من «${lx.navStyle}»).`, `Works only with “${popT[lang].navPill}” (in “${lx.navStyle}”).`)} fix={{ label: why(lang, `اختر «${popT[lang].navPill}»`, `Use “${popT[lang].navPill}”`), run: () => setCfg((c) => ({ ...c, nav: { ...c.nav, style: "pill" } })) }}>
-        <div className="space-y-3">
-          <ColorChip lang={lang} label={popT[lang].navActive} value={cfg.nav.activeColor} auto="#ff8fb1" onChange={(activeColor) => setCfg((c) => ({ ...c, nav: { ...c.nav, activeColor } }))} onReset={() => setCfg((c) => ({ ...c, nav: { ...c.nav, activeColor: undefined } }))} />
-          {/* the round basket button's color; "Automatic" is Bastah's brand colour (the store draws it in StorefrontTheme's pillCart) */}
-          <ColorChip lang={lang} label={popT[lang].navCart} value={cfg.nav.cartColor} auto="#ae72ff" onChange={(cartColor) => setCfg((c) => ({ ...c, nav: { ...c.nav, cartColor } }))} onReset={() => setCfg((c) => ({ ...c, nav: { ...c.nav, cartColor: undefined } }))} />
-        </div>
-      </Blocked>
       <div className="space-y-3.5">
           <p className="text-xs text-muted">{cfg.nav.style === "button" ? popT[lang].navBarHint : lx.navHint}</p>
           {/* each link folds up under its own words, in its own color */}
@@ -448,6 +448,7 @@ export function NavigationForm({ lang, cfg, setCfg }: { lang: Lang; cfg: Storefr
                 empty={itemWords[lang].newLink}
                 icon={<span aria-hidden className="h-4 w-4 shrink-0 rounded-full ring-1 ring-fg/15" style={{ background: l.color || cfg.theme.text }} />}
                 force={added === i || aim?.i === i}
+                extra={cfg.nav.links.length > 1 ? <StackArrows lang={lang} first={i === 0} last={i === cfg.nav.links.length - 1} onMove={(d) => { setAdded(null); setCfg((c) => { const links = [...c.nav.links]; [links[i], links[i + d]] = [links[i + d], links[i]]; /* the side menu's left-out links are kept by their place: they move along */ return { ...c, nav: { ...c.nav, links }, drawer: swapNavHidden(c.drawer, i, i + d) }; }); }} /> : undefined}
                 note={(() => {
                   /* customers only see a link with a name and somewhere to go: the card says so, open or closed */
                   const noName = !(l.en.trim() || l.ar.trim()), noTo = !l.menu && !l.to?.trim();
@@ -521,7 +522,7 @@ export function NavigationForm({ lang, cfg, setCfg }: { lang: Lang; cfg: Storefr
                 {megaOn && <NavDropdownForm lang={lang} link={l} onChange={(menu) => setCfg((c) => ({ ...c, nav: { ...c.nav, links: c.nav.links.map((x, j) => { if (j !== i) return x; const { menu: _was, ...rest } = x; void _was; return menu ? { ...rest, menu } : rest; }) } }))} />}
                 <Part lang={lang} label={megaOn && l.menu ? megaWords[lang].viewAll : lx.navTarget} hint={megaOn && l.menu ? (viewAllNone(l.menu) ? megaWords[lang].viewAllHintLinks : megaWords[lang].viewAllHint) : undefined} force={added === i || (aim?.i === i && aim.to)}>
                   <div data-nav-to={i}>
-                    <LinkPicker lang={lang} value={l.to ?? ""} onChange={(to) => setCfg((c) => ({ ...c, nav: { ...c.nav, links: c.nav.links.map((x, j) => (j === i ? { ...x, to: to || undefined, ...pageNames(x, to, lang, textLang) } : x)) } }))} label={megaOn && l.menu ? megaWords[lang].viewAll : lx.navTarget} {...(megaOn && l.menu ? { labels: [], hiddenSays: viewAllNone(l.menu) ? megaWords[lang].viewAllUnseenLinks : megaWords[lang].viewAllUnseen } : { labels: [l.en, l.ar] })} />
+                    <LinkPicker lang={lang} value={l.to ?? ""} onChange={(to) => setCfg((c) => ({ ...c, nav: { ...c.nav, links: c.nav.links.map((x, j) => (j === i ? { ...x, to: to || undefined, /* he chose: the place it had before another theme is forgotten */ was: undefined, ...pageNames(x, to, lang, textLang) } : x)) } }))} label={megaOn && l.menu ? megaWords[lang].viewAll : lx.navTarget} {...(megaOn && l.menu ? { labels: [], hiddenSays: viewAllNone(l.menu) ? megaWords[lang].viewAllUnseenLinks : megaWords[lang].viewAllUnseen } : { labels: [l.en, l.ar] })} />
                     {!l.menu && <NameOpensCategory lang={lang} labels={[l.en, l.ar]} link={l.to} onLink={(to) => setCfg((c) => ({ ...c, nav: { ...c.nav, links: c.nav.links.map((x, k) => (k === i ? { ...x, to } : x)) } }))} />}
                   </div>
                 </Part>
@@ -533,12 +534,36 @@ export function NavigationForm({ lang, cfg, setCfg }: { lang: Lang; cfg: Storefr
           </ItemList>
           <AddLimited compact count={cfg.nav.links.length} max={8} label={lx.navAdd} words={limitWords[lang].links} onAdd={() => { setAdded(cfg.nav.links.length); setCfg((c) => ({ ...c, nav: { ...c.nav, links: [...c.nav.links, { key: newKey(), en: "", ar: "" }] } })); }} />
       </div>
+      {/* two looks of the menu that need another setting first: after the links, which he came for */}
+      <Blocked
+        when={cfg.nav.style !== "links" || cfg.identity.align !== "center"}
+        why={why(lang, `يعمل فقط عندما تكون الروابط داخل رأس الصفحة («${lx.navLinks}») والاسم في المنتصف («${popT[lang].placeCenter}»).`, `Works only with the links in the header (“${lx.navLinks}”) and the name in the middle (“${popT[lang].placeCenter}”).`)}
+        fix={{ label: why(lang, "اضبطهما الآن", "Set both now"), run: () => setCfg((c) => ({ ...c, nav: { ...c.nav, style: "links" }, identity: { ...c.identity, align: "center" } })) }}
+      >
+        <Part lang={lang} label={popT[lang].navPlace}>
+          <Seg value={cfg.nav.place ?? "below"} onChange={(place) => setCfg((c) => ({ ...c, nav: { ...c.nav, place } }))} options={[{ key: "below", label: popT[lang].navBelow }, { key: "start", label: popT[lang].navStart }]} />
+          <SideHeadNote lang={lang} cfg={cfg} tablet />
+        </Part>
+      </Blocked>
+      <Blocked when={cfg.nav.style !== "pill"} why={why(lang, `يعمل فقط مع «${popT[lang].navPill}» (من «${lx.navStyle}»).`, `Works only with “${popT[lang].navPill}” (in “${lx.navStyle}”).`)} fix={{ label: why(lang, `اختر «${popT[lang].navPill}»`, `Use “${popT[lang].navPill}”`), run: () => setCfg((c) => ({ ...c, nav: { ...c.nav, style: "pill" } })) }}>
+        <div className="space-y-3">
+          <ColorChip lang={lang} label={popT[lang].navActive} value={cfg.nav.activeColor} auto="#ff8fb1" onChange={(activeColor) => setCfg((c) => ({ ...c, nav: { ...c.nav, activeColor } }))} onReset={() => setCfg((c) => ({ ...c, nav: { ...c.nav, activeColor: undefined } }))} />
+          {/* the round basket button's color; "Automatic" is Bastah's brand colour (the store draws it in StorefrontTheme's pillCart) */}
+          <ColorChip lang={lang} label={popT[lang].navCart} value={cfg.nav.cartColor} auto="#ae72ff" onChange={(cartColor) => setCfg((c) => ({ ...c, nav: { ...c.nav, cartColor } }))} onReset={() => setCfg((c) => ({ ...c, nav: { ...c.nav, cartColor: undefined } }))} />
+        </div>
+      </Blocked>
     </>
   );
 }
 
 /* a dropdown heading (links under it) whose link goes to a block customers don't see: the store shows it as plain words */
 const headingLinkUnseen = { en: "Customers see this heading as plain words: the section it leads to is hidden or empty.", ar: "يرى العملاء هذا العنوان كنص فقط: القسم الذي يقود إليه مخفي أو فارغ." };
+
+/* a message of the bar whose link goes to a block customers don't see: the store shows the message without its link */
+const freeCodeNote = {
+  en: `Customers see your free delivery amount in place of ${FREE_DELIVERY_AMOUNT}. While free delivery is off, they do not see this message.`,
+  ar: `يرى عملاؤك مبلغ التوصيل المجاني مكان ${FREE_DELIVERY_AMOUNT}. وحين يكون التوصيل المجاني متوقفًا لا تظهر لهم هذه الرسالة.`,
+} as const;
 /* a message of the bar whose link goes to a block customers don't see: the store shows the message without its link */
 export function AnnouncementForm({ lang, cfg, setCfg }: { lang: Lang; cfg: StorefrontConfig; setCfg: SetCfg }) {
   const t = dc[lang].sub.announcement;
@@ -636,6 +661,8 @@ export function AnnouncementForm({ lang, cfg, setCfg }: { lang: Lang; cfg: Store
             key={messageKeys[i]}
             lang={lang}
             name={m.text[lang]?.trim() || m.text[lang === "ar" ? "en" : "ar"]}
+            /* a theme's free delivery message holds a code in place of the amount */
+            note={`${m.text.en}${m.text.ar}`.includes(FREE_DELIVERY_AMOUNT) ? <p className="rounded-lg bg-soft px-2.5 py-1.5 text-[11px] leading-relaxed text-muted">{freeCodeNote[lang]}</p> : undefined}
             empty={itemWords[lang].newMessage}
             icon={<span aria-hidden className="h-4 w-4 shrink-0 rounded-full ring-1 ring-fg/15" style={{ background: m.color }} />}
             force={added === i}
@@ -702,8 +729,8 @@ export function AnnouncementForm({ lang, cfg, setCfg }: { lang: Lang; cfg: Store
 /* «ألوان رأس الصفحة» / "Header colors": the header bar's own color and the color of its words and links. Nothing chosen: the
    page's, as before. The store draws an automatic words color where his does not read on the bar (StorefrontTheme headInk). */
 const headerLookT = {
-  ar: { bg: "لون الشريط", bgHint: "خلفية رأس الصفحة الذي فيه الشعار والروابط والسلة.", samePage: "مثل خلفية الصفحة", text: "لون الكلام والروابط", over: "رأس شفاف فوق صورة الغلاف", overHint: "في الصفحة الرئيسية يظهر رأس الصفحة فوق الغلاف بلا شريط وبكلام أبيض، ويعود بلونه عندما يمرّر العميل الصفحة." },
-  en: { bg: "Bar color", bgHint: "The background of the header, where the logo, the links and the cart are.", samePage: "Same as the page", text: "Words and links color", over: "See-through over the cover", overHint: "On the home page the header sits over the cover with no bar and white words, and gets its colors back once the customer scrolls." },
+  ar: { bg: "لون الشريط", bgHint: "خلفية رأس الصفحة الذي فيه الشعار والروابط والسلة.", samePage: "مثل خلفية الصفحة", text: "لون الكلام والروابط", over: "رأس شفاف فوق صورة الغلاف", overHint: "في الصفحة الرئيسية يظهر رأس الصفحة فوق الغلاف بلا شريط وبكلام أبيض، ويعود بلونه عندما يمرّر العميل الصفحة.", overSide: "في هذا الثيم يظهر رأس الصفحة على الكمبيوتر عمودًا بجانب الصفحة، فيعمل هذا الخيار على الهاتف والجهاز اللوحي فقط." },
+  en: { bg: "Bar color", bgHint: "The background of the header, where the logo, the links and the cart are.", samePage: "Same as the page", text: "Words and links color", over: "See-through over the cover", overHint: "On the home page the header sits over the cover with no bar and white words, and gets its colors back once the customer scrolls.", overSide: "On a computer this theme shows the header as a column beside the page, so this works on phones and tablets only." },
 } as const;
 export function HeaderLookForm({ lang, cfg, setCfg }: { lang: Lang; cfg: StorefrontConfig; setCfg: SetCfg }) {
   const w = headerLookT[lang];
@@ -730,11 +757,13 @@ export function HeaderLookForm({ lang, cfg, setCfg }: { lang: Lang; cfg: Storefr
         </div>
       </Part>
       <ColorChip lang={lang} label={w.text} value={hd.text || undefined} auto={autoInk} on={ground} onChange={(text) => set({ text })} onReset={() => set({ text: "" })} />
+      {/* a theme's bar at the bottom of the phone (theme.fx bottomBar): only where the theme has one */}
+      {cfg.theme.fx?.includes("bottomBar") && <Toggle on={hd.phoneBar !== false} onChange={(on) => set({ phoneBar: on ? undefined : false })} label={lang === "ar" ? "شريط أسفل الشاشة على الهاتف" : "Bar at the bottom of the phone"} />}
       {/* offered only when the home page starts with an edge-to-edge cover (owner's decision #15; storefront/config.ts coverUnderHeader) */}
       {coverFirstAnywhere(cfg, partData, storeLangs, sells) && (
         <div>
           <Toggle on={!!hd.overCover} onChange={(overCover) => set({ overCover })} label={w.over} />
-          <p className="mt-1.5 text-xs leading-relaxed text-muted">{w.overHint}</p>
+          <p className="mt-1.5 text-xs leading-relaxed text-muted">{w.overHint}{cfg.theme.fx?.includes("sideMenu") ? ` ${w.overSide}` : ""}</p>
         </div>
       )}
     </>

@@ -28,7 +28,7 @@ function moveTarget(root: HTMLElement, key: string): HTMLElement | null {
     the picture inside its frame. Escape, or a press outside the group, comes back out.
     flat (the main cover): its pieces only slide sideways, so they always sit at the height the cover's layout gives them;
     an up or down move saved before that is left out. */
-export function Movers({ id, moves, pics, subFont, design, lang, flat, children }: { id: string; moves?: SectionMoves; pics?: Record<string, PicEdit>; subFont?: HeroFont; design?: Design; lang: Lang; flat?: boolean; children: React.ReactNode }) {
+export function Movers({ id, like, own, moves, pics, subFont, design, lang, flat, children }: { id: string; /* a copied block: the block it was copied from, whose look in the theme it has */ like?: string; /* what the merchant chose himself in it (ownChoices.ts) */ own?: string; moves?: SectionMoves; pics?: Record<string, PicEdit>; subFont?: HeroFont; design?: Design; lang: Lang; flat?: boolean; children: React.ReactNode }) {
   const flatRef = useRef(flat);
   flatRef.current = flat;
   const root = useRef<HTMLDivElement>(null);
@@ -235,7 +235,7 @@ export function Movers({ id, moves, pics, subFont, design, lang, flat, children 
   };
   const editImg = editing && root.current ? pieceAt(root.current, editing) : null;
   return (
-    <div ref={root} data-sf={id} data-subfont={subFont || undefined} style={subFont ? ({ "--sub-font": heroTitleFamily(subFont) } as React.CSSProperties) : undefined} onPointerDownCapture={save ? down : undefined} data-flat={save && flat ? "" : undefined} className={save ? "sf-movers" : undefined}>
+    <div ref={root} data-sf={like ?? id} data-sf-copy={like ? id : undefined} data-sf-own={own} data-subfont={subFont || undefined} style={subFont ? ({ "--sub-font": heroTitleFamily(subFont) } as React.CSSProperties) : undefined} onPointerDownCapture={save ? down : undefined} data-flat={save && flat ? "" : undefined} className={design ? `group/sel relative cursor-pointer ${save ? "sf-movers" : ""}` : undefined} /* a click anywhere in the block selects it (not one in the picture editor, which is drawn elsewhere on the page) */ onClick={design ? (e) => { if (root.current?.contains(e.target as Node)) design.select(id); } : undefined}>
       {children}
       {editing && editImg && design?.editPic && createPortal(
         <PicEditor

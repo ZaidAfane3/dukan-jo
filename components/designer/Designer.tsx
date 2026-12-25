@@ -8,7 +8,7 @@ import { onCategoryRenames } from "../categoryChanges";
 import { refreshCatalog, useCatalog } from "../catalog";
 import { demoActive, setOwnCopy } from "../demoSandbox";
 import { pageLocal, pageTab } from "../pageStorage";
-import { adoptTheme, baseTheme, defaultTheme, findTheme, themeAddress, loadThemeState, newThemeId, notBought, previewProducts, refreshThemeAccess, saveDesignAsTheme, themeInUse, unboughtBase, withoutUnboughtLooks, type ThemeInfo } from "../themes";
+import { adoptTheme, baseTheme, defaultTheme, findTheme, joinTried, keptBefore, themeAddress, loadThemeState, newThemeId, notBought, previewProducts, refreshThemeAccess, saveDesignAsTheme, themeInUse, tryOn, unboughtBase, withoutUnboughtLooks, type ThemeInfo } from "../themes";
 import { NewPageDialog, OpenPage, pageLinksNote } from "./PageLink";
 import type { InfoPage } from "../InfoPages";
 import { load as loadPages, loadSaved as loadSavedPages, savePages, setDesignerPages } from "../infoPagesStore";
@@ -600,6 +600,8 @@ export function Designer() {
      The newest design is not the tried theme, so it is no longer tried; Undo back to his try-out tries that theme again,
      so its Save still names it and still checks that it was bought. */
   const triedIn = useRef(new WeakMap<Draft, ThemeInfo | null>());
+  /* the tried theme that was saved already: the design it took the place of is kept once (themes.ts keptBefore) */
+  const triedSaved = useRef("");
   /* he had left work unsaved when he opened a theme to try: it is not shown while he tries it, and the try-out is kept
      nowhere, or it would take its place. It is there again once he lets go of the try-out, however he leaves. */
   const earlier = useRef(false);
@@ -655,7 +657,7 @@ export function Designer() {
 
     function begin(tryTheme: ThemeInfo | null) {
       /* The theme's look on his store: his contact details, socials and pages stay (see adoptTheme) */
-      if (tryTheme) d.config = adoptTheme(d.config, tryTheme.build(lang, { samples: true, storeName: d.identity.name }));
+      if (tryTheme) d.config = tryOn(d.config, tryTheme, lang, d.identity.name);
       setTrying(tryTheme);
       setTemplateMode(template);
       /* Without his own products the template would look empty, so it is shown with sample products */
@@ -937,8 +939,10 @@ export function Designer() {
   const [sendInTurn] = useState(() => inTurn((op) => send([op], { mine: designMine(op), ...(isSave(op) ? { wait: 90_000 } : {}) })));
   /* a change whose answer had not come was kept: what he does now is made from it */
   const keptAfterAll = (op: DesignOp) => {
-    if (isSave(op)) nowOnNewest();
-    else madeFrom.current.draft = versionNow("draft");
+    if (isSave(op)) {
+      nowOnNewest();
+      if (op.theme) triedSaved.current = op.theme;
+    } else madeFrom.current.draft = versionNow("draft");
   };
   const keepWork = async (): Promise<Outcome> => {
     const d = draftRef.current;
@@ -1250,6 +1254,7 @@ export function Designer() {
   const textNowD = draft ? legibleOn(draft.config.theme.text, pageBgNow) : "#1f0433";
   const titleNowD = draft ? legibleOn(draft.config.theme.titleColor || textNowD, pageBgNow, textNowD) : textNowD;
   const accentNowD = draft?.config.theme.accent || primaryNow;
+  /* the size of the blocks' titles, where a block has none of its own */
   const pageLook = useMemo(() => ({ bg: pageBgNow, primary: primaryNow, text: textNowD, title: titleNowD, accent: accentNowD }), [pageBgNow, primaryNow, textNowD, titleNowD, accentNowD]);
 
   /* a point he moved, sent a moment after the last move, and at once when he goes; not kept, it is back where it was */
@@ -1663,7 +1668,10 @@ export function Designer() {
       let his: Draft = { ...d, config: sent.config };
       return sendInTurn(
         () => {
-          const what = { ...work(his), v: storeIsLive() ? madeFrom.current.design : madeFrom.current.draft };
+          /* the first save of a tried theme takes the place of the design in use, which is kept in My themes with it, as
+             "Use this theme" there does */
+          const first = trying && !(triedSaved.current === trying.id && loadThemeState().active === trying.id);
+          const what = { ...work(his), v: storeIsLive() ? madeFrom.current.design : madeFrom.current.draft, ...(first ? keptBefore(trying, lang) : {}) };
           return asDraft ? keepOp(what) : publishOp(what);
         },
         (op) => {
@@ -1708,7 +1716,11 @@ export function Designer() {
     setSaved(JSON.stringify(asNow(saved)));
     setElsewhere(null);
     /* Saved, the theme being tried is the store's theme now */
-    if (trying) setTryKept(true);
+    if (trying) {
+      setTryKept(true);
+      triedSaved.current = trying.id;
+      void joinTried(trying.id);
+    }
     showThemeInUse();
     /* Looks of themes he has not bought were left out: say so, so he does not think they were kept */
     const what = !asDraft && kept.config !== d.config ? "savedExcept" : "saved";
@@ -2541,6 +2553,7 @@ export function Designer() {
       {!templateMode && <BugReport
         lang={lang}
         /* small and round also while the preview shows the cart or checkout, so it doesn't sit over their Checkout button */
+        over={phone && (!panelOpen || phoneStore)}
         lift={(phone && panelOpen && !phoneStore) || sysView === "cart" || sysView === "checkout"}
         where={[
           activeTheme || t.themeName,

@@ -23,7 +23,7 @@ import { perkHiddenBy, sellsOf } from "../storefront/sections";
 import { carryMoves, drawnBlock } from "../storefront/moveKeys";
 import { usePublicSettings } from "../platformPublic";
 import { noText, faqT, videoT, contactT, popT, hiddenWords, itemWords, limitWords } from "./panelWords";
-import { why, settingsSetter, ic, FromTheme, Seg, FillPicker, TextColorNow, StoreColorNow, PageLookNow, BlockNow, ColorChip, SubFontField, TitleLookFields, Stepper, roundBtn, StyleBar, ButtonHiddenNote, MoreButton, ShopNow, hasWords, flagCls, openFlagged, Leads, PartFocus, PartFlat, SpotScope, Part, LineBox, CharCount, PreviewProducts, UploadBox, FontGrid, PhotoPicker } from "./panelParts";
+import { why, settingsSetter, ic, FromTheme, Seg, FillPicker, TextColorNow, StoreColorNow, PageLookNow, BlockNow, ColorChip, SubFontField, TitleLookFields, Stepper, roundBtn, StyleBar, ButtonHiddenNote, MoreButton, ShopNow, hasWords, flagCls, openFlagged, Leads, PartFocus, PartFlat, SpotScope, Part, LineBox, CharCount, PreviewProducts, UploadBox, FontGrid, PhotoPicker, withNumbers, themeTextColor, themeSetting, UsingTheme, DrawnFrame, colorReset } from "./panelParts";
 import { ItemList, AddLimited, ItemCard, orderBtn } from "./listParts";
 import { CoverSize, HeroCards, HeroBackgrounds } from "./coverForms";
 import { GridProducts, GridTabs, featuredSource, WhichProducts, ProductsPageNote, ProductChecklist, ProductRowsFields, CollectionForm } from "./productForms";
@@ -96,6 +96,7 @@ export function ElementForm({ lang, section, home, focusField, nonce, onBack, on
   /* the title's own size, color and font, for the sections whose title is the usual section heading */
   const titleLook = <TitleLookFields lang={lang} s={s} value={s.titleLook} onChange={(titleLook) => onChange({ ...s, titleLook })} />;
   const perksStoreColor = useContext(StoreColorNow);
+  const usingTheme = useContext(UsingTheme);
   /* what the store offers (a way to pay, delivery to a door): a perk promising what it doesn't is left out for customers */
   const perksSells = sellsOf(usePublicSettings(), useStoreData(lang, useContext(PreviewProducts).sample));
   const shopNow = useContext(ShopNow);
@@ -117,7 +118,7 @@ export function ElementForm({ lang, section, home, focusField, nonce, onBack, on
     const pop = s.settings.layout === "pop";
     const orbit = s.settings.layout === "orbit";
     const pp = popT[lang];
-    const defaults = heroSizes(s.settings);
+    const defaults = { ...heroSizes(s.settings), ...(split || pop || orbit ? {} : { eyebrow: 13 }) };
     const setPop = (patch: Partial<NonNullable<typeof s.settings.popColors>>) => onChange({ ...s, settings: { ...s.settings, popColors: { ...(s.settings.popColors ?? {}), ...patch } } });
     type HeroKey = keyof typeof defaults;
     const setSize = (key: HeroKey, v: number | undefined) => onChange({ ...s, settings: { ...s.settings, sizes: { ...(s.settings.sizes ?? {}), [key]: v } } });
@@ -139,13 +140,13 @@ export function ElementForm({ lang, section, home, focusField, nonce, onBack, on
       : split ? (key === "button" ? [onColor(panelBg) !== "#ffffff" ? page.primary : look.button || "#ffffff", ...(second ? [panelBg] : [])] : [panelBg])
       : key === "button" ? [look.button || "#ffffff", ...(second ? slideBgs : [])] : slideBgs;
     const colorChip = (key: HeroKey) => (
-      <ColorChip lang={lang} label={t.luxe.textColor} value={s.settings.colors?.[key]} auto={autoColor(key)} onChange={(v) => setColor(key, v)} onReset={() => setColor(key, undefined)} on={sitsOn(key)} />
+      <ColorChip lang={lang} label={t.luxe.textColor} value={s.settings.colors?.[key]} auto={autoColor(key)} onChange={(v) => setColor(key, v)} onReset={colorReset(s.settings.colors?.[key], themeTextColor(usingTheme, s, key), (v) => setColor(key, v))} on={sitsOn(key)} />
     );
     /* the size and color of one part, opened with the ▾ beside its name */
     const setStyle = (key: "title" | "subtitle" | "eyebrow", v: TextStyle) => onChange({ ...s, settings: { ...s.settings, styles: { ...(s.settings.styles ?? {}), [key]: v } } });
     const more = (key: HeroKey) => (
       <>
-        {(key === "title" || key === "subtitle" || key === "eyebrow") && <StyleBar lang={lang} value={s.settings.styles?.[key]} onChange={(v) => setStyle(key, v)} boldNow={key !== "subtitle"} alignNow={(s.settings.layout ?? "banner") === "banner" && s.settings.textPos === "bottom-center" ? "center" : lang === "ar" ? "right" : "left"} />}
+        {(key === "title" || key === "subtitle" || key === "eyebrow") && <StyleBar lang={lang} value={s.settings.styles?.[key]} onChange={(v) => setStyle(key, v)} boldNow={key !== "subtitle"} drawn={{ id: s.id, field: key }} alignNow={(s.settings.layout ?? "banner") === "banner" && s.settings.textPos === "bottom-center" ? "center" : lang === "ar" ? "right" : "left"} />}
         {stepper(key)}
         {colorChip(key)}
       </>
@@ -162,7 +163,7 @@ export function ElementForm({ lang, section, home, focusField, nonce, onBack, on
       <Part lang={lang} label={label} hint={hint}>
         <div data-field="photo" className="space-y-3">
           <PhotoPicker lang={lang} value={s.settings.photo ?? ""} onChange={(photo) => set({ photo, photoPos: undefined })} max={max} />
-          <PictureMover lang={lang} image={s.settings.photo ?? ""} value={s.settings.photoPos} onChange={(photoPos) => set({ photoPos })} ratio={ratio} radius={radius} fill={fill} />
+          <DrawnFrame id={s.id} image={s.settings.photo ?? ""} usual={4 / 5}>{(frame) => <PictureMover lang={lang} image={s.settings.photo ?? ""} value={s.settings.photoPos} onChange={(photoPos) => set({ photoPos })} ratio={split ? String(frame) : ratio} radius={radius} fill={fill} />}</DrawnFrame>
         </div>
       </Part>
     );
@@ -191,6 +192,7 @@ export function ElementForm({ lang, section, home, focusField, nonce, onBack, on
             set({ layout, ...carry });
           }} options={[{ key: "banner", label: t.form.layoutBanner }, { key: "split", label: t.form.layoutSplit }, { key: "pop", label: pp.layoutPop, theme: "lamma" }, ...(orbit ? [{ key: "orbit" as const, label: pp.layoutOrbit }] : [])]} />
         </Part>
+        {!split && !pop && !orbit && text(s.settings.eyebrow ?? noText, (eyebrow) => set({ eyebrow }), t.luxe.heroEyebrow, false, "eyebrow", more("eyebrow"))}
         {split && (
           <>
             {photoField(t.form.heroPhoto, "4 / 5", "12px", 1600, true, t.form.heroPhotoHint)}
@@ -253,7 +255,7 @@ export function ElementForm({ lang, section, home, focusField, nonce, onBack, on
             <>
               <Blocked when={notBanner} why={onlyBanner}>
                 <Part lang={lang} label={pp.heroTextPos} hint={pp.textPosHint}>
-                  <Seg value={s.settings.textPos ?? "center"} cols={3} onChange={(textPos) => set({ textPos })} options={[{ key: "center", label: pp.textPosCenter }, { key: "bottom-start", label: pp.textPosBottomStart }, { key: "bottom-center", label: pp.textPosBottomCenter }]} />
+                  <Seg value={s.settings.textPos ?? "center"} cols={2} onChange={(textPos) => set({ textPos })} options={[{ key: "center", label: pp.textPosCenter }, { key: "middle", label: pp.textPosMiddle }, { key: "bottom-start", label: pp.textPosBottomStart }, { key: "bottom-center", label: pp.textPosBottomCenter }]} />
                 </Part>
               </Blocked>
               <Blocked when={notBanner} why={onlyBanner}>
@@ -265,14 +267,14 @@ export function ElementForm({ lang, section, home, focusField, nonce, onBack, on
                 <Toggle on={full} onChange={(fullWidth) => set({ fullWidth })} label={pp.heroFullWidth} />
               </Blocked>
               {/* the dark fade over the pictures, and the two soft circles of the usual cover (only a normal-height cover with
-                  its words at the side, not edge to edge: the same test as the storefront's Hero) */}
+                  its words at the side or in the middle, not edge to edge: the same test as the storefront's Hero) */}
               <Blocked when={notBanner} why={onlyBanner}>
                 <div>
                   <Toggle on={s.settings.shade ?? true} onChange={(shade) => set({ shade })} label={pp.heroShade} />
                   {!(s.settings.shade ?? true) && <p className="mt-1 text-xs leading-relaxed text-muted">{pp.heroShadeHint}</p>}
                 </div>
               </Blocked>
-              <Blocked when={notBanner || s.settings.height === "tall" || full || (s.settings.textPos ?? "center") !== "center"} why={notBanner ? onlyBanner : why(lang, `يعمل فقط مع غلاف بارتفاع عادي، ليس بعرض الصفحة، والنص «${pp.textPosCenter}».`, `Works only on a normal-height cover, not full page width, with the text at “${pp.textPosCenter}”.`)}>
+              <Blocked when={notBanner || s.settings.height === "tall" || full || !["center", "middle"].includes(s.settings.textPos ?? "center")} why={notBanner ? onlyBanner : why(lang, "يعمل فقط مع غلاف بارتفاع عادي، ليس بعرض الصفحة، والنص ليس في الأسفل.", "Works only on a normal-height cover, not full page width, with the text not at the bottom.")}>
                 <Toggle on={s.settings.orbs ?? true} onChange={(orbs) => set({ orbs })} label={pp.heroOrbs} />
               </Blocked>
               {/* the product cards show only on the plain banner with its words at the side (the same test as the storefront's Hero) */}
@@ -316,7 +318,7 @@ export function ElementForm({ lang, section, home, focusField, nonce, onBack, on
         {text(s.settings.title, (title) => onChange({ ...s, settings: { ...s.settings, title } } as SectionConfig), t.form.title, false, "title", titleLook)}
         <Part lang={lang} label={t.form.count}>
           <div className="flex gap-2">
-            {[2, 4, 6, 8, 12, 18, 24].map((n) => (
+            {withNumbers([2, 4, 6, 8, 12, 18, 24], s.settings.count, themeSetting(usingTheme, s, "count")).map((n) => (
               <button key={n} type="button" onClick={() => onChange({ ...s, settings: { ...s.settings, count: n } } as SectionConfig)} aria-pressed={s.settings.count === n} className={`h-10 flex-1 rounded-xl border text-sm font-semibold transition ${s.settings.count === n ? "border-ink bg-ink text-onink [&_.text-muted]:!text-onink/80" : "border-fg/15 hover:bg-soft"}`}>
                 {n}
               </button>
@@ -334,7 +336,7 @@ export function ElementForm({ lang, section, home, focusField, nonce, onBack, on
         <GridTabs lang={lang} s={s} onChange={onChange} />
         <ProductRowsFields lang={lang} value={s.settings} base={s.settings.columns} onChange={(patch) => onChange({ ...s, settings: { ...s.settings, ...patch } } as SectionConfig)} />
         <Part lang={lang} label={t.luxe.limit}>
-          <Seg value={String(s.settings.limit ?? 0)} cols={3} onChange={(v) => onChange({ ...s, settings: { ...s.settings, limit: Number(v) } })} options={[0, 4, 8, 12, 18, 24].map((n) => ({ key: String(n), label: n === 0 ? t.luxe.limitAll : String(n) }))} />
+          <Seg value={String(s.settings.limit ?? 0)} cols={3} onChange={(v) => onChange({ ...s, settings: { ...s.settings, limit: Number(v) } })} options={withNumbers([0, 4, 8, 12, 18, 24], s.settings.limit, themeSetting(usingTheme, s, "limit")).map((n) => ({ key: String(n), label: n === 0 ? t.luxe.limitAll : String(n) }))} />
         </Part>
       </>
     );
@@ -505,9 +507,9 @@ export function ElementForm({ lang, section, home, focusField, nonce, onBack, on
     };
     const more = (k: TextKey) => (
       <>
-        {k !== "button" && <StyleBar lang={lang} value={shownStyle(k)} onChange={(v) => setStyle(k as Exclude<TextKey, "button">, v)} boldNow={k === "title"} />}
+        {k !== "button" && <StyleBar lang={lang} value={shownStyle(k)} onChange={(v) => setStyle(k as Exclude<TextKey, "button">, v)} boldNow={k === "title"} drawn={{ id: s.id, field: k }} />}
         <Stepper lang={lang} label={t.luxe.textSize} value={s.settings.sizes?.[k] ?? defaults[k]} auto={s.settings.sizes?.[k] === undefined} onChange={(v) => set({ sizes: { ...(s.settings.sizes ?? {}), [k]: v } })} onReset={() => set({ sizes: { ...(s.settings.sizes ?? {}), [k]: undefined } })} />
-        <ColorChip lang={lang} label={t.luxe.textColor} value={s.settings.colors?.[k]} auto={k === "title" ? look.title : k === "eyebrow" ? look.accent : k === "button" ? onColor(look.primary) : look.text} onChange={(v) => set({ colors: { ...(s.settings.colors ?? {}), [k]: v } })} onReset={() => set({ colors: { ...(s.settings.colors ?? {}), [k]: undefined } })} />
+        <ColorChip lang={lang} label={t.luxe.textColor} value={s.settings.colors?.[k]} auto={k === "title" ? look.title : k === "eyebrow" ? look.accent : k === "button" ? onColor(look.primary) : look.text} onChange={(v) => set({ colors: { ...(s.settings.colors ?? {}), [k]: v } })} onReset={colorReset(s.settings.colors?.[k], themeTextColor(usingTheme, s, k), (v) => set({ colors: { ...(s.settings.colors ?? {}), [k]: v } }))} />
       </>
     );
     body = (
@@ -550,11 +552,13 @@ export function ElementForm({ lang, section, home, focusField, nonce, onBack, on
         {/* the plain look: a button under the words, and a picture beside them (none: words only) */}
         {s.settings.style !== "statement" && (
           <>
+            {/* these themes draw a small line above the title (sections.tsx TextBlock) */}
+            {(usingTheme === "majlis" || usingTheme === "masar" || usingTheme === "layan") && text(s.settings.eyebrow ?? noText, (eyebrow) => set({ eyebrow }), popT[lang].textEyebrow, false, "eyebrow", more("eyebrow"))}
             {text(s.settings.button ?? noText, (button) => set({ button }), popT[lang].textButton, false, "button", more("button"), <Leads lang={lang} label={popT[lang].textLeads} value={s.settings.link ?? ""} onChange={(link) => set({ link })} words={s.settings.button} />, hasWords(s.settings.button) && !s.settings.link?.trim() ? hiddenWords[lang] : undefined)}
             <Part lang={lang} label={popT[lang].textPic} hint={popT[lang].textPicHint} field="image">
               <div className="space-y-3">
                 <PhotoPicker lang={lang} value={s.settings.image ?? ""} onChange={(image) => set({ image: image || undefined, imagePos: undefined })} max={1600} />
-                <PictureMover lang={lang} image={s.settings.image ?? ""} value={s.settings.imagePos} onChange={(imagePos) => set({ imagePos })} fill ratio="4 / 3" radius="12px" />
+                <DrawnFrame id={s.id} image={s.settings.image ?? ""} usual={4 / 3}>{(frame) => <PictureMover lang={lang} image={s.settings.image ?? ""} value={s.settings.imagePos} onChange={(imagePos) => set({ imagePos })} fill ratio={String(frame)} radius="12px" />}</DrawnFrame>
                 {s.settings.image && (
                   <Field label={popT[lang].textPicSide}>
                     <Seg value={s.settings.imageSide ?? "start"} onChange={(imageSide) => set({ imageSide })} options={[{ key: "start", label: popT[lang].textPicStart }, { key: "end", label: popT[lang].textPicEnd }]} />

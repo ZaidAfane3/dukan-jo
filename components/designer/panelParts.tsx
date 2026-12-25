@@ -5,9 +5,9 @@
 import { createContext, useContext, useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
 import { usePrefs } from "../Prefs";
 import type { Lang } from "../content";
-import { defaultConfig, fontChoices, heroTitleFamily, type HeroBg, type HeroFont, type SectionConfig, type SectionType, type TextStyle, type StorefrontConfig, type TitleLook } from "../storefront/config";
+import { defaultConfig, fontChoices, heroTitleFamily, type HeroBg, type HeroFont, type SectionConfig, type SectionType, type TextStyle, type StorefrontConfig, type TitleLook, blockSel } from "../storefront/config";
 import { fillColors, flowingOf, gradientOf, isFlowing, isGradient } from "../storefront/parts";
-import { findTheme, loadThemeState, ownsLook, type ThemeInfo } from "../themes";
+import { findTheme, loadThemeState, mayUseLook, type ThemeInfo } from "../themes";
 import { isOwnCopy } from "../demoSandbox";
 import { pickedNote, pickPicture, readPicture, type PicNote } from "./image";
 import { blockLook, type BlockLook } from "./autoLook";
@@ -19,7 +19,7 @@ import { PicNoteLine } from "./PicNoteLine";
 import { categoriesOf, useStoreData, type StoreProduct } from "../storefront/useStoreData";
 import { PictureDrop } from "../FileDrop";
 import { useSpotWhile } from "../storefront/spotSignal";
-import { clampTo, ColorPicker, input, NumberBox, Toggle } from "./controls";
+import { clampTo, ColorPicker, Field, input, NumberBox, Toggle } from "./controls";
 import { dc } from "./copy";
 import { LinkPicker } from "./PageLink";
 import { NEEDS_WORDS, NeedsTexts } from "./translations";
@@ -104,7 +104,7 @@ export const popPastels = ["#ff8fb1", "#c9b6ff", "#ffe36e", "#b9f3d0", "#ffb787"
 /** A row of choices: one is on. */
 /* Looks that come with a theme of the theme store: offered only once that theme is bought (the store keeps only those, see
    withoutUnboughtLooks in themes.ts). Trying a theme from the theme store shows them in the preview. */
-const lockedBy = (themeId: string | undefined): ThemeInfo | null => (themeId && !ownsLook(themeId) ? findTheme(themeId) : null);
+const lockedBy = (themeId: string | undefined): ThemeInfo | null => (themeId && !mayUseLook(themeId) ? findTheme(themeId) : null);
 
 /* The fields that are there because of a theme he bought (its layout's own words, pictures and colors): every Part, color and
    choice inside gets the theme's mark */
@@ -120,6 +120,31 @@ export function ThemeMark({ lang, theme, on = false }: { lang?: Lang; theme?: st
 
 /* the theme the page uses (or is built over), from the designer: a theme's own options are offered only while it is used */
 export const UsingTheme = createContext("");
+
+/* each theme's own blocks, built once: every color box asks */
+const themeBlocks = new Map<string, SectionConfig[]>();
+
+/** The color the theme in use gave a text of one of its blocks (undefined: none, or the block is the merchant's own).
+    "Reset" goes back to it: a theme with a light cover and dark words would else lose its words in the automatic white. */
+export function themeTextColor(themeId: string, block: { id: string; type: string }, key: string): string | undefined {
+  if (!themeBlocks.has(themeId)) themeBlocks.set(themeId, findTheme(themeId)?.build("en", { samples: false }).sections ?? []);
+  const own = themeBlocks.get(themeId)?.find((x) => x.id === block.id && x.type === block.type);
+  return (own?.settings as { colors?: Record<string, string | undefined> } | undefined)?.colors?.[key] || undefined;
+}
+
+/** The value the theme in use gave a setting of one of its blocks, or of a copy of it (undefined: none, or the block is the
+    merchant's own). A choice list shows it beside its usual options, so trying another one can be taken back. */
+export function themeSetting(themeId: string, block: { id: string; type: string; like?: string }, key: string): unknown {
+  if (!themeBlocks.has(themeId)) themeBlocks.set(themeId, findTheme(themeId)?.build("en", { samples: false }).sections ?? []);
+  const own = themeBlocks.get(themeId)?.find((x) => x.id === (block.like ?? block.id) && x.type === block.type);
+  return (own?.settings as Record<string, unknown> | undefined)?.[key];
+}
+
+/** The usual numbers of a row of choices with the block's own number and its theme's among them */
+export const withNumbers = (usual: readonly number[], ...more: unknown[]): number[] => [...new Set([...usual, ...more.filter((n): n is number => typeof n === "number")])].sort((a, b) => a - b);
+
+/* "Reset" for such a text: none while it already has the theme's color */
+export const colorReset = (now: string | undefined, theirs: string | undefined, set: (v: string | undefined) => void) => (theirs && now?.toLowerCase() === theirs.toLowerCase() ? undefined : () => set(theirs));
 
 /* a look of a theme he does not own is never shown (no lock, no note: nothing about a theme he has not bought). One he owns is
    offered while the page uses that theme, and still shows when his design already uses it. */
@@ -281,7 +306,9 @@ export function SubFontField({ lang, value, onChange }: { lang: Lang; value?: He
   );
 }
 
-/** A section title's own size, color and font (each empty: the theme's) */
+const titleLines = { en: { under: "Line under the title" }, ar: { under: "سطر تحت العنوان" } };
+
+/** A section title's own size, color and font (each empty: the theme's), and the small lines over and under it */
 export function TitleLookFields({ lang, s, value, auto, onChange }: { lang: Lang; /* the block the title is in */ s: SectionConfig; value?: TitleLook; /* the title color the store draws by itself, when the block has one of its own (a band) */ auto?: string; onChange: (v: TitleLook | undefined) => void }) {
   const t = dc[lang];
   const pp = popT[lang];
@@ -291,8 +318,18 @@ export function TitleLookFields({ lang, s, value, auto, onChange }: { lang: Lang
     const next = { ...value, ...patch };
     onChange(Object.values(next).some((x) => x !== undefined) ? next : undefined);
   };
+  /* the small line over the title and the line under it: some themes bring them, and any title can have them */
+  const line = (k: "eyebrow" | "sub", label: string, max: number) => (
+    <Field label={`${label} (${pp.optional})`}>
+      <input data-title-line={k} value={value?.[k]?.[lang] ?? ""} onChange={(e) => { const words = { en: "", ar: "", ...value?.[k], [lang]: e.target.value }; set({ [k]: words.en || words.ar ? words : undefined }); }} aria-label={label} maxLength={max} className={`${input} h-10`} />
+      <CharCount value={value?.[k]?.[lang] ?? ""} text={value?.[k]} max={max} />
+      <RudeNote lang={lang} text={value?.[k]?.[lang]} />
+    </Field>
+  );
   return (
     <div className="space-y-3">
+      {line("eyebrow", t.luxe.heroEyebrow, 60)}
+      {line("sub", titleLines[lang].under, 120)}
       <Stepper lang={lang} label={t.luxe.textSize} value={value?.size ?? ({ faq: 30, video: 30, contact: 32 } as Partial<Record<SectionConfig["type"], number>>)[s.type] ?? block.titleSize} auto={value?.size === undefined} onChange={(size) => set({ size })} onReset={() => set({ size: undefined })} min={12} max={120} />
       <ColorChip lang={lang} label={t.luxe.textColor} value={value?.color} auto={auto ?? block.look.title} onChange={(color) => set({ color })} onReset={() => set({ color: undefined })} on={titleOn(s, page.bg)} />
       <Part lang={lang} label={pp.titleFont}>
@@ -372,11 +409,61 @@ export const menuBtn = "flex items-center gap-1.5 rounded-md border border-fg/15
 export const roundBtn = "grid h-8 w-8 place-items-center rounded-lg text-muted transition hover:bg-fg/10 hover:text-fg disabled:opacity-30 disabled:hover:bg-transparent";
 
 /** The small editor of one text: right, center or left, bold and italic. Pressing the chosen alignment again goes back to the theme's. */
-export function StyleBar({ lang, value, onChange, boldNow, alignNow }: { lang: Lang; value?: TextStyle; onChange: (v: TextStyle) => void; /* whether the text is bold in the theme */ boldNow: boolean; /* where the text sits while none is chosen (the theme's), shown as the chosen one (designer notes: none looked chosen) */ alignNow?: "left" | "center" | "right" }) {
+/* a text as the preview draws it: a block's part (data-pick), or by its words where the part has no mark of its own (the banners) */
+type DrawnAt = { id: string; field?: string; words?: string };
+
+/** Whether the preview draws a text bold right now, for the B button while the merchant chose neither: a theme's thin titles
+    (theme.titleWeight) and its own rules, which can differ by language, decide it. `usual` until the text is found. */
+function useDrawnBold(at: DrawnAt | undefined, usual: boolean): boolean {
+  const [bold, setBold] = useState<boolean | null>(null);
+  useEffect(() => {
+    if (!at) return;
+    const block = document.querySelector(blockSel(at.id));
+    const words = at.words?.trim();
+    const el = at.field ? block?.querySelector(`[data-pick="${at.field}"]`) : words ? Array.from(block?.querySelectorAll("h1, h2, h3, p") ?? []).find((x) => x.textContent?.trim() === words) : null;
+    setBold(el ? Number(getComputedStyle(el).fontWeight) >= 600 : null);
+  });
+  return bold ?? usual;
+}
+
+/** The frame the preview draws a block's picture in, as width / height (0: none found): a theme can draw the same block in a
+    shape of its own. The picture itself, else the one in its place, else the first one. */
+export function drawnFrame(block: Element | null | undefined, image: string, at = 0): number {
+  const all = Array.from(block?.querySelectorAll("img") ?? []).filter((x) => !x.closest("article") && x.getBoundingClientRect().width > 40);
+  const img = all.find((x) => !!image && x.getAttribute("src") === image) ?? all[at] ?? all[0];
+  if (!img) return 0;
+  let { width, height } = img.getBoundingClientRect();
+  for (let e = img.parentElement; e && e !== block; e = e.parentElement) {
+    if (getComputedStyle(e).overflow === "visible") continue;
+    const box = e.getBoundingClientRect();
+    width = Math.min(width, box.width);
+    height = Math.min(height, box.height);
+  }
+  return width && height ? width / height : 0;
+}
+
+/** The cut that keeps the most of a picture shown in a frame of this shape */
+export const cutFor = (frame: number): "tall" | "square" | "original" => (frame < 0.9 ? "tall" : frame <= 1.1 ? "square" : "original");
+
+/** What needs a picture's frame as the preview draws it (`usual`: the block's own shape, kept while the drawn one is close to it) */
+export function DrawnFrame({ id, image, at, usual, children }: { id: string; image: string; at?: number; usual: number; children: (frame: number) => React.ReactNode }) {
+  const read = () => {
+    const got = drawnFrame(typeof document === "undefined" ? null : document.querySelector(blockSel(id)), image, at);
+    return !got || Math.abs(got / usual - 1) < 0.06 ? usual : Math.round(got * 100) / 100;
+  };
+  const [frame, setFrame] = useState(read);
+  /* the preview changes with every setting, so it is read again after each */
+  useEffect(() => { setFrame(read()); });
+  return <>{children(frame)}</>;
+}
+
+/** The small editor of one text: right, center or left, bold and italic. Pressing the chosen alignment again goes back to the theme's. */
+export function StyleBar({ lang, value, onChange, boldNow, drawn, alignNow }: { lang: Lang; value?: TextStyle; onChange: (v: TextStyle) => void; /* whether the text is bold in the theme */ boldNow: boolean; /* where the preview draws it, so B follows what is seen (useDrawnBold) */ drawn?: DrawnAt; /* where the text sits while none is chosen (the theme's), shown as the chosen one (designer notes: none looked chosen) */ alignNow?: "left" | "center" | "right" }) {
   const w = popT[lang];
   const v = value ?? {};
   const align = v.align ?? alignNow;
-  const bold = v.bold ?? boldNow;
+  const asDrawn = useDrawnBold(v.bold === undefined ? drawn : undefined, boldNow);
+  const bold = v.bold ?? asDrawn;
   const btn = (on: boolean) => `grid h-9 w-9 place-items-center rounded-lg border text-sm transition ${on ? "border-ink bg-ink text-onink [&_.text-muted]:!text-onink/80" : "border-fg/15 hover:bg-soft"}`;
   const lines = (a: "left" | "center" | "right") => (
     <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden>
@@ -684,7 +771,7 @@ export function CharCount({ value, max, always, text }: { value: string; max: nu
 }
 /* A picture just chosen for a list is cropped in its own card: `i` is its place, `before` what Cancel puts back (null: it
    was just added, so Cancel takes it away). A GIF (kept as it is, not redrawn as a JPEG) is not cropped, or it stops moving. */
-export type Cropping = { /* its card's key (itemKeys.ts); none until a picture just added has its card */ key?: number; i: number; src: string; before: Pick<HeroBg, "image" | "pos"> | null };
+export type Cropping = { /* its card's key (itemKeys.ts); none until a picture just added has its card */ key?: number; i: number; src: string; before: Pick<HeroBg, "kind" | "color" | "image" | "pos"> | null };
 export const cuttable = (url: string) => url.startsWith("data:image/jpeg");
 
 /** The categories of the preview's own products (a theme try-out's samples), as the preview finds them (StorefrontTheme) */

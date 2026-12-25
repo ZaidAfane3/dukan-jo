@@ -11,7 +11,7 @@ import { cardGround, dimOn, inkOn } from "./footerColors";
 import { salePercent } from "../storeNumbers";
 import { cardSizes } from "../picture";
 import { Jod } from "../Jod";
-import { type Ctx, inPlace, inkFor, surfaceInk, priceInk, ownWords } from "./sectionBase";
+import { type Ctx, inPlace, inkFor, surfaceInk, priceInk, ownWords, useOwn, groundInk } from "./sectionBase";
 
 /* How light a hex color is (0 black … 1 white); below about 0.18 white text reads better on it than dark text */
 const luminance = (hex: string) => {
@@ -43,8 +43,8 @@ export const buyablePick = (list: StoreProduct[], max: number, enough: number): 
   return (can.length >= Math.min(enough, list.length) ? can : all).slice(0, max);
 };
 
-/* What a product card sits on when it has no background of its own (flat cards): the page, or the tinted box of the
-   Deals block */
+/* What a product card sits on when it has no background of its own (flat cards): the page, the tinted box of the Deals
+   block, or the background the merchant gave the block */
 export const CardBehind = createContext<string | undefined>(undefined);
 
 /* A discounted price shows in his discount color, when he picked one: on what it sits on (`on`), darkened toward the text
@@ -131,8 +131,14 @@ export function ProductCard({ p, ctx, cols = 4 }: { p: StoreProduct; ctx: Ctx; c
   }[k.style ?? "shadow"];
   const pop = k.style === "pop";
   /* what the card's words sit on: white, or what is behind the card when it has no background (the page, or a tinted box) */
-  const behind = useContext(CardBehind);
-  const cardOn = cardGround(k, behind ?? ctx.config.theme.background);
+  const behind = useContext(CardBehind), ownGround = useOwn("bg", "background");
+  /* (Raqmi draws its cards in the color of what is behind them) */
+  const cardOn = ownGround && behind && ctx.config.theme.fx?.includes("raqmi") ? behind : cardGround(k, behind ?? ctx.config.theme.background);
+  /* the counter takes the add button's place under the finger, so the second press of a double tap would land on its − (or
+     +) and change what was just added: for half a second after adding, those presses change nothing */
+  const addedAt = useRef(0);
+  const addFirst = () => { addedAt.current = Date.now(); ctx.setQty(p, 1); };
+  const settledAdd = () => Date.now() - addedAt.current > 500;
   /* the add-to-cart button (or the + button) shows unless he turned it off; the product page keeps its own */
   const withAdd = k.showAdd ?? true;
   const plus = withAdd && k.add === "plus";
@@ -144,6 +150,52 @@ export function ProductCard({ p, ctx, cols = 4 }: { p: StoreProduct; ctx: Ctx; c
   /* centered: the name, the material line and the price under the picture, in the middle, the name and price in the titles font */
   const centered = k.info === "center";
   const second = k.hoverImage && !ctx.compact && !dotColour && p.images && p.images.length > 1 ? p.images[1] : "";
+  /* his choice: the wide button sits on the picture and shows under the mouse, or when the keyboard reaches it */
+  /* (ghosn: on a phone its button stands under the price, as nothing is over a picture without a mouse) */
+  const over = k.add === "hover" && !(ctx.compact && ctx.config.theme.fx?.includes("ghosn"));
+  /* the words of the add button: also on it as data-word, for a theme that writes them in its own way (globals.css attr(data-word)) */
+  const addWord = out ? (ctx.openProduct && !plus ? backWords[ctx.lang].button : c.soldOut) : !plus && p.colours?.length ? (ctx.lang === "ar" ? "اختر اللون" : "Choose a colour") : !plus && p.sizes?.length ? (ctx.lang === "ar" ? "اختر المقاس" : "Choose a size") : ownWords(ctx, "addToCart") || c.add;
+  const wideAdd = withAdd && !plus && (inBasket > 0 && !out ? (
+          <div dir="ltr" data-sf-step="" className="mt-3 flex h-11 w-full items-center justify-between overflow-hidden rounded-[min(var(--sf-r),12px)] border-2 border-[var(--sf-text)] bg-white text-[var(--sf-text)]" style={surfaceInk(ctx, "#ffffff")}>
+            <button
+              type="button"
+              onClick={() => (ctx.interactive || ctx.design) && settledAdd() && ctx.setQty(p, inBasket - 1)}
+              aria-label={`${ctx.lang === "ar" ? "إنقاص" : "Remove one"}: ${p.name}`}
+              className="grid h-full w-12 place-items-center text-xl font-bold transition hover:bg-black/[0.07] active:scale-95"
+            >
+              −
+            </button>
+            <span aria-live="polite" className="text-sm font-extrabold tabular-nums">{inBasket}</span>
+            <button
+              type="button"
+              disabled={inBasket >= most}
+              onClick={() => (ctx.interactive || ctx.design) && settledAdd() && ctx.setQty(p, inBasket + 1)}
+              aria-label={`${ctx.lang === "ar" ? "زيادة" : "Add one more"}: ${p.name}`}
+              className="grid h-full w-12 place-items-center text-xl font-bold transition hover:bg-black/[0.07] active:scale-95 disabled:cursor-not-allowed disabled:opacity-40"
+            >
+              +
+            </button>
+          </div>
+        ) : (
+          /* sold out: where the store's product pages open, the button leads to the product's page and its "Remind me when it's back" */
+          <button
+            type="button"
+            disabled={out ? !ctx.openProduct : p.price === null}
+            onClick={() => (out ? ctx.openProduct?.(p.id) : (ctx.interactive || ctx.design) && addFirst())}
+            aria-label={out ? (ctx.openProduct ? `${backWords[ctx.lang].button}: ${p.name}` : c.soldOut) : `${(ownWords(ctx, "addToCart") || c.add)}: ${p.name}`}
+            data-sf-add=""
+            data-word={addWord}
+            className={`mt-3 flex h-11 w-full items-center justify-center gap-2 rounded-[min(var(--sf-r),12px)] border text-sm font-bold transition ${
+              out && !ctx.openProduct
+                ? "cursor-not-allowed border-black/10 bg-black/[0.05] text-sf-text/40"
+                : out
+                  ? "border-black/15 text-sf-text/80 hover:border-[var(--sf-text)] active:scale-[0.98]"
+                  : "border-sf-primary/50 text-[var(--sf-primarytext,var(--sf-primary))] hover:bg-[var(--sf-primary)] hover:text-[var(--sf-on)] active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50"
+            }`}
+          >
+            {!out && icons.bag}{addWord}
+          </button>
+        ));
 
   return (
     <article
@@ -159,7 +211,7 @@ export function ProductCard({ p, ctx, cols = 4 }: { p: StoreProduct; ctx: Ctx; c
       }}
       className={`group relative overflow-hidden transition duration-300 hover:-translate-y-1 ${look} ${ctx.design || ctx.openProduct ? "cursor-pointer" : ""}`}
       /* its words in colors that read on the card (white), or on what is behind a flat card */
-      style={surfaceInk(ctx, cardOn)}
+      style={groundInk(ctx, cardOn, ownGround)}
     >
       <div
         className="relative overflow-hidden"
@@ -189,17 +241,22 @@ export function ProductCard({ p, ctx, cols = 4 }: { p: StoreProduct; ctx: Ctx; c
         )}
         {k.showBadge &&
           (p.badge ? (
-            <span className="absolute start-2.5 top-2.5 rounded-full bg-white px-3 py-1 text-[12px] font-semibold text-[#1c1a17] shadow-sm">{p.badge}</span>
+            <span data-sf-badge="" className="absolute start-2.5 top-2.5 rounded-full bg-white px-3 py-1 text-[12px] font-semibold text-[#1c1a17] shadow-sm">{p.badge}</span>
           ) : (
             off > 0 && (
-              <span className="absolute start-2.5 top-2.5 rounded-full bg-[var(--sf-sale)] px-2.5 py-1 text-[11px] font-extrabold text-[var(--sf-onsale)] shadow">
+              <span data-sf-badge="sale" className="absolute start-2.5 top-2.5 rounded-full bg-[var(--sf-sale)] px-2.5 py-1 text-[11px] font-extrabold text-[var(--sf-onsale)] shadow">
                 <bdi dir="ltr">-{off}%</bdi>
               </span>
             )
           ))}
+        {over && wideAdd && (
+          <div data-sf-over="" className={`absolute inset-x-3 bottom-3 z-10 [&>*]:!mt-0 [&>button]:border-[#1c1a17] [&>button]:bg-white [&>button]:text-[#1c1a17] ${ctx.compact || inBasket > 0 ? "" : "transition duration-200 [@media(hover:hover)]:translate-y-1.5 [@media(hover:hover)]:opacity-0 group-focus-within:!translate-y-0 group-focus-within:!opacity-100 group-hover:!translate-y-0 group-hover:!opacity-100"}`}>
+            {wideAdd}
+          </div>
+        )}
         {/* no stock left: said on the picture, so it shows even when the add button is off */}
         {out && (
-          <span className="absolute end-2.5 top-2.5 rounded-full bg-black/75 px-2.5 py-1 text-[11px] font-bold text-white shadow-sm">{c.soldOutTag}</span>
+          <span data-sf-out="" className="absolute end-2.5 top-2.5 rounded-full bg-black/75 px-2.5 py-1 text-[11px] font-bold text-white shadow-sm">{c.soldOutTag}</span>
         )}
       </div>
 
@@ -207,7 +264,7 @@ export function ProductCard({ p, ctx, cols = 4 }: { p: StoreProduct; ctx: Ctx; c
        {/* a big price goes under the name when beside it the name would have no room */}
        <div className={`${row ? "flex flex-wrap items-start justify-between gap-x-3" : ""} ${plus ? (inBasket > 0 && !out ? "pe-[6.75rem]" : "pe-11") : ""}`}>
         <div className={row ? "min-w-[45%] flex-1" : "min-w-0"}>
-        {k.showBrand && p.brand?.trim() && <p className="line-clamp-1 text-[11px] font-bold uppercase tracking-wide text-sf-text/75"><bdi>{p.brand}</bdi></p>}
+        {k.showBrand && p.brand?.trim() && <p dir="auto" className={`line-clamp-1 text-[11px] font-bold uppercase tracking-wide text-sf-text/75 ${centered ? "" : "ltr:text-left rtl:text-right"}`}>{p.brand}</p>}
         {p.category && k.showCategory && <p className="text-xs text-sf-text/75">{p.category}</p>}
         {k.showName && (centered ? (
           <h3 dir="auto" className="line-clamp-1 font-semibold" style={{ fontFamily: "var(--sf-heading)", fontSize: ctx.compact ? 18 : 22 }}>{href ? <a href={href}>{p.name}</a> : p.name}</h3>
@@ -215,12 +272,18 @@ export function ProductCard({ p, ctx, cols = 4 }: { p: StoreProduct; ctx: Ctx; c
           <h3 dir="auto" className={`mt-0.5 text-sm font-bold ltr:text-left rtl:text-right ${row || plus ? "line-clamp-2" : "line-clamp-1"}`}>{href ? <a href={href}>{p.name}</a> : p.name}</h3>
         ))}
         {!!p.colours?.length && (k.showColours ?? true) && <ColourDots p={p} ctx={ctx} on={dot} onPick={setDot} centered={centered} max={plus ? 3 : 5} />}
+        {/* a theme's small boxes with the sizes left (Layan); he picks one on the product's page */}
+        {ctx.config.theme.fx?.includes("layan") && !!p.sizes?.some((x) => x.quantity > 0) && (
+          <ul data-sf-sizes="" aria-label={ctx.lang === "ar" ? "المقاسات المتوفرة" : "Sizes in stock"}>
+            {p.sizes.filter((x) => x.quantity > 0).slice(0, 5).map((x) => <li key={x.name}><bdi>{x.name}</bdi></li>)}
+          </ul>
+        )}
         {/* the short line ("cotton · soft · light") shows on the product page, under "Features", and here only when he turned on «سطر قصير» / "Short line" */}
-        {k.showShort && p.notes?.trim() && <p dir="auto" className={`mt-0.5 line-clamp-1 text-xs text-sf-text/75 ${centered ? "" : "ltr:text-left rtl:text-right"}`}>{p.notes}</p>}
+        {k.showShort && p.notes?.trim() && <p dir="auto" className={`mt-0.5 line-clamp-1 text-xs text-sf-text/75 ${centered ? "" : "ltr:text-left rtl:text-right"}`}><span data-sf-short="">{p.notes}</span></p>}
         {atMost ? <p role="status" className="mt-0.5 text-xs font-semibold text-amber-600">{mostWords(p.quantity, ctx.lang)}</p> : low && <p className="mt-0.5 text-xs font-semibold text-amber-600">{ctx.lang === "ar" ? `بقي ${p.quantity} فقط` : `Only ${p.quantity} left`}</p>}
         </div>
         {k.showPrice && (
-          <p className={`${row ? "mt-0.5 max-w-[60%] shrink-0 justify-end" : centered ? "mt-2 justify-center" : pop ? "mt-1 w-fit" : plus ? "mt-3 w-fit" : "mt-3"} flex flex-wrap items-baseline gap-x-2 gap-y-0.5 text-start`} style={{ ...priceInk(ctx, cardOn), ...(centered ? { fontFamily: "var(--sf-heading)" } : {}) }}>
+          <p data-sf-price="" className={`${row ? "mt-0.5 max-w-[60%] shrink-0 justify-end" : centered ? "mt-2 justify-center" : pop ? "mt-1 w-fit" : plus ? "mt-3 w-fit" : "mt-3"} flex flex-wrap items-baseline gap-x-2 gap-y-0.5 text-start`} style={{ ...priceInk(ctx, cardOn), ...(centered ? { fontFamily: "var(--sf-heading)" } : {}) }}>
             {p.price === null ? (
               <span className="text-sm text-sf-text/55">{ctx.lang === "ar" ? "بدون سعر" : "No price"}</span>
             ) : (
@@ -229,7 +292,7 @@ export function ProductCard({ p, ctx, cols = 4 }: { p: StoreProduct; ctx: Ctx; c
                 {priceOf(p) === 0 ? (
                   <span className={`whitespace-nowrap ${centered ? "text-xl font-bold" : "text-base font-extrabold"}`} style={saleTint(ctx, p, cardOn)}>{freeWord(priceLang(ctx.config.theme.prices, ctx.lang))}</span>
                 ) : (
-                  <Jod n={priceOf(p)} lang={priceLang(ctx.config.theme.prices, ctx.lang)} className="inline-flex items-baseline gap-1.5 whitespace-nowrap" numAs="span" numClass={centered ? "text-xl font-bold" : "text-base font-extrabold"} numStyle={saleTint(ctx, p, cardOn)} curAs="span" curClass="text-[11px] font-semibold text-sf-text/70" />
+                  <Jod n={priceOf(p)} lang={priceLang(ctx.config.theme.prices, ctx.lang)} className="inline-flex items-baseline gap-1.5 whitespace-nowrap" numAs="span" numClass={centered ? "text-xl font-bold" : "text-base font-extrabold"} numStyle={saleTint(ctx, p, cardOn)} curAs="span" curClass={ctx.config.theme.fx?.length ? centered ? "text-xl font-bold" : "text-base font-extrabold" : "text-[11px] font-semibold text-sf-text/70"} curStyle={ctx.config.theme.fx?.length ? saleTint(ctx, p, cardOn) : undefined} />
                 )}
                 {k.showOldPrice && <OldPrice p={p} ctx={ctx} size={centered ? 16 : 14} on={cardOn} />}
               </>
@@ -243,16 +306,17 @@ export function ProductCard({ p, ctx, cols = 4 }: { p: StoreProduct; ctx: Ctx; c
           inBasket > 0 && !out ? (
             <div className="absolute bottom-2 end-1.5">
               <div dir="ltr" className="flex h-9 items-center overflow-hidden rounded-full border-2 border-[var(--sf-text)] bg-white text-sm font-extrabold text-[var(--sf-text)]" style={surfaceInk(ctx, "#ffffff")}>
-              <button type="button" onClick={() => (ctx.interactive || ctx.design) && ctx.setQty(p, inBasket - 1)} aria-label={`${ctx.lang === "ar" ? "إنقاص" : "Remove one"}: ${p.name}`} className="grid h-full w-8 place-items-center transition hover:bg-black/10">&minus;</button>
+              <button type="button" onClick={() => (ctx.interactive || ctx.design) && settledAdd() && ctx.setQty(p, inBasket - 1)} aria-label={`${ctx.lang === "ar" ? "إنقاص" : "Remove one"}: ${p.name}`} className="grid h-full w-8 place-items-center transition hover:bg-black/10">&minus;</button>
               <span aria-live="polite" className="min-w-[1.25rem] text-center tabular-nums">{inBasket}</span>
-              <button type="button" disabled={inBasket >= most} onClick={() => (ctx.interactive || ctx.design) && ctx.setQty(p, inBasket + 1)} aria-label={`${ctx.lang === "ar" ? "زيادة" : "Add one more"}: ${p.name}`} className="grid h-full w-8 place-items-center transition hover:bg-black/10 disabled:opacity-40">+</button>
+              <button type="button" disabled={inBasket >= most} onClick={() => (ctx.interactive || ctx.design) && settledAdd() && ctx.setQty(p, inBasket + 1)} aria-label={`${ctx.lang === "ar" ? "زيادة" : "Add one more"}: ${p.name}`} className="grid h-full w-8 place-items-center transition hover:bg-black/10 disabled:opacity-40">+</button>
             </div>
             </div>
           ) : (
             <button
               type="button"
               disabled={out || p.price === null}
-              onClick={() => (ctx.interactive || ctx.design) && ctx.setQty(p, 1)}
+              onClick={() => (ctx.interactive || ctx.design) && addFirst()}
+              data-word={addWord}
               aria-label={out ? c.soldOut : `${(ownWords(ctx, "addToCart") || c.add)}: ${p.name}`}
               className="absolute bottom-2 end-1.5 grid h-9 w-9 place-items-center rounded-full border-2 border-[var(--sf-text)] text-xl font-extrabold leading-none text-[var(--sf-text)] transition hover:scale-110 active:scale-95 disabled:cursor-not-allowed disabled:opacity-40"
               /* a dark button color gets a white + so it stays visible (mid tones keep the dark +, which reads better on them).
@@ -264,45 +328,7 @@ export function ProductCard({ p, ctx, cols = 4 }: { p: StoreProduct; ctx: Ctx; c
             </button>
           )
         )}
-        {withAdd && !plus && (inBasket > 0 && !out ? (
-          <div dir="ltr" className="mt-3 flex h-11 w-full items-center justify-between overflow-hidden rounded-[min(var(--sf-r),12px)] border-2 border-[var(--sf-text)] bg-white text-[var(--sf-text)]" style={surfaceInk(ctx, "#ffffff")}>
-            <button
-              type="button"
-              onClick={() => (ctx.interactive || ctx.design) && ctx.setQty(p, inBasket - 1)}
-              aria-label={`${ctx.lang === "ar" ? "إنقاص" : "Remove one"}: ${p.name}`}
-              className="grid h-full w-12 place-items-center text-xl font-bold transition hover:bg-black/[0.07] active:scale-95"
-            >
-              −
-            </button>
-            <span aria-live="polite" className="text-sm font-extrabold tabular-nums">{inBasket}</span>
-            <button
-              type="button"
-              disabled={inBasket >= most}
-              onClick={() => (ctx.interactive || ctx.design) && ctx.setQty(p, inBasket + 1)}
-              aria-label={`${ctx.lang === "ar" ? "زيادة" : "Add one more"}: ${p.name}`}
-              className="grid h-full w-12 place-items-center text-xl font-bold transition hover:bg-black/[0.07] active:scale-95 disabled:cursor-not-allowed disabled:opacity-40"
-            >
-              +
-            </button>
-          </div>
-        ) : (
-          /* sold out: where the store's product pages open, the button leads to the product's page and its "Remind me when it's back" */
-          <button
-            type="button"
-            disabled={out ? !ctx.openProduct : p.price === null}
-            onClick={() => (out ? ctx.openProduct?.(p.id) : (ctx.interactive || ctx.design) && ctx.setQty(p, 1))}
-            aria-label={out ? (ctx.openProduct ? `${backWords[ctx.lang].button}: ${p.name}` : c.soldOut) : `${(ownWords(ctx, "addToCart") || c.add)}: ${p.name}`}
-            className={`mt-3 flex h-11 w-full items-center justify-center gap-2 rounded-[min(var(--sf-r),12px)] border text-sm font-bold transition ${
-              out && !ctx.openProduct
-                ? "cursor-not-allowed border-black/10 bg-black/[0.05] text-sf-text/40"
-                : out
-                  ? "border-black/15 text-sf-text/80 hover:border-[var(--sf-text)] active:scale-[0.98]"
-                  : "border-sf-primary/50 text-[var(--sf-primarytext,var(--sf-primary))] hover:bg-[var(--sf-primary)] hover:text-[var(--sf-on)] active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50"
-            }`}
-          >
-            {out ? (ctx.openProduct ? backWords[ctx.lang].button : c.soldOut) : p.colours?.length ? <>{icons.bag}{ctx.lang === "ar" ? "اختر اللون" : "Choose a colour"}</> : p.sizes?.length ? <>{icons.bag}{ctx.lang === "ar" ? "اختر المقاس" : "Choose a size"}</> : <>{icons.bag}{(ownWords(ctx, "addToCart") || c.add)}</>}
-          </button>
-        ))}
+        {!over && wideAdd}
       </div>
     </article>
   );
@@ -351,15 +377,21 @@ export function railPage(at: number, view: number, whole: number, pages: number)
 export function useRail(count: number, cols: number, ctx: Ctx, /* a page count ("1/3") instead of the dots */ counter = false) {
   const rail = useRef<HTMLDivElement>(null);
   const animating = useRef<number | null>(null);
-  const [edge, setEdge] = useState({ start: true, end: false, page: 0 });
+  const [edge, setEdge] = useState({ start: true, end: false, page: 0, pages: 0 });
   const rtl = ctx.lang === "ar";
+  /* how many rows of products there are: as measured (a narrow screen holds fewer in a row than `cols`), else by the number asked for */
+  const pages = edge.pages || Math.max(1, Math.ceil(count / cols));
 
   /* Where the row is: at its first products, at its last ones, or in between (the arrows follow) */
   const measure = () => {
     const el = rail.current;
     if (!el) return;
     const at = Math.abs(el.scrollLeft);
-    setEdge({ start: at < 4, end: at + el.clientWidth >= el.scrollWidth - 4, page: railPage(at, el.clientWidth, el.scrollWidth, Math.max(1, Math.ceil(count / cols))) });
+    /* cards at their smallest (CARD_MIN): the row holds fewer of them than `cols` */
+    const card = el.firstElementChild as HTMLElement | null, gap = parseFloat(getComputedStyle(el).columnGap) || 0;
+    const least = card && !ctx.compact ? parseFloat(getComputedStyle(card).minWidth) || 0 : 0;
+    const fits = card && card.offsetWidth <= least + 1 ? Math.max(1, Math.floor((el.clientWidth + gap) / (card.offsetWidth + gap))) : cols;
+    setEdge({ start: at < 4, end: at + el.clientWidth >= el.scrollWidth - 4, page: railPage(at, el.clientWidth, el.scrollWidth, Math.max(1, Math.ceil(count / cols))), pages: Math.max(1, Math.ceil(count / Math.min(cols, fits))) });
   };
   useEffect(() => {
     measure();
@@ -404,11 +436,12 @@ export function useRail(count: number, cols: number, ctx: Ctx, /* a page count (
         <span className="rotate-180">{icons.arrow}</span>
       </button>
       {/* One dot for each row of products, so a change in the number of products shown can be seen: more products, more dots */}
-      {counter ? (
-        <span dir="ltr" className="min-w-[2.5rem] text-center text-sm font-bold tabular-nums text-[var(--sf-text)]" aria-hidden>{Math.min(edge.page + 1, Math.max(1, Math.ceil(count / cols)))}/{Math.max(1, Math.ceil(count / cols))}</span>
+      {/* (too many rows for dots, as with a store's 60 products: the count, or the dots push the title out of its place) */}
+      {counter || pages > (ctx.compact ? 6 : 10) ? (
+        <span dir="ltr" className="min-w-[2.5rem] text-center text-sm font-bold tabular-nums text-[var(--sf-text)]" aria-hidden>{Math.min(edge.page + 1, pages)}/{pages}</span>
       ) : (
       <span className="flex items-center gap-1.5" aria-hidden>
-        {Array.from({ length: Math.max(1, Math.ceil(count / cols)) }, (_, i) => (
+        {Array.from({ length: pages }, (_, i) => (
           <span key={i} className="h-2 rounded-full transition-all duration-300" style={{ width: i === edge.page ? 18 : 8, background: "var(--sf-text)", opacity: i === edge.page ? 1 : 0.25 }} />
         ))}
       </span>
@@ -418,22 +451,33 @@ export function useRail(count: number, cols: number, ctx: Ctx, /* a page count (
       </button>
     </div>
   );
-  return { rail, measure, arrows };
+  return { rail, measure, arrows, slide, edge };
 }
 
 /** A grid of product cards in rows of `cols`: fewer products than one row holds (one or two deals, a search with one
     result) keep the cards' usual width and sit together in the middle of the row, so it never looks half empty */
-export const cardRows = (count: number, cols: number, gap: number): { className: string; style: React.CSSProperties } => {
+export const cardRows = (count: number, cols: number, gap: number, compact: boolean): { className: string; style: React.CSSProperties } => {
   const few = count > 0 && count < cols;
+  const share = `calc((100% - ${(cols - 1) * gap}px) / ${cols} * ${count} + ${(count - 1) * gap}px)`;
   return {
     className: `grid ${few ? "mx-auto" : ""}`,
     style: {
       gap,
-      gridTemplateColumns: `repeat(${few ? count : cols}, minmax(0, 1fr))`,
-      ...(few ? { maxWidth: `calc((100% - ${(cols - 1) * gap}px) / ${cols} * ${count} + ${(count - 1) * gap}px)` } : {}),
+      gridTemplateColumns: cardCols(few ? count : cols, gap, compact),
+      ...(few ? { maxWidth: compact ? share : `max(${share}, ${count} * (${CARD_MIN} + ${gap}px))` } : {}),
     },
   };
 };
+
+/* The narrowest a product card gets on a computer or a tablet: there a row holds fewer products than asked for when they do
+   not fit (a tablet held upright, the filters beside the products). A theme whose cards need more room sets --sf-cardmin,
+   and one that spaces the cards further apart than the row's own gap says so in --sf-cardgap (app/globals.css) */
+const CARD_MIN = "var(--sf-cardmin, 120px)";
+
+/** The columns of a row of product cards: `cols` of them, fewer where a card would get narrower than CARD_MIN. A phone keeps
+    the number asked for. (The 0.1px keeps a rounded width from dropping the last column.) */
+export const cardCols = (cols: number, gap: number, compact: boolean) =>
+  compact ? `repeat(${cols}, minmax(0, 1fr))` : `repeat(auto-fill, minmax(min(100%, max(${CARD_MIN}, (100% - ${cols - 1} * var(--sf-cardgap, ${gap}px)) / ${cols} - 0.1px)), 1fr))`;
 
 /** How many cards a row of a product block holds: his number for a computer (none: the block's own) and for a phone (none: 2) */
 export const rowCols = (ctx: Pick<Ctx, "compact">, look: ProductRows | undefined, columns: number) => (ctx.compact ? look?.phoneColumns ?? 2 : look?.columns ?? columns);
@@ -452,19 +496,26 @@ export function Grid({ items, ctx, columns, rail, look }: { items: StoreProduct[
   if (items.length <= cols || look?.arrange === "rows") {
     /* fewer products than the row holds (one or two deals): centered like every short row (cardRows) */
     return (
-      <div {...cardRows(items.length, cols, gap)}>
+      <div {...cardRows(items.length, cols, gap, ctx.compact)}>
         {items.map((p) => (
           <ProductCard key={p.id} p={p} ctx={ctx} cols={cols} />
         ))}
       </div>
     );
   }
+  /* Majlis and Khatwa: square arrows on the pictures at the row's two edges (their CSS hides the ones above the row) */
+  const sideArrows = !!ctx.config.theme.fx?.some((x) => x === "majlis" || x === "khatwa");
   return (
-    <div>
-      {!rail && <div className="mb-3 flex justify-end">{own.arrows}</div>}
+    <div data-sf-siderail={sideArrows ? "" : undefined} style={sideArrows ? ({ "--sf-railcols": cols, "--sf-railgap": `${gap}px` } as React.CSSProperties) : undefined}>
+      {sideArrows && ([-1, 1] as const).map((dir) => (
+        <button key={dir} type="button" data-sf-sidearrow={dir === -1 ? "back" : "on"} disabled={dir === -1 ? r.edge.start : r.edge.end} onClick={(e) => { e.stopPropagation(); r.slide(dir); }} aria-label={dir === -1 ? (ctx.lang === "ar" ? "السابق" : "Previous") : ctx.lang === "ar" ? "التالي" : "Next"}>
+          <span className={dir === -1 ? "rotate-180" : ""}>{icons.arrow}</span>
+        </button>
+      ))}
+      {!rail && <div data-sf-railtop={sideArrows ? "" : undefined} className="mb-3 flex justify-end">{own.arrows}</div>}
       <div ref={r.rail} onScroll={r.measure} className="flex snap-x snap-mandatory overflow-x-auto pb-3 pe-2 pt-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden" style={{ gap, ...(out ? { marginInlineEnd: `calc(-1 * ${out})`, paddingInlineEnd: out } : {}) }}>
         {items.map((p) => (
-          <div key={p.id} className="shrink-0 snap-start" style={{ width: out ? `calc((100% - ${out} - ${(cols - 1) * gap}px) / ${cols})` : `calc((100% - ${(cols - 1) * gap}px) / ${cols})` }}>
+          <div key={p.id} className="shrink-0 snap-start" style={{ width: `calc((100% - ${out ? `${out} - ` : ""}${(cols - 1) * gap}px) / ${cols})`, minWidth: ctx.compact ? undefined : CARD_MIN }}>
             <ProductCard p={p} ctx={ctx} cols={cols} />
           </div>
         ))}

@@ -123,25 +123,29 @@ it.each([["none picked", undefined], ["one that is gone", { active: "mine-gone",
 it("Customize on a theme not in use: asks as Use does, then the designer opens on it, and Undo puts his design back", async () => {
   await start();
   await press("mada", w.customize);
-  expect([says("mada", w.applyAsk), live(), tabs.length]).toEqual([true, ["faq"], 0]);
+  expect([says("mada", w.customizeAsk), live(), tabs.length]).toEqual([true, ["faq"], 0]);
   await press("mada", w.cancel);
-  expect([says("mada", w.applyAsk), live()]).toEqual([false, ["faq"]]);
+  expect([says("mada", w.customizeAsk), live()]).toEqual([false, ["faq"]]);
   await press("mada", w.customize);
-  await press("mada", w.applyYes);
+  await press("mada", w.customizeYes);
   expect(live()).not.toContain("faq");
-  expect([active(), says("mada", w.applyAsk), tabs.map((x) => x.location.href)]).toEqual(["mada", false, [DESIGNER_PATH]]);
+  expect([active(), says("mada", w.customizeAsk), tabs.map((x) => x.location.href)]).toEqual(["mada", false, [DESIGNER_PATH]]);
   expect(undos.map((u) => u.label("en"))).toEqual([`Theme in use: ${t.madaTheme.name.en}`]);
   expect(await undos[0].undo()).toBe(true);
   expect([live(), active()]).toEqual([["faq"], ""]);
 });
 
-it("Customize on the bought theme in use: his copy of it starts from his design, and the store stays the same", async () => {
+it("Customize on the bought theme in use, changed since: it opens as it is, and the store and My themes stay the same", async () => {
   await start({ active: "lamma", custom: [], owned: [{ id: "lamma", at: 1, paid: 1 }] });
   await press("lamma", w.customize);
-  expect([says("lamma", w.applyAsk), live(), tabs.map((x) => x.location.href)]).toEqual([false, ["faq"], [DESIGNER_PATH]]);
+  expect([says("lamma", w.customizeAsk), live(), tabs.map((x) => x.location.href)]).toEqual([false, ["faq"], [DESIGNER_PATH]]);
+  expect([active(), t.loadThemeState().custom, undos.length]).toEqual(["lamma", [], 0]);
+  /* another theme used: his design is kept as his copy of this one, and Customize on its card brings it back */
+  await press("mada", w.use);
+  await press("mada", w.applyYes);
   const copy = t.customizedCopy(lammaTheme.id)!;
-  expect([active(), copy.look.sections.map((s) => s.type)]).toEqual([copy.id, ["faq"]]);
-  /* pressed again: the copy is the one in use, and opens as it is */
+  expect(copy.look.sections.map((s) => s.type)).toEqual(["faq"]);
   await press("lamma", w.customize);
-  expect([says("lamma", w.applyAsk), live(), t.loadThemeState().custom.length, tabs.length]).toEqual([false, ["faq"], 1, 2]);
+  await press("lamma", w.customizeYes);
+  expect([active(), live(), t.loadThemeState().custom.length, tabs.length]).toEqual([copy.id, ["faq"], 1, 2]);
 });

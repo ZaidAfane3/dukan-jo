@@ -178,7 +178,27 @@ edits). Using one replaces a store's own design and does not change the template
   a phone, and a Sort (relevance, newest, price). The filter and sort are kept in the address
   (`?price=free&sort=newest`, `components/themeFilters.ts`).
 - Catalog and ownership: `components/themes.ts`. Themes today: Bastah (default), Bastah Founders (free,
-  `components/storefront/madaTheme.ts`), Misk (`atelierTheme.ts`) and Lamma (`lammaTheme.ts`). Diwan can add more.
+  `components/storefront/madaTheme.ts`), Misk (`atelierTheme.ts`), Lamma (`lammaTheme.ts`) and
+  Riwaq (free in the theme store, `riwaqTheme.ts`; its photos are free or made by AI, listed in `public/demo/riwaq/SOURCES.md`), Wahj (free, `wahjTheme.ts`) and Nabd (free, `nabdTheme.ts`), Bareeq (free, `bareeqTheme.ts`), Mawja (free, `mawjaTheme.ts`), Raqmi (free, `raqmiTheme.ts`), Safra (free, `safraTheme.ts`), Ghosn (free, `ghosnTheme.ts`), Jawhar (free, `jawharTheme.ts`), Nada (free, `nadaTheme.ts`), Lamsa (free, `lamsaTheme.ts`), Atyab (free, `atyabTheme.ts`), Bayti (free, `baytiTheme.ts`), Hadiya (free, `hadiyaTheme.ts`), Souq (free, `souqTheme.ts`), Anaqa (free, `anaqaTheme.ts`), Haqiba (free, `haqibaTheme.ts`), Raneen (free, `raneenTheme.ts`), Wishah (free, `wishahTheme.ts`), Zayy (free, `zayyTheme.ts`), Farha (free, `farhaTheme.ts`), Layan (free, `layanTheme.ts`), Hattaf (free, `hattafTheme.ts`), Khatwa (free, `khatwaTheme.ts`), Majlis (free, `majlisTheme.ts`), Masar (free, `masarTheme.ts`). A theme can bring its own kind of cart: a side panel, or a page under the store's header (`cart.page` with `cart.full`, styled in `app/globals.css` by `data-sf-cartpage`). What a theme's cart page has beside the products comes from its switches (`cart*` in `themeFx`, `components/storefront/config.ts`; drawn by `components/storefront/cartParts.tsx`): the size and colour changed in the cart, a card for each product, the steps to the store's own automatic discounts and free delivery, and the note for the store. A ready theme's preview shows sample offers there; a merchant's store only its own. The store's main product list shows as many as the theme sets, then "Show more" under it brings 24 at a time until every product shows (`Products` in `components/storefront/sections.tsx`). Diwan can add more.
+
+**What every theme must do for the merchant**, today's and the next ones. `components/themesMerchant.test.ts` and
+`components/themesEdit.test.ts` run over every theme in the catalog in both languages, so a new theme is checked as soon
+as it is added:
+
+- His products, categories, logo, name, pages, contact details and menu come in by themselves; nothing of his is lost.
+- Every word and every picture can be changed, and every block moved, hidden, copied or deleted. A copied block keeps the
+  look the theme gives the first one (`like` in `components/storefront/config.ts`).
+- The store color he picks is the one the store draws (`components/storefront/mainColor.ts`).
+- What he picks in the designer wins over the theme's own CSS: `data-sf-own` names each setting that is not the one the
+  theme came with, and the theme's rule gives way to it (`components/storefront/ownChoices.ts`, which lists what each
+  theme came with).
+- No words that tell him what to write ("a short line about…"): customers would read them.
+- A picture with a free side for the words comes in two (`x-ar.jpg`, `x-en.jpg`) and follows the visitor's language
+  (`components/storefront/sidedPictures.ts`).
+- A theme's CSS never asks how wide the store is with `@container` or `cqw`: the store's root is no size container (on
+  iPhones before iOS 18.4 the basket and the pop-ups would leave the screen). It uses `var(--sf-w)`, the store's width, and
+  `[data-sf-under~="1024"]`, a store narrower than 1024px (the widths are in `components/storefront/headerFit.ts`).
+- When he puts on another theme, the design he leaves is kept in My themes, and comes back when he returns to it.
 
 **Store language** («لغة المتجر»): Arabic, English, or Arabic and English, chosen in the setup's Store identity step and
 in the designer's Store identity (kept in the design as `header.storeLanguage`, `components/storeEnglish.ts`; a new store

@@ -20,8 +20,9 @@ import { videoOf } from "../storefront/video";
 import { dc } from "./copy";
 import { PictureMover } from "./PageLink";
 import { heroVideoT, popT, itemWords, limitWords } from "./panelWords";
-import { why, ic, sizeIcon, Seg, FillPicker, Leads, Part, CharCount, type Cropping, cuttable, useAlive } from "./panelParts";
+import { why, ic, sizeIcon, Seg, FillPicker, Leads, Part, CharCount, type Cropping, cuttable, useAlive, hasWords, DrawnFrame } from "./panelParts";
 import { ItemList, LimitLine, ItemCard, orderBtn } from "./listParts";
+import { bgBefore } from "./panels";
 
 /** The cover's width and height in px, each with a slider and a box to type in. Linked at first: moving one moves the other
     so the cover keeps its shape; the chain between them separates them. */
@@ -147,6 +148,9 @@ export function HeroCards({ lang, ids, onChange }: { lang: Lang; ids?: number[];
 const coverPicsFull = { en: (n: number) => `Up to ${n} of the 6 backgrounds can be pictures, so the picture button is off. You can still add colors.`, ar: (n: number) => `يمكن أن تكون ${n} فقط من الخلفيات الست صورًا، لذلك زر الصور متوقف. ويمكنك إضافة ألوان.` };
 
 /* the one background a cover with none has (the store color): always the same object, so its card keeps its key */
+/* a tall cover (most themes have one) shows far more of the picture than the usual low one */
+const tallCoverSize = { en: "1600 × 1000 px (wider than tall). Phones show the middle, so keep the important part there.", ar: "1600 × 1000 بكسل (أعرض من طولها). يظهر وسطها على الهاتف، فاجعل الجزء المهم هناك." };
+
 const NO_BG: HeroBg = { kind: "color", color: "", image: "" };
 
 export function HeroBackgrounds({ lang, id, settings, onChange }: { lang: Lang; id: string; settings: HeroSettings; onChange: (s: HeroSettings) => void }) {
@@ -205,6 +209,17 @@ export function HeroBackgrounds({ lang, id, settings, onChange }: { lang: Lang; 
   const takePhoto = (url: string, key?: number) => {
     const now = latest.current;
     const cur: HeroBg[] = now.backgrounds?.length ? now.backgrounds : [NO_BG];
+    /* the first picture he adds takes the place of a lone plain color, or of the picture the theme came with: visitors would
+       see that one first, and it is not his */
+    if (key === undefined && cur.length === 1 && ((cur[0].kind === "color" && !hasWords(cur[0].title) && !hasWords(cur[0].subtitle)) || (cur[0].kind === "image" && (!cur[0].image || cur[0].image.startsWith("/demo/"))))) {
+      const was = cur[0];
+      const next = { ...now, backgrounds: [{ ...cur[0], kind: "image" as const, image: url, pos: undefined }] };
+      latest.current = next;
+      onChange(next);
+      showSlide(id, 0);
+      if (cuttable(url)) setCrop({ key: keysNow.current[0], i: 0, src: url, before: bgBefore(was) });
+      return;
+    }
     const i = key === undefined ? cur.length : keysNow.current.indexOf(key);
     /* its background was removed meanwhile, or others filled the list */
     if (i < 0) return;
@@ -215,7 +230,7 @@ export function HeroBackgrounds({ lang, id, settings, onChange }: { lang: Lang; 
     latest.current = next;
     onChange(next);
     showSlide(id, i);
-    if (cuttable(url)) setCrop({ key, i, src: url, before: old ? { image: old.image, pos: old.pos } : null });
+    if (cuttable(url)) setCrop({ key, i, src: url, before: old ? bgBefore(old) : null });
   };
 
   return (
@@ -274,7 +289,8 @@ export function HeroBackgrounds({ lang, id, settings, onChange }: { lang: Lang; 
                     lang={lang}
                     src={crop.src}
                     zoom={false}
-                    shapes={["wide", "original"]}
+                    /* the whole picture first: a theme's cover is often tall, and a wide cut of it lost most of the photo */
+                    shapes={["original", "wide"]}
                     out={1600}
                     type="image/jpeg"
                     onLive={(image) => edit(i, { image })}
@@ -294,9 +310,9 @@ export function HeroBackgrounds({ lang, id, settings, onChange }: { lang: Lang; 
                       <input type="file" accept={PICTURE_ACCEPT} className="sr-only" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; void pickPhoto(f, keys[i]); }} />
                       {b.image ? ic.swap : ic.plus}
                       {t.ups.cover[b.image ? 1 : 0]}
-                      {!b.image && <span className="text-xs font-normal text-muted">({t.sizes.banner.split(" (")[0]})</span>}
+                      {!b.image && <span className="text-xs font-normal text-muted">({(settings.height === "tall" ? tallCoverSize[lang] : t.sizes.banner).split(" (")[0]})</span>}
                     </label>
-                    {b.image && <PictureMover lang={lang} image={b.image} value={b.pos} onChange={(pos) => edit(i, { pos })} fill ratio="16 / 7" radius="12px" />}
+                    {b.image && <DrawnFrame id={id} image={b.image} at={i} usual={16 / 7}>{(frame) => <PictureMover lang={lang} image={b.image} value={b.pos} onChange={(pos) => edit(i, { pos })} fill ratio={String(frame)} radius="12px" />}</DrawnFrame>}
                   </div>
                 )}
               </Field>
@@ -318,7 +334,7 @@ export function HeroBackgrounds({ lang, id, settings, onChange }: { lang: Lang; 
                   <Leads lang={lang} label={popT[lang].slideLeads} value={b.link ?? ""} onChange={(link) => edit(i, { link })} warn={false} />
                   {/* where the words sit while this one shows (none: the cover's own spot) */}
                   <Field label={popT[lang].slidePos}>
-                    <Seg value={b.textPos ?? "same"} cols={2} onChange={(v) => edit(i, { textPos: v === "same" ? undefined : v })} options={[{ key: "same", label: popT[lang].slidePosSame }, { key: "center", label: popT[lang].textPosCenter }, { key: "bottom-start", label: popT[lang].textPosBottomStart }, { key: "bottom-center", label: popT[lang].textPosBottomCenter }]} />
+                    <Seg value={b.textPos ?? "same"} cols={2} onChange={(v) => edit(i, { textPos: v === "same" ? undefined : v })} options={[{ key: "same", label: popT[lang].slidePosSame }, { key: "center", label: popT[lang].textPosCenter }, { key: "middle", label: popT[lang].textPosMiddle }, { key: "bottom-start", label: popT[lang].textPosBottomStart }, { key: "bottom-center", label: popT[lang].textPosBottomCenter }]} />
                   </Field>
                 </div>
               </Part>
@@ -364,7 +380,7 @@ export function HeroBackgrounds({ lang, id, settings, onChange }: { lang: Lang; 
       )}
       <p className="flex items-start gap-1.5 text-xs text-muted">
         {sizeIcon}
-        <span><b className="font-semibold text-fg">{t.sizeLabel}:</b> {t.sizes.banner}</span>
+        <span><b className="font-semibold text-fg">{t.sizeLabel}:</b> {settings.height === "tall" ? tallCoverSize[lang] : t.sizes.banner}</span>
       </p>
       <p className="text-xs text-muted">{t.picturesNote}</p>
 

@@ -2,7 +2,7 @@
 
 /* The forms of the blocks that show products: the grid and its tabs, Featured products, and picking products. */
 
-import { useEffect, useState } from "react";
+import { useContext, useEffect, useState } from "react";
 import { searchMatches } from "../foldText";
 import type { Lang } from "../content";
 import { arCount as arCounted } from "../arCount";
@@ -18,7 +18,7 @@ import { dc } from "./copy";
 import { LinkPicker, useCategoryList, useStoreCategories } from "./PageLink";
 import { legibleOn } from "../storefront/footerColors";
 import { popT, limitWords } from "./panelWords";
-import { why, settingsSetter, ic, Seg, FillPicker, ColorChip, TitleLookFields, Part, CharCount } from "./panelParts";
+import { why, settingsSetter, ic, Seg, FillPicker, ColorChip, TitleLookFields, Part, CharCount, withNumbers, UsingTheme, themeSetting, PhotoPicker, Leads } from "./panelParts";
 import { ItemList, LimitLine, AddLimited, ItemCard, newKey } from "./listParts";
 
 /** Which products the Product grid shows: all of them, the ones in categories he ticks, or the ones he picks (in his order) */
@@ -339,14 +339,41 @@ export function ProductRowsFields({ lang, value, base = 4, onChange }: { lang: L
 
 type CollectionEl = Extract<SectionConfig, { type: "collection" }>;
 
+const besideT = {
+  en: { title: "Picture beside the products", hint: "With no picture, the products take the whole width.", side: "Side of the picture" },
+  ar: { title: "الصورة بجانب المنتجات", hint: "من دون صورة تأخذ المنتجات العرض كله.", side: "جهة الصورة" },
+} as const;
+
 export function CollectionForm({ lang, s, onChange, text }: { lang: Lang; s: CollectionEl; onChange: (s: SectionConfig) => void; text: (v: { en: string; ar: string }, set: (b: { en: string; ar: string }) => void, label: string, area?: boolean, field?: string, more?: React.ReactNode) => React.ReactNode }) {
   const t = dc[lang].form;
+  const [hadPhoto] = useState(!!s.settings.photo);
   const ids = s.settings.productIds ?? [];
+  const usingTheme = useContext(UsingTheme);
   const set = settingsSetter(s, onChange);
 
   return (
     <>
       {text(s.settings.title, (title) => set({ title }), dc[lang].form.title, false, "title", <TitleLookFields lang={lang} s={s} value={s.titleLook} auto={s.settings.background ? (s.settings.color && isGradient(s.settings.background) ? s.settings.color : legibleOn(s.settings.color || onColor(s.settings.background), s.settings.background, onColor(s.settings.background))) : undefined} onChange={(titleLook) => onChange({ ...s, titleLook })} />)}
+      {/* a theme's picture beside the row, with its own words and button (settings.photo): shown while the block has one, or had
+          one when this form opened, so taking it off can be turned back */}
+      {(hadPhoto || !!s.settings.photo) && (
+        <Part lang={lang} label={besideT[lang].title} hint={besideT[lang].hint} field="photo">
+          <div className="space-y-3">
+            <PhotoPicker lang={lang} value={s.settings.photo ?? ""} onChange={(photo) => set({ photo })} max={1600} />
+            {([["photoTitle", dc[lang].form.title, 60], ["photoText", dc[lang].form.subtitle, 200], ["photoButton", t.button, 40]] as const).map(([k, label, max]) => (
+              <Field key={k} label={label}>
+                <input data-field={k} value={s.settings[k]?.[lang] ?? ""} onChange={(e) => set({ [k]: { en: "", ar: "", ...s.settings[k], [lang]: e.target.value } })} aria-label={label} maxLength={max} className={`${input} h-11`} />
+                <CharCount value={s.settings[k]?.[lang] ?? ""} text={s.settings[k]} max={max} />
+                <RudeNote lang={lang} text={s.settings[k]?.[lang]} />
+              </Field>
+            ))}
+            <Leads lang={lang} label={popT[lang].buttonLeads} value={s.settings.photoLink ?? ""} onChange={(photoLink) => set({ photoLink })} words={s.settings.photoButton} />
+            <Field label={besideT[lang].side}>
+              <Seg value={s.settings.photoSide ?? "start"} onChange={(photoSide) => set({ photoSide })} options={[{ key: "start", label: t.sideStart }, { key: "end", label: t.sideEnd }]} />
+            </Field>
+          </div>
+        </Part>
+      )}
       <Part lang={lang} label={popT[lang].viewAllLeads}>
         <LinkPicker lang={lang} value={s.settings.link ?? ""} onChange={(link) => set({ link })} label={popT[lang].viewAllLeads} none={popT[lang].viewAllEvery} />
       </Part>
@@ -361,7 +388,7 @@ export function CollectionForm({ lang, s, onChange, text }: { lang: Lang; s: Col
       </Blocked>
       <Part lang={lang} label={t.collectionLimit}>
         <div className="flex gap-2">
-          {[2, 3, 4, 6, 8, 12].map((n) => (
+          {withNumbers([2, 3, 4, 6, 8, 12], s.settings.count, themeSetting(usingTheme, s, "count")).map((n) => (
             <button key={n} type="button" onClick={() => set({ count: n })} aria-pressed={s.settings.count === n} className={`h-10 flex-1 rounded-xl border text-sm font-semibold transition ${s.settings.count === n ? "border-ink bg-ink text-onink [&_.text-muted]:!text-onink/80" : "border-fg/15 hover:bg-soft"}`}>
               {n}
             </button>

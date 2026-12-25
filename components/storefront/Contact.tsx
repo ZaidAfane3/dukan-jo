@@ -8,7 +8,7 @@ import { useEffect, useRef, useState } from "react";
 import type { Bi, SectionConfig } from "./config";
 import { CONTACT_LIMITS } from "../limits";
 import { useKeptWords } from "./keptWords";
-import { type Ctx, section, Say, inLang, Pick, useTitleLook, SIGNUP_TIMEOUT } from "./sectionBase";
+import { type Ctx, section, Say, inLang, Pick, useTitleLook, SIGNUP_TIMEOUT, TitleLine } from "./sectionBase";
 
 /* ---------------- Contact form: name, email or phone, and a message ----------------
    «نموذج تواصل» / "Contact form". On the public store the message goes to Bastah's server for the merchant (POST
@@ -120,9 +120,11 @@ export function Contact({ id, s, ctx }: { id: string; s: Extract<SectionConfig, 
   return (
     <section className={section(ctx.compact)}>
       <div className="mx-auto max-w-2xl">
+        <TitleLine at="eyebrow" ctx={ctx} />
         <Pick ctx={ctx} id={id} field="title" block>
           <h2 className="text-center font-extrabold leading-tight" style={lookStyle(32)}><Say>{title}</Say></h2>
         </Pick>
+        <TitleLine at="sub" ctx={ctx} />
         {(text || ctx.design) && (
           <Pick ctx={ctx} id={id} field="text" block>
             <p data-sub className="mx-auto mt-2 max-w-xl whitespace-pre-line text-center text-sm opacity-75"><Say>{text}</Say></p>

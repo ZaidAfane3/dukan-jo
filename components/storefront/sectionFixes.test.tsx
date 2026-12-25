@@ -56,8 +56,8 @@ describe("a section title's own look", () => {
   const h2 = (html: string) => /<h2[^>]*>/.exec(html)?.[0] ?? "";
   it("shows on the rows, video and contact blocks too, and with none set they stay as they were", () => {
     for (const [i, s] of blocks.entries()) {
-      expect(h2(draw({ ...s, titleLook: look } as SectionConfig))).toMatch(/font-size:50px;color:#aa0000/);
-      expect(h2(draw(s))).toContain(`style="font-family:var(--sf-heading);font-size:${i === 2 ? 32 : 30}px"`);
+      expect(h2(draw({ ...s, titleLook: look } as SectionConfig))).toMatch(/font-size:50px;--sf-hs:50px;color:#aa0000/);
+      expect(h2(draw(s))).toContain(`style="font-family:var(--sf-heading);font-size:${i === 2 ? 32 : 30}px;--sf-hs:${i === 2 ? 32 : 30}px"`);
     }
   });
   it("its color is kept where it reads on what the title sits on", () => {
@@ -154,7 +154,7 @@ describe("the product page's line for what is in the cart", () => {
     for (const lang of ["ar", "en"] as const) {
       const c = { ...ctx(lang), qty: { 1: 2 }, compact: true } as Ctx;
       const html = renderToStaticMarkup(<ProductPage p={c.data.products[0]} ctx={c} onBack={() => {}} />);
-      const pill = html.match(/<(\w+) role="status" class="([^"]*min-w-\[12rem\][^"]*)"/);
+      const pill = html.match(/<(\w+) role="status" data-sf-pagein="" class="([^"]*min-w-\[12rem\][^"]*)"/);
       expect(pill?.[1]).toBe("div");
       expect(pill?.[2]).toContain("leading-tight");
     }

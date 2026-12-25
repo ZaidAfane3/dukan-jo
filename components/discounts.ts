@@ -562,6 +562,24 @@ export function freeDeliveryShown(list: Coupon[], f: DiscountFeatures = ALL_FEAT
   return mins.length ? { on: true, min: Math.min(...mins) } : { on: false, min: 25 };
 }
 
+/** What a bigger basket gets by itself (the cart's reward steps): the store's automatic discounts off the order and its free
+    delivery that ask for an amount only, for every customer, running now; the lowest amount first. */
+export type CartReward = { id: string; gives: "order" | "ship"; min: number; percent?: number; off?: number };
+export function cartRewards(list: Coupon[], f: DiscountFeatures = ALL_FEATURES, today = storeToday(), now = storeTime()): CartReward[] {
+  const all = list
+    .filter((c) => c.method === "auto" && ["order", "ship"].includes(discountType(c)) && !running(c, f, today, now))
+    .filter((c) => !c.who && !c.oneEach && !c.cities?.length && !c.cap && !c.minQty && c.minOrder > 0)
+    .map((c): CartReward => (discountType(c) === "ship" ? { id: c.id, gives: "ship", min: c.minOrder } : { id: c.id, gives: "order", min: c.minOrder, ...(c.kind === "percent" ? { percent: c.value } : { off: c.value }) }))
+    .sort((a, b) => a.min - b.min);
+  /* one free delivery: the lowest amount that gives it */
+  return all.filter((r, i) => r.gives !== "ship" || all.findIndex((x) => x.gives === "ship") === i).slice(0, 4);
+}
+
+/** Whether this basket with `more` JOD more in products really gets the discount: another one it doesn't combine with (a free
+    delivery, a typed code, a product's own offer) can keep its place, and then the cart must not promise it. */
+export const getsAt = (input: DiscountInput, id: string, more: number): boolean =>
+  priceDiscounts({ ...input, lines: [...input.lines, { id: -1, qty: 1, price: more }] }).applied.some((a) => a.id === id);
+
 /* the most an order comes to (safeOrder ORDER_LIMITS.total), in piastres: no more than that is ever tried */
 const MOST_PIASTRES = 100_000_000;
 /* the most amounts where one automatic discount passes another that are tried (a store with very many discounts) */

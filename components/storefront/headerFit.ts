@@ -51,6 +51,15 @@ export function fitHeader(row: HTMLElement) {
   if (room < name) row.setAttribute("data-under", "");
 }
 
-/** The public store's first HTML, before its code runs: the same check as soon as the header arrives, so its links are in
-    their place at the first paint and nothing jumps. The store takes over (and stops this) once it is running. */
-export const HEADER_FIT_SCRIPT = `(function(){try{var fit=${fitHeader.toString()};var go=function(){document.querySelectorAll("[data-fit]").forEach(function(r){fit(r)})};var o=new MutationObserver(go);o.observe(document.documentElement,{childList:true,subtree:true});window.__sfFit=o;if(document.fonts&&document.fonts.addEventListener)document.fonts.addEventListener("loadingdone",go);window.addEventListener("load",function(){setTimeout(function(){o.disconnect()},10000)})}catch(e){}})()`;
+/** The widths at which the themes' own styles change (globals.css: `[data-sf-under~="1024"]`, a store narrower than 1024px).
+    The store's own width, not the window's: a theme's preview is narrower than its page. An attribute, not `@container`: the
+    store's root is never a size container (StorefrontTheme.tsx storeWidthVars). */
+export const STORE_WIDTHS = [720, 768, 816, 912, 1024, 1072, 1180, 1280, 1328];
+export const storeUnder = (width: number) => STORE_WIDTHS.filter((w) => width < w).join(" ");
+
+/** The public store's first HTML, before its code runs (drawn for a computer on a tablet too: Anaqa's side column is taken
+    away under 1024px, `data-sf-noside` in globals.css): the same check as soon as the header arrives, and the store's width
+    marked for its theme's styles (storeUnder), so its links are in their place at
+    the first paint and nothing jumps. The header's height is kept too (--sf-head0), so a cover under
+    a see-through header is there from the first paint (StorefrontTheme.tsx --sf-over). The store takes over (and stops this) once it is running. */
+export const HEADER_FIT_SCRIPT = `(function(){try{var fit=${fitHeader.toString()};var at=${JSON.stringify(STORE_WIDTHS)};var go=function(){document.querySelectorAll("[data-sf-fx]").forEach(function(r){r.toggleAttribute("data-sf-noside",r.clientWidth<1024&&!!r.querySelector("[data-sf-side]"));var w=r.clientWidth-(parseFloat(getComputedStyle(r).paddingInlineStart)||0);if(w>0)r.setAttribute("data-sf-under",at.filter(function(n){return w<n}).join(" "))});document.querySelectorAll("[data-fit]").forEach(function(r){fit(r)});var h=0;document.querySelectorAll(".store-preview header").forEach(function(e){h=Math.max(h,e.offsetHeight)});if(h)document.documentElement.style.setProperty("--sf-head0",h+"px")};var o=new MutationObserver(go);o.observe(document.documentElement,{childList:true,subtree:true});window.__sfFit=o;if(document.fonts&&document.fonts.addEventListener)document.fonts.addEventListener("loadingdone",go);window.addEventListener("load",function(){setTimeout(function(){o.disconnect()},10000)})}catch(e){}})()`;

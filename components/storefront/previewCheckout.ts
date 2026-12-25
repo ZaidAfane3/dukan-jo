@@ -1,5 +1,5 @@
-import { loadDiscounts } from "../freeDeliveryStore";
 import { publicSettings, refreshPublicSettings } from "../platformPublic";
+import type { Coupon } from "../records";
 import type { CheckoutValue } from "../safeOrder";
 import type { Outcome } from "../store/backend";
 import { tempId } from "../store/item";
@@ -17,10 +17,10 @@ export { tempId };
 /** Places it. `form.lines`: each with its sample, which only a store with no product to sell sends. `shown`: the total
     he saw, `feeOpen`: whether it said the store confirms the delivery fee. `madeUp`: the page shows a made-up store (Cart.tsx MadeUpStore), so nothing is sent or kept, and the order is
     priced from the checkout as the page has it (`to`, `terms`, `categories`, and the discounts its total counted). */
-export async function placeInPreview(id: string, form: PreviewForm, shown: number, page: { madeUp: boolean; feeOpen: boolean; to: CheckoutValue; terms: PreviewTerms; categories: CategoryItem[] }): Promise<Outcome> {
+export async function placeInPreview(id: string, form: PreviewForm, shown: number, page: { madeUp: boolean; feeOpen: boolean; to: CheckoutValue; terms: PreviewTerms; categories: CategoryItem[]; discounts: Coupon[] }): Promise<Outcome> {
   if (page.madeUp) {
     const catalog = previewCatalog([], form.lines);
-    const r = pricePreview({ lines: form.lines, code: form.code, ...page, catalog, discounts: loadDiscounts(), features: publicSettings().discount_features, orders: [], now: Date.now() });
+    const r = pricePreview({ lines: form.lines, code: form.code, ...page, catalog, features: publicSettings().discount_features, orders: [], now: Date.now() });
     if ("no" in r) return { result: "refused", code: r.no, said: { ...r } };
     const order = cleanOwnOrder({ ...r.made, id: ORDER_NUMBER_START + 1, status: "pending", created: Date.now() }) as OwnOrder;
     return { result: "ok", data: { placed: placedPreview(order, false) satisfies PlacedPreview } };

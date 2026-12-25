@@ -11,7 +11,8 @@ import { legibleOn } from "./footerColors";
 import { useSpots } from "./spotSignal";
 import { pictureProps, PIC_SIZES } from "../picture";
 import { CONTACT_LIMITS } from "../limits";
-import { type Ctx, scaled, linkProps, section, Say, inLang, Pick, ownKept, inkFor, SIGNUP_TIMEOUT, InFooter, useImgLoad } from "./sectionBase";
+import { type Ctx, scaled, linkProps, section, Say, inLang, Pick, ownKept, inkFor, SIGNUP_TIMEOUT, InFooter, useImgLoad, useOwn, groundMark, groundInk } from "./sectionBase";
+import { CardBehind } from "./ProductCard";
 
 /* ---------------- Newsletter: a dark block with an email field ----------------
    On the public store the email goes to Bastah's server for the merchant (POST /api/public/store/<link>/newsletter,
@@ -76,18 +77,20 @@ export function Newsletter({ id, s, ctx }: { id: string; s: Extract<SectionConfi
   /* The accent word is shown in the accent color wherever it appears in the title */
   const at = accent ? title.indexOf(accent) : -1;
   /* its words: white or dark for his band color; with no band color they sit on the page, in the page's text color */
-  const nlBg = s.background || ctx.config.theme.background;
+  /* (for a theme, the background he gave the whole block is what is behind them) */
+  const behind = useContext(CardBehind), onBg = useOwn("bg") ? behind : undefined, ownBand = useOwn("background") && !!s.background;
+  const nlBg = s.background || onBg || ctx.config.theme.background;
   /* inside the footer with no band color: the footer's own words and store color (it sets them readable on its background) */
   const inFooter = useContext(InFooter);
   const bare = inFooter && !s.background;
-  const on = s.background ? (onColor(fillColors(s.background)[0] ?? s.background) === "#ffffff" ? "#ffffff" : "#1c1a17") : bare ? "var(--sf-text)" : inkFor(ctx, nlBg);
+  const on = s.background ? (onColor(fillColors(s.background)[0] ?? s.background) === "#ffffff" ? "#ffffff" : "#1c1a17") : bare || onBg ? "var(--sf-text)" : inkFor(ctx, nlBg);
   /* his accent where it reads on the band (or the page), else the words' color */
   const accentInk = s.accent ? (bare ? "var(--sf-primary)" : ownKept(s.accent, nlBg) ? s.accent : legibleOn(s.accent, nlBg, on)) : undefined;
   /* the text on a button: white on a dark button color, dark otherwise (and when the color is not one we can read) */
   const textOn = (fill?: string) => (fill && /#[0-9a-f]{6}/i.test(fill) && onColor(fill) === "#ffffff" ? "#ffffff" : "#1c1a17");
   return (
     <section className={`relative ${inFooter ? (ctx.compact ? "px-4 pt-8" : "px-8 pt-10") : section(ctx.compact)}`}>
-      <div className={`flex gap-6 ${ctx.compact ? `flex-col ${bare ? "py-2" : "p-6"}` : `items-center justify-between ${bare ? "py-2" : "px-10 py-8"}`}`} style={{ background: s.background, color: on, borderRadius: "var(--sf-r2)" }}>
+      <div className={`flex gap-6 ${ctx.compact ? `flex-col ${bare ? "py-2" : "p-6"}` : `items-center justify-between ${bare ? "py-2" : "px-10 py-8"}`}`} data-sf-ground={s.background ? groundMark(ctx, s.background, ownBand) : undefined} style={{ ...(ownBand ? { ...groundInk(ctx, s.background, true), ["--sf-text" as string]: on } : {}), background: s.background, color: on, borderRadius: "var(--sf-r2)" }}>
         <div className="min-w-0">
           <Pick ctx={ctx} id={id} field="title" block>
             <h2 className="font-extrabold leading-tight" style={{ fontFamily: "var(--sf-heading)", fontSize: scaled(36, ctx.compact) }}>
@@ -179,7 +182,7 @@ export function Newsletter({ id, s, ctx }: { id: string; s: Extract<SectionConfi
               className="h-12 min-w-0 flex-1 rounded-full bg-white px-5 text-sm text-[#1c1a17] outline-none placeholder:text-[#1c1a17]/50"
             />
             {/* the button text is dark or white, whichever reads on his button color (a gradient is judged by its first color) */}
-            <button type="submit" disabled={form.busy} aria-busy={form.busy} data-save-state="" className="h-12 shrink-0 rounded-full px-6 text-sm font-extrabold transition hover:-translate-y-0.5 disabled:cursor-wait disabled:opacity-70 disabled:hover:translate-y-0" style={{ background: s.buttonColor, color: textOn(s.buttonColor) }}>
+            <button type="submit" disabled={form.busy} aria-busy={form.busy} data-save-state="" className={`h-12 min-h-min max-w-full shrink-0 ${ctx.config.theme.buttonShape === "slight" ? "rounded-[var(--sf-btn)]" : "rounded-full"} px-6 text-sm font-extrabold transition hover:-translate-y-0.5 disabled:cursor-wait disabled:opacity-70 disabled:hover:translate-y-0`} data-sf-button="" style={{ background: s.buttonColor, color: textOn(s.buttonColor) }}>
               {form.busy ? signupWords[l].sending : <Say>{pick(s.button) || signupWords[l].button}</Say>}
             </button>
             {bad && <p role="alert" className="w-full text-xs font-semibold">{l === "ar" ? "اكتب بريدًا إلكترونيًا صحيحًا، مثل name@example.com" : "Enter a valid email, like name@example.com"}</p>}

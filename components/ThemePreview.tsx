@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { usePrefs } from "./Prefs";
 import { useKind } from "./store/memory";
 import { StorefrontTheme } from "./storefront/StorefrontTheme";
-import { DEFAULT_THEME_ID, lookOf, onHisStore, previewProducts, themeAddress, type ThemeInfo } from "./themes";
+import { DEFAULT_THEME_ID, designWith, previewProducts, themeAddress, type ThemeInfo } from "./themes";
 import { storeAddress } from "./siteAddress";
 import { pictureProps } from "./picture";
 import { Glyph } from "./themeIcons";
@@ -184,9 +184,9 @@ export function ThemePreview({
   const config = useMemo(() => {
     if (theme.shot) return null;
     /* A design the merchant saved is shown on his own store (his logo and his products) */
-    if (theme.look && !sample) return onHisStore(theme.look);
+    if (theme.look && !sample) return theme.build(lang, { samples: false });
     /* Bastah's default design is shown on his own store too, so he sees what going back to it looks like */
-    if (theme.id === DEFAULT_THEME_ID && !sample) return onHisStore(lookOf(theme.build(lang, { samples: false })));
+    if (theme.id === DEFAULT_THEME_ID && !sample) return designWith(theme, lang);
     const c = theme.build(lang, { samples: true });
     c.identity.logo = { kind: "image", sample: "star", image: "/demo/perfume/logo.png" };
     return c;

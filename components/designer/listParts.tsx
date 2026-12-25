@@ -141,6 +141,19 @@ export function MoveRow({ lang, first, last, onMove }: { lang: Lang; first: bool
   );
 }
 
+/** "Change the picture" of one card of a list: the picture now, and a button that puts another in its place (its name, link
+    and words stay) */
+export function ChangePicture({ lang, image, onFile, wide }: { lang: Lang; image: string; onFile: (f: File) => void; wide?: boolean }) {
+  return (
+    <label className="flex cursor-pointer items-center gap-3 rounded-xl border-2 border-dashed border-primary/50 bg-primary/5 px-3 py-2.5 text-primary transition focus-within:ring-2 focus-within:ring-primary/40 hover:bg-primary/10">
+      <input type="file" accept={PICTURE_ACCEPT} data-change-picture="" className="sr-only" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) onFile(f); }} />
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img src={image} alt="" className={`h-10 ${wide ? "w-16" : "w-9"} shrink-0 rounded-md object-cover ring-1 ring-black/10`} />
+      <span className="text-sm font-bold">{dc[lang].form.picChange}</span>
+    </label>
+  );
+}
+
 /** Two small arrows, one over the other, beside a list card's name: move it up or down the list */
 export function StackArrows({ lang, first, last, onMove }: { lang: Lang; first: boolean; last: boolean; onMove: (d: -1 | 1) => void }) {
   const a = dc[lang].actions;

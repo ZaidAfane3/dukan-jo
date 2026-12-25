@@ -3,7 +3,7 @@
 /* Store wording and the words and settings of the store's own pages (product, cart, thank you, ...). */
 
 import type { Lang } from "../content";
-import { cartStyles, cartParts, productPageParts, type CartPart, type ProductPagePart, pageWords, type TextKey, CATEGORY_TITLE, FILTER_KEYS, productPageStyles, type StorefrontConfig } from "../storefront/config";
+import { cartStyles, cartParts, productPageParts, type CartPart, type ProductPagePart, pageWords, type TextKey, CATEGORY_TITLE, FILTER_KEYS, productPageStyles, type StorefrontConfig, cartAfterOf } from "../storefront/config";
 import { categoryPageOf } from "../storefront/filters";
 import { copy as storeCopy } from "../storefront/parts";
 import { RudeNote } from "../RudeNote";
@@ -13,7 +13,7 @@ import { useTextLang } from "./translations";
 import { load as loadInfoPages } from "../infoPagesStore";
 import { cartT, productPageT, categoryPageT } from "./panelWords";
 import { type Draft, type Update, type Focus, Seg, Stepper, Part, CharCount } from "./panelParts";
-import { PagesPanel } from "./panels";
+import { buttonWords, PagesPanel } from "./panels";
 
 /* Where each wording shows in the store (the "no products" words show to customers only, in an empty store: no place to point at) */
 const wordingSpot: Partial<Record<keyof StorefrontConfig["texts"], string>> = { search: "search", viewAll: "viewall" };
@@ -288,6 +288,7 @@ export function StorePagePanel({ lang, page, draft, update, blocks, onOptions, p
               </button>
             ))}
           </div>
+          {draft.config.cart?.style === "luxe" && <Toggle on={!!draft.config.cart.full} onChange={(full) => setCart({ full })} label={buttonWords[lang].cartFull} />}
         </Part>
       )}
       {(page === "product" || page === "cart") && (
@@ -337,7 +338,7 @@ export function StorePagePanel({ lang, page, draft, update, blocks, onOptions, p
       )}
       {page === "cart" && (
         <Part lang={lang} label={w.after} hint={w.afterHint}>
-          <Seg value={draft.config.cart?.after ?? "box"} cols={1} onChange={(after) => setCart({ after })} options={[{ key: "box", label: w.afterBox }, { key: "open", label: w.afterOpen }, { key: "stay", label: w.afterStay }]} />
+          <Seg value={cartAfterOf(draft.config)} cols={1} onChange={(after) => setCart({ after })} options={[{ key: "box", label: w.afterBox }, { key: "open", label: w.afterOpen }, { key: "stay", label: w.afterStay }]} />
         </Part>
       )}
       {keys.length > 0 && (

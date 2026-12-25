@@ -15,6 +15,7 @@ import { PAY_WORDS } from "../orderWords";
 import { linkGoneIn, type Resolved, type Network, resolveLink, whatsappHref, telegramHref } from "./storeLinks";
 import { SpotHole, holeWords } from "./SpotHole";
 import { COLUMN_PAD } from "./storeColumn";
+import { Address } from "./AnnouncementBar";
 
 /* the report form loads after the page, only in the browser: a visitor sees the store first (the cart stays: the
    sections use it too) */
@@ -43,6 +44,8 @@ export function Footer({ config, data, compact, lang, shop, design, logo, namePl
   const payTile = fc.dark || !fc.stops.every((s) => readsOn(VISA_BLUE, s));
   const ownVars = {
     "--sf-text": fc.text,
+    /* a sweeping button fills with the text color and takes the ground's for its words (theme.fx sweep) */
+    ...(config.theme.fx?.includes("sweep") && /^#[0-9a-f]{6}$/i.test(fc.bg) ? { "--sf-bg": fc.bg } : {}),
     "--sf-title": fc.title,
     "--sf-primary": fc.primary,
     "--sf-accent": fc.primary,
@@ -98,7 +101,7 @@ export function Footer({ config, data, compact, lang, shop, design, logo, namePl
     const to = resolveLink(f.social[key] ?? "", { social: key });
     return to?.kind === "url" ? [{ key, href: to.href, blank: to.blank, icon: icons.social[i] }] : [];
   });
-  type Line = { key: string; icon: React.ReactNode; text: string; ltr: boolean; href: string; blank?: boolean };
+  type Line = { key: string; icon: React.ReactNode; text: string; /* an address with no spaces: too long for its column, it goes on after its @ or a dot (Address) */ breaks?: boolean; ltr: boolean; href: string; blank?: boolean };
   /* a Jordan number calls +962 and the number without its 0 (a "+962 079…" would call nowhere) */
   const tel = jordanNumber(data.phone) ? ({ kind: "url", href: `tel:+962${jordanNumber(data.phone)}`, blank: false } as const) : resolveLink(data.phone);
   const mail = resolveLink(f.email);
@@ -109,7 +112,7 @@ export function Footer({ config, data, compact, lang, shop, design, logo, namePl
     data.phone && { key: "phone", icon: icons.phone, text: data.phone, ltr: true, href: tel?.kind === "url" && tel.href.startsWith("tel:") ? tel.href : "" },
     whatsapp && { key: "whatsapp", icon: icons.whatsapp, text: whatsapp, ltr: true, href: whatsappHref(whatsapp), blank: true },
     f.telegram?.trim() && { key: "telegram", icon: icons.telegram, text: f.telegram, ltr: true, href: telegramHref(f.telegram), blank: true },
-    f.email?.trim() && { key: "email", icon: icons.mail, text: f.email, ltr: true, href: mail?.kind === "url" && mail.href.startsWith("mailto:") ? mail.href : "" },
+    f.email?.trim() && { key: "email", icon: icons.mail, text: f.email, breaks: true, ltr: true, href: mail?.kind === "url" && mail.href.startsWith("mailto:") ? mail.href : "" },
     address && { key: "address", icon: icons.pin, text: address, ltr: false, href: "" },
   ] as (Line | false | "" | undefined)[]).filter((x): x is Line => !!x);
   /* The about text: the footer's own words when it has some, otherwise the store's description (Store identity) */
@@ -201,7 +204,7 @@ export function Footer({ config, data, compact, lang, shop, design, logo, namePl
         const body = (
           <>
             <span className="shrink-0">{x.icon}</span>
-            <span dir={x.ltr ? "ltr" : undefined} className="min-w-0">{x.ltr ? x.text : <bdi>{x.text}</bdi>}</span>
+            <span dir={x.ltr ? "ltr" : undefined} className="min-w-0">{x.breaks ? <Address text={x.text} /> : x.ltr ? x.text : <bdi>{x.text}</bdi>}</span>
           </>
         );
         return (
@@ -351,7 +354,7 @@ export function Footer({ config, data, compact, lang, shop, design, logo, namePl
   /* The simple footer: the columns in one row that wraps, then the copyright line */
   if (simple)
     return (
-      <footer data-sf="footer" onClick={() => design?.select("footer")} className={`group/sel relative ${config.theme.hairlines ? "mt-24 border-t border-[color-mix(in_srgb,var(--sf-primary)_60%,transparent)]" : "mt-6"} ${design ? "cursor-pointer" : ""}`} style={{ background: fc.autoBg ? "transparent" : fc.bg, ...ownVars, paddingInline: COLUMN_PAD }}>
+      <footer data-sf="footer" onClick={() => design?.select("footer")} className={`group/sel relative ${config.theme.hairlines ? "mt-24 border-t border-[color-mix(in_srgb,var(--sf-primary)_60%,transparent)]" : "mt-6"} ${design ? "cursor-pointer" : ""}`} data-sf-name={config.theme.fx?.includes("nada") ? data.name.trim() : undefined} style={{ ...(config.theme.fx?.includes("nada") ? ({ "--sf-namelen": Math.max(4, data.name.trim().length) } as React.CSSProperties) : {}), background: fc.autoBg ? "transparent" : fc.bg, ...ownVars, paddingInline: COLUMN_PAD }}>
         {signup && <div onClick={(e) => design && e.stopPropagation()} className="border-b" style={{ borderColor: "color-mix(in srgb, currentColor 12%, transparent)" }}>{signup}</div>}
         <div className={`flex flex-wrap items-start justify-between gap-x-10 gap-y-5 ${compact ? "px-4 py-6" : "px-8 py-8"}`} style={{ fontSize: sizeText }}>
           {shown.map(column)}
@@ -362,9 +365,9 @@ export function Footer({ config, data, compact, lang, shop, design, logo, namePl
     );
   /* The full footer: columns that wrap onto more rows (the about column twice as wide), one under the other on a phone */
   return (
-    <footer data-sf="footer" onClick={() => design?.select("footer")} className={`group/sel relative mt-6 ${config.theme.hairlines ? "border-t border-[color-mix(in_srgb,var(--sf-primary)_60%,transparent)]" : ""} ${design ? "cursor-pointer" : ""}`} style={{ background: fc.bg, ...ownVars, paddingInline: COLUMN_PAD }}>
+    <footer data-sf="footer" onClick={() => design?.select("footer")} className={`group/sel relative mt-6 ${config.theme.hairlines ? "border-t border-[color-mix(in_srgb,var(--sf-primary)_60%,transparent)]" : ""} ${design ? "cursor-pointer" : ""}`} data-sf-name={config.theme.fx?.includes("nada") ? data.name.trim() : undefined} style={{ ...(config.theme.fx?.includes("nada") ? ({ "--sf-namelen": Math.max(4, data.name.trim().length) } as React.CSSProperties) : {}), background: fc.bg, ...ownVars, paddingInline: COLUMN_PAD }}>
       {signup && <div onClick={(e) => design && e.stopPropagation()} className="border-b" style={{ borderColor: "color-mix(in srgb, currentColor 12%, transparent)" }}>{signup}</div>}
-      <div className={`grid gap-8 ${compact ? "grid-cols-1 px-4 py-9" : "px-8 py-12"}`} style={compact ? undefined : { gridTemplateColumns: "repeat(auto-fit, minmax(140px, 1fr))" }}>
+      <div data-sf-footcols="" className={`grid gap-8 ${compact ? "grid-cols-1 px-4 py-9" : "px-8 py-12"}`} style={compact ? undefined : { gridTemplateColumns: "repeat(auto-fit, minmax(140px, 1fr))" }}>
         {shown.map(column)}
       </div>
       {ring}

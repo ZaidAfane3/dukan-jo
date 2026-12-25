@@ -35,8 +35,14 @@ function read(key: string): StorefrontConfig | null {
   }
 }
 
-/** The platform's template: what new stores start from. Null when the admin has not made one. */
-export const loadTemplate = () => read(TEMPLATE_KEY);
+/** The platform's template: what new stores start from. Null when the admin has not made one. A template made from a theme has
+    no marks of that theme's links (themes.ts withMarks): they are all the starter design's. */
+export function loadTemplate(): StorefrontConfig | null {
+  const c = read(TEMPLATE_KEY);
+  if (!c) return null;
+  const plain = <T extends { by?: string }>({ by: _by, ...x }: T) => (void _by, x);
+  return { ...c, nav: { ...plain(c.nav), made: undefined, links: c.nav.links.map(plain) }, footer: { ...plain(c.footer), ...(c.footer.columns ? { columns: c.footer.columns.map((x) => ({ ...plain(x), ...(x.links ? { links: x.links.map(plain) } : {}) })) } : {}) } };
+}
 
 /* The template itself is kept on Bastah's server (staff edit it from Diwan); this browser keeps a copy under TEMPLATE_KEY so a
    design can be read at once. The copy is brought up to date once per page load (or right now, with force).
@@ -178,7 +184,7 @@ const bastahCities = (platform?: PublicSettings): Bi => {
 };
 const anyCity: Bi = { en: "Straight to your door", ar: "حتى باب بيتك" };
 /* `shipMode`: how the store delivers (none chosen yet: undefined); the merchant's own pages read it from his setup */
-function withDeliveryLine(cfg: StorefrontConfig, shipMode: "own" | "seen" | undefined, platform?: PublicSettings): StorefrontConfig {
+export function withDeliveryLine(cfg: StorefrontConfig, shipMode: "own" | "seen" | undefined, platform?: PublicSettings): StorefrontConfig {
   const stock = [{ en: "Irbid, Amman and Salt", ar: "إربد وعمّان والسلط" }, bastahCities(platform), anyCity];
   const ours = (d?: Bi) => !!d && stock.some((x) => x.en === d.en && x.ar === d.ar);
   if (!cfg.sections.some((s) => s.type === "perks" && s.settings.items.some((p) => ours(p.desc)))) return cfg;

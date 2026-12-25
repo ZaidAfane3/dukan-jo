@@ -161,6 +161,10 @@ export type SentBody = Pick<DraftBody, "config" | "theme" | "pages" | "setupWhat
     null takes the part away. */
 export type PageDiff = { was: Row; set: Row };
 type Seen = "design" | "draft" | "themes";
+/** What a change of the theme keeps of the design he leaves (themes.ts keepWork), done with it in one: the look of a design of
+    My themes as it is now, its place as the version of a theme taken by a newer one (`copyOf`), and at most one new, his copy
+    of the theme he leaves (`name` and `from`). `v`: the version of his themes he saw. */
+export type Kept = { v: string; custom: { id: string; look: ThemeLook; copyOf?: string; name?: string; from?: string }[] };
 /** `v`: the version of the design he saw, or of the draft while the store is not live (it is the store's design then).
     A `config` or a `look` is sent as `designFrom` makes it: an item without a key would get another one at each reading,
     and a repeat be another change. */
@@ -168,20 +172,20 @@ export type DesignOp =
   /** Save: the design, what he changed in the store's identity (as the setup saves it) and in his pages, and the theme it
       was put on with, in one. His first one is the setup's last step, and leaves the store closed until he opens it.
       `setupWhatsapp`: the setup's as he saw it, which the footer's takes the place of. */
-  | { op: "publish"; kind: "design"; id: "main"; v: string; config: StorefrontConfig; setupWhatsapp?: string; identity?: IdentityChange; pages?: PageChanges; theme?: string }
+  | { op: "publish"; kind: "design"; id: "main"; v: string; config: StorefrontConfig; setupWhatsapp?: string; identity?: IdentityChange; pages?: PageChanges; theme?: string; kept?: Kept }
   | { op: "language"; kind: "design"; id: "main"; was: StoreLanguage; set: StoreLanguage }
   /** the setup's WhatsApp, sent after the change of it: a live store shows the one in its footer. A draft takes it as the
       designer opens it (designer/setupFill.ts). */
   | { op: "whatsapp"; kind: "design"; id: "main" }
   /** the design of a store not live yet. `pages`, `theme`: saved for real, and in use. `trying`: a theme is only tried, so
       the one in use keeps its look. */
-  | { op: "keep"; kind: "draft"; id: "kept"; v: string; body: SentBody; pages?: PageChanges; theme?: string; trying?: true }
+  | { op: "keep"; kind: "draft"; id: "kept"; v: string; body: SentBody; pages?: PageChanges; theme?: string; trying?: true; kept?: Kept }
   /** what he left unsaved. `v`: of the draft. `on`: of the design he works on, "" while there is none: work on one that was
       changed since is not kept, or its Save would pass as made from the newest. */
   | { op: "work"; kind: "draft"; id: "work"; v: string; on: string; body: SentBody }
   | { op: "drop"; kind: "draft"; id: "work" }
-  | { op: "use"; kind: "themes"; id: string; v: string; config: StorefrontConfig }
-  | { op: "customize"; kind: "themes"; id: string; v: string; copy: { id: string; name: string; look: ThemeLook }; config: StorefrontConfig }
+  | { op: "use"; kind: "themes"; id: string; v: string; kept?: Kept; config: StorefrontConfig }
+  | { op: "customize"; kind: "themes"; id: string; v: string; kept?: Kept; copy: { id: string; name: string; look: ThemeLook }; config: StorefrontConfig }
   | { op: "add"; kind: "themes"; id: string; name: string; look: ThemeLook; from?: string; copyOf?: string }
   | { op: "rename"; kind: "themes"; id: string; was: string; set: string }
   /** `config`: the store's design after it, when the theme is in use */
@@ -346,6 +350,28 @@ const LOOK_PARTS = [...LOOK_NEEDS, "cart", "productPage", "categoryPage", "heade
 const isLook = (v: unknown) => isObj(v) && LOOK_NEEDS.every((p) => v[p] !== undefined) && LOOK_NEEDS.every((p) => (cleanLook(v) as Row)[p] !== undefined);
 const isName = (v: unknown) => text(v) && !!v.trim() && v.trim().length <= NAME_MAX;
 const isCopy = (v: unknown) => isObj(v) && hasExactly(v, ["id", "name", "look"]) && text(v.id) && OWN_ID.test(v.id) && isName(v.name) && isLook(v.look);
+const isKept = (v: unknown) =>
+  isObj(v) && hasExactly(v, ["v", "custom"]) && text(v.v) && Array.isArray(v.custom) && v.custom.length > 0 && v.custom.length <= KEPT_MOST &&
+  v.custom.every((c) => isObj(c) && hasExactly(c, ["id", "look"], c.from === undefined ? ["copyOf"] : ["copyOf", "name", "from"]) && text(c.id) && OWN_ID.test(c.id) && isLook(c.look) && maybe(c, "copyOf", isName) && (c.from === undefined || (isName(c.name) && isThemeId(c.from) && !c.from.startsWith("mine-")))) &&
+  v.custom.filter((c) => (c as Row).from !== undefined).length <= 1;
+/* more designs than he can have changed at once */
+const KEPT_MOST = 200;
+/* his themes with the design he leaves kept. One that is not there any more, or is there already, was changed elsewhere. */
+function keepIn(t: ThemesValue, kept: Kept | undefined, f: DesignAsk): ThemesValue | Not {
+  let custom = t.custom;
+  for (const k of kept?.custom ?? []) {
+    const there = custom.find((c) => c.id === k.id);
+    const place = k.copyOf === undefined ? {} : { copyOf: k.copyOf.trim() };
+    if (k.name === undefined || k.from === undefined) {
+      if (!there) return changed("themes");
+      custom = custom.map((c) => (c === there ? { ...c, look: cleanLook(k.look), ...place } : c));
+    } else if (there || !f.known(k.from)) return changed("themes");
+    else custom = [...custom, newTheme(k.id, { name: k.name, look: k.look }, f.now, { from: k.from, ...place })];
+  }
+  return custom === t.custom ? t : { ...t, custom };
+}
+/* the versions an op that keeps the design he leaves goes by: his themes' too */
+const keptSeen = (op: Row) => (isObj(op.kept) ? { themes: op.kept.v as string } : {});
 const newTheme = (id: string, v: { name: string; look: unknown }, now: number, more: Pick<CustomTheme, "from" | "copyOf">): CustomTheme => ({ id, name: v.name.trim(), at: now, look: cleanLook(v.look), ...more });
 
 /* ---------------- the pages ---------------- */
@@ -471,13 +497,15 @@ const PAGED = () => ["pages"] as const;
 const RULES: Readonly<Record<DesignOp["kind"], Readonly<Record<string, Rule>>>> = {
   design: {
     publish: rule<Of<"design", "publish">>({
-      read: (v) => hasExactly(v, ["op", "kind", "id", "v", "config"], ["identity", "pages", "theme", "setupWhatsapp"]) && v.id === "main" && text(v.v) && isObj(v.config) && maybe(v, "setupWhatsapp", text) && maybe(v, "identity", isIdentityChange) && maybe(v, "pages", isPageChanges) && maybe(v, "theme", isThemeId),
+      read: (v) => hasExactly(v, ["op", "kind", "id", "v", "config"], ["identity", "pages", "theme", "setupWhatsapp", "kept"]) && v.id === "main" && text(v.v) && isObj(v.config) && maybe(v, "setupWhatsapp", text) && maybe(v, "identity", isIdentityChange) && maybe(v, "pages", isPageChanges) && maybe(v, "theme", isThemeId) && maybe(v, "kept", isKept),
       needs: (op) => ["design", "draft", "themes", "setup", "pause", ...(op.pages ? (["pages"] as const) : [])],
-      seen: designSeen,
+      seen: (op, live) => ({ ...designSeen(op, live), ...keptSeen(op) }),
       run(now, op, f) {
         const config = f.fit(designFrom(op.config));
+        const mine = keepIn(now.themes, op.kept, f);
+        if ("no" in mine) return mine;
         /* a theme he has no more changes nothing: the one in use stays */
-        const themes = inUse(now.themes, op.theme, f);
+        const themes = inUse(mine, op.theme, f);
         const no = notBought(themes, themes.active, f);
         if (no) return no;
         const pages = withHisPages(now, op.pages, f);
@@ -522,12 +550,14 @@ const RULES: Readonly<Record<DesignOp["kind"], Readonly<Record<string, Rule>>>> 
   },
   draft: {
     keep: rule<Of<"draft", "keep">>({
-      read: (v) => hasExactly(v, ["op", "kind", "id", "v", "body"], ["pages", "theme", "trying"]) && v.id === "kept" && text(v.v) && isBody(v.body) && maybe(v, "pages", isPageChanges) && maybe(v, "theme", isThemeId) && maybe(v, "trying", (x) => x === true),
+      read: (v) => hasExactly(v, ["op", "kind", "id", "v", "body"], ["pages", "theme", "trying", "kept"]) && v.id === "kept" && text(v.v) && isBody(v.body) && maybe(v, "pages", isPageChanges) && maybe(v, "theme", isThemeId) && maybe(v, "trying", (x) => x === true) && maybe(v, "kept", isKept),
       needs: (op) => ["design", "draft", "themes", "setup", ...(op.pages ? (["pages"] as const) : [])],
-      seen: (op) => ({ draft: op.v as string }),
+      seen: (op) => ({ draft: op.v as string, ...keptSeen(op) }),
       run(now, op, f) {
         if (isLive(now, f)) return { no: "live" };
-        const themes = inUse(now.themes, op.theme, f);
+        const mine = keepIn(now.themes, op.kept, f);
+        if ("no" in mine) return mine;
+        const themes = inUse(mine, op.theme, f);
         const no = op.theme ? notBought(themes, themes.active, f) : null;
         if (no) return no;
         const pages = withHisPages(now, op.pages, f);
@@ -560,25 +590,30 @@ const RULES: Readonly<Record<DesignOp["kind"], Readonly<Record<string, Rule>>>> 
   },
   themes: {
     use: rule<Of<"themes", "use">>({
-      read: (v) => hasExactly(v, ["op", "kind", "id", "v", "config"]) && isOwnTheme(v) && text(v.v) && isObj(v.config),
+      read: (v) => hasExactly(v, ["op", "kind", "id", "v", "config"], ["kept"]) && isOwnTheme(v) && text(v.v) && isObj(v.config) && maybe(v, "kept", isKept),
       needs: THEMED,
-      seen: designSeen,
+      seen: (op, live) => ({ ...designSeen(op, live), ...keptSeen(op) }),
       run(now, op, f) {
-        if (!has(now.themes, op.id, f)) return changed("themes");
-        return notBought(now.themes, op.id, f) ?? { themes: { ...now.themes, active: op.id }, ...putOn(now, designFrom(op.config), f) };
+        const mine = keepIn(now.themes, op.kept, f);
+        if ("no" in mine) return mine;
+        /* (what he changed in a theme, put on again: the copy just kept) */
+        if (!has(mine, op.id, f)) return changed("themes");
+        return notBought(mine, op.id, f) ?? { themes: { ...mine, active: op.id }, ...putOn(now, designFrom(op.config), f) };
       },
     }),
     customize: rule<Of<"themes", "customize">>({
-      read: (v) => hasExactly(v, ["op", "kind", "id", "v", "copy", "config"]) && isOwnTheme(v) && !(v.id as string).startsWith("mine-") && text(v.v) && isCopy(v.copy) && isObj(v.config),
+      read: (v) => hasExactly(v, ["op", "kind", "id", "v", "copy", "config"], ["kept"]) && maybe(v, "kept", isKept) && isOwnTheme(v) && !(v.id as string).startsWith("mine-") && text(v.v) && isCopy(v.copy) && isObj(v.config),
       needs: THEMED,
-      seen: designSeen,
+      seen: (op, live) => ({ ...designSeen(op, live), ...keptSeen(op) }),
       run(now, op, f) {
         if (!f.known(op.id)) return changed("themes");
         const no = notBought(now.themes, op.id, f);
         if (no) return no;
-        const mine = copyFrom(now.themes, op.id);
-        if (!mine && now.themes.custom.some((c) => c.id === op.copy.id)) return changed("themes");
-        const custom = mine ? now.themes.custom : [...now.themes.custom, newTheme(op.copy.id, op.copy, f.now, { from: op.id })];
+        const his = keepIn(now.themes, op.kept, f);
+        if ("no" in his) return his;
+        const mine = copyFrom(his, op.id);
+        if (!mine && his.custom.some((c) => c.id === op.copy.id)) return changed("themes");
+        const custom = mine ? his.custom : [...his.custom, newTheme(op.copy.id, op.copy, f.now, { from: op.id })];
         return { themes: { ...now.themes, custom, active: mine?.id ?? op.copy.id }, ...putOn(now, designFrom(op.config), f) };
       },
     }),

@@ -11,7 +11,7 @@ import { copy, icons, isGradient, onColor, priceLang } from "./parts";
 import { matchCategory, type StoreData, type StoreProduct } from "./useStoreData";
 import { categoryOfLink, productOfLink } from "./categoryLinks";
 import type { CategoryItem } from "./categories";
-import { hex, legibleOn, readsOn, stopsOf } from "./footerColors";
+import { contrast, hex, legibleOn, mix, readsOn, stopsOf } from "./footerColors";
 import { useSpots } from "./spotSignal";
 import { isBlank } from "../safe";
 import { sectionTitleSizeOf } from "./config";
@@ -128,7 +128,7 @@ export const pageOf = (l: string) => {
 /** A link the merchant wrote that leads to a part of the page, with words that name one of the store's categories (in
     either language: "Women" to the products), leads to that category's own page instead (the menu's rule,
     StorefrontTheme linkCategory). Null for any other link, in the designer, and where no category page opens. */
-function linkCategory(labels: (string | undefined)[] | undefined, link: string | undefined, ctx: Ctx): string | null {
+export function linkCategory(labels: (string | undefined)[] | undefined, link: string | undefined, ctx: Ctx): string | null {
   const l = (link ?? "").trim();
   /* a link to a category he picked ("cat:Women", categoryLinks.ts): that category, while the store still has it */
   const named = categoryOfLink(l);
@@ -199,11 +199,11 @@ export const designOpen = (link: string | undefined, ctx: Ctx) => {
 };
 
 /* A button of the hero: it leads where the merchant chose. In the designer it only selects. */
-export function HeroBtn({ link, ctx, children, ...rest }: { link?: string; ctx: Ctx; children: React.ReactNode; style?: React.CSSProperties; className?: string }) {
+export function HeroBtn({ link, ctx, children, ...rest }: { link?: string; ctx: Ctx; children: React.ReactNode } & React.HTMLAttributes<HTMLElement>) {
   if (link && link.trim() && !ctx.design) return <a {...linkProps(link, ctx)} {...rest}>{children}</a>;
   const to = pageOf(link ?? "");
   return (
-    <button type="button" {...rest} onClick={ctx.design && to !== null ? (e) => { if (e.ctrlKey || e.metaKey) ctx.design?.openPage?.(to); } : undefined}>
+    <button type="button" {...rest} onClick={ctx.design ? (e) => { if (to !== null && (e.ctrlKey || e.metaKey)) ctx.design?.openPage?.(to); rest.onClick?.(e); } : undefined}>
       {children}
     </button>
   );
@@ -248,62 +248,81 @@ const emptyHint: Record<string, { en: string; ar: string }> = {
     letters and makes it left-to-right, Arabic too. Such a line (a name cut with "…") holds the words themselves. */
 export const Say = ({ children }: { children: React.ReactNode }) => (blank(children) ? <>{children}</> : <bdi>{children}</bdi>);
 
+/* A name cut to one or two lines takes its own direction (dir="auto" on its element) and is written there bare, never
+   through Say: the browser skips a <bdi> when it looks for the direction, so an Arabic name was read left-to-right and
+   the cut took its first letters. */
+
 /** A text he writes in both languages, as every block shows it: the visitor's language only. An empty one (only spaces
     count as empty) shows nothing, never the other language's words: a title he cleared is gone, and an Arabic store never
     shows the English sample words (owner, 17 Dec 2026). Drawn through Say, whose <bdi> keeps Arabic right-to-left inside an
     English page and the other way. */
+/** The words on a fill: white or dark as onColor picks; a theme with the ownInk touch uses its own text color for the dark */
+export const inkOnFill = (theme: StorefrontConfig["theme"], fill: string): string => {
+  if (theme.fx?.includes("whiteInk") && readsOn("#ffffff", fill)) return "#ffffff";
+  const on = onColor(fill);
+  return on !== "#ffffff" && theme.fx?.includes("ownInk") ? hex(theme.text) || on : on;
+};
+
 /** The store's own button color (theme.buttonColor, «لون الأزرار» / "Button color") for the big picture's and the banners'
     buttons that are white otherwise: its fill and words that read on it; null while he has none */
 export const ownButton = (ctx: Ctx): { background: string; color: string } | null => {
   const h = hex(ctx.config.theme.buttonColor);
-  return h ? { background: h, color: onColor(h) } : null;
+  return h ? { background: h, color: inkOnFill(ctx.config.theme, h) } : null;
 };
 export const inLang = (b: Partial<Record<Lang, string>> | undefined, lang: Lang): string => (b?.[lang]?.trim() ? b[lang] ?? "" : "");
 
 /** In the designer, a part of the store that can be clicked to edit it. Elsewhere it is just its children.
+    The part itself takes the click, the outline and the name the side panel finds it by (data-pick), with no box around it:
+    the designer's page then has the same elements as the live store, so a theme's rules (a title "right inside" its block,
+    a text "right after" a picture) draw it the same in both.
     In the designer an emptied text keeps its place with a faint hint in its own font and size; the store itself shows nothing. */
 export function Pick({ ctx, id, field, children, block = false }: { ctx: Ctx; id: string; field?: string; children: React.ReactNode; block?: boolean }) {
   if (!ctx.design) return <>{children}</>;
   const d = ctx.design;
+  /* a tag, or one of the two parts of our own that pass these on to their tag */
+  let part = isValidElement(children) && (typeof children.type === "string" || children.type === HeroBtn || children.type === FitTitle) ? (children as React.ReactElement<React.HTMLAttributes<HTMLElement>>) : null;
   if (blank(children)) {
     const hint = <span data-sf-empty className="opacity-40">{(emptyHint[field ?? ""] ?? { en: "Add text", ar: "أضف نصًا" })[ctx.lang]}</span>;
     /* the hint goes inside the emptied element (a title, a button) so it takes that element's look; a bare text gets the hint alone */
-    children = isValidElement(children) && children.type !== Fragment ? cloneElement(children as React.ReactElement<{ children?: React.ReactNode }>, undefined, hint) : hint;
+    if (part) part = cloneElement(part, undefined, hint);
+    else children = hint;
   }
-  return (
-    <span
-      role="button"
-      tabIndex={0}
-      /* the side panel's part for this text finds it here, to outline it while it is open (see spotSignal) */
-      data-pick={field}
-      onClick={(e) => {
+  const own = part?.props;
+  const pick = {
+    role: "button",
+    tabIndex: 0,
+    /* the side panel's part for this text finds it here, to outline it while it is open (see spotSignal) */
+    "data-pick": field,
+    onClick: (e: React.MouseEvent<HTMLElement>) => {
+      /* what the part does by itself first (Ctrl+click on a button opens its page) */
+      own?.onClick?.(e);
+      e.preventDefault();
+      e.stopPropagation();
+      d.select(id, field);
+    },
+    onKeyDown: (e: React.KeyboardEvent<HTMLElement>) => {
+      if (e.key === "Enter" || e.key === " ") {
         e.preventDefault();
         e.stopPropagation();
         d.select(id, field);
-      }}
-      onKeyDown={(e) => {
-        if (e.key === "Enter" || e.key === " ") {
-          e.preventDefault();
-          e.stopPropagation();
-          d.select(id, field);
-        }
-      }}
-      className={`cursor-pointer rounded-md outline-2 outline-offset-4 outline-transparent transition hover:outline-dashed hover:outline-primary focus-visible:outline-dashed focus-visible:outline-primary ${block ? "block" : "inline-block"}`}
-    >
-      {children}
-    </span>
-  );
+      }
+    },
+  };
+  const look = "cursor-pointer outline-2 outline-offset-4 outline-transparent transition hover:outline-dashed hover:outline-primary focus-visible:outline-dashed focus-visible:outline-primary";
+  if (part) return cloneElement(part, { ...pick, className: `${own?.className ?? ""} ${look}` });
+  return <span {...pick} className={`${look} rounded-md ${block ? "block" : "inline-block"}`}>{children}</span>;
 }
 
 /* the title look of the section being drawn, for its title, and what that title sits on (none: the page) */
 export const SectionTitleLook = createContext<TitleLook | undefined>(undefined);
 export const TitleOn = createContext<string | undefined>(undefined);
 /** His own size, color and font for the section's title, over the theme's (`size`: the title's usual size). A color that
-    vanishes on what the title sits on gives way to the theme's. */
+    vanishes on what the title sits on gives way to the theme's. `--sf-hs`: the same size for the themes' own rules
+    (globals.css), so a theme that draws its titles bigger or smaller still follows his. */
 export function useTitleLook(ctx: Ctx): (size: number) => React.CSSProperties {
   const look = useContext(SectionTitleLook);
   const on = useContext(TitleOn) ?? ctx.config.theme.background;
-  return (size) => ({ fontFamily: look?.font ? heroTitleFamily(look.font) : "var(--sf-heading)", fontSize: scaled(look?.size ?? size, ctx.compact), ...(look?.color && ownKept(look.color, on) ? { color: look.color } : {}) });
+  return (size) => ({ fontFamily: look?.font ? heroTitleFamily(look.font) : "var(--sf-heading)", fontSize: scaled(look?.size ?? size, ctx.compact), ...({ "--sf-hs": `${scaled(look?.size ?? size, ctx.compact)}px` } as React.CSSProperties), ...(look?.color && ownKept(look.color, on) ? { color: look.color } : {}) });
 }
 
 export function Heading({ title, ctx, more: moreOn, right, link: own, moreHole, onMore }: { title: string; ctx: Ctx; more?: boolean; right?: React.ReactNode; /* where "view all" leads */ link?: string; /* a section with no products yet: its "view all" shows in the designer while the merchant edits that wording, to see where it goes */ moreHole?: boolean; /* "view all" with no link: it shows every product of the section in place (Featured, Deals) */ onMore?: () => void }) {
@@ -312,8 +331,9 @@ export function Heading({ title, ctx, more: moreOn, right, link: own, moreHole, 
   /* "view all" always leads somewhere on the store: where he set, else every product of the store (designer notes: it
      showed as plain words that did nothing); a store with no products part has no "view all" to give */
   const link = own?.trim() || (onMore ? undefined : moreOn ? ctx.shop || undefined : undefined);
-  const more = (moreOn && (!!ctx.design || !!link || !!onMore)) || (!!moreHole && !!ctx.design && spots.some((x) => x.key === "viewall"));
+  const more = !ctx.config.theme.fx?.includes("noViewAll") && (moreOn && (!!ctx.design || !!link || !!onMore)) || (!!moreHole && !!ctx.design && spots.some((x) => x.key === "viewall"));
   const lookStyle = useTitleLook(ctx);
+  const look = useContext(SectionTitleLook);
   const viewAll = ctx.config.texts.viewAll[ctx.lang] || c.viewAll;
   const light = ctx.config.theme.titleStyle === "light";
   const pop = ctx.config.theme.titleStyle === "pop";
@@ -346,9 +366,12 @@ export function Heading({ title, ctx, more: moreOn, right, link: own, moreHole, 
       </div>
     );
   }
-  const center = ctx.config.theme.titleAlign === "center";
+  const center = (look?.align ?? ctx.config.theme.titleAlign) === "center";
+  const above = inLang(look?.eyebrow, ctx.lang).trim(), under = inLang(look?.sub, ctx.lang).trim();
   return (
-    <div className={center ? "mb-5 flex flex-col items-center gap-2 text-center" : "mb-5 flex items-end justify-between gap-4"}>
+    <>
+    {above && <p className={`mb-1.5 text-sm text-[var(--sf-primarytext,var(--sf-primary))] ${center ? "text-center" : ""}`}><Say>{above}</Say></p>}
+    <div data-sf-head="" className={center ? "mb-5 flex flex-col items-center gap-2 text-center" : "mb-5 flex items-end justify-between gap-4"}>
       <h2
         className={`tracking-tight text-[var(--sf-title)] [overflow-wrap:anywhere] ${slantAll} ${light ? "font-light leading-tight" : pop ? "font-extrabold leading-tight" : "font-extrabold"}`}
         style={lookStyle(sectionTitleSizeOf(ctx.config.theme))}
@@ -371,7 +394,17 @@ export function Heading({ title, ctx, more: moreOn, right, link: own, moreHole, 
         })()}
       {right}
     </div>
+    {under && <p className={`-mt-3 mb-6 text-base text-sf-text/75 ${center ? "text-center" : ""}`}><Say>{under}</Say></p>}
+    </>
   );
+}
+
+/** The small line above the title and the line under it (titleLook, as Heading draws them), for a block that draws its own
+    title in the middle: questions, contact and video */
+export function TitleLine({ at, ctx }: { at: "eyebrow" | "sub"; ctx: Ctx }) {
+  const words = inLang(useContext(SectionTitleLook)?.[at], ctx.lang).trim();
+  if (!words) return null;
+  return <p data-sf-titleline={at} className={`text-center ${at === "eyebrow" ? "mb-1.5 text-sm text-[var(--sf-primarytext,var(--sf-primary))]" : "mb-6 mt-2 text-base text-sf-text/75"}`}><Say>{words}</Say></p>;
 }
 
 /* His own color for words on a background of a block (decision #23): on a gradient it is kept as he chose it, whatever its
@@ -404,6 +437,45 @@ export const surfaceInk = (ctx: Pick<Ctx, "config" | "data">, bg: string | undef
   };
 };
 
+/** The same for a background the merchant gives a block (or its band, or its boxes), where a theme's own CSS writes in the
+    store's raw colors too: its words' colors (--sf-word, --sf-accword) and its page color (--sf-bg) are worked out for that
+    background with everything else, at 4.5:1. `own`: the merchant picked it (useOwn); a design with no theme's CSS, and a
+    background the theme came with, keep surfaceInk. */
+export const groundInk = (ctx: Pick<Ctx, "config" | "data">, bg: string, own: boolean): React.CSSProperties => {
+  const t = ctx.config.theme, stops = stopsOf(bg);
+  if (!own || !stops.length) return surfaceInk(ctx, bg);
+  const text = legibleOn(t.text || "#1c1a17", bg, undefined, 4.5);
+  const primary = legibleOn(t.primary || ctx.data.color || "#ae72ff", bg, text, 4.5);
+  const accent = legibleOn(t.accent || t.primary || ctx.data.color || "#ae72ff", bg, text, 4.5);
+  return {
+    color: text,
+    ["--sf-text" as string]: text,
+    ["--sf-title" as string]: legibleOn(t.titleColor || t.text || "#1c1a17", bg, text, 4.5),
+    ["--sf-accenttext" as string]: accent,
+    ["--sf-primarytext" as string]: primary,
+    ["--sf-saletext" as string]: legibleOn(t.saleColor || t.primary || ctx.data.color || "#ae72ff", bg, text, 4.5),
+    ["--sf-word" as string]: primary,
+    ["--sf-accword" as string]: accent,
+    ["--sf-bg" as string]: stops[0],
+  };
+};
+
+/** What the merchant chose himself in this block, by its names in ownChoices.ts (none in a design with no theme's CSS) */
+export const BlockOwn = createContext<string | undefined>(undefined);
+
+export const useOwn = (...names: string[]): boolean => {
+  const own = useContext(BlockOwn)?.split(" ");
+  return !!own && names.some((n) => own.includes(n));
+};
+
+/** data-sf-ground: the theme's own shades are worked out again on a background the merchant picked (globals.css). "tight":
+    even the best words only just read on it (a middle color), so none of them can be paler than the others. */
+export const groundMark = (ctx: Pick<Ctx, "config">, bg: string, own: boolean): "" | "tight" | undefined => {
+  if (!own) return undefined;
+  const ink = legibleOn(ctx.config.theme.text || "#1c1a17", bg, undefined, 4.5);
+  return stopsOf(bg).every((s) => contrast(mix(ink, s, 0.65), s) >= 4.5) ? "" : "tight";
+};
+
 /* His price color (product grid options), with the page text's rule: kept wherever it reads 3:1 on what it sits on
    (`on`), otherwise the text color that reads there, so a white price on a white card never vanishes. The designer's
    preview draws the same, so he sees what customers see. */
@@ -417,7 +489,7 @@ export const useBeforePaint = typeof window === "undefined" ? useEffect : useLay
     would not fit on one line (a word is never cut in two) or the title would take more than `lines` lines. It never goes below
     a third of that size: a word still too wide then breaks, and a very long title takes more lines. Measured again when the
     box changes width, the words change or the fonts arrive. */
-export function FitTitle({ size, lines, className = "", style, children }: { size: number; lines: number; className?: string; style?: React.CSSProperties; children: React.ReactNode }) {
+export function FitTitle({ size, lines, style, children, ...rest }: { size: number; lines: number; children: React.ReactNode } & React.HTMLAttributes<HTMLElement>) {
   const ref = useRef<HTMLHeadingElement>(null);
   const [fit, setFit] = useState({ size, wrap: false });
   useBeforePaint(() => {
@@ -465,7 +537,7 @@ export function FitTitle({ size, lines, className = "", style, children }: { siz
     return () => { live = false; ro.disconnect(); mo.disconnect(); };
   }, [size, lines, style?.fontFamily, style?.lineHeight]);
   return (
-    <h1 ref={ref} className={className} style={{ ...style, fontSize: fit.size, overflowWrap: fit.wrap ? "anywhere" : "normal" }}>
+    <h1 ref={ref} {...rest} style={{ ...style, fontSize: fit.size, overflowWrap: fit.wrap ? "anywhere" : "normal" }}>
       <Say>{children}</Say>
     </h1>
   );
@@ -493,6 +565,9 @@ export const InFooter = createContext(false);
 
 /* whether the section being drawn is the first one shown on the page (renderSection) */
 export const FirstSection = createContext(false);
+
+/* the banners' own choices, each by its place in the block (ownChoices.ts) */
+export const ItemsOwn = createContext<(string | undefined)[] | undefined>(undefined);
 const FIRST_IMG = { fetchPriority: "high" } as const;
 export const LATER_IMG = { loading: "lazy", decoding: "async" } as const;
 /** How a section's pictures load: the first section's at once and first, a later section's only near the screen */

@@ -16,47 +16,24 @@ import { Skeleton } from "./Skeleton";
 import { themeWords } from "./themesContent";
 import { Glyph, TwoTone } from "./themeIcons";
 import { btnBad, btnGhost, btnInk, EASE, fadeUp, line, pillBrand, pillGood, pillSoft, roundBtn, ThemesHead } from "./themeLook";
-import { applyTheme, copyName, designGoesToDraft, copyTheme, customizedCopy, customizeTheme, newThemeId, renameTheme, DEFAULT_THEME_ID, defaultTheme, deleteSavedTheme, findTheme, freeThemes, isFreeTheme, NAME_MAX, refreshThemeAccess, resetCopy, saveDesignAsTheme, savedThemeInfo, unboughtBase, type ThemeInfo } from "./themes";
+import { copyName, copyTheme, customizedCopy, loadThemeState, newThemeId, renameTheme, DEFAULT_THEME_ID, defaultTheme, deleteSavedTheme, findTheme, freeThemes, isFreeTheme, NAME_MAX, refreshThemeAccess, resetCopy, saveDesignAsTheme, savedThemeInfo, type ThemeInfo } from "./themes";
 import { useLeaveGuard } from "./leaveGuard";
-import { tellNote } from "./session";
 import { StatefulButton } from "./StatefulButton";
 import { useSending } from "./useSending";
-import { designMine, putBackOp } from "./store/design";
-import { kindNow, send, undone, useKind, versionNow, type Outcome } from "./store/memory";
+import { useKind, type Outcome } from "./store/memory";
 import { KindFailed, notKept } from "./store/words";
 import { isBlank } from "./safe";
 import { input } from "./designer/controls";
-import { dropUndos, offerUndo } from "./undo";
+import { customizeOn, heldByServer, heldTheme, inUse, isActive, putThemeOn, THEME_UNDOS, undoableTheme, versionOf, type NotDone } from "./themeUse";
+import { dropUndos } from "./undo";
 import { toast } from "./dash/Toast";
 import type { Lang } from "./content";
 import { usePageTitle } from "./pageTitle";
 import { DESIGNER_PATH } from "./designerPath";
 import { openDesigner as openDesignerTab } from "./openDesigner";
 
-/* what a change in My themes can change: his themes and the store design, or the designer's draft while the store is not live
-   yet (themes.ts designGoesToDraft) */
-const CHANGES = ["themes", "design", "draft"] as const;
 /* the cards show his themes, and each preview his own store (its design and its pages) */
 const SHOWS = ["themes", "design", "draft", "pages", "setup"] as const;
-/* the undo note at the bottom (UndoToast.tsx) */
-const undoWords: Record<Lang, Record<"used" | "deleted" | "reset" | "copied" | "saved" | "renamed", (n: string) => string>> = {
-  en: {
-    used: (n) => `Theme in use: ${n}`,
-    deleted: (n) => `Theme deleted: ${n}`,
-    reset: (n) => `Theme reset to its original design: ${n}`,
-    copied: (n) => `Copy added: ${n}`,
-    saved: (n) => `Design saved as a theme: ${n}`,
-    renamed: (n) => `Theme renamed: ${n}`,
-  },
-  ar: {
-    used: (n) => `صار الثيم المستخدم: ${n}`,
-    deleted: (n) => `حُذف الثيم: ${n}`,
-    reset: (n) => `عاد الثيم إلى تصميمه الأصلي: ${n}`,
-    copied: (n) => `أُضيفت نسخة: ${n}`,
-    saved: (n) => `حُفظ التصميم كثيم: ${n}`,
-    renamed: (n) => `تغيّر اسم الثيم: ${n}`,
-  },
-};
 
 type Note = "" | "applied" | "appliedDraft" | "failed" | "saved" | "full" | "limit" | "reset" | "copied" | "switched";
 type Kind = "default" | "bought" | "copy" | "saved" | "dup";
@@ -98,6 +75,8 @@ export function MyThemes() {
   const [renaming, setRenaming] = useState<string | null>(null);
   /* the copy just made: marked for a moment so he sees where it went */
   const [fresh, setFresh] = useState("");
+  /* the card whose theme he just used: the message shows there, where he pressed */
+  const [usedOn, setUsedOn] = useState("");
 
   usePageTitle(`${brandName(lang)} | ${w.title}`);
   /* which paid themes the store really bought (the server's purchases): a copy of one he has not bought can't go on the store */
@@ -109,52 +88,35 @@ export function MyThemes() {
   /* the name he gave a theme, if he renamed it */
   const named = (t: ThemeInfo): ThemeInfo => (state?.names[t.id] ? { ...t, name: { en: state.names[t.id], ar: state.names[t.id] } } : t);
   const all: { at: number; paid?: number; theme: ThemeInfo; kind: Kind }[] = !state ? [] : [...freeThemes().map((t) => ({ at: 0, theme: named(t), kind: "default" as const })), ...bought.map((x) => ({ ...x, theme: named(x.theme), kind: "bought" as const })), ...saved.map((x) => ({ ...x, kind: typeof x.theme.copyOf === "string" ? ("dup" as const) : x.theme.from ? ("copy" as const) : ("saved" as const) }))];
-  /* Bastah's default design is the one in use until he picks another theme (or when the one he picked is gone): the one
-     rule for the card's mark and for what its buttons do */
-  const inUse = state && all.some((x) => x.theme.id === state.active) ? state.active : DEFAULT_THEME_ID;
   /* only this page can show its themes again after an undo: its undos go when it closes */
-  useEffect(() => () => dropUndos("themes"), []);
+  useEffect(() => () => dropUndos(THEME_UNDOS), []);
   /* a change on its way: the buttons wait for it */
   const [going, setGoing] = useState(false);
-  /** Runs a change of My themes with an Undo that puts his themes and the store design back as they were, unless one of
-      them changed since (the designer, another tab). `name`: the theme's name in each language, for the note. */
-  const undoable = async (run: () => Promise<Outcome>, kind: keyof (typeof undoWords)["en"], name: (l: Lang) => string): Promise<Outcome> => {
-    const [saw, before] = [{ design: kindNow("design"), draft: kindNow("draft"), themes: kindNow("themes") }, CHANGES.map(versionNow)];
+  const wait = async <T,>(on: Promise<T>): Promise<T> => {
     setGoing(true);
-    const r = await run();
-    setGoing(false);
-    const { design, draft, themes: his } = saw;
-    const left = Object.fromEntries(CHANGES.flatMap((k, i) => (versionNow(k) === before[i] ? [] : [[k, versionNow(k)]]))) as { themes?: string; design?: string; draft?: string };
-    if (r.result === "ok" && design && draft && his && left.themes) {
-      const op = putBackOp({ design, draft, themes: his }, { ...left, themes: left.themes });
-      offerUndo({
-        scope: "themes",
-        label: (l) => undoWords[l][kind](name(l)),
-        undo: async () => {
-          setAsking(null);
-          setRenaming(null);
-          setNote("");
-          return undone(await send([op], { mine: designMine(op) }));
-        },
-      });
+    try {
+      return await on;
+    } finally {
+      setGoing(false);
     }
-    return r;
   };
-  /* a paid theme he has not bought (or his copy of one) can't go on the store: nothing changes, and the page says so
-     with a way to buy it (SaveNotice.tsx) */
-  const sayNotBought = (id: string) => {
+  /* a change of My themes with an Undo (themeUse.ts); pressed, what the page says of the change goes */
+  const undone = () => {
+    setAsking(null);
+    setRenaming(null);
+    setNote("");
+  };
+  const undoable = (run: () => Promise<Outcome>, kind: Parameters<typeof undoableTheme>[1], name: (l: Lang) => string) => wait(undoableTheme(run, kind, name, undone));
+  /* a paid theme he has not bought (or his copy of one) can't go on the store: the page says so (themeUse.ts) */
+  const held = (t: ThemeInfo): boolean => {
+    if (!heldTheme(t)) return false;
     setAsking(null);
     setNote("");
-    tellNote("theme-not-bought", { theme: id });
-  };
-  const held = (t: ThemeInfo): boolean => {
-    const id = unboughtBase(t.id);
-    if (id) sayNotBought(id);
-    return !!id;
+    return true;
   };
   /* a change that was not kept, said in the page's own note where it has one for it */
-  const notDone = (r: Exclude<Outcome, { result: "ok" }>) => {
-    if (r.result === "refused" && r.code === "theme-not-bought") return sayNotBought(String(r.said?.theme ?? ""));
+  const notDone = (r: NotDone) => {
+    if (heldByServer(r)) return done("");
     if (r.result === "refused") return done(r.code === "limit" ? "limit" : r.code === "too-big" ? "full" : "failed");
     done("");
     toast({ key: "my-themes", title: notKept[lang][r.result], tone: "bad" });
@@ -179,11 +141,9 @@ export function MyThemes() {
   };
 
   const use = async (t: ThemeInfo) => {
-    if (held(t)) return;
-    /* a store not live yet: the theme went to the designer's draft, and the note says so (testing BUILD-008) */
-    const toDraft = designGoesToDraft();
-    const r = await undoable(() => applyTheme(t, lang), "used", (l) => t.name[l]);
-    if (r.result === "ok") done(toDraft ? "appliedDraft" : "applied");
+    const r = await wait(putThemeOn(t, lang, undone));
+    setUsedOn(t.id);
+    if (typeof r === "string") done(r === "held" ? "" : r);
     else notDone(r);
   };
 
@@ -199,28 +159,33 @@ export function MyThemes() {
     window.setTimeout(() => document.getElementById(`theme-${id}`)?.scrollIntoView({ behavior: "smooth", block: "center" }), 80);
     window.setTimeout(() => setFresh((f) => (f === id ? "" : f)), 4000);
   };
+  /* opened from the theme store on one theme (/themes/mine#theme-wahj): its card glows */
+  const ready = !!state;
+  useEffect(() => {
+    const id = /^#theme-(.+)$/.exec(window.location.hash)?.[1];
+    if (ready && id) glow(id);
+  }, [ready]);
 
-  /* "Customize": the theme in use opens in the designer as it is; another one is put on his store first, so it asks as
-     "Use this theme" does. A bought theme is customized as its own copy in My themes (made once). */
-  const customize = (t: ThemeInfo, kind: Kind) => {
+  /* "Customize": the theme in use opens in the designer just as it is. Another one goes on the store first, so he is asked,
+     as "Use this theme" does (themeUse.ts customizeOn). */
+  const customize = (t: ThemeInfo) => {
     if (held(t)) return;
     setNote("");
-    const copy = kind === "bought" ? customizedCopy(t.id) : undefined;
-    if (inUse !== (copy?.id ?? t.id)) return leaveRename(() => setAsking({ id: t.id, kind: "customize" }));
+    if (!inUse(t, loadThemeState())) return leaveRename(() => setAsking({ id: t.id, kind: "customize" }));
     setAsking(null);
-    if (kind === "bought" && !copy) return void putOnAndOpen(t, kind);
     openDesigner();
   };
   /* a copy made just now glows so he sees where it went */
-  const putOnAndOpen = async (t: ThemeInfo, kind: Kind) => {
-    const had = new Set((state?.custom ?? []).map((c) => c.id));
-    const going = undoable(() => (kind === "bought" ? customizeTheme(t, lang) : applyTheme(t, lang)), "used", (l) => t.name[l]);
+  const putOnAndOpen = async (t: ThemeInfo) => {
+    if (held(t)) return;
+    const had = new Set(loadThemeState().custom.map((c) => c.id));
+    const on = wait(customizeOn(t, lang, undone));
     /* the tab opens with his press (a browser blocks one opened later) and goes to the designer once the change is kept */
-    openDesigner(going.then((r) => r.result === "ok"));
-    const r = await going;
+    openDesigner(on.then((r) => r.result === "ok"));
+    const r = await on;
     if (r.result !== "ok") return notDone(r);
     setAsking(null);
-    const copy = kind === "bought" ? customizedCopy(t.id) : undefined;
+    const copy = customizedCopy(t.id);
     if (copy && !had.has(copy.id)) {
       if (show !== "all" && show !== "bought") setShow("bought");
       glow(copy.id);
@@ -273,7 +238,8 @@ export function MyThemes() {
   const defaultName = named(defaultTheme).name[lang];
   const noteText: Record<Exclude<Note, "">, string> = { applied: w.applied, appliedDraft: w.appliedDraft, failed: w.failed, saved: w.saved, full: w.full, limit: w.limit, reset: w.resetDone, copied: w.copied, switched: w.deletedSwitched(defaultName) };
   /* which filter a kind of theme is under, and the cards the filter shows */
-  const group = (k: Kind) => (k === "default" ? "default" : k === "saved" || k === "dup" ? "mine" : "bought");
+  /* (his version of a free design is with the free designs, next to the card that names it) */
+  const group = ({ kind: k, theme: t }: (typeof all)[number]) => (k === "default" || (k === "copy" && isFreeTheme(t.from)) ? "default" : k === "saved" || k === "dup" ? "mine" : "bought");
   /* changing the filter closes any open use, reset or delete question; one that hides the card being renamed asks first */
   const showOnly = (g: typeof show) => {
     const go = () => {
@@ -281,11 +247,32 @@ export function MyThemes() {
       setAsking(null);
     };
     const it = all.find((x) => x.theme.id === renaming);
-    if (it && g !== "all" && group(it.kind) !== g) leaveRename(go);
+    if (it && g !== "all" && group(it) !== g) leaveRename(go);
     else go();
   };
-  const shown = all.filter((x) => show === "all" || group(x.kind) === show);
+  const shown = all.filter((x) => show === "all" || group(x) === show);
   const good = note === "applied" || note === "appliedDraft" || note === "saved" || note === "reset" || note === "copied" || note === "switched";
+
+  const applied = note === "applied" || note === "appliedDraft";
+  const noteOnCard = applied && shown.some((x) => x.theme.id === usedOn);
+  const noteBox = note && (
+    <motion.div key={note} {...(reduced ? {} : fadeUp())} role="status" className={`${noteOnCard ? "mt-4" : "mb-[18px]"} flex flex-wrap items-center justify-between gap-2.5 rounded-[14px] px-4 py-3 text-[13px] font-semibold leading-normal ${good ? "bg-dk-good-tint text-dk-good" : "bg-dk-bad-tint text-dk-bad"}`}>
+      <span>{noteText[note]}</span>
+      {/* the designer opens in a new tab, so My themes stays on screen */}
+      {applied && (
+        <a
+          href={DESIGNER_PATH}
+          onClick={(e) => {
+            e.preventDefault();
+            openDesigner();
+          }}
+          className="underline underline-offset-[3px]"
+        >
+          {w.openDesigner}
+        </a>
+      )}
+    </motion.div>
+  );
 
   return (
     <div className="dash min-h-screen bg-page">
@@ -330,28 +317,11 @@ export function MyThemes() {
           </motion.section>
         )}
 
-        {note && (
-          <motion.div key={note} {...(reduced ? {} : fadeUp())} role="status" className={`mb-[18px] flex flex-wrap items-center justify-between gap-2.5 rounded-[14px] px-4 py-3 text-[13px] font-semibold leading-normal ${good ? "bg-dk-good-tint text-dk-good" : "bg-dk-bad-tint text-dk-bad"}`}>
-            <span>{noteText[note]}</span>
-            {/* the designer opens in a new tab, so My themes stays on screen */}
-            {(note === "applied" || note === "appliedDraft") && (
-              <a
-                href={DESIGNER_PATH}
-                onClick={(e) => {
-                  e.preventDefault();
-                  openDesigner();
-                }}
-                className="underline underline-offset-[3px]"
-              >
-                {w.openDesigner}
-              </a>
-            )}
-          </motion.div>
-        )}
+        {!noteOnCard && noteBox}
 
         {/* the small filter above the cards: the free designs, the themes he bought (and his copies of them), his own designs */}
         {(() => {
-          const count = (g: "default" | "bought" | "mine") => all.filter((x) => group(x.kind) === g).length;
+          const count = (g: "default" | "bought" | "mine") => all.filter((x) => group(x) === g).length;
           return (
             <div role="tablist" aria-label={w.title} className="mb-[18px] flex flex-wrap gap-2">
               {(["all", "default", "bought", "mine"] as const).map((g) => {
@@ -372,8 +342,11 @@ export function MyThemes() {
           {!state && reads.includes("failed") && <KindFailed lang={lang} kinds={SHOWS} className="col-span-full" />}
           {!state && !reads.includes("failed") && [0, 1, 2].map((i) => <Skeleton key={i} className="h-[22rem] w-full rounded-[28px]" />)}
           {state && !shown.length && <p className="col-span-full rounded-[28px] border border-dashed border-dk-line px-5 py-[38px] text-center text-muted">{w.filters[show]} · 0</p>}
-          {shown.map(({ at, theme: t, kind }, i) => {
-            const active = inUse === t.id;
+          {shown.map(({ at, paid, theme: t, kind }, i) => {
+            const active = !!state && isActive(t, state);
+            const version = state ? versionOf(t, state) : undefined;
+            /* his version of this theme is the one in use: this card says "In use" too, and has nothing to put on */
+            const versionInUse = !active && !!state && inUse(t, state);
             const ask = asking?.id === t.id ? asking.kind : null;
             /* "Use" and "Customize" put the theme on his store: one question */
             const puts = ask === "use" || ask === "customize";
@@ -424,7 +397,7 @@ export function MyThemes() {
                           <Glyph name="type" size={15} />
                         </button>
                         <PreviewEye onOpen={() => setPreviewing(t)} name={t.name[lang]} />
-                        {active && <span className={pillGood}>{w.inUse}</span>}
+                        {(active || versionInUse) && <span className={pillGood}>{w.inUse}</span>}
                         {kind === "copy" && <span className={pillBrand}>{w.copyTag}</span>}
                         {kind === "dup" && <span className={pillBrand}>{w.dupTag}</span>}
                         {kind === "saved" && <span className={pillBrand}>{w.savedTag}</span>}
@@ -432,12 +405,15 @@ export function MyThemes() {
                       </div>
                       {sub && <p className="mt-1.5 text-[13px] leading-[1.55] text-muted">{sub}</p>}
                       <p className="mt-1 text-xs text-muted">
-                        {kind === "default" ? w.defaultNote : `${kind === "bought" ? w.boughtOn : w.savedOn}: ${dateText(at, lang, "day")}`}
+                        {kind === "default" ? w.defaultNote : `${kind !== "bought" ? w.savedOn : paid ? w.boughtOn : w.addedOn}: ${dateText(at, lang, "day")}`}
                       </p>
+                      {version && <p className="mt-1.5 text-[13px] leading-[1.55] text-fg">{w.yourVersion(version.name)}</p>}
+                      {noteOnCard && usedOn === t.id && noteBox}
 
                       {ask ? (
                         <motion.div {...(reduced ? {} : fadeUp(0, 0.4))} role="alertdialog" className={`mt-4 rounded-[18px] p-4 text-[13px] leading-[1.65] ${puts ? "bg-dk-tint" : "bg-dk-bad-tint"}`}>
-                          <p>{puts ? w.applyAsk : ask === "reset" ? w.resetAsk : active ? w.deleteActiveAsk(defaultName) : kind === "dup" ? w.deleteCopyAsk : w.deleteAsk}</p>
+                          {version && puts && <p className="mb-2.5 font-semibold">{w.versionBack(version.name)}</p>}
+                          <p>{ask === "use" ? w.applyAsk : ask === "customize" ? w.customizeAsk : ask === "reset" ? w.resetAsk : active ? w.deleteActiveAsk(defaultName) : kind === "dup" ? w.deleteCopyAsk : w.deleteAsk}</p>
                           {puts && (
                             <>
                               <b className="mt-2.5 block font-semibold">{w.applyKeepsTitle}</b>
@@ -456,24 +432,24 @@ export function MyThemes() {
                               type="button"
                               onClick={() => {
                                 if (ask === "use") void use(t);
-                                else if (ask === "customize") void putOnAndOpen(t, kind);
+                                else if (ask === "customize") void putOnAndOpen(t);
                                 else if (ask === "reset") void reset(t);
                                 else void remove(t, active);
                               }}
                               disabled={going}
                               className={`${puts ? btnInk : btnBad} px-4 py-[9px] text-[13px]`}
                             >
-                              {puts ? w.applyYes : ask === "reset" ? w.resetYes : w.deleteYes}
+                              {ask === "use" ? w.applyYes : ask === "customize" ? w.customizeYes : ask === "reset" ? w.resetYes : w.deleteYes}
                             </button>
                             <button type="button" onClick={() => setAsking(null)} className={`${btnGhost} px-4 py-[9px] text-[13px]`}>{w.cancel}</button>
                           </div>
                         </motion.div>
                       ) : (
                         <div className="mt-auto flex flex-wrap items-center gap-2 pt-4">
-                          {!active && (
+                          {!active && !versionInUse && (
                             <button type="button" onClick={() => leaveRename(() => { setNote(""); setAsking({ id: t.id, kind: "use" }); })} className={`${btnInk} px-[18px] py-2.5 text-[13px]`}>{w.use}</button>
                           )}
-                          <button type="button" disabled={going} onClick={() => customize(t, kind)} className={`${btnGhost} px-[18px] py-2.5 text-[13px]`}>{w.customize}</button>
+                          <button type="button" disabled={going} onClick={() => customize(t)} className={`${btnGhost} px-[18px] py-2.5 text-[13px]`}>{w.customize}</button>
                           {/* Every theme can be copied. The customized copy of a bought theme is never deleted, it can be reset. A design he
                               saved himself, and a copy he made, can be deleted. A bought or free theme has neither. */}
                           <div className="-ms-2.5 mt-0.5 flex w-full flex-wrap gap-0.5">

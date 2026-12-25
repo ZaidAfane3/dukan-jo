@@ -7,7 +7,7 @@ import type { Bi } from "./config";
 
 const bi = (en: string, ar: string): Bi => ({ en, ar });
 
-/** The id of each page (9300 to 9399 belong to Mada). They are fixed, so the links of the theme can point at them. */
+/** The id of each page (9300 to 9309 belong to Mada, the rest up to 9399 to later themes). They are fixed, so the links of the theme can point at them. */
 export const madaPageId = { track: 9301, returns: 9302, sizes: 9303, contact: 9304 } as const;
 export const madaLink = (k: keyof typeof madaPageId) => `page:${madaPageId[k]}`;
 

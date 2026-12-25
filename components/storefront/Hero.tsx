@@ -50,8 +50,9 @@ export function Hero({ id, s: given, ctx }: { id: string; s: Extract<SectionConf
   const enough = (s.cardLook?.arrange ?? "fan") === "single" ? 1 : 2;
   const real = chosen ? picked.slice(0, 3) : buyablePick(ctx.data.products, 3, enough);
   /* With no products yet, empty cards keep the banner from looking bare: three shades of the store's own colour (NoPhoto.tsx
-     StoreToneContext; the hues only pick the shade) */
-  const tiles: StoreProduct[] = real.length || chosen ? real : [TONE_HUES[0], TONE_HUES[2], TONE_HUES[1]].map((hue, i) => ({ id: -i - 1, name: "", category: "", price: null, sale: null, featured: false, quantity: 0, hue }));
+     StoreToneContext; the hues only pick the shade). The one big picture is not drawn empty on the store: it is a bare card
+     floating on the cover; the designer still shows its place */
+  const tiles: StoreProduct[] = real.length || chosen || (enough === 1 && !ctx.design) ? real : [TONE_HUES[0], TONE_HUES[2], TONE_HUES[1]].map((hue, i) => ({ id: -i - 1, name: "", category: "", price: null, sale: null, featured: false, quantity: 0, hue }));
   const primary = ctx.config.theme.primary || ctx.data.color;
   const bgs = s.backgrounds?.length ? s.backgrounds : [{ kind: "color" as const, color: "", image: "" }];
   const [shown, setShown] = useState(0);
@@ -221,7 +222,7 @@ export function Hero({ id, s: given, ctx }: { id: string; s: Extract<SectionConf
     const lines = inLang(s.title, l).split("\n");
     const open = (field: string) => (ctx.design ? (e: React.MouseEvent) => { e.stopPropagation(); ctx.design!.select(id, field); } : undefined);
     /* square, as this look draws them, until he picks a shape for the buttons */
-    const btn = `inline-flex min-h-[44px] items-center px-9 py-4 text-[15px] font-bold transition hover:opacity-90 ${ctx.config.theme.buttonShape ? "rounded-[var(--sf-btn)]" : ""}`;
+    const btn = `inline-flex min-h-[44px] items-center px-9 py-4 text-[15px] font-bold transition hover:opacity-90 ${ctx.config.theme.buttonShape && ctx.config.theme.buttonShape !== "auto" ? "rounded-[var(--sf-btn)]" : ""}`;
     return (
       <section className={ctx.compact ? "px-4 pt-10" : "px-8 pt-[72px]"}>
         <div className={`grid items-center ${ctx.compact ? "gap-14" : "gap-[72px] md:grid-cols-2"}`}>
@@ -290,6 +291,9 @@ export function Hero({ id, s: given, ctx }: { id: string; s: Extract<SectionConf
     const pick = (b?: { en: string; ar: string }) => inLang(b, l);
     const panel = s.panelColor || (bgs[0].kind === "color" ? bgs[0].color || primary : primary);
     const light = onColor(panel) !== "#ffffff";
+    /* his own button color: on a dark panel, and in a theme from the store on a light one too, where it can be told from the panel */
+    const own = ownButton(ctx);
+    const picked = own && (!light || (ctx.config.theme.fx?.length && readsOn(own.background, panel))) ? own : null;
     const photoFirst = (s.photoSide ?? "start") === "start";
     /* no photo of its own: the first cover picture he uploaded (a cover switched to this layout before the designer
        carried it over) */
@@ -341,7 +345,7 @@ export function Hero({ id, s: given, ctx }: { id: string; s: Extract<SectionConf
             )}
             <div className={`flex flex-wrap items-center gap-3 ${ctx.compact ? "justify-center" : ""}`}>
               <Pick ctx={ctx} id={id} field="button">
-                {button1 && <HeroBtn ctx={ctx} link={link1} style={{ fontSize: sz("button", 15), borderRadius: "var(--sf-btn)", ...(!light && ownButton(ctx) ? { background: ownButton(ctx)!.background, color: colorOn("button", ownButton(ctx)!.background) || ownButton(ctx)!.color } : { color: colorOn("button", light ? primary : "#ffffff") }) }} className={`inline-flex items-center gap-2 px-9 py-4 font-semibold shadow-md transition hover:-translate-y-0.5 ${!light && ownButton(ctx) ? "" : solid}`}>
+                {button1 && <HeroBtn ctx={ctx} link={link1} style={{ fontSize: sz("button", 15), borderRadius: "var(--sf-btn)", ...(picked ? { background: picked.background, color: colorOn("button", picked.background) || picked.color } : { color: colorOn("button", light ? primary : "#ffffff") }) }} className={`inline-flex items-center gap-2 px-9 py-4 font-semibold shadow-md transition hover:-translate-y-0.5 ${picked ? "" : solid}`}>
                   <Say>{button1}</Say>
                 </HeroBtn>}
               </Pick>
@@ -363,6 +367,8 @@ export function Hero({ id, s: given, ctx }: { id: string; s: Extract<SectionConf
   /* a picture or a video that plays has its own dark fade: the words are white on it */
   const pictured = (b: HeroBg) => (b.kind === "image" && !!b.image) || (b.kind === "video" && !!videoOf(b.video));
   const heroOn = pictured(current) ? "#ffffff" : onColor(current.color || primary);
+  /* a cover of a plain color, with no picture: a theme's button of plain words takes the color of the cover's words */
+  const themedCover = !!ctx.config.theme.fx?.length && !pictured(current) && !!current.color;
   /* what the words sit on now: the picture's color ("" for a picture or video, which has its own dark fade) */
   const slideBg = pictured(current) ? "" : current.color || primary;
   /* the words of the picture that shows now, or the cover's main words where it has none */
@@ -378,8 +384,12 @@ export function Hero({ id, s: given, ctx }: { id: string; s: Extract<SectionConf
   /* «تظليل الصور» / "Darken the pictures": off, a picture or video shows as it is, with no dark fade over it (the words keep
      the colors he gave them; white by default) */
   const shade = s.shade ?? true;
-  const low = pos !== "center";
-  const mid = pos === "bottom-center";
+  /* under a see-through header (--sf-over: its height, 0px without one) the top of his own picture or video is darker too, or the
+     header's white words and icons vanish on a light one, also with the shade off (Souq ships it so); the pictures a theme comes with are dark enough there, and Nada has its own fade (globals.css) */
+  const headFade = s.fullWidth && firstBlock && !ctx.config.theme.fx?.includes("nada") ? "linear-gradient(to bottom, rgb(0 0 0 / 0.5), rgb(0 0 0 / 0.45) var(--sf-over, 0px), transparent calc(var(--sf-over, 0px) * 1.8))" : "";
+  /* "middle" (a theme's covers): in the exact middle, both ways */
+  const low = pos !== "center" && pos !== "middle";
+  const mid = pos === "bottom-center" || pos === "middle";
   /* a cover of normal height is only as tall as its words, so words "at the bottom" get some room to sink into (see min-h below) */
   /* the size he gave the cover in px; on a phone it keeps 70% of its height */
   const boxW = !s.fullWidth ? s.box?.width : undefined;
@@ -393,7 +403,7 @@ export function Hero({ id, s: given, ctx }: { id: string; s: Extract<SectionConf
     <section className={full ? "" : ctx.compact ? "px-4 pt-4" : "px-8 pt-6"}>
       <div
         className={`relative isolate flex flex-col overflow-hidden transition-colors duration-700 ${full ? "" : "rounded-[var(--sf-r)]"} ${low ? "justify-end" : "justify-center"} ${tall ? (ctx.compact ? "min-h-[520px]" : "min-h-[720px]") : low && !boxH ? (ctx.compact ? "min-h-[420px]" : "min-h-[580px]") : ""} ${ctx.compact ? "px-6 py-9" : tall || full ? "px-14 py-14" : "px-10 py-11"} ${bgs.length > 1 ? "pb-16" : ""}`}
-        style={{ color: heroOn, ...(boxW ? { maxWidth: boxW, marginInline: "auto" } : {}), ...(boxH ? { minHeight: boxH } : {}), ...(full && !ctx.compact ? bleed("3.5rem") : {}), /* the see-through header sits over the cover's top (StorefrontTheme sets --sf-over to its height, decision #15): the words move down by as much, so nothing hides under it */ ...(full && firstBlock ? { paddingTop: `calc(${ctx.compact ? "2.25rem" : "3.5rem"} + var(--sf-over, 0px))` } : {}) }}
+        style={{ color: heroOn, ...(themedCover ? { ["--sf-word" as string]: heroOn } : {}), ...(boxW ? { maxWidth: boxW, marginInline: "auto" } : {}), ...(boxH ? { minHeight: boxH } : {}), ...(full && !ctx.compact ? bleed("3.5rem") : {}), /* the see-through header sits over the cover's top (StorefrontTheme sets --sf-over to its height, decision #15): the words move down by as much, so nothing hides under it */ ...(full && firstBlock ? { paddingTop: `calc(${ctx.compact ? "2.25rem" : "3.5rem"} + var(--sf-over, 0px))` } : {}) }}
         onMouseEnter={() => setPaused(true)}
         onMouseLeave={() => setPaused(false)}
       >
@@ -428,6 +438,7 @@ export function Hero({ id, s: given, ctx }: { id: string; s: Extract<SectionConf
                 />
                 {/* a moving picture changes under the words, so its fade is deeper than a still picture's */}
                 {shade && <span className="absolute inset-0" style={{ background: low ? "linear-gradient(to top, rgb(0 0 0 / 0.75), rgb(0 0 0 / 0.4) 45%, rgb(0 0 0 / 0.2))" : "linear-gradient(to top, rgb(0 0 0 / 0.62), rgb(0 0 0 / 0.38))" }} />}
+                {headFade && <span data-sf-headfade="" className="absolute inset-0" style={{ background: headFade }} />}
               </>
             )}
             {b.kind === "image" && b.image && (
@@ -436,6 +447,7 @@ export function Hero({ id, s: given, ctx }: { id: string; s: Extract<SectionConf
                 <img {...(i === 0 ? imgLoad : LATER_IMG)} {...pictureProps(b.image, PIC_SIZES.full)} alt="" className="h-full w-full object-cover" style={picFill(b.pos)} />
                 {/* a dark fade keeps the words readable; it is deepest on the side where the words sit */}
                 {shade && <span className="absolute inset-0" style={{ background: low ? "linear-gradient(to top, rgb(0 0 0 / 0.65), rgb(0 0 0 / 0.25) 45%, rgb(0 0 0 / 0.05))" : "linear-gradient(to top, rgb(0 0 0 / 0.5), rgb(0 0 0 / 0.2))" }} />}
+                {headFade && !b.image?.startsWith("/demo/") && <span data-sf-headfade="" className="absolute inset-0" style={{ background: headFade }} />}
               </>
             )}
           </span>
@@ -449,11 +461,11 @@ export function Hero({ id, s: given, ctx }: { id: string; s: Extract<SectionConf
           </>
         )}
 
-        <div ref={wordsBox} className={`flex justify-between gap-8 ${low ? "items-end" : "items-center"} ${ctx.compact || mid ? "flex-col text-center" : ""}`} style={changes && tallest.current.h ? { minHeight: tallest.current.h } : undefined}>
+        <div ref={wordsBox} className={`flex justify-between gap-8 ${low && !((ctx.compact || mid) && ctx.config.theme.fx?.includes("evenWords")) ? "items-end" : "items-center"} ${ctx.compact || mid ? "flex-col text-center" : ""}`} style={changes && tallest.current.h ? { minHeight: tallest.current.h } : undefined}>
           {/* when the pictures have words of their own, the words fade in again with each picture */}
           <div key={changes ? idx : "same"} className={`${ctx.compact ? "" : mid ? "mx-auto max-w-2xl" : tall || full ? "max-w-xl" : "max-w-md"} ${changes ? "animate-[fadeIn_0.6s_ease]" : ""}`}>
             {eyebrow && <Pick ctx={ctx} id={id} field="eyebrow" block><p className={`mb-3 font-bold opacity-90 ${/[؀-ۿ]/.test(eyebrow) ? "tracking-[0.04em]" : "uppercase tracking-[0.18em]"}`} style={{ fontSize: sz("eyebrow", 13), color: colorOn("eyebrow", slideBg) , ...tx(s.styles?.eyebrow) }}><Say>{eyebrow}</Say></p></Pick>}
-            <Pick ctx={ctx} id={id} field="title" block><FitTitle size={sz("title", tall ? 56 : 36)} lines={titleLines} className="whitespace-pre-line font-extrabold leading-[1.1] tracking-tight" style={{ fontFamily: s.titleFont ? heroTitleFamily(s.titleFont) : "var(--sf-heading)", color: colorOn("title", slideBg) , ...tx(s.styles?.title) }}><Say>{words.title}</Say></FitTitle></Pick>
+            <Pick ctx={ctx} id={id} field="title" block><FitTitle size={sz("title", tall ? 56 : 36)} lines={titleLines} className="whitespace-pre-line font-extrabold leading-[1.1] tracking-tight" style={{ fontFamily: s.titleFont ? heroTitleFamily(s.titleFont) : "var(--sf-heading)", color: colorOn("title", slideBg) , ...tx(s.styles?.title) }}>{ctx.config.theme.fx?.includes("accentCover") && inLang(s.accentWord, ctx.lang).trim() && words.title.includes(inLang(s.accentWord, ctx.lang).trim()) ? <bdi>{words.title.split(inLang(s.accentWord, ctx.lang).trim())[0]}<span style={{ color: "var(--sf-accent)" }}>{inLang(s.accentWord, ctx.lang).trim()}</span>{words.title.split(inLang(s.accentWord, ctx.lang).trim()).slice(1).join(inLang(s.accentWord, ctx.lang).trim())}</bdi> : <Say>{words.title}</Say>}</FitTitle></Pick>
             <Pick ctx={ctx} id={id} field="subtitle" block><p data-sub className="mt-4 whitespace-pre-line leading-relaxed opacity-85" style={{ fontSize: sz("subtitle", tall ? 17 : 15), color: colorOn("subtitle", slideBg) , ...tx(s.styles?.subtitle) }}><Say>{words.subtitle}</Say></p></Pick>
             <div className={`mt-7 flex flex-wrap items-center gap-3 ${ctx.compact || mid ? "justify-center" : ""}`}>
               <Pick ctx={ctx} id={id} field="button">{words.button && <HeroBtn ctx={ctx} link={words.link} style={{ fontSize: sz("button", 14), borderRadius: "var(--sf-btn)", ...(ownButton(ctx) ? { background: ownButton(ctx)!.background, color: colorOn("button", ownButton(ctx)!.background) || ownButton(ctx)!.color } : { color: colorOn("button", "#ffffff") }) }} className={`inline-flex items-center gap-2 px-6 py-3 font-extrabold shadow-lg transition hover:-translate-y-0.5 ${ownButton(ctx) ? "" : "bg-white text-royal"}`}>
@@ -533,12 +545,13 @@ export function Hero({ id, s: given, ctx }: { id: string; s: Extract<SectionConf
         </div>
 
         {/* Previous and next sit at the bottom on both sides of the dots, below the words, so they never cover them.
-            A visitor never has to wait for the next background. */}
+            A visitor never has to wait for the next background. Only they take a click, never the bar's empty part, which
+            can lie over the cover's own button. */}
         {bgs.length > 1 && (
-          <div className="absolute inset-x-0 bottom-3 z-10 flex items-center justify-center gap-3">
+          <div className="pointer-events-none absolute inset-x-0 bottom-3 z-10 flex items-center justify-center gap-3 [&>*]:pointer-events-auto">
             <HeroArrow dir={-1} ctx={ctx} go={go} />
             <div className="flex items-center gap-1.5">
-              {bgs.map((_, i) => (
+              {bgs.map((b, i) => (
                 <button
                   key={i}
                   type="button"
@@ -549,7 +562,13 @@ export function Hero({ id, s: given, ctx }: { id: string; s: Extract<SectionConf
                     setShown(i);
                   }}
                   className={`h-2 rounded-full bg-current transition-all ${i === idx ? "w-6 opacity-90" : "w-2 opacity-40"}`}
-                />
+                >
+                  {/* Majlis: each mark is a small copy of its picture */}
+                  {b.kind === "image" && b.image && ctx.config.theme.fx?.includes("majlis") && (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img data-sf-heromark="" {...pictureProps(b.image, PIC_SIZES.small)} alt="" />
+                  )}
+                </button>
               ))}
             </div>
             <HeroArrow dir={1} ctx={ctx} go={go} />

@@ -154,7 +154,7 @@ async function snapScreen(): Promise<string | null> {
 /** The button in the corner of the designer and the tab it opens. `where` says what he was editing (sent with the report).
     `lift`: on a phone or a tablet the settings fill the screen down to the strip that says what saving does, so the button is a small
     icon at the end of that strip (the strip leaves it room). */
-export function BugReport({ lang, where, lift }: { lang: Lang; where: string; lift?: boolean }) {
+export function BugReport({ lang, where, lift, over }: { lang: Lang; where: string; lift?: boolean; /* a phone showing the preview: above the preview's own buttons (Canvas), which it covered */ over?: boolean }) {
   const w = words[lang];
   const [open, setOpen] = useState(false);
   const [kind, setKind] = useState<Kind>("bug");
@@ -322,10 +322,10 @@ export function BugReport({ lang, where, lift }: { lang: Lang; where: string; li
         disabled={held.holding}
         aria-label={w.open}
         title={w.open}
-        className={`fixed end-4 z-40 flex items-center gap-2 rounded-full bg-card text-xs font-bold text-fg shadow-lg ring-1 ring-fg/10 transition hover:-translate-y-0.5 hover:text-primary ${lift ? "bottom-3 p-2.5 lg:bottom-1 lg:p-2" : "bottom-14 px-3.5 py-2 lg:bottom-1 lg:bg-transparent lg:shadow-none lg:ring-0 lg:hover:translate-y-0"} ${open || hidden ? "invisible" : ""}`}
+        className={`fixed end-4 z-40 flex items-center gap-2 rounded-full bg-card text-xs font-bold text-fg shadow-lg ring-1 ring-fg/10 transition hover:-translate-y-0.5 hover:text-primary ${lift ? "bottom-3 p-2.5 lg:bottom-1 lg:p-2" : over ? "bottom-20 p-2.5" : "bottom-14 px-3.5 py-2 lg:bottom-1 lg:bg-transparent lg:shadow-none lg:ring-0 lg:hover:translate-y-0"} ${open || hidden ? "invisible" : ""}`}
       >
         <span className="text-primary">{feedbackIcon}</span>
-        {!lift && w.open}
+        {!lift && !over && w.open}
       </button>
 
       {open && (
