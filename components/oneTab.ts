@@ -1,4 +1,4 @@
-import { demoActive, signedInAs } from "./demoSandbox";
+import { accountHere, signedInAs } from "./demoSandbox";
 import { isStaffPage } from "./diwan/nav";
 import { isSitePage, isStoreAddress, pageAccess } from "./safe";
 import { gateChanges } from "./session";
@@ -182,7 +182,7 @@ export function decideTab() {
   if (typeof window === "undefined") return;
   decided = true;
   const me = signedInAs();
-  const on = !!me && !demoActive() && merchantPage() && storageWorks();
+  const on = !!me && accountHere() && merchantPage() && storageWorks();
   if (!on) {
     if (state !== "off") goOff();
     return;

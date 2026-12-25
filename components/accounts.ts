@@ -2,7 +2,8 @@ import { ACCOUNT_MARK, HAD_ACCOUNT, LOGOUT_PENDING, SIGNED_OUT_NOTE, SIGNED_OUT_
 import { pageTab } from "./pageStorage";
 import { timeoutSignal } from "./timeoutSignal";
 import { sendChange } from "./sendChange";
-import { demoActive, endDemo, signedInAs, signInAs } from "./demoSandbox";
+import { onAccountChange } from "./accountChange";
+import { accountHere, demoActive, endDemo, endGuideStore, guideStoreOn, signedInAs, signInAs } from "./demoSandbox";
 import { pauseSending, renameKept, sendAgain, stopSending, whenSignedOut } from "./session";
 import { forgetAccount, forgetHeldSince, forgetOtherAccounts, heldForNobody } from "./forgetAccount";
 import { loadDrafts } from "./ticketDrafts";
@@ -419,6 +420,8 @@ function leaveForSignIn(otherDevice = false) {
   /* before the browser is signed out below, which its other tabs hear of at once */
   if (otherDevice) noteOtherDevice();
   stopSending();
+  /* the notes below are this tab's own, not the made-up store's behind the welcome guide */
+  endGuideStore();
   const mark = browserAccount();
   /* the browser still names this account, or none (another tab of it signed out): it is signed out for every tab, and
      this browser keeps only what the account had not sent yet, for its next sign-in here (forgetAccount.ts). Another
@@ -558,7 +561,7 @@ const recheck = () => {
 
 let watching = false;
 function watchSession() {
-  if (watching || typeof window === "undefined" || demoActive()) return;
+  if (watching || typeof window === "undefined" || !accountHere()) return;
   watching = true;
   /* another tab signed out, or in as someone else (its storage event; null: it cleared the storage) */
   window.addEventListener("storage", (e) => {
@@ -587,7 +590,7 @@ function watchSession() {
 let checked = false;
 export async function syncOnOpen() {
   /* Diwan's pages are staff pages: never a merchant's */
-  if (checked || demoActive() || window.location.pathname.startsWith("/diwan")) return;
+  if (checked || (demoActive() && !accountHere()) || window.location.pathname.startsWith("/diwan")) return;
   checked = true;
   const email = signedInAs();
   if (!email) {
@@ -646,9 +649,18 @@ export async function syncOnOpen() {
     return;
   }
   /* a new tab: the settings page and setup need the profile (an open tab keeps the one it has) */
-  try {
-    if (!pageTab.getItem("seen-account-profile")) rememberProfile(me.reply.account);
-  } catch {
-    /* storage blocked */
-  }
+  const { account } = me.reply;
+  const remember = () => {
+    try {
+      if (!pageTab.getItem("seen-account-profile")) rememberProfile(account);
+    } catch {
+      /* storage blocked */
+    }
+  };
+  if (!guideStoreOn()) return remember();
+  /* the tab's notes are the made-up store's until the welcome guide closes */
+  const stop = onAccountChange(() => {
+    stop();
+    if (signedInAs() === email) remember();
+  });
 }

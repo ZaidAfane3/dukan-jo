@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { DashScrollbars } from "./DashScrollbars";
 import { DemoStrip } from "./DemoBoot";
-import { demoActive, useDemo } from "./demoSandbox";
+import { demoActive, guideStoreOn, useDemo } from "./demoSandbox";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -551,9 +551,9 @@ export function DashboardBar({
   const { lang } = usePrefs();
   const pathname = usePathname();
   const router = useRouter();
-  /* The platform tour does not show the delivery options page */
+  /* The platform tour does not show the delivery options page (its store behind the welcome guide does: the guide names it) */
   const [tour, setTour] = useState(false);
-  useEffect(() => setTour(demoActive()), []);
+  useEffect(() => setTour(demoActive() && !guideStoreOn()), []);
   const sb = content[lang].sidebar;
   const support = content[lang].support;
   const ar = lang === "ar";
@@ -731,10 +731,11 @@ export function DashboardBar({
         </nav>
 
         {/* The bottom: Help (Support tickets) above Settings, a line, then the
-            fold button on the far side of its own row (closing the drawer on a phone) */}
+            fold button on the far side of its own row (closing the drawer on a phone). The welcome guide's last step is about
+            both rows, and lights both. */}
         <div className="dk-side-foot">
           {menuFoot(lang).map((e) => (
-            <MenuLink key={e.key} data-guide={e.key} href={e.href} title={e.label} onClick={() => setMobileOpen(false)} aria-current={active === e.section ? "page" : undefined} className={`dk-nav${active === e.section ? " on" : ""}`}>
+            <MenuLink key={e.key} data-guide="settings" href={e.href} title={e.label} onClick={() => setMobileOpen(false)} aria-current={active === e.section ? "page" : undefined} className={`dk-nav${active === e.section ? " on" : ""}`}>
               {e.icon}
               <span className="dk-nav-label min-w-0 flex-1 truncate">{e.label}</span>
             </MenuLink>

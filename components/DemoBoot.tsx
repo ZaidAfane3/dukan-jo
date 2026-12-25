@@ -5,13 +5,14 @@ import { Fragment, useEffect, useState } from "react";
 import { syncOnOpen } from "./accounts";
 import { merchantPart, notMerchantPage } from "./Boot";
 import { isSitePage } from "./safe";
-import { carryTour, demoActive, dropCarryFromAddress, endDemo, tourLang } from "./demoSandbox";
+import { carryTour, demoActive, dropCarryFromAddress, endDemo, guideStoreOn, tourLang } from "./demoSandbox";
 import { installDemoIfActive, reseedDemo } from "./tourStart";
 import { usePrefs, usePrefsReady } from "./Prefs";
 import { OtherDeviceScreen } from "./OtherDeviceScreen";
 import { OtherTabScreen } from "./OtherTabScreen";
 import { SaveNotice } from "./SaveNotice";
 import { WelcomeGuide } from "./WelcomeGuide";
+import { useGuide } from "./welcomeGuideState";
 
 const words = {
   en: { create: "Create your own store", end: "End the tour" },
@@ -105,10 +106,11 @@ function useCarryTour(on: boolean) {
   }, [on]);
 }
 
+/* (its store behind the welcome guide is not the tour: no bar, and the guide's card already holds the page still) */
 function useTour() {
   const { lang } = usePrefs();
   const [on, setOn] = useState(false);
-  useEffect(() => setOn(demoActive()), []);
+  useEffect(() => setOn(demoActive() && !guideStoreOn()), []);
   return { on, lang, w: words[lang] };
 }
 
@@ -187,9 +189,12 @@ export function DemoStrip() {
    It also keeps the whole tour in the language the visitor chose. The names, products and orders of the tour are
    written in one language, so when the language changes they are written again and every page is built
    again from them. A page opened again in the same language keeps what the visitor changed: every page starts in Arabic
-   until his choice is read, which is not a switch. Outside the tour this does nothing. */
+   until his choice is read, which is not a switch. Outside the tour this does nothing.
+   The welcome guide shows the made-up store too, to someone not signed in: as it opens and closes, the pages are built
+   again here. */
 export function MerchantPages({ children }: { children: React.ReactNode }) {
   const { lang } = usePrefs();
+  useGuide();
   const ready = usePrefsReady();
   if (typeof window !== "undefined" && !notMerchantPage()) installDemoIfActive();
   if (typeof window !== "undefined" && demoActive()) {
