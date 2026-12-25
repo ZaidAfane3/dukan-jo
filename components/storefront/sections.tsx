@@ -555,8 +555,8 @@ function MiniList({ label, items, ctx }: { label: string; items: StoreProduct[];
   );
 }
 
-/* how many more products "Show more" brings at a time, and how many each list shows by now: kept while the page is open, so
-   Back from a product finds the list as long as it was */
+/* how many more products "Show more" brings at a time, and how many each list shows by now (and which ones "View all"
+   opened): kept while the page is open, so Back from a product finds the list as long as it was */
 const MORE_STEP = 24;
 const moreKept = new Map<string, number>();
 
@@ -583,7 +583,11 @@ function Products({ s, ctx, id }: { s: Extract<SectionConfig, { type: "products"
   const all = chosen?.length ? chosen : ctx.data.products;
   /* He chose how many products the section holds; they sit in one row that slides when there are more than fit */
   /* Masar and Hattaf: "view all" beside the title shows every product of the list in place */
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(() => !ctx.design && moreKept.has(`${id}:all`));
+  const openAll = () => {
+    moreKept.set(`${id}:all`, 1);
+    setOpen(true);
+  };
   const canOpen = !!s.limit && all.length > s.limit && !!ctx.config.theme.fx?.some((x) => x === "masar" || x === "hattaf" || x === "mawja" || x === "bayti" || x === "souq" || x === "zayy");
   /* the store's main list, where every "View all" and "Shop now" leads: "Show more" under it brings the rest, so a store
      with more products than the theme shows never hides any of them */
@@ -591,6 +595,9 @@ function Products({ s, ctx, id }: { s: Extract<SectionConfig, { type: "products"
   const listKey = `${id}:${tabbed ? Math.min(tabAt, named.length - 1) : 0}`;
   const [added, setAdded] = useState<Record<string, number>>(() => Object.fromEntries(ctx.design ? [] : moreKept));
   const items = s.limit && !(canOpen && open) ? all.slice(0, s.limit + (main ? added[listKey] ?? 0 : 0)) : all;
+  /* once he asked for more, a sliding row opens into rows: what came is in view, not off the row's end */
+  const longer = (canOpen && open) || (main && !!added[listKey]);
+  const look = longer ? { ...s, arrange: "rows" as const } : s;
   const grid = useRef<HTMLDivElement>(null);
   const showMore = () => {
     const from = items.length;
@@ -627,7 +634,7 @@ function Products({ s, ctx, id }: { s: Extract<SectionConfig, { type: "products"
 
   return (
     <section className={section(ctx.compact)}>
-      <Heading title={inLang(s.title, ctx.lang)} ctx={ctx} more={canOpen && (!open || !!ctx.design)} onMore={canOpen ? () => setOpen(true) : undefined} right={items.length > cols && s.arrange !== "rows" ? railCtl.arrows : null} />
+      <Heading title={inLang(s.title, ctx.lang)} ctx={ctx} more={canOpen && (!open || !!ctx.design)} onMore={canOpen ? openAll : undefined} right={items.length > cols && look.arrange !== "rows" ? railCtl.arrows : null} />
       {tabbed && (
         <div role="tablist" data-sf-tabs="" className={`-mt-1 mb-5 flex gap-2 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden ${ctx.compact ? "" : "flex-wrap"}`}>
           {named.map((x, n) => {
@@ -659,7 +666,7 @@ function Products({ s, ctx, id }: { s: Extract<SectionConfig, { type: "products"
 
       {items.length ? (
         <div ref={grid}>
-          <Grid items={items} ctx={ctx} columns={s.columns} rail={railCtl} look={s} />
+          <Grid items={items} ctx={ctx} columns={s.columns} rail={railCtl} look={look} />
           {main && items.length < all.length && (
             <div data-sf-more="" className="mt-8 text-center">
               <p className="mb-3 text-sm text-sf-text/70">{ctx.lang === "ar" ? `${items.length} من ${all.length} منتجًا` : `${items.length} of ${all.length} products`}</p>

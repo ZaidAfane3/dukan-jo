@@ -3774,6 +3774,10 @@ button[data-save-state="offline"] {
 [data-sf-fx~="zayy"] [data-sf="types"] [data-sf-tilerail] { grid-auto-columns: calc((100% - 28px) / 2.7); }
 [data-sf-fx~="zayy"] [data-sf-tilerail] > * { scroll-snap-align: start; }
 [data-sf-fx~="zayy"] [data-sf-tilearrow] { display: none; }
+/* more categories than the six in view on a computer: an arrow at each end of the pictures */
+[data-sf-fx~="zayy"]:where(:not([data-sf-under~="720"])) [data-sf="types"] [data-sf-tilearrow]:has(~ [data-sf-tilerail] > :nth-child(7)) { position: absolute; z-index: 2; bottom: calc(var(--sf-sb, 2.5rem) + 50% - 60px); display: grid; place-items: center; width: 40px; height: 40px; border: 1px solid var(--sf-line, color-mix(in srgb, var(--sf-text) 16%, transparent)); border-radius: 999px; background: var(--sf-bg); color: var(--sf-text); }
+[data-sf-fx~="zayy"]:where(:not([data-sf-under~="720"])) [data-sf="types"] [data-sf-tilearrow="back"] { inset-inline-start: 18px; }
+[data-sf-fx~="zayy"]:where(:not([data-sf-under~="720"])) [data-sf="types"] [data-sf-tilearrow="on"] { inset-inline-end: 18px; }
 [data-sf-fx~="zayy"] [data-sf="types"] .group + div { text-align: center; }
 [data-sf-fx~="zayy"] :is([data-sf="tall"], [data-sf="mosaic"]) .group:where(:not([data-sf-own~="radius"], [data-sf-own~="radius"] *)) { border-radius: 0; }
 [data-sf-fx~="zayy"] [data-sf="mosaic"] section > .grid { gap: 0; }
@@ -7102,11 +7106,11 @@ button[data-save-state="offline"] {
 [data-sf-cartpage][data-sf-fx~="riwaq"] [data-sf-cartnote] textarea { border-color: var(--sf-primary); border-radius: 0; }
 @media (min-width: 768px) {
   [data-sf-cartpage]:is([data-sf-fx~="wahj"], [data-sf-fx~="riwaq"]) [data-sf-cartwrap="page"] [data-sf-cartgrid="cart"] [data-sf-cartside] { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: start; gap: 24px clamp(32px, 14vw, 220px); }
-  [data-sf-cartpage]:is([data-sf-fx~="wahj"], [data-sf-fx~="riwaq"]) [data-sf-cartwrap="page"] [data-sf-cartside] > [data-sf-cartnote] { grid-column: 1; grid-row: 1; }
-  [data-sf-cartpage]:is([data-sf-fx~="wahj"], [data-sf-fx~="riwaq"]) [data-sf-cartwrap="page"] [data-sf-cartside] > [data-sf-cartcode] { grid-column: 1; grid-row: 2; }
-  [data-sf-cartpage]:is([data-sf-fx~="wahj"], [data-sf-fx~="riwaq"]) [data-sf-cartwrap="page"] [data-sf-cartside] > [data-sf-cartfree] { grid-column: 2; grid-row: 1; }
-  [data-sf-cartpage]:is([data-sf-fx~="wahj"], [data-sf-fx~="riwaq"]) [data-sf-cartwrap="page"] [data-sf-cartside] > [data-sf-cartsums] { grid-column: 2; grid-row: 1 / span 2; }
-  [data-sf-cartpage]:is([data-sf-fx~="wahj"], [data-sf-fx~="riwaq"]) [data-sf-cartwrap="page"] [data-sf-cartside]:has(> [data-sf-cartfree]) > [data-sf-cartsums] { grid-row: 2; }
+  [data-sf-cartpage]:is([data-sf-fx~="wahj"], [data-sf-fx~="riwaq"]) [data-sf-cartwrap="page"] [data-sf-cartgrid="cart"] [data-sf-cartside] > [data-sf-cartnote] { grid-column: 1; grid-row: 1; }
+  [data-sf-cartpage]:is([data-sf-fx~="wahj"], [data-sf-fx~="riwaq"]) [data-sf-cartwrap="page"] [data-sf-cartgrid="cart"] [data-sf-cartside] > [data-sf-cartcode] { grid-column: 1; grid-row: 2; }
+  [data-sf-cartpage]:is([data-sf-fx~="wahj"], [data-sf-fx~="riwaq"]) [data-sf-cartwrap="page"] [data-sf-cartgrid="cart"] [data-sf-cartside] > [data-sf-cartfree] { grid-column: 2; grid-row: 1; }
+  [data-sf-cartpage]:is([data-sf-fx~="wahj"], [data-sf-fx~="riwaq"]) [data-sf-cartwrap="page"] [data-sf-cartgrid="cart"] [data-sf-cartside] > [data-sf-cartsums] { grid-column: 2; grid-row: 1 / span 2; }
+  [data-sf-cartpage]:is([data-sf-fx~="wahj"], [data-sf-fx~="riwaq"]) [data-sf-cartwrap="page"] [data-sf-cartgrid="cart"] [data-sf-cartside]:has(> [data-sf-cartfree]) > [data-sf-cartsums] { grid-row: 2; }
   [data-sf-cartpage][data-sf-fx~="wahj"] :is([data-sf-carthead], [data-sf-cartwrap="page"] [data-sf-cartmain] > div > ul > li) { grid-template-columns: 200px minmax(0, 2fr) 1fr 1fr 1fr; }
   [data-sf-cartpage][data-sf-fx~="wahj"] [data-sf-cartwrap="page"] [data-sf-cartmain] > div > ul > li { align-items: center; padding-block: 28px; }
   [data-sf-cartpage][data-sf-fx~="wahj"] [data-sf-cartwrap="page"] [data-sf-cartmain] > div > ul > li > div:first-child { width: 200px; height: 160px; }

@@ -132,6 +132,15 @@ describe("the merchant's own picture of a category", () => {
 });
 
 describe("a store with many products and categories", () => {
+  it("a tile or a link named after a category takes its new name; his own words stay", () => {
+    const named = { image: PIC, label: bi("Bags", "حقائب"), link: "cat:حقائب" };
+    const own = { image: PIC, label: bi("For her", "لها"), link: "cat:حقائب" };
+    const other = { image: PIC, label: bi("Bags", "حقائب"), link: "https://example.com" };
+    const cfg = { nav: { links: [{ en: "Bags", ar: "حقائب", to: "cat:حقائب" }] }, sections: [{ id: "t", type: "tiles", settings: { items: [named, own, other] } }] };
+    const out = designWithCategoryRenames(cfg, categoryRenames(catList, [catList[0], { id: "c2", ar: "شنط", en: "Handbags" }]));
+    expect(out.sections[0].settings.items).toEqual([{ ...named, label: bi("Handbags", "شنط"), link: "cat:شنط" }, { ...own, link: "cat:شنط" }, other]);
+    expect(out.nav.links[0]).toEqual({ en: "Handbags", ar: "شنط", to: "cat:شنط" });
+  });
   const all = [defaultTheme, ...themes].map((t) => [t.id, t] as const);
   const many = (lang: Lang, config: StorefrontConfig, n: number) => {
     const c = ctx(lang, { config });

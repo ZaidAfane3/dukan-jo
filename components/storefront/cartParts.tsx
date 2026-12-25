@@ -65,7 +65,7 @@ export function RewardSteps({ steps, lang, amount }: { steps: (CartReward & { le
   return (
     <section data-sf-rewards="" aria-label={lang === "ar" ? "مكافآت السلة" : "Cart rewards"}>
       <p role="status">
-        {next ? (lang === "ar" ? <>باقي <b>{amount(next.left)}</b> وتحصل على {name(next)}</> : <>Add <b>{amount(next.left)}</b> more to get {name(next).toLowerCase()}</>) : lang === "ar" ? "حصلت على كل مكافآت السلة" : "You have every reward of this cart"}
+        {next ? (lang === "ar" ? <>باقي <b>{amount(next.left)}</b> وتحصل على {name(next)}</> : <>Add <b>{amount(next.left)}</b> more to get {next.gives === "ship" ? "free delivery" : name(next)}</>) : lang === "ar" ? "حصلت على كل مكافآت السلة" : "You have every reward of this cart"}
       </p>
       <ol>
         {steps.map((s) => (

@@ -107,7 +107,8 @@ export function withoutMegaMenu<T extends Partial<StorefrontConfig>>(cfg: T): T 
 /** The design (or the designer's draft of it) once his categories window renamed or deleted categories (`r`:
     categories.ts categoryRenames): every place that keeps a category by its words takes its new name, wherever it is
     (the header and its dropdowns, the bar, the side menu, the footer, the home page's blocks and his other pages'):
-    a link to it ("cat:<name>": the header, a dropdown's links and cards, the chips, any button), a product block's and
+    a link to it ("cat:<name>": the header, a dropdown's links and cards, the chips, any button) and its words when they
+    are the category's name, a product block's and
     its tabs' categories, the categories a dropdown leaves out (hide) and the ones the side menu leaves out (hidden).
     A deleted category leaves the lists it was in; a link to it stays (the store shows all the products there, the
     designer marks it, and his categories window warned him first). Any other key is left as it is; the same object
@@ -137,13 +138,23 @@ export function designWithCategoryRenames<T>(cfg: T, r: CategoryRenames): T {
     changed = true;
     return categoryLink(now);
   };
+  const word = (v: unknown): unknown => {
+    const now = typeof v === "string" && v.trim() ? renamedCategory(v, r) : null;
+    if (now === null || now === v) return v;
+    changed = true;
+    return now;
+  };
   const walk = (v: unknown): unknown => {
     if (Array.isArray(v)) return v.map(walk);
     if (!v || typeof v !== "object") return v;
     const o = v as Record<string, unknown>;
     const out: Record<string, unknown> = {};
+    const toCategory = linkKeys.some((k) => typeof o[k] === "string" && categoryOfLink(o[k] as string) !== null);
     for (const [k, x] of Object.entries(o)) {
       if (linkKeys.includes(k)) out[k] = link(x);
+      /* the words of a link to a category, when they are the category's name (a tile's label, a link's own words) */
+      else if (toCategory && k === "label" && x && typeof x === "object") out[k] = Object.fromEntries(Object.entries(x).map(([l, w]) => [l, word(w)]));
+      else if (toCategory && (k === "en" || k === "ar")) out[k] = word(x);
       /* a product block's (and its tab's) categories; a dropdown's left-out categories; the side menu's categories group's
          left-out ones (its other groups keep pages' ids and links' places there) */
       else if (k === "categories" || (k === "hide" && "kind" in o) || (k === "hidden" && o.kind === "categories")) out[k] = names(x);
