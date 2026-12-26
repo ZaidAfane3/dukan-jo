@@ -120,7 +120,8 @@ describe("priceCart (the server prices the cart again from its catalog)", () => 
   it("prices, sale prices and stock read safely", () => {
     expect(unitPrice({ price: 10, sale: 10 })).toBe(10);
     expect(unitPrice({ price: -1 })).toBeNull();
-    expect(unitPrice({ price: 100_001 })).toBeNull();
+    expect(unitPrice({ price: 1_000_000 })).toBe(1_000_000);
+    expect(unitPrice({ price: 1_000_000.001 })).toBeNull();
     expect(salePrice(10, "5")).toBeNull();
     expect(stock("12")).toBe(12);
     expect(stock(-3)).toBe(0);

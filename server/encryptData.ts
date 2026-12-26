@@ -1,9 +1,9 @@
 import type { Pool } from "pg";
-import { emailKey, open, phoneKey, PRIVATE_PARAMS, seal, sealDeep } from "./crypto";
+import { emailKey, open, phoneKey, PRIVATE_PARAMS, RECOVERY_MARK, recoveryKey, seal, sealDeep } from "./crypto";
 
 /* Runs once each time the server starts (from db()), after the tables exist: seals every private value still stored
-   as plain text (rows written before encryption existed), gives every account and staff member their email/mobile
-   fingerprints, then makes the fingerprints unique and drops the old unique rules on the plain values. Safe to run
+   as plain text (rows written before encryption existed), gives every account, staff member and theme developer their
+   email/mobile fingerprints, then makes the fingerprints unique and drops the old unique rules on the plain values. Safe to run
    again and again: rows already sealed are skipped. Done in one transaction under the schema lock, so two servers
    starting together don't both do it, and a failure leaves the database as it was. */
 
@@ -11,6 +11,8 @@ import { emailKey, open, phoneKey, PRIVATE_PARAMS, seal, sealDeep } from "./cryp
 const SEALED: { table: string; key: string[]; cols: string[] }[] = [
   { table: "accounts", key: ["id"], cols: ["email", "name", "phone", "totp_secret", "city", "dob", "gender", "two_step_phone"] },
   { table: "staff", key: ["id"], cols: ["email", "totp_secret"] },
+  { table: "staff_sessions", key: ["token_hash"], cols: ["ip"] },
+  { table: "developers", key: ["id"], cols: ["name", "email", "company"] },
   { table: "store_data", key: ["account_id", "key"], cols: ["value"] },
   { table: "shops", key: ["account_id"], cols: ["phone", "pickup_address", "suspend_reason", "courier_note"] },
   { table: "tickets", key: ["id"], cols: ["subject", "where_text"] },
@@ -28,10 +30,11 @@ const SEALED: { table: string; key: string[]; cols: string[] }[] = [
   { table: "store_ratings", key: ["id"], cols: ["name", "text"] },
   /* a closed month's saved figures and files (server/closedMonths.ts): sealed when written, they hold customers' names */
   { table: "closed_months", key: ["account_id", "month"], cols: ["data"] },
+  { table: "closed_month_files", key: ["account_id", "month", "part"], cols: ["data"] },
 ];
 
 /** What this file seals, as text: db() runs the start-up setup again whenever it changes (server/db.ts SETUP_KEY) */
-export const ENCRYPT_PLAN = JSON.stringify([SEALED, PRIVATE_PARAMS]);
+export const ENCRYPT_PLAN = JSON.stringify([SEALED, PRIVATE_PARAMS, RECOVERY_MARK]);
 
 export async function encryptOldRows(pool: Pool): Promise<void> {
   const c = await pool.connect();
@@ -83,6 +86,12 @@ export async function encryptOldRows(pool: Pool): Promise<void> {
     for (const r of acc.rows) await c.query(`UPDATE accounts SET email_hash = $2, phone_hash = $3 WHERE id = $1`, [r.id, emailKey(open(r.email)), phoneKey(open(r.phone))]);
     const st = await c.query(`SELECT id, email FROM staff WHERE email_hash IS NULL`);
     for (const r of st.rows) await c.query(`UPDATE staff SET email_hash = $2 WHERE id = $1`, [r.id, emailKey(open(r.email))]);
+    const dev = await c.query(`SELECT id, email FROM developers WHERE email_hash IS NULL`);
+    for (const r of dev.rows) await c.query(`UPDATE developers SET email_hash = $2 WHERE id = $1`, [r.id, emailKey(open(r.email))]);
+
+    /* recovery codes kept without the server's key are keyed, so they still work (locked: one used meanwhile stays used) */
+    const rec = await c.query(`SELECT id, totp_recovery FROM accounts WHERE EXISTS (SELECT 1 FROM unnest(totp_recovery) h WHERE h NOT LIKE '${RECOVERY_MARK}%') FOR UPDATE`);
+    for (const r of rec.rows) await c.query(`UPDATE accounts SET totp_recovery = $2 WHERE id = $1`, [r.id, (r.totp_recovery as string[]).map((h) => (h.startsWith(RECOVERY_MARK) ? h : recoveryKey(String(r.id), h)))]);
 
     await c.query(`
       CREATE UNIQUE INDEX IF NOT EXISTS accounts_email_hash ON accounts (email_hash);
@@ -91,6 +100,8 @@ export async function encryptOldRows(pool: Pool): Promise<void> {
       ALTER TABLE accounts DROP CONSTRAINT IF EXISTS accounts_email_key;
       DROP INDEX IF EXISTS accounts_phone;
       ALTER TABLE staff DROP CONSTRAINT IF EXISTS staff_email_key;
+      CREATE UNIQUE INDEX IF NOT EXISTS developers_email_hash ON developers (email_hash);
+      ALTER TABLE developers DROP CONSTRAINT IF EXISTS developers_email_key;
     `);
     await c.query("COMMIT");
   } catch (e) {

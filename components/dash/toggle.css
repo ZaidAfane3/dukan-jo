@@ -1,0 +1,38 @@
+/* The formatting pill (components/dash/ToggleGroup.tsx): a flat white pill where pressed buttons sink into a pale Lavender
+   fill. Based on Arc's Toggle group (https://uiarc.dev/components/toggle-group, MIT, Copyright (c) 2026 Elia Kuratli,
+   licenses/uiarc-LICENSE.txt): its sizes, corners and timings, with our colours. Light only. */
+.dk-tg { --tg-h: 36px; --tg-gap: 2px; --tg-r: 14px; --tg-ease: cubic-bezier(.22, 1, .36, 1); isolation: isolate; display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--tg-gap); max-width: 100%; padding: 3px; border: 1px solid rgb(var(--dk-line)); border-radius: 18px; background: #fff; }
+.dk-tg[aria-disabled="true"] { opacity: .52; }
+.dk-tg-set { display: inline-flex; flex: none; gap: var(--tg-gap); }
+.dk-tg-sep { flex: none; width: 1px; height: 18px; margin-inline: 4px; background: rgb(var(--dk-line)); }
+
+.dk-tg .dk-tg-it, .dk-tg .dk-tg-select { position: relative; flex: none; height: var(--tg-h); border: 0; border-radius: var(--tg-r); background: transparent; color: rgb(var(--dk-muted)); cursor: pointer; -webkit-tap-highlight-color: transparent; transition: color .14s var(--tg-ease), background-color .14s var(--tg-ease), scale 160ms cubic-bezier(.23, 1, .32, 1), filter 120ms; }
+.dk-tg .dk-tg-it { display: inline-flex; align-items: center; justify-content: center; min-width: var(--tg-h); padding: 0 8px; font-size: 15px; font-weight: 600; line-height: 1; }
+.dk-tg .dk-tg-select { padding: 0 10px; font-size: 13px; font-weight: 600; color: rgb(var(--dk-ink)); }
+.dk-tg .dk-tg-it:disabled, .dk-tg .dk-tg-select:disabled { cursor: not-allowed; }
+@media (hover: hover) and (pointer: fine) {
+  .dk-tg .dk-tg-it:hover:not(:disabled) { color: rgb(var(--dk-ink)); }
+  .dk-tg .dk-tg-it:not([data-on]):hover:not(:disabled), .dk-tg .dk-tg-select:hover:not(:disabled) { background: rgb(var(--dk-soft)); }
+}
+.dk-tg .dk-tg-it[data-on], .dk-tg .dk-tg-it[data-on]:hover:not(:disabled) { color: rgb(var(--dk-brand-ink)); }
+.dk-tg .dk-tg-it:focus-visible, .dk-tg .dk-tg-select:focus-visible { z-index: 1; outline: 2px solid rgb(var(--primary)); outline-offset: -2px; }
+
+.dk-tg-face { position: relative; z-index: 1; display: inline-flex; align-items: center; pointer-events: none; }
+.dk-tg-face svg { flex: none; }
+[dir="rtl"] .dk-tg-face--mirror svg { transform: scaleX(-1); }
+
+.dk-tg-fill { position: absolute; z-index: 0; inset: 0; border-radius: var(--tg-r); background: rgb(var(--dk-tint)); pointer-events: none; }
+/* a button that is on by itself: its own fill fades in and settles in place */
+.dk-tg-fill--own { opacity: 0; transform: scale(.86); transition: opacity .14s var(--tg-ease), transform .24s var(--tg-ease), inset .18s var(--tg-ease), border-radius .18s var(--tg-ease); }
+.dk-tg-it[data-on] > .dk-tg-fill--own { opacity: 1; transform: none; }
+/* neighbours that are both on join into one shape across the gap */
+.dk-tg-it[data-on]:has(+ .dk-tg-it[data-on]) > .dk-tg-fill--own { inset-inline-end: calc(var(--tg-gap) * -1); border-start-end-radius: 0; border-end-end-radius: 0; }
+.dk-tg-it[data-on] + .dk-tg-it[data-on] > .dk-tg-fill--own { border-start-start-radius: 0; border-end-start-radius: 0; }
+
+/* fingers: bigger buttons. A phone: the sets wrap whole, with no line left alone at a row's end */
+@media (pointer: coarse) { .dk-tg { --tg-h: 44px; } }
+@media (max-width: 640px) { .dk-tg-sep { display: none; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .dk-tg-fill--own { transform: none; transition: opacity .08s linear; }
+}

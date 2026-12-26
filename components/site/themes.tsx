@@ -1,5 +1,6 @@
 "use client";
 
+import { landingPicture } from "@/components/landingPicture";
 import { linkAttrs } from "@/components/siteContent";
 import { useSiteLang } from "@/components/useSiteContent";
 import { PageCta, PageHero } from "./parts";
@@ -25,7 +26,7 @@ export function ThemesPage() {
             <div className="row__media sb-media" data-rv="l">
               <div className="frame frame--crop">
                 {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={`/landing/themes/lamma-store-${lang}.jpg`} alt={C.lamma.alt[lang]} loading="lazy" decoding="async" width={2360} height={1622} />
+                <img {...landingPicture(`/landing/themes/lamma-store-${lang}`, [800, 1200, 1600, 2360], "(max-width: 900px) 100vw, 640px")} alt={C.lamma.alt[lang]} loading="lazy" decoding="async" width={2360} height={1622} />
               </div>
               <FloatPhone name="store-lamma-m" alt={C.lamma.phoneAlt[lang]} />
             </div>
@@ -37,7 +38,7 @@ export function ThemesPage() {
             <div className="row__media" data-rv="r">
               <div className="frame frame--crop">
                 {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src="/landing/themes/atelier-card.jpg" alt={C.misk.alt[lang]} loading="lazy" decoding="async" width={1440} height={900} />
+                <img {...landingPicture("/landing/themes/atelier-card", [800, 1200, 1440], "(max-width: 900px) 100vw, 640px")} alt={C.misk.alt[lang]} loading="lazy" decoding="async" width={1440} height={900} />
               </div>
             </div>
           </div>
@@ -51,7 +52,7 @@ export function ThemesPage() {
             </RowText>
             <div className="row__media sb-media" data-rv="l">
               <div className="frame frame--crop">
-                <Pic name="mada-store-d" widths={[800, 1600]} webpOnly sizes="(max-width: 900px) 100vw, 640px" alt={C.founders.alt[lang]} width={1600} height={1100} />
+                <Pic name="mada-store-d" widths={[800, 1600]} sizes="(max-width: 900px) 100vw, 640px" alt={C.founders.alt[lang]} width={1600} height={1100} />
               </div>
               <FloatPhone name="store-mada-m" alt={C.founders.phoneAlt[lang]} />
             </div>

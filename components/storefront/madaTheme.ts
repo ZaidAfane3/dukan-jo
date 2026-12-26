@@ -17,8 +17,8 @@ import type { StoreProduct } from "./useStoreData";
 
 const bi = (en: string, ar: string): Bi => ({ en, ar });
 
-export const MADA_INK = "#111111";
-export const MADA_SALE = "#C8102E";
+const MADA_INK = "#111111";
+const MADA_SALE = "#C8102E";
 
 export function madaConfig(_lang: Lang, o: { samples: boolean; storeName?: string }): StorefrontConfig {
   const c = JSON.parse(JSON.stringify(defaultConfig)) as StorefrontConfig;
@@ -35,7 +35,7 @@ export function madaConfig(_lang: Lang, o: { samples: boolean; storeName?: strin
     style: "links",
     place: "start",
     links: [
-      ...(S ? [{ ...bi("Women", "نساء"), to: "collections" }, { ...bi("Men", "رجال"), to: "collections" }, { ...bi("Kids", "أطفال"), to: "trending" }, { ...bi("New in", "وصل حديثاً"), to: "new" }] : [{ ...bi("Shop", "تسوّق"), to: "trending" }]),
+      ...(S ? [{ ...bi("Women", "نساء"), to: "collections" }, { ...bi("Men", "رجال"), to: "collections" }, { ...bi("Kids", "أطفال"), to: "trending" }, { ...bi("New in", "وصل حديثًا"), to: "new" }] : [{ ...bi("Shop", "تسوّق"), to: "trending" }, { ...bi("Categories", "الأقسام"), to: "trending", menu: { kind: "categories" as const } }]),
       { ...bi("Sale", "تخفيضات"), to: "sale", color: MADA_SALE },
     ],
   };
@@ -48,7 +48,8 @@ export function madaConfig(_lang: Lang, o: { samples: boolean; storeName?: strin
        the offer shows only the returns message */
     messages: [
       { text: bi(`Free shipping on orders over ${FREE_DELIVERY_AMOUNT}`, `شحن مجاني للطلبات فوق ${FREE_DELIVERY_AMOUNT}`), link: "perks", color: MADA_INK, textColor: "#ffffff" },
-      { text: bi("Returns within 14 days", "إرجاع خلال ١٤ يوماً"), link: "perks", color: MADA_INK, textColor: "#ffffff" },
+      /* the days shown are the store's own (returnsPromise.ts), here and in the box below */
+      { text: bi("Returns within 14 days", "إرجاع خلال ١٤ يومًا"), link: "perks", color: MADA_INK, textColor: "#ffffff" },
     ],
   };
   /* Flat cards: the photo, the name, the price and a square add button. No hearts and no category line. */
@@ -66,7 +67,7 @@ export function madaConfig(_lang: Lang, o: { samples: boolean; storeName?: strin
       { id: "shop-kids", label: bi("Kids", "أطفال"), link: "trending", visible: true },
       { id: "shop-sale", label: bi("Sale", "تخفيضات"), link: "sale", visible: true },
     ] : [
-      { id: "shop-best", label: bi("Best sellers", "الأكثر رواجاً"), link: "trending", visible: true },
+      { id: "shop-best", label: bi("Best sellers", "الأكثر رواجًا"), link: "trending", visible: true },
       { id: "shop-sale", label: bi("Sale", "تخفيضات"), link: "sale", visible: true },
     ] },
     /* Sample pages: on his store each goes to his own page of the same kind, or is left out (see mergeFooter in themes.ts) */
@@ -99,7 +100,7 @@ export function madaConfig(_lang: Lang, o: { samples: boolean; storeName?: strin
       eyebrow: S ? bi("Autumn collection 2026", "مجموعة الخريف ٢٠٢٦") : bi("New season", "موسم جديد"),
       /* a title in both languages, never a copy of the store name (that would stay behind when he renames the store) */
       title: bi("Style\nevery day", "أناقة\nكل يوم"),
-      subtitle: S ? bi("Comfortable cuts and warm colors for the new season.", "قصّات مريحة وألوان دافئة للموسم الجديد.") : bi("A short line about your new collection", "سطر قصير عن مجموعتك الجديدة"),
+      subtitle: S ? bi("Comfortable cuts and warm colors for the new season.", "قصّات مريحة وألوان دافئة للموسم الجديد.") : bi("Have a look at what just arrived", "ألقِ نظرة على ما وصل حديثًا"),
       button: S ? bi("Shop women", "تسوّقي النساء") : bi("Shop now", "تسوّق الآن"),
       link: S ? "collections" : "trending",
       button2: S ? bi("Shop men", "تسوّق الرجال") : bi("Sale", "التخفيضات"),
@@ -147,14 +148,14 @@ export function madaConfig(_lang: Lang, o: { samples: boolean; storeName?: strin
         card("card-women", bi("Women", "نساء"), bi("Shop now", "تسوّقي الآن")),
         card("card-shoes", bi("Shoes", "أحذية"), bi("Shop now", "تسوّق الآن")),
       ] : [
-        card("card-men", bi("Best sellers", "الأكثر رواجاً"), bi("Shop now", "تسوّق الآن")),
+        card("card-men", bi("Best sellers", "الأكثر رواجًا"), bi("Shop now", "تسوّق الآن")),
         card("card-women", bi("Sale", "تخفيضات"), bi("Shop now", "تسوّق الآن"), "sale"),
       ],
     },
   };
 
   /* The best sellers: the first four products, with the category filters above them */
-  const trending: SectionConfig = { id: "trending", type: "products", visible: true, settings: { title: bi("Trending now", "الأكثر رواجاً"), columns: 4, showFilters: true, limit: 4 } };
+  const trending: SectionConfig = { id: "trending", type: "products", visible: true, settings: { title: bi("Trending now", "الأكثر رواجًا"), columns: 4, showFilters: true, limit: 4 } };
 
   const sale: SectionConfig = {
     id: "sale",
@@ -186,7 +187,7 @@ export function madaConfig(_lang: Lang, o: { samples: boolean; storeName?: strin
   };
 
   /* New in: four pinned products (on his store he picks his own; until then only the designer shows it) */
-  const fresh: SectionConfig = { id: "new", type: "collection", visible: true, settings: { title: bi("New in", "وصل حديثاً"), productIds: S ? [-5, -6, -7, -8] : [], count: 4, columns: 4, link: "trending" } };
+  const fresh: SectionConfig = { id: "new", type: "collection", visible: true, settings: { title: bi("New in", "وصل حديثًا"), productIds: S ? [-5, -6, -7, -8] : [], count: 4, columns: 4, link: "trending" } };
 
   const perks: SectionConfig = {
     id: "perks",
@@ -195,7 +196,7 @@ export function madaConfig(_lang: Lang, o: { samples: boolean; storeName?: strin
     settings: {
       items: [
         { icon: "truck", title: bi("Fast shipping", "شحن سريع"), desc: bi("Irbid, Amman and Salt", "إربد وعمّان والسلط") },
-        { icon: "returns", title: bi("Free returns", "إرجاع مجاني"), desc: bi("Within 14 days", "خلال ١٤ يوماً") },
+        { icon: "returns", title: bi("Easy returns", "إرجاع سهل"), desc: bi("Within 14 days", "خلال ١٤ يومًا") },
         { icon: "shield", title: bi("Secure payment", "دفع آمن"), desc: bi("Or cash on delivery", "أو عند الاستلام") },
         { icon: "chat", title: bi("Customer care", "خدمة عملاء"), desc: bi("7 days a week", "٧ أيام") },
       ],

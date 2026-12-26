@@ -1,5 +1,7 @@
 import { cleanLine, cleanLines } from "./safe";
 import { SITE_HOST } from "./siteAddress";
+import { textLang } from "./storeEnglish";
+import { isObj } from "./isObj";
 
 /* The rules of a marketing campaign (Marketing > Campaigns), shared by the page (components/Campaigns.tsx) and the server
    (server/campaigns.ts), so what the form accepts is exactly what the server keeps.
@@ -38,7 +40,7 @@ export const EVERYONE: CampaignAudience = { who: "all", days: 0, minOrders: 1 };
 
 /** An audience as it is kept: anything unknown becomes its default */
 export function cleanAudience(v: unknown, channel: CampaignChannel = "email"): CampaignAudience {
-  const o = v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : {};
+  const o = isObj(v) ? v : {};
   const who: CampaignWho = o.who === "subscribers" || o.who === "buyers" ? o.who : "all";
   const days = (AUDIENCE_DAYS as readonly number[]).includes(Number(o.days)) ? Number(o.days) : 0;
   const minOrders = (AUDIENCE_MIN_ORDERS as readonly number[]).includes(Number(o.minOrders)) ? Number(o.minOrders) : 1;
@@ -74,7 +76,7 @@ export const storeHome = (slug: string) => `https://${SITE_HOST}/${slug}`;
 
 /** The button's address when it is one of the store's own pages on Bastah (https, Bastah's address, the store's link
     name first), else null. Only these: an email sent in Bastah's name never sends its readers to another site. */
-export function campaignLink(url: string, slug: string): string | null {
+function campaignLink(url: string, slug: string): string | null {
   if (!url || !slug) return null;
   try {
     const u = new URL(url);
@@ -113,7 +115,7 @@ export function campaignProblems(c: CampaignContent, slug: string, sending: bool
 /** The language a campaign is written in: Arabic when its words hold Arabic letters, else English. The email reads in
     that direction. */
 export const campaignLang = (c: Pick<CampaignContent, "subject" | "heading" | "body">): "ar" | "en" =>
-  /[؀-ۿݐ-ݿﭐ-﷿ﹰ-﻿]/.test(`${c.subject} ${c.heading} ${c.body}`) ? "ar" : "en";
+  textLang(`${c.subject} ${c.heading} ${c.body}`);
 
 /* ---------------- the unsubscribe page ----------------
    The page a campaign email's "Unsubscribe" opens (components/Unsubscribe.tsx): one click (owner, 19 Dec 2026), the

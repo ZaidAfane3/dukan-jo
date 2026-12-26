@@ -1,10 +1,11 @@
 /* The words of the «الخصومات» / Discounts page (components/DiscountsPage.tsx), Arabic and English in step. They are the
-   mock-up's words exactly (Downloads\Dukkan-QA\redesign\wip\discounts.js, the owner's design of 9 Dec 2026): change one
+   mock-up's words exactly (the owner's design of 9 Dec 2026): change one
    language, change the other. The few lines the mock-up has no words for are marked where they are. */
 
 import type { Lang } from "./content";
-import { arCount } from "./undo";
-import type { DiscountType } from "./records";
+import { arCount, countNum } from "./arCount";
+import { amountTooBig } from "./moneyText";
+import { CATEGORY_LIST_MAX, PICKS_MAX, type DiscountType } from "./records";
 
 const en = {
   /* the page's heading: the eyebrow, then the title with its last words in the accent colour */
@@ -60,6 +61,8 @@ const en = {
   cats: "Specific categories",
   browse: "Browse",
   noPicks: "No products chosen yet.",
+  /* chosen products that are in the bin (or gone): the discount works on them again if they are restored */
+  gonePicks: (n: number) => (n === 1 ? "1 deleted product" : `${countNum(n)} deleted products`),
   remove: "Remove ",
   /* (no mock-up words: a store with no categories on its products yet) */
   noCats: "Your products have no categories yet.",
@@ -106,7 +109,7 @@ const en = {
   },
   schedule: "Schedule",
   start: "Start date",
-  time: "Time",
+  time: "Time (Jordan)",
   end: "End date",
   setEnd: "Set an end date",
   noEnd: "Remove the end date",
@@ -116,7 +119,7 @@ const en = {
   /* next-order coupons (see nextType): their own fields */
   prefix: "Code prefix",
   validDays: "Valid for (days after delivery)",
-  nextNote: "Each order placed while this coupon runs gets a unique code for the customer's next order, made from this prefix when the order is delivered. It shows in his account right away and works from that day, and he gets it by email within an hour of delivery. Only he can use it, once.",
+  nextNote: "Each order placed while this coupon runs gets a unique code for the customer's next order, made from this prefix when the order is delivered. It shows in his account right away and works from that day, and he gets it by email within an hour of delivery. Its days count from the day of that email. Only he can use it, once.",
   errPrefix: "Up to 14 letters or digits, so each code made from it fits.",
 
   /* the summary beside the form */
@@ -130,14 +133,14 @@ const en = {
   forEvery: "For every city",
   forN: (n: number) => (n === 1 ? "For 1 city" : `For ${n} cities`),
   off: "off",
-  onProducts: (n: number) => (n === 1 ? "On 1 product" : `On ${n} products`),
+  onProducts: (n: number) => (n === 1 ? "On 1 product" : `On ${countNum(n)} products`),
   onCats: (n: number) => (n === 1 ? "On 1 category" : `On ${n} categories`),
-  buysLine: (v: string, byAmount: boolean, cur: string) => `Buys ${v}${byAmount ? ` ${cur}` : v === "1" ? " item" : " items"}`,
+  buysLine: (v: string, byAmount: boolean) => `Buys ${v}${byAmount ? "" : v === "1" ? " item" : " items"}`,
   getsFree: (n: string) => `Gets ${n} free`,
   getsPct: (n: string, v: string) => `Gets ${n} at ${v}% off`,
-  getsEach: (n: string, v: string, cur: string) => `Gets ${n} with ${v} ${cur} off each`,
+  getsEach: (n: string, v: string) => `Gets ${n} with ${v} off each`,
   noMin: "No minimum purchase",
-  minLine: (v: string, cur: string) => `Minimum ${v} ${cur}`,
+  minLine: (v: string) => `Minimum ${v}`,
   minItemsLine: (v: string) => `Minimum ${v} ${v === "1" ? "item" : "items"}`,
   noLimit: "No usage limit",
   upTo: (v: string) => `Up to ${v} ${v === "1" ? "use" : "uses"}`,
@@ -156,8 +159,11 @@ const en = {
   errPct: "The percentage is 1 to 100.",
   errPicks: "Pick at least one product.",
   errCats: "Pick at least one category.",
+  errPicksMax: `Up to ${countNum(PICKS_MAX)} products in one discount.`,
+  errCatsMax: `Up to ${CATEGORY_LIST_MAX} categories in one discount.`,
   errQty: "A quantity of 1 or more.",
   errAmount: "Enter an amount above zero.",
+  errTooBig: amountTooBig.en,
   errBuyPicks: "Pick what the customer buys.",
   errGetPicks: "Pick what the customer gets.",
   errCount: "A number of 1 or more.",
@@ -182,7 +188,6 @@ const en = {
   noMatch: "No products match.",
   chosen: "Chosen: ",
   done: "Done",
-  cur: "JOD",
 };
 
 type Words = typeof en;
@@ -238,6 +243,7 @@ const ar: Words = {
   cats: "أقسام محددة",
   browse: "تصفّح",
   noPicks: "لم تختر منتجات بعد.",
+  gonePicks: (n) => arCount(n, { one: "منتج محذوف واحد", two: "منتجان محذوفان", few: "منتجات محذوفة", many: "منتجًا محذوفًا" }),
   remove: "إزالة ",
   noCats: "لا أقسام لمنتجاتك بعد.",
   buys: "يشتري العميل",
@@ -282,7 +288,7 @@ const ar: Words = {
   },
   schedule: "المدة",
   start: "تاريخ البداية",
-  time: "الوقت",
+  time: "الوقت (الأردن)",
   end: "تاريخ الانتهاء",
   setEnd: "أضف تاريخ انتهاء",
   noEnd: "إزالة تاريخ الانتهاء",
@@ -291,7 +297,7 @@ const ar: Words = {
   more: "زِد",
   prefix: "بادئة الرمز",
   validDays: "صالح لمدة (أيام بعد التوصيل)",
-  nextNote: "كل طلب يُقدَّم أثناء سريان هذا الكوبون يحصل صاحبه على رمز فريد لطلبه القادم، يُنشأ من هذه البادئة حين يُوصَّل الطلب. يظهر في حسابه فورًا ويعمل من يومها، ويصله بالإيميل خلال ساعة من توصيل طلبه. يستخدمه هو وحده، ولمرة واحدة.",
+  nextNote: "كل طلب يُقدَّم أثناء سريان هذا الكوبون يحصل صاحبه على رمز فريد لطلبه القادم، يُنشأ من هذه البادئة حين يُوصَّل الطلب. يظهر في حسابه فورًا ويعمل من يومها، ويصله بالإيميل خلال ساعة من توصيل طلبه. وتُحسب أيامه من يوم إرسال هذا الإيميل. يستخدمه هو وحده، ولمرة واحدة.",
   errPrefix: "حتى 14 حرفًا أو رقمًا، حتى تتّسع لها كل الرموز المنشأة منها.",
 
   defName: "كوبون خصم ",
@@ -306,12 +312,12 @@ const ar: Words = {
   off: "خصم",
   onProducts: (n) => `على ${arCount(n, { one: "منتج واحد", two: "منتجين", few: "منتجات", many: "منتجًا" })}`,
   onCats: (n) => `على ${arCount(n, { one: "قسم واحد", two: "قسمين", few: "أقسام", many: "قسمًا" })}`,
-  buysLine: (v, byAmount, cur) => `يشتري ${byAmount ? `${v} ${cur}` : pieces(v, "قطعتين")}`,
+  buysLine: (v, byAmount) => `يشتري ${byAmount ? v : pieces(v, "قطعتين")}`,
   getsFree: (n) => `يحصل على ${n} مجانًا`,
   getsPct: (n, v) => `يحصل على ${n} بخصم ${v}%`,
-  getsEach: (n, v, cur) => `يحصل على ${n} بخصم ${v} ${cur} لكل قطعة`,
+  getsEach: (n, v) => `يحصل على ${n} بخصم ${v} لكل قطعة`,
   noMin: "بدون حد أدنى للشراء",
-  minLine: (v, cur) => `الحد الأدنى ${v} ${cur}`,
+  minLine: (v) => `الحد الأدنى ${v}`,
   minItemsLine: (v) => `الحد الأدنى ${pieces(v)}`,
   noLimit: "بلا حد للاستخدام",
   upTo: (v) => (/^\d+$/.test(v) ? `حتى ${arCount(Number(v), { one: "استخدام واحد", two: "استخدامين", few: "استخدامات", many: "استخدامًا" })}` : `حتى ${v} استخدام`),
@@ -329,8 +335,11 @@ const ar: Words = {
   errPct: "النسبة بين 1 و100.",
   errPicks: "اختر منتجًا واحدًا على الأقل.",
   errCats: "اختر قسمًا واحدًا على الأقل.",
+  errPicksMax: `حتى ${countNum(PICKS_MAX)} منتج في الخصم الواحد.`,
+  errCatsMax: `حتى ${CATEGORY_LIST_MAX} قسم في الخصم الواحد.`,
   errQty: "كمية من 1 فأكثر.",
   errAmount: "أدخل مبلغًا أكبر من صفر.",
+  errTooBig: amountTooBig.ar,
   errBuyPicks: "اختر ما يشتريه العميل.",
   errGetPicks: "اختر ما يحصل عليه العميل.",
   errCount: "عدد من 1 فأكثر.",
@@ -340,7 +349,7 @@ const ar: Words = {
   filsOnly: "المبالغ حتى 3 منازل عشرية (بالفلس)، فحُذف الباقي.",
   errDays: "أدخل عدد أيام بين 1 و365.",
   checkTitle: "راجع الحقول المظللة",
-  checkSub: (n) => arCount(n, { one: "حقل واحد يحتاج تعديلًا", two: "حقلان يحتاجان تعديلًا", few: "حقول تحتاج تعديلًا", many: "حقلًا تحتاج تعديلًا" }),
+  checkSub: (n) => `${arCount(n, { one: "حقل واحد", two: "حقلان", few: "حقول", many: "حقلًا" })} ${n === 1 ? "يحتاج" : n === 2 ? "يحتاجان" : "تحتاج"} تعديلًا`,
 
   chooseProducts: "اختر المنتجات",
   searchProducts: "ابحث عن منتج",
@@ -351,7 +360,6 @@ const ar: Words = {
   noMatch: "لا منتجات بهذا الاسم.",
   chosen: "اخترت ",
   done: "تم",
-  cur: "د.أ",
 };
 
 export const discountWords: Record<Lang, Words> = { en, ar };

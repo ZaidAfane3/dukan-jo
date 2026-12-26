@@ -1,4 +1,5 @@
-import { priceCart } from "../safeOrder";
+import { pageLocal } from "../pageStorage";
+import { cartQty, ORDER_LIMITS, priceCart, productId, sizeOf, UNLIMITED_STOCK } from "../safeOrder";
 import type { LostLine } from "./Cart";
 import { basketKey, basketParts } from "./basketKeys";
 import type { StoreProduct } from "./useStoreData";
@@ -17,7 +18,7 @@ export const basketStorageKey = (slug: string) => `bastah-cart:${slug.trim().toL
 /* The kept basket as written: { at, items: { "<id>", "<id>|<size>", "<id>~<colour>|<size>" (basketKeys.ts): qty } } */
 function readItems(key: string): Record<string, unknown> | null {
   try {
-    const v = JSON.parse(localStorage.getItem(key) ?? "null") as { at?: unknown; items?: unknown } | null;
+    const v = JSON.parse(pageLocal.getItem(key) ?? "null") as { at?: unknown; items?: unknown } | null;
     if (!v || typeof v !== "object" || !v.items || typeof v.items !== "object" || Array.isArray(v.items)) return null;
     if (typeof v.at !== "number" || Date.now() - v.at > KEEP_DAYS * 86_400_000) return null;
     return v.items as Record<string, unknown>;
@@ -44,10 +45,18 @@ export function readBasket(key: string, products: StoreProduct[]): { qty: Record
     const p = products.find((x) => String(x.id) === l.id);
     /* a product in sizes is kept by size; any other one by its id alone (priceCart does the same) */
     const colour = p?.colours?.find((c) => c.id === l.colour);
-    const now = out[basketKey(Number(l.id), p?.sizes?.length ? l.size : undefined, colour?.id)] ?? 0;
+    const now = out[basketKey(Number(l.id), p?.sizes?.length ? sizeOf(p.sizes, l.size)?.name ?? l.size : undefined, colour?.id)] ?? 0;
     if (now < was) lost.push({ name: p?.name ?? "", ...(p?.sizes?.length && l.size ? { size: l.size } : {}), ...(colour ? { colour: { ar: colour.ar, en: colour.en } } : {}), qty: now });
   }
   return { qty: out, lost };
+}
+
+/** The basket another tab of this browser just wrote, as it wrote it: that tab may know products, sizes and stock this
+    older page has not read yet, so nothing is taken out by this page's own (it only shows the lines it knows) */
+export function basketAsWritten(key: string): Record<string, number> {
+  const out: Record<string, number> = {};
+  for (const [k, n] of Object.entries(readItems(key) ?? {})) if (productId(basketParts(k).id) !== null && typeof n === "number" && cartQty(n, UNLIMITED_STOCK) === n && Object.keys(out).length < ORDER_LIMITS.lines) out[k] = n;
+  return out;
 }
 
 /** Keeps the basket (an empty one is removed). Unchanged items are not written again, so another tab of the same
@@ -56,10 +65,10 @@ export function writeBasket(key: string, qty: Record<string, number>) {
   if (!key) return;
   try {
     const items = Object.fromEntries(Object.entries(qty).filter(([, n]) => n > 0));
-    if (!Object.keys(items).length) return void localStorage.removeItem(key);
+    if (!Object.keys(items).length) return void pageLocal.removeItem(key);
     const old = readItems(key);
     if (old && JSON.stringify(old) === JSON.stringify(items)) return;
-    localStorage.setItem(key, JSON.stringify({ at: Date.now(), items }));
+    pageLocal.setItem(key, JSON.stringify({ at: Date.now(), items }));
   } catch {
     /* storage full or turned off: the basket still works until the page is left */
   }

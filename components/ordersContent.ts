@@ -1,20 +1,23 @@
 import type { Lang } from "./content";
+import { arCount, arFew, countNum, spanText } from "./arCount";
+import { feeOpenWords } from "./feeOpen";
+import { agoText } from "./jordanTime";
+import type { InvoiceSettings, Pos, StatusKey } from "./orderKeys";
+import { WAY_WORDS, merchantStatuses } from "./orderWords";
 
 /* Copy for the Orders and Invoice customization pages, and the words printed on the A4 invoice. */
 
-export const STATUS_KEYS = ["pending", "review", "processing", "shipping", "delivered", "cancelled", "refunded"] as const;
-export type StatusKey = (typeof STATUS_KEYS)[number];
+export { STATUS_KEYS, INVOICE_KEY, INVOICE_SEND_AT, defaultInvoice, invoiceIn, type InvoiceSettings, type ShownInvoice, type Pos, type StatusKey } from "./orderKeys";
 
-/** The five stages of the order board, in order: an order moves one stage at a time (Orders.tsx). Cancelled and refunded
+/** The four stages of the order board, in order: an order moves one stage at a time (Orders.tsx). Cancelled and refunded
     are not on the board (owner decides, 13 Dec 2026: they stay as statuses, reached from the order panel). */
-export const BOARD_STAGES = ["pending", "review", "processing", "shipping", "delivered"] as const satisfies readonly StatusKey[];
+export const BOARD_STAGES = ["pending", "processing", "shipping", "delivered"] as const satisfies readonly StatusKey[];
 export type Stage = (typeof BOARD_STAGES)[number];
 
 /** Each status's solid pill (the mock-up's stage colours, owner 10 Dec 2026): background and text. Cancelled and
     refunded keep a muted red of their own. */
 export const STATUS_PILL: Record<StatusKey, string> = {
   pending: "bg-[#F6B27A] text-[#4A2206]",
-  review: "bg-[#F0CE5E] text-[#3F3000]",
   processing: "bg-[#9CC9F2] text-[#0B2E4F]",
   shipping: "bg-[#C6B5F2] text-[#2A1A55]",
   delivered: "bg-success-fill text-fg", /* success: Emerald with Dark words (purple palette, 16 Dec 2026) */
@@ -24,36 +27,29 @@ export const STATUS_PILL: Record<StatusKey, string> = {
 
 type OrdersCopy = {
   menu: string[];
-  sourceLabel: string;
   sources: string[];
   tabs: string[];
   newOrder: string;
-  searchPh: string;
   all: string;
   statuses: Record<StatusKey, string>;
-  currency: string;
   listEmpty: string;
   listEmptyHint: string;
   noMatch: string;
-  pickOne: string;
-  details: string;
   items: string;
   size: string;
   colour: string;
   orderNo: string;
-  date: string;
   channel: string;
   channels: string[];
   customer: string;
   phone: string;
-  /* the customer's email, for an order he placed with his email alone (owner, 15 Dec 2026: pickup or nothing delivered) */
-  email: string;
   total: string;
-  status: string;
   delete: string;
   /* opens the order's A4 invoice (components/InvoiceSheet.tsx OrderInvoice), when Diwan has invoice printing on */
   invoiceBtn: string;
-  deleteAsk: string;
+  /* a deleted order in the archive: its mark, and the heading over the reason he gave */
+  deleted: string;
+  deletedWhy: string;
   /* a hand order that was ever a sale can't be deleted (R31, orderDeleteRule.ts everSale): why, in place of Delete */
   deleteSold: string;
   /* its history could not be checked yet (or the check failed): Delete waits */
@@ -65,22 +61,18 @@ type OrdersCopy = {
   deleteYes: string;
   cancel: string;
   create: string;
-  formTitle: string;
   namePh: string;
   errName: string;
-  errTotal: string;
-  paid: string;
   unpaid: string;
-  paymentHint: string;
   /* an order a customer placed on the public store: no payment is taken yet */
   testOrder: string;
   testOrderHint: string;
   /* how a store order is paid, worked out from its way to pay and its status (Orders.tsx payLine): cash is paid on
      delivery (or at pickup) and is "Paid (cash)" once delivered; card and CliQ take nothing yet */
-  cashPickup: string;
   paidCash: string;
   cashHint: string;
   cashPickupHint: string;
+  cashNoneHint: string;
   testCard: string;
   testCliq: string;
   /* a card or CliQ store order: nothing is charged online, so he marks it paid once the customer paid him ("Payment
@@ -111,9 +103,17 @@ type OrdersCopy = {
   statusFailed: string;
   /* the order changed meanwhile (another tab or device): it was loaded again */
   statusChanged: string;
+  /* its products came back through return requests: it stays refunded, or the open return is finished first */
+  statusReturned: string;
+  statusReturnOpen: string;
   /* confirming an order (it takes its stock then), or bringing it back out of cancelled or refunded: a product no longer
      has enough stock for it ({items}) */
   noStock: string;
+  /* the same, for a line whose size or colour the product no longer has ({items}) */
+  sizeGone: string;
+  /* the same two when an Undo would take the stock again */
+  undoNoStock: string;
+  undoSizeGone: string;
   /* a cancel gave the stock back, but some pieces had no size left to go back to ({items}) */
   notBack: string;
   /* "+ New order" waits for the store's orders, so its number follows theirs */
@@ -123,6 +123,9 @@ type OrdersCopy = {
   /* the same with a status picked ({status}: its name), or a search typed: only those orders are counted */
   storeShownStatus: string;
   storeShownFound: string;
+  /* an empty board column whose orders are older than the ones loaded; the same with a filter on */
+  stageOlder: string;
+  stageNoMatch: string;
   loadMore: string;
   loadingMore: string;
   moreFailed: string;
@@ -131,89 +134,61 @@ type OrdersCopy = {
   retry: string;
   note: string;
   deliveryNote: string;
-  payNames: { cliq: string; cash: string; card: string };
+  /* cash on delivery in one word, beside its banknote where the room is small (an order's card, the home page's list, the
+     reports' ring) */
+  cashShort: string;
   cancelledPay: string;
   refundedPay: string;
   changeStatus: string;
-  statusAsk: string;
-  statusYes: string;
-  statusNo: string;
-  phoneHint: string;
-  fulfil: string;
-  fulfilDelivery: string;
-  fulfilPickup: string;
   city: string;
-  cityPh: string;
   address: string;
   addressPh: string;
-  errCity: string;
   errAddress: string;
-  pickedUp: string;
-  ago: string;
   title: string;
 };
 
 export const ordersCopy: Record<Lang, OrdersCopy> = {
   en: {
     menu: ["Manage orders", "Invoice customization"],
-    sourceLabel: "Where did the order come from?",
     sources: ["WhatsApp", "Instagram", "Phone call", "In person", "Other"],
     tabs: ["Manage orders", "Invoice customization"],
     newOrder: "Manual order",
-    searchPh: "Search by order number, customer name or phone",
     all: "All orders",
-    statuses: {
-      pending: "New",
-      review: "Awaiting review",
-      processing: "Preparing",
-      shipping: "Out for delivery",
-      delivered: "Delivered",
-      cancelled: "Cancelled",
-      refunded: "Refunded",
-    },
-    currency: "JOD",
+    statuses: merchantStatuses("en"),
     listEmpty: "No orders yet",
     listEmptyHint: "Orders from your store show up here. You can also add an order yourself.",
     noMatch: "No orders match your search",
-    pickOne: "Select an order to see its details",
-    details: "Order details",
     items: "What was ordered",
     size: "Size",
     colour: "Colour",
     orderNo: "Order number",
-    date: "Order date",
     channel: "Order source",
     channels: ["Manual order", "Online store"],
     customer: "Customer",
     phone: "Mobile number",
-    email: "Email",
     total: "Total",
-    status: "Order status",
     delete: "Delete order",
     invoiceBtn: "Invoice",
-    deleteAsk: "Delete this order? This cannot be undone.",
+    deleted: "Deleted",
+    deletedWhy: "Why it was deleted",
     deleteSold: "This order was counted in your sales; cancel it instead",
     deleteChecking: "Checking this order's history…",
     deleteCheckFailed: "This order's history couldn't be checked, so it can't be deleted now. Try again later.",
     deleteReason: "Why are you deleting this order?",
-    deleteReasonPh: "This reason will be sent to Bastah in case anything goes wrong.",
+    deleteReasonPh: "The reason stays on the order in the archive, and reaches Bastah in case anything goes wrong.",
     deleteReasonHint: "Write at least {min} characters.",
     deleteYes: "Yes, delete",
     cancel: "Cancel",
     create: "Create the order",
-    formTitle: "Manual order",
     namePh: "Customer name",
     errName: "Write the customer's name.",
-    errTotal: "Enter an amount above zero",
-    paid: "Paid",
     unpaid: "Unpaid",
-    paymentHint: "You can send the customer a payment link to complete the order.",
     testOrder: "Test order, not paid",
     testOrderHint: "Placed on your store's page while payment is not open yet. Nothing was charged.",
-    cashPickup: "Cash on pickup",
     paidCash: "Paid (cash)",
     cashHint: "The customer pays when the order arrives. Mark it Delivered once you have the cash.",
     cashPickupHint: "The customer pays at your store when collecting the order. Mark it Delivered once you have the cash.",
+    cashNoneHint: "The customer pays you in cash. Nothing in this order is delivered. Mark it Delivered once you have the cash.",
     testCard: "Card (test, nothing charged)",
     testCliq: "CliQ (test, nothing charged)",
     payDueHint: "Nothing was charged on your store's page. Once the customer has paid you, press “Payment received”.",
@@ -235,13 +210,20 @@ export const ordersCopy: Record<Lang, OrdersCopy> = {
     shipStates: { waiting: "Waiting for Bastah Ship to deliver it", delivered: "Delivered by Bastah Ship", failed: "Bastah Ship couldn't deliver it" },
     shipWhy: "Why",
     statusFailed: "The status couldn't be saved. Check your connection and try again.",
+    statusReturned: "Every product of this order was returned, so it stays Refunded.",
+    statusReturnOpen: "Products of this order came back. Record the money you returned in Return requests first.",
     statusChanged: "This order was changed elsewhere in the meantime. It now shows its latest status: change it again if you need to.",
     noStock: "Not enough stock left for this order: {items}. Add stock on the Products page, then try again.",
-    notBack: "The order is cancelled, but some pieces could not go back to stock because their size no longer exists: {items}. Update the stock on the Products page.",
+    undoNoStock: "Can't undo: not enough stock left for {items}.",
+    undoSizeGone: "Can't undo: this size or colour is no longer on the product: {items}.",
+    sizeGone: "This size or colour is no longer on the product: {items}. Add it back on the Products page, then try again.",
+    notBack: "Some pieces could not go back to stock because their size no longer exists: {items}. Update the stock on the Products page.",
     newOrderWait: "Wait until your store's orders have loaded.",
     storeShown: "Showing {n} of {total} orders from your store page",
     storeShownStatus: "Showing {n} of {total} orders from your store page: {status}",
     storeShownFound: "Showing {n} of {total} matching orders from your store page",
+    stageOlder: "Orders here are older and not loaded yet.",
+    stageNoMatch: "No match in the orders loaded so far.",
     loadMore: "Load more",
     loadingMore: "Loading…",
     moreFailed: "Couldn't load more. Try again.",
@@ -250,87 +232,57 @@ export const ordersCopy: Record<Lang, OrdersCopy> = {
     note: "Customer note",
     /* the customer's note for the courier, typed at checkout (a delivered order only) */
     deliveryNote: "Delivery notes",
-    payNames: { cliq: "CliQ", cash: "Cash on delivery", card: "Card" },
+    cashShort: "Cash",
     cancelledPay: "Cancelled, not paid",
     refundedPay: "Refunded to the customer",
     changeStatus: "Change order status",
-    statusAsk: "Change this order to \"{status}\"?",
-    statusYes: "Yes, change it",
-    statusNo: "No, keep it",
-    phoneHint: "Optional",
-    fulfil: "Delivery",
-    fulfilDelivery: "Deliver to the customer",
-    fulfilPickup: "Customer picks it up",
     city: "City",
-    cityPh: "Choose a city",
     address: "Address",
     addressPh: "Area, street, building no.",
-    errCity: "Choose the delivery city",
     errAddress: "Write the address so the order arrives.",
-    pickedUp: "Picked up from the store",
-    ago: "ago",
     title: "Orders",
   },
   ar: {
     menu: ["إدارة الطلبات", "تخصيص الفواتير"],
-    sourceLabel: "من أين جاء الطلب؟",
     sources: ["واتساب", "إنستغرام", "اتصال هاتفي", "حضوري", "أخرى"],
     tabs: ["إدارة الطلبات", "تخصيص الفواتير"],
     newOrder: "طلب يدوي",
-    searchPh: "ابحث برقم الطلب، اسم العميل، أو رقم الجوال",
     all: "كل الطلبات",
-    statuses: {
-      pending: "جديد",
-      review: "بانتظار المراجعة",
-      processing: "قيد التجهيز",
-      shipping: "خرج للتوصيل",
-      delivered: "تم التوصيل",
-      cancelled: "ملغي",
-      refunded: "مسترجع",
-    },
-    currency: "د.أ",
+    statuses: merchantStatuses("ar"),
     listEmpty: "لا توجد طلبات بعد",
     listEmptyHint: "ستظهر هنا طلبات متجرك، ويمكنك أيضًا إضافة طلب بنفسك.",
     noMatch: "لا توجد طلبات مطابقة لبحثك",
-    pickOne: "اختر طلبًا لعرض تفاصيله",
-    details: "تفاصيل الطلب",
     items: "المنتجات المطلوبة",
     size: "المقاس",
     colour: "اللون",
     orderNo: "رقم الطلب",
-    date: "تاريخ الطلب",
     channel: "مصدر الطلب",
     channels: ["طلب يدوي", "المتجر الإلكتروني"],
     customer: "العميل",
     phone: "رقم الجوال",
-    email: "البريد الإلكتروني",
     total: "الإجمالي",
-    status: "حالة الطلب",
     delete: "حذف الطلب",
     invoiceBtn: "الفاتورة",
-    deleteAsk: "هل تريد حذف هذا الطلب؟ لا يمكن التراجع عن ذلك.",
+    deleted: "محذوف",
+    deletedWhy: "سبب الحذف",
     deleteSold: "هذا الطلب دخل في مبيعاتك؛ ألغِه بدلًا من حذفه",
     deleteChecking: "جارٍ التحقق من سجل هذا الطلب…",
     deleteCheckFailed: "تعذّر التحقق من سجل هذا الطلب، لذا لا يمكن حذفه الآن. حاول لاحقًا.",
     deleteReason: "لماذا تحذف هذا الطلب؟",
-    deleteReasonPh: "سيتم إرسال هذا السبب إلى بسطة في حال حدوث أي مشكلة.",
+    deleteReasonPh: "يبقى السبب على الطلب في الأرشيف، ويصل إلى بسطة في حال حدوث أي مشكلة.",
     deleteReasonHint: "اكتب {min} أحرف على الأقل.",
     deleteYes: "نعم، احذف",
     cancel: "إلغاء",
     create: "إنشاء الطلب",
-    formTitle: "طلب يدوي",
     namePh: "اسم العميل",
     errName: "اكتب اسم العميل.",
-    errTotal: "أدخل مبلغًا أكبر من صفر",
-    paid: "مدفوع",
     unpaid: "غير مدفوع",
-    paymentHint: "يمكنك إرسال رابط الدفع للعميل لإكمال الطلب.",
     testOrder: "طلب تجريبي، غير مدفوع",
     testOrderHint: "وصل من صفحة متجرك قبل تفعيل الدفع. لم يُخصم أي مبلغ.",
-    cashPickup: "الدفع نقدًا عند الاستلام من المتجر",
     paidCash: "مدفوع (نقدًا)",
     cashHint: "يدفع العميل عند وصول الطلب. غيّر الحالة إلى «تم التوصيل» بعد استلام المبلغ.",
     cashPickupHint: "يدفع العميل في متجرك عند استلام الطلب. غيّر الحالة إلى «تم التوصيل» بعد استلام المبلغ.",
+    cashNoneHint: "يدفع لك العميل نقدًا، ولا شيء في هذا الطلب يحتاج إلى توصيل. غيّر الحالة إلى «تم التوصيل» بعد استلام المبلغ.",
     testCard: "بطاقة (تجريبي، لم يُخصم شيء)",
     testCliq: "كليك (تجريبي، لم يُخصم شيء)",
     payDueHint: "لم يُخصم أي مبلغ عبر صفحة متجرك. بعد أن يدفع لك العميل، اضغط «تم استلام الدفع».",
@@ -352,13 +304,20 @@ export const ordersCopy: Record<Lang, OrdersCopy> = {
     shipStates: { waiting: "بانتظار أن يوصله شحن بسطة", delivered: "سلّمه شحن بسطة", failed: "تعذّر على شحن بسطة تسليمه" },
     shipWhy: "السبب",
     statusFailed: "تعذّر حفظ الحالة. تأكد من اتصالك وحاول مرة أخرى.",
+    statusReturned: "عادت كل منتجات هذا الطلب، فيبقى «مسترجع».",
+    statusReturnOpen: "عادت منتجات من هذا الطلب. سجّل المبلغ الذي أعدته في طلبات الإرجاع أولًا.",
     statusChanged: "تغيّر هذا الطلب من مكان آخر في هذه الأثناء. تظهر الآن آخر حالة له: غيّرها مرة أخرى إن احتجت.",
     noStock: "لا يكفي المخزون المتبقي لهذا الطلب: {items}. أضف مخزونًا من صفحة المنتجات ثم حاول مرة أخرى.",
-    notBack: "أُلغي الطلب، لكن بعض القطع لم تعد إلى المخزون لأن مقاسها لم يعد موجودًا: {items}. عدّل المخزون من صفحة المنتجات.",
+    undoNoStock: "تعذّر التراجع: لا يكفي المخزون المتبقي: {items}.",
+    undoSizeGone: "تعذّر التراجع: هذا المقاس أو اللون لم يعد موجودًا في المنتج: {items}.",
+    sizeGone: "هذا المقاس أو اللون لم يعد موجودًا في المنتج: {items}. أعد إضافته من صفحة المنتجات ثم حاول مرة أخرى.",
+    notBack: "بعض القطع لم تعد إلى المخزون لأن مقاسها لم يعد موجودًا: {items}. عدّل المخزون من صفحة المنتجات.",
     newOrderWait: "انتظر حتى يكتمل تحميل طلبات متجرك.",
-    storeShown: "يظهر {n} من {total} طلبًا من صفحة متجرك",
-    storeShownStatus: "يظهر {n} من {total} طلبًا من صفحة متجرك: {status}",
-    storeShownFound: "يظهر {n} من {total} طلبًا مطابقًا من صفحة متجرك",
+    storeShown: "يظهر {n} من أصل {total} من طلبات صفحة متجرك",
+    storeShownStatus: "يظهر {n} من أصل {total} من طلبات صفحة متجرك: {status}",
+    storeShownFound: "يظهر {n} من أصل {total} من الطلبات المطابقة من صفحة متجرك",
+    stageOlder: "الطلبات هنا أقدم ولم تُحمّل بعد.",
+    stageNoMatch: "لا نتائج ضمن الطلبات المحمّلة حتى الآن.",
     loadMore: "عرض المزيد",
     loadingMore: "جارٍ التحميل…",
     moreFailed: "تعذّر تحميل المزيد. حاول مجددًا.",
@@ -366,31 +325,20 @@ export const ordersCopy: Record<Lang, OrdersCopy> = {
     retry: "حاول مرة أخرى",
     note: "ملاحظة العميل",
     deliveryNote: "ملاحظات التوصيل",
-    payNames: { cliq: "كليك", cash: "الدفع عند الاستلام", card: "بطاقة" },
-    cancelledPay: "ملغي — لم يُدفع",
+    cashShort: "نقدًا",
+    cancelledPay: "ملغى، لم يُدفع",
     refundedPay: "أُعيد المبلغ للعميل",
     changeStatus: "تغيير حالة الطلب",
-    statusAsk: "هل تريد تغيير حالة هذا الطلب إلى «{status}»؟",
-    statusYes: "نعم، غيّر الحالة",
-    statusNo: "لا، أبقِها كما هي",
-    phoneHint: "اختياري",
-    fulfil: "التوصيل",
-    fulfilDelivery: "توصيل للعميل",
-    fulfilPickup: "يستلمه العميل من المتجر",
     city: "المدينة",
-    cityPh: "اختر المدينة",
     address: "العنوان",
     addressPh: "الحي، الشارع، رقم البناية",
-    errCity: "اختر مدينة التوصيل",
     errAddress: "اكتب العنوان ليصل الطلب.",
-    pickedUp: "استلام من المتجر",
-    ago: "منذ",
     title: "الطلبات",
   },
 };
 
-/* The order board, its archive and the order panel (Orders.tsx), in the mock-up's words (redesign, 13 Dec 2026:
-   work-in-progress-dashboard-diwan.html V.orders / V.archive, wip/manual-order.js). {n}: an order number, {x}: a count,
+/* The order board, its archive and the order panel (Orders.tsx), in the mock-up's words (13 Dec 2026).
+   {n}: an order number, {x}: a count,
    {status}: a status's name. */
 const boardEn = {
   eyebrow: "Orders",
@@ -415,12 +363,16 @@ const boardEn = {
   noSkip: "You can't skip a stage",
   noSkipMove: "Move it to «{status}» first",
   archivedOne: "Order #{n} moved to the archive",
-  archivedOneHint: "Find it in «Archive» at the top",
-  archivedMany: "{x} orders moved to the archive",
-  archivedManyHint: "Find them in «Archive» at the top",
+  archivedOneHint: "Find it in «Archive»",
+  archivedMany: (n: number) => `${countNum(n)} orders moved to the archive`,
+  archivedManyHint: "Find them in «Archive»",
+  archivedSome: "{x} of {n} orders moved to the archive",
+  archivedSomeHint: "The rest didn't move and are still selected. Try them again.",
+  /* the ones he moved off Delivered in another tab or on another device ({list}: their numbers) */
+  archiveStayed: (list: string, n: number) => (n === 1 ? `Order ${list} is no longer Delivered, so it stayed on the board.` : `Orders ${list} are no longer Delivered, so they stayed on the board.`),
   archiveFirst: "Move it to Delivered first",
   selectedOne: "1 order selected",
-  selectedMany: "{x} orders selected",
+  selectedMany: (n: number) => `${countNum(n)} orders selected`,
   selectedRegion: "Selected orders",
   nextStage: "Move to the next stage",
   toArchive: "Move to the archive",
@@ -430,6 +382,9 @@ const boardEn = {
   movedNextKept: "Delivered ones stayed as they are",
   movedNextEach: "Each order moved on one stage",
   filterTitle: "Filter orders",
+  filterStatus: "Status",
+  filterTime: "Order date",
+  filterDays: { 7: "Last 7 days", 30: "Last 30 days", 90: "Last 3 months" },
   clearAll: "Clear all",
   city: "City",
   product: "Contains product",
@@ -458,6 +413,8 @@ const boardEn = {
   backYes: "Put it back",
   backDone: "Order #{n} is back on the board",
   backDoneHint: "You'll find it under Delivered",
+  /* moved on in another tab or on another device: it left the archive then */
+  backAlready: "Order #{n} is already on the board: {status}",
   /* a cancelled or refunded order put back: it shows in the orders list under its status */
   backNoteIn: (status: string) => `The order shows again in the orders list under «${status}». Nothing in the order itself changes.`,
   backDoneHintIn: (status: string) => `You'll find it in the orders list under «${status}»`,
@@ -469,7 +426,7 @@ const boardEn = {
   delivery: "Delivery",
   noCharge: "No charge",
   free: "Free",
-  feeByStore: "Confirmed by the store",
+  feeByStore: feeOpenWords.en.byStore,
   total: "Total",
   method: "Method",
   pickup: "Pickup",
@@ -479,14 +436,13 @@ const boardEn = {
   coupon: "Coupon",
   payState: "Payment status",
   unpaid: "Not paid yet",
-  ways: { dukkan: "Bastah shipping", own: "Store delivery", pickup: "Pickup from the store" },
+  ways: { dukkan: WAY_WORDS.dukkan.en, own: "Store delivery", pickup: "Pickup from the store" },
   journey: "Order journey",
   stepDone: "Done",
-  invoice: "Invoice",
   moveTo: "Move to: ",
   /* the Archive page */
   archiveTitle: "Archive",
-  archiveSub: "Delivered orders you are done with, and every cancelled or refunded order. Open any order to see its details, or put it back on the board. Orders in the archive are kept and never deleted.",
+  archiveSub: "Delivered orders you are done with, and every cancelled, refunded or deleted order. Open any order to see its details, or put it back on the board.",
   backToOrders: "Back to orders",
   archiveSetTitle: "Move delivered orders to the archive",
   archiveSetText: "You choose when they leave the board. You can always drag a delivered order onto «Archive» yourself.",
@@ -497,15 +453,16 @@ const boardEn = {
   archiveSearch: "Search by order number or customer",
   noResults: "No results",
   archiveEmpty: "Nothing in the archive yet",
+  chipEmpty: "No orders here",
   archiveEmptyWait: (when: string) => `Drag an order from Delivered onto «Archive», or wait ${when} after delivery.`,
   archiveEmptyManual: "Drag an order from Delivered onto «Archive» when you are done with it.",
-  deliveredAgo: (days: number) => (days >= 2 ? `Delivered ${days} days ago` : "Delivered recently"),
+  deliveredAgo: (days: number) => (days >= 2 ? `Delivered ${countNum(days)} days ago` : "Delivered recently"),
   backBtn: "Back to the board",
   /* the rule under «Archived» and in the board's «?» */
   ruleAuto: (when: string) => `Delivered orders move to the archive ${when} of delivery, or drag one onto it. Cancelled and refunded orders move there at once.`,
   ruleManual: "Delivered orders stay until you drag them onto «Archive». Cancelled and refunded orders move there at once.",
   archiveOff: "The archive is switched off by Bastah for now.",
-  /* the manual order (wip/manual-order.js) */
+  /* the manual order */
   manual: "Manual order",
   manualSub: "For an order that came by phone or message.",
   errPhone: "A 9-digit Jordanian mobile starting 77, 78 or 79.",
@@ -522,12 +479,11 @@ const boardEn = {
   feeLabel: "Delivery fee",
   errFee: "A fee in JOD, like 2.50",
   errProducts: "Add a product to the order.",
+  errTooBig: "One order can come to at most 1,000,000 JOD. Make the quantity smaller.",
   soon: "Coming soon!",
   note: "Note (optional)",
   created: "Order created",
   noProducts: "Add products on the Products page first.",
-  /* a store registered for sales tax whose page has not heard Bastah's tax rates yet (reportFacts.ts handOrderTax) */
-  taxWaiting: "Bastah's sales tax rates haven't loaded yet, so this order's products will be saved without a tax rate.",
 };
 export type BoardCopy = typeof boardEn;
 
@@ -547,7 +503,7 @@ export const boardCopy: Record<Lang, BoardCopy> = {
     table: "جدول",
     selectStage: "تحديد كل طلبات المرحلة",
     selectAll: "تحديد الكل",
-    dropHere: "اسحب طلباً إلى هنا",
+    dropHere: "اسحب طلبًا إلى هنا",
     archive: "الأرشيف",
     archiveIdle: "اسحب طلبًا مسلَّمًا إلى هنا عندما تنتهي منه، أو انقر لعرض الأرشيف.",
     archiveDrop: "أفلت هنا لنقله إلى الأرشيف",
@@ -556,12 +512,15 @@ export const boardCopy: Record<Lang, BoardCopy> = {
     noSkip: "لا يمكن تخطّي مرحلة",
     noSkipMove: "انقله إلى «{status}» أولًا",
     archivedOne: "نُقل الطلب #{n} إلى الأرشيف",
-    archivedOneHint: "تجده في «الأرشيف» أعلى الصفحة",
-    archivedMany: "نُقلت {x} طلبات إلى الأرشيف",
-    archivedManyHint: "تجدها في «الأرشيف» أعلى الصفحة",
+    archivedOneHint: "تجده في «الأرشيف»",
+    archivedMany: (n: number) => `${arFew(n) ? "نُقلت" : "نُقل"} ${arCount(n, { one: "طلب واحد", two: "طلبان", few: "طلبات", many: "طلبًا" })} إلى الأرشيف`,
+    archivedManyHint: "تجدها في «الأرشيف»",
+    archivedSome: "نُقل {x} من أصل {n} من الطلبات إلى الأرشيف",
+    archivedSomeHint: "الباقي لم يُنقل وما زال محددًا. حاول نقله مرة أخرى.",
+    archiveStayed: (list: string, n: number) => (n === 1 ? `الطلب ${list} لم يعد «تم التوصيل»، فبقي على اللوحة.` : n === 2 ? `الطلبان ${list} لم يعودا «تم التوصيل»، فبقيا على اللوحة.` : `الطلبات ${list} لم تعد «تم التوصيل»، فبقيت على اللوحة.`),
     archiveFirst: "انقل الطلب إلى «تم التوصيل» أولًا",
     selectedOne: "طلب واحد محدد",
-    selectedMany: "{x} طلبات محددة",
+    selectedMany: (n: number) => arCount(n, { one: "طلب واحد محدد", two: "طلبان محددان", few: "طلبات محددة", many: "طلبًا محددًا" }),
     selectedRegion: "الطلبات المحددة",
     nextStage: "نقل إلى المرحلة التالية",
     toArchive: "نقل إلى الأرشيف",
@@ -571,13 +530,16 @@ export const boardCopy: Record<Lang, BoardCopy> = {
     movedNextKept: "المسلَّمة بقيت كما هي",
     movedNextEach: "كل طلب تقدّم مرحلة واحدة",
     filterTitle: "تصفية الطلبات",
+    filterStatus: "الحالة",
+    filterTime: "تاريخ الطلب",
+    filterDays: { 7: "آخر 7 أيام", 30: "آخر 30 يومًا", 90: "آخر 3 أشهر" },
     clearAll: "مسح الكل",
     city: "المدينة",
     product: "يحتوي على المنتج",
     payment: "طريقة الدفع",
     pieces: "عدد القطع",
     pieceChoices: ["قطعة واحدة", "قطعتان", "3 قطع أو أكثر"],
-    showing: "يظهر {x} من {y} طلبًا",
+    showing: "يظهر {x} من أصل {y} من الطلبات",
     allShown: "كل الطلبات ظاهرة",
     done: "تم",
     all: "الكل",
@@ -599,6 +561,7 @@ export const boardCopy: Record<Lang, BoardCopy> = {
     backYes: "إعادة إلى اللوحة",
     backDone: "أُعيد الطلب #{n} إلى اللوحة",
     backDoneHint: "تجده في «تم التوصيل»",
+    backAlready: "الطلب #{n} موجود على اللوحة أصلًا: {status}",
     backNoteIn: (status: string) => `سيظهر الطلب من جديد في قائمة الطلبات ضمن «${status}». لن يتغيّر شيء في الطلب نفسه.`,
     backDoneHintIn: (status: string) => `تجده في قائمة الطلبات ضمن «${status}»`,
     order: "طلب",
@@ -609,7 +572,7 @@ export const boardCopy: Record<Lang, BoardCopy> = {
     delivery: "التوصيل",
     noCharge: "بدون رسوم",
     free: "مجاني",
-    feeByStore: "يؤكدها المتجر",
+    feeByStore: feeOpenWords.ar.byStore,
     total: "الإجمالي",
     method: "الطريقة",
     pickup: "الاستلام",
@@ -619,26 +582,26 @@ export const boardCopy: Record<Lang, BoardCopy> = {
     coupon: "كود الخصم",
     payState: "حالة الدفع",
     unpaid: "غير مدفوع بعد",
-    ways: { dukkan: "شحن بسطة", own: "توصيل المتجر", pickup: "استلام من المتجر" },
+    ways: { dukkan: WAY_WORDS.dukkan.ar, own: "توصيل المتجر", pickup: "استلام من المتجر" },
     journey: "مسار الطلب",
     stepDone: "تم",
-    invoice: "الفاتورة",
     moveTo: "نقل إلى: ",
     archiveTitle: "الأرشيف",
-    archiveSub: "الطلبات المسلَّمة التي انتهيت منها، وكل طلب ملغي أو مسترجع. افتح أي طلب لرؤية تفاصيله، أو أعده إلى اللوحة. الطلبات في الأرشيف محفوظة ولا تُحذف.",
+    archiveSub: "الطلبات المسلَّمة التي انتهيت منها، وكل طلب ملغى أو مسترجع أو محذوف. افتح أي طلب لرؤية تفاصيله، أو أعده إلى اللوحة.",
     backToOrders: "العودة إلى الطلبات",
     archiveSetTitle: "نقل الطلبات المسلَّمة إلى الأرشيف",
     archiveSetText: "تختار متى تختفي من اللوحة. تستطيع دائمًا سحب أي طلب مسلَّم إلى «الأرشيف» بنفسك.",
-    archiveWhen: (h: number) => (h === 0 ? "يدويًا فقط" : ({ 48: "بعد يومين", 72: "بعد 3 أيام", 168: "بعد أسبوع", 336: "بعد أسبوعين", 720: "بعد شهر" } as Record<number, string>)[h] ?? `بعد ${h} ساعة`),
+    archiveWhen: (h: number) => (h === 0 ? "يدويًا فقط" : ({ 48: "بعد يومين", 72: "بعد 3 أيام", 168: "بعد أسبوع", 336: "بعد أسبوعين", 720: "بعد شهر" } as Record<number, string>)[h] ?? `بعد ${arCount(h, { one: "ساعة", two: "ساعتين", few: "ساعات", many: "ساعة" })}`),
     archiveSaved: "حُفظ الاختيار",
     archiveSavedOff: "تبقى الطلبات المسلَّمة حتى تنقلها بنفسك",
     savedRule: (when: string) => `تنتقل الطلبات المسلَّمة إلى الأرشيف ${when}`,
     archiveSearch: "ابحث برقم الطلب أو اسم العميل",
     noResults: "لا نتائج",
     archiveEmpty: "لا طلبات في الأرشيف بعد",
+    chipEmpty: "لا طلبات هنا",
     archiveEmptyWait: (when: string) => `اسحب طلبًا من «تم التوصيل» إلى «الأرشيف»، أو انتظر ${when} بعد توصيله.`,
     archiveEmptyManual: "اسحب طلبًا من «تم التوصيل» إلى «الأرشيف» متى انتهيت منه.",
-    deliveredAgo: (days: number) => (days >= 2 ? `سُلِّم قبل ${days} أيام` : "سُلِّم قبل قليل"),
+    deliveredAgo: (days: number) => (days >= 2 ? `سُلِّم قبل ${spanText(days, "day", "ar")}` : "سُلِّم قبل قليل"),
     backBtn: "إعادة إلى اللوحة",
     ruleAuto: (when: string) => `تنتقل الطلبات المسلَّمة إلى الأرشيف ${when} من توصيلها، أو اسحبها إليه. وتنتقل الطلبات الملغاة والمسترجعة إليه فورًا.`,
     ruleManual: "لا تنتقل الطلبات المسلَّمة وحدها؛ اسحبها إلى «الأرشيف» متى انتهيت منها. وتنتقل الطلبات الملغاة والمسترجعة إليه فورًا.",
@@ -659,35 +622,28 @@ export const boardCopy: Record<Lang, BoardCopy> = {
     feeLabel: "رسوم التوصيل",
     errFee: "رسوم بالدينار، مثل 2.50",
     errProducts: "أضف منتجًا إلى الطلب.",
+    errTooBig: "أقصى قيمة للطلب الواحد 1,000,000 دينار. قلّل الكمية.",
     soon: "قريبًا!",
     note: "ملاحظة (اختياري)",
     created: "أُنشئ الطلب",
     noProducts: "أضف منتجات من صفحة المنتجات أولًا.",
-    taxWaiting: "لم تصل نسب ضريبة المبيعات من بسطة بعد، لذا ستُحفظ منتجات هذا الطلب دون نسبة ضريبة.",
   },
 };
 
 /** How many pieces, as the cards say it: 1 item / 2 items; قطعة واحدة، قطعتان، 3 قطع، 11 قطعة */
 export const piecesText = (n: number, lang: Lang) =>
-  lang === "ar" ? (n === 1 ? "قطعة واحدة" : n === 2 ? "قطعتان" : n <= 10 ? `${n} قطع` : `${n} قطعة`) : `${n} ${n === 1 ? "item" : "items"}`;
+  lang === "ar" ? arCount(n, { one: "قطعة واحدة", two: "قطعتان", few: "قطع", many: "قطعة" }) : `${countNum(n)} ${n === 1 ? "item" : "items"}`;
 
-/** How long ago, as the cards say it: «قبل دقيقة»، «قبل 6 د»، «قبل ساعة»، «قبل ساعتين»، «أمس», "6 min ago", "2 h ago" */
-export function agoText(t: number, lang: Lang, now = Date.now()): string {
-  const m = Math.max(0, Math.floor((now - t) / 60_000));
-  const ar = lang === "ar";
-  if (m < 1) return ar ? "الآن" : "Just now";
-  if (m < 60) return ar ? (m === 1 ? "قبل دقيقة" : `قبل ${m} د`) : `${m} min ago`;
-  const h = Math.floor(m / 60);
-  if (h < 24) return ar ? (h === 1 ? "قبل ساعة" : h === 2 ? "قبل ساعتين" : h <= 10 ? `قبل ${h} ساعات` : `قبل ${h} ساعة`) : `${h} h ago`;
-  const d = Math.floor(h / 24);
-  if (d === 1) return ar ? "أمس" : "Yesterday";
-  return ar ? (d === 2 ? "قبل يومين" : d <= 10 ? `قبل ${d} أيام` : `قبل ${d} يومًا`) : `${d} days ago`;
+/** When the order was placed, named as such, so it is never read as the time of its stage: "Placed 6 h ago", «أُنشئ الطلب قبل 6 ساعات» */
+export function placedAgo(t: number, lang: Lang, now = Date.now()): string {
+  const ago = agoText(t, lang, now);
+  return lang === "ar" ? `أُنشئ الطلب ${ago}` : `Placed ${ago.replace(/^[JY]/, (c) => c.toLowerCase())}`;
 }
 
 type Row = { key: keyof InvoiceSettings; label: string; hint?: string };
 
-/* The «تخصيص الفواتير» page (components/Invoices.tsx), as in the owner's mock-up of 13 Dec 2026 (redesign/wip/store-settings.js,
-   item 29): one A4 invoice for every store (no printer receipt and no choice between the two). */
+/* The «تخصيص الفواتير» page (components/Invoices.tsx), as in the owner's mock-up of 13 Dec 2026:
+   one A4 invoice for every store (no printer receipt and no choice between the two). */
 type InvoiceCopy = {
   title: string;
   /* the page head: its small label, its title (the last words in the brand colour) and the line under it */
@@ -717,7 +673,6 @@ type InvoiceCopy = {
   qr: string;
   qrHint: string;
   saved: string;
-  customPh: string;
   sendWhen: string;
   sendWhenHint: string;
   pickStatuses: string;
@@ -739,100 +694,12 @@ type InvoiceCopy = {
   drop: string;
   dropHint: string;
   badImage: string;
-  remove: string;
   save: string;
   unsaved: string;
   /* an order's invoice, opened from the order (components/Orders.tsx) */
   orderInvoice: string;
   print: string;
   close: string;
-};
-
-export type InvoiceSettings = {
-  /* the invoice's title: empty is «فاتورة» / "Invoice" in the invoice's language */
-  customTitle: string;
-  invoiceLang: Lang;
-  storeName: string;
-  /* the seller's sales tax number, for stores registered for sales tax (digits only, may be empty); shown only with taxOn */
-  taxOn: boolean;
-  taxNumber: string;
-  /* the store's logo, the thank-you note (its own words, or the default when empty) and the store's QR code */
-  logo: boolean;
-  thanks: boolean;
-  thanksText: string;
-  qr: boolean;
-  image: boolean;
-  description: boolean;
-  zeroTax: boolean;
-  summary: boolean;
-  notes: boolean;
-  policy: boolean;
-  receiver: boolean;
-  address: boolean;
-  contact: boolean;
-  /* the one status the invoice is sent at (processing, shipping or delivered), kept as a list of one */
-  sendStatuses: StatusKey[];
-  logoSize: number;
-  logoPos: Pos;
-  primaryBold: boolean;
-  primaryColor: string;
-  secondaryBold: boolean;
-  secondaryColor: string;
-  /* the watermark and the stamp, printed on the store's invoices while each is on: the picture (its address on Bastah's
-     server, "/media/<id>", sent like every store picture, components/media.ts; picture data only while it could not be
-     sent yet, or signed out), its opacity and (the stamp) its place. Diwan can switch both off for every store (platform
-     setting invoice_marks). */
-  watermarkOn: boolean;
-  watermarkImage: string;
-  watermarkOpacity: number;
-  stampOn: boolean;
-  stampImage: string;
-  stampOpacity: number;
-  stampPos: Pos;
-};
-
-/** Where the merchant's invoice settings are kept (synced to his account with his other store data, and read by the
-    server for the invoice emails and their invoice page, server/invoiceEmails.ts) */
-export const INVOICE_KEY = "seen-invoice";
-
-export type Pos = "right" | "center" | "left";
-
-/** The statuses an invoice can be sent at: one of these three (owner, 9 Dec: not awaiting payment or review, cancelled or refunded) */
-export const INVOICE_SEND_AT = ["processing", "shipping", "delivered"] as const satisfies readonly StatusKey[];
-
-export const defaultInvoice: InvoiceSettings = {
-  customTitle: "",
-  invoiceLang: "ar",
-  storeName: "",
-  taxOn: false,
-  taxNumber: "",
-  logo: true,
-  thanks: true,
-  thanksText: "",
-  qr: true,
-  image: true,
-  description: true,
-  zeroTax: false,
-  summary: true,
-  notes: true,
-  policy: true,
-  receiver: false,
-  address: false,
-  contact: true,
-  sendStatuses: ["delivered"],
-  logoSize: 30,
-  logoPos: "center",
-  primaryBold: true,
-  primaryColor: "#000000",
-  secondaryBold: false,
-  secondaryColor: "#000000",
-  watermarkOn: false,
-  watermarkImage: "",
-  watermarkOpacity: 69,
-  stampOn: false,
-  stampImage: "",
-  stampOpacity: 30,
-  stampPos: "left",
 };
 
 export const invoiceCopy: Record<Lang, InvoiceCopy> = {
@@ -862,7 +729,6 @@ export const invoiceCopy: Record<Lang, InvoiceCopy> = {
     qr: "Store QR code on the invoice",
     qrHint: "The same code as on the store link page, with “Scan to shop again”.",
     saved: "Saved",
-    customPh: "Invoice",
     sendWhen: "When is the invoice sent",
     sendWhenHint: "Pick the order status at which the invoice is emailed to the customer automatically (when they gave an email).",
     pickStatuses: "Choose a status",
@@ -884,7 +750,6 @@ export const invoiceCopy: Record<Lang, InvoiceCopy> = {
     drop: "Drag the image here and drop it",
     dropHint: "PNG or JPG. It is printed on your invoices.",
     badImage: "Choose a PNG or JPG image.",
-    remove: "Remove",
     save: "Save",
     unsaved: "You have unsaved changes",
     orderInvoice: "Invoice for order #",
@@ -922,7 +787,7 @@ export const invoiceCopy: Record<Lang, InvoiceCopy> = {
     eyebrow: "الفواتير",
     headTitle: "فاتورة ",
     headAccent: "بهويتك",
-    headSub: "كل تغيير يظهر على الفاتورة فوراً.",
+    headSub: "كل تغيير يظهر على الفاتورة فورًا.",
     reset: "استعادة الإعدادات الافتراضية",
     sampleNote: "هذه الفاتورة عينة مخصصة لغرض المعاينة فقط، وليست مستندًا حقيقيًا.",
     preview: "معاينة",
@@ -943,7 +808,6 @@ export const invoiceCopy: Record<Lang, InvoiceCopy> = {
     qr: "رمز QR لمتجرك على الفاتورة",
     qrHint: "نفس رمز صفحة رابط المتجر، مع «امسح للتسوق مرة أخرى».",
     saved: "تم الحفظ",
-    customPh: "فاتورة",
     sendWhen: "متى تُرسل الفاتورة",
     sendWhenHint: "اختر حالة الطلب التي تُرسل عندها الفاتورة تلقائيًا إلى بريد الزبون (إن كتب بريده).",
     pickStatuses: "اختر الحالة",
@@ -965,7 +829,6 @@ export const invoiceCopy: Record<Lang, InvoiceCopy> = {
     drop: "اسحب الصورة وأفلتها هنا",
     dropHint: "PNG أو JPG. تُطبع الصورة على فواتيرك.",
     badImage: "اختر صورة PNG أو JPG.",
-    remove: "إزالة",
     save: "حفظ",
     unsaved: "لديك تغييرات غير محفوظة",
     orderInvoice: "فاتورة الطلب #",
@@ -979,7 +842,7 @@ export const invoiceCopy: Record<Lang, InvoiceCopy> = {
           { key: "summary", label: "إظهار ملخص الطلب في الفاتورة" },
           { key: "notes", label: "إظهار ملاحظة الطلب" },
           { key: "policy", label: "إظهار سياسة الاستبدال والاسترجاع" },
-          { key: "receiver", label: "إظهار بيانات المستلم عند استلام الطلب شخص آخر", hint: "ينطبق هذا الإعداد عند وجود مستلم مذكور في الطلب." },
+          { key: "receiver", label: "إظهار بيانات المستلم عندما يستلم الطلب شخص آخر", hint: "ينطبق هذا الإعداد عند وجود مستلم مذكور في الطلب." },
         ],
       },
       {
@@ -1044,14 +907,10 @@ export const invoiceWords: Record<Lang, Record<string, string>> = {
     carrier1: "Bastah Ship",
     storeAddress: "Store address",
     kg: "kg",
-    cur: "JOD",
     sampleDate: "Dec 4, 2026 · 10:42 AM",
     thanks: "Thank you for shopping with us",
     scan: "Scan to shop again",
     /* an order's own invoice: the ways to pay, picking it up, and a coupon's discount (not on the sample) */
-    cash: "Cash on delivery",
-    cliq: "CliQ",
-    card: "Card",
     pickup: "Pickup from the store",
     ownCourier: "The store's courier",
     discount: "Discount",
@@ -1072,7 +931,7 @@ export const invoiceWords: Record<Lang, Record<string, string>> = {
     carrier: "شركة التوصيل",
     weight: "الوزن الإجمالي",
     eta: "المدة المتوقعة للتسليم",
-    etaVal: "يومان عمل",
+    etaVal: "يوما عمل",
     product: "المنتج",
     qty: "الكمية",
     price: "السعر",
@@ -1099,13 +958,9 @@ export const invoiceWords: Record<Lang, Record<string, string>> = {
     carrier1: "شحن بسطة",
     storeAddress: "عنوان المتجر",
     kg: "كجم",
-    cur: "د.أ",
     sampleDate: "4 ديسمبر 2026 · 10:42 ص",
-    thanks: "شكراً لتسوقك معنا",
+    thanks: "شكرًا لتسوقك معنا",
     scan: "امسح للتسوق مرة أخرى",
-    cash: "الدفع عند الاستلام",
-    cliq: "كليك",
-    card: "بطاقة",
     pickup: "استلام من المتجر",
     ownCourier: "مندوب المتجر",
     discount: "الخصم",
@@ -1149,7 +1004,32 @@ export const invoicePageCopy = {
     ar: "فُتحت هذه الصفحة مرات كثيرة. حاول مرة أخرى بعد دقائق.",
     en: "This page was opened too many times. Try again in a few minutes.",
   },
+  /* the server couldn't look just now: the link may be fine */
+  failed: {
+    ar: "تعذّر فتح الفاتورة الآن. حاول مجددًا بعد قليل.",
+    en: "We couldn't open the invoice right now. Try again in a moment.",
+  },
+  again: { ar: "حاول مجددًا", en: "Try again" },
   /* the store's name and a way to reach it, under "expired" and "gone" */
   store: { ar: "المتجر", en: "Store" },
   contact: { ar: "تواصل مع المتجر", en: "Contact the store" },
 } as const;
+
+/** What to say when not every order went to the archive. `left`: how many did not go for no answer or a refusal (still
+    selected, to try again); `stayed`: the numbers of the ones no longer delivered. */
+export function archiveNote(lang: Lang, { total, left, stayed }: { total: number; left: number; stayed: number[] }): { title: string; hint: string } {
+  const b = boardCopy[lang];
+  const more = stayed.length - 5;
+  const names = stayed.slice(0, 5).map((n) => `\u2066#${n}\u2069`);
+  if (more > 0) names.push(lang === "ar" ? `${countNum(more)} غيرها` : `${countNum(more)} more`);
+  const last = names.length > 1 ? names.pop() : undefined;
+  const list = names.join(lang === "ar" ? "، " : ", ") + (last ? (lang === "ar" ? ` و${last}` : ` and ${last}`) : "");
+  const why = stayed.length ? b.archiveStayed(list, stayed.length) : "";
+  const moved = total - left - stayed.length;
+  if (moved > 0) return { title: b.archivedSome.replace("{x}", countNum(moved)).replace("{n}", countNum(total)), hint: [why, left ? b.archivedSomeHint : ""].filter(Boolean).join(" ") };
+  return left ? { title: ordersCopy[lang].statusFailed, hint: why } : { title: why, hint: "" };
+}
+
+/** An order's status in words, wherever a list or a file shows it: one he deleted (a cancelled order with his reason:
+    records.ts deletedWhy) says «محذوف» */
+export const orderStatusName = (x: { status: StatusKey; deletedWhy?: string }, lang: Lang): string => (x.deletedWhy ? ordersCopy[lang].deleted : ordersCopy[lang].statuses[x.status]);

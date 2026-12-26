@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { askConfirm, Dialog, tell } from "@/components/diwan/dialogs";
 import { ShopAndOwner, ShopOnly, useUrlParam } from "@/components/diwan/shopBits";
+import { BACKGROUND } from "@/components/diwan/signInAgain";
 import { CampaignsSkeleton } from "@/components/diwan/skeletons";
 import { Accent, Badge, Btn, DataTable, Loaded, LoadMore, PageHead, refusedWords, send, td, useFmt, useMore, useT, type Tone, chip } from "@/components/diwan/ui";
 import { oneOf, useListScroll, useListState } from "@/components/diwan/useListState";
@@ -25,7 +26,7 @@ type Data = { rows: Row[]; total: number; page: number; pageSize: number };
 /* one campaign as it is now, or null when it couldn't be read (the next round tries again) */
 async function readOne(id: string): Promise<Full | null> {
   try {
-    const r = await fetch(`/api/diwan/campaigns/${encodeURIComponent(id)}`, { credentials: "same-origin", cache: "no-store", signal: timeoutSignal(20_000) });
+    const r = await fetch(`/api/diwan/campaigns/${encodeURIComponent(id)}`, { credentials: "same-origin", cache: "no-store", headers: BACKGROUND, signal: timeoutSignal(20_000) });
     const j = await r.json().catch(() => null);
     return r.ok && j?.campaign ? (j.campaign as Full) : null;
   } catch {
@@ -36,7 +37,7 @@ async function readOne(id: string): Promise<Full | null> {
 const STATUSES = ["", "sending", "sent", "stopped", "failed"] as const;
 const LIST = { status: oneOf(STATUSES) };
 const STATUS: Record<Row["status"], { en: string; ar: string; tone: Tone }> = {
-  /* the mock-up's words and pills (html:1329): «قيد الإرسال» pale yellow, «أُرسلت» pale green */
+  /* the mock-up's words and pills: «قيد الإرسال» pale yellow, «أُرسلت» pale green */
   sending: { en: "Sending", ar: "قيد الإرسال", tone: "amber" },
   sent: { en: "Sent", ar: "أُرسلت", tone: "green" },
   failed: { en: "Failed", ar: "فشلت", tone: "red" },
@@ -98,7 +99,7 @@ export default function CampaignsPage() {
     }
   };
 
-  /* Stop: from the row's pale-red «إيقاف» (the mock-up, html:1329) or from inside the opened campaign; either asks first */
+  /* Stop: from the row's pale-red «إيقاف» (the mock-up) or from inside the opened campaign; either asks first */
   const stop = async (c: Row) => {
     const left = Math.max(0, c.recipients - c.sent - c.failed - c.skipped);
     const yes = await askConfirm({
@@ -132,7 +133,7 @@ export default function CampaignsPage() {
 
   return (
     <div>
-      {/* the mock-up's heading (html:1329): «ما ترسله المتاجر» and «أعداد فقط، بلا عناوين.» */}
+      {/* the mock-up's heading: «ما ترسله المتاجر» and «أعداد فقط، بلا عناوين.» */}
       <PageHead
         title={t("Store campaigns", "حملات المتاجر")}
         headline={
@@ -144,7 +145,7 @@ export default function CampaignsPage() {
         sub={t("Counts only, never addresses.", "أعداد فقط، بلا عناوين.")}
       />
       <ShopOnly id={shop} name={s.data?.rows[0] ? s.data.rows[0].shop || s.data.rows[0].owner : null} onClear={() => setShop("")} />
-      {/* PARITY: use <Pill> (wip/pill-nav.js). No campaign at all ("All" chosen and none): the chips hide until there is
+      {/* no campaign at all ("All" chosen and none): the chips hide until there is
           one (owner, 16 Dec 2026: nothing to filter, only the empty state) */}
       {!(status === "" && s.data && s.data.total === 0) && (
       <div className="mb-5 flex flex-wrap gap-2">
@@ -160,7 +161,7 @@ export default function CampaignsPage() {
         {(d) => (
           <>
             <DataTable
-              /* the mock-up's four columns first, «المتجر / الحملة / المستلمون / الحالة» (html:1329); what the app adds
+              /* the mock-up's four columns first, «المتجر / الحملة / المستلمون / الحالة»; what the app adds
                  (sent and failed, when it started, Open) after them */
               head={[t("Store", "المتجر"), t("Campaign", "الحملة"), t("Recipients", "المستلمون"), t("Status", "الحالة"), t("Sent / failed", "أُرسلت / فشلت"), t("Started", "بدأت"), ""]}
               empty={d.rows.length === 0 && t("No campaigns here.", "لا توجد حملات هنا.")}
@@ -171,7 +172,7 @@ export default function CampaignsPage() {
                     <ShopAndOwner id={r.accountId} shop={r.shop} owner={r.owner} truncate className="max-w-[14rem]" />
                   </td>
                   <td className={td}>
-                    <p className="max-w-[18rem] truncate font-semibold" dir="auto" title={titleOf(r)}>{titleOf(r)}</p>
+                    <p className="cut-end max-w-[18rem] font-semibold" dir="auto" title={titleOf(r)}>{titleOf(r)}</p>
                     <p className="mt-0.5 text-xs text-muted">{channel(r.channel)}</p>
                   </td>
                   <td className={`${td} tabular-nums`}>{f.num(r.recipients)}</td>

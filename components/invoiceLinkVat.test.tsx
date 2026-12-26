@@ -35,22 +35,23 @@ const ROW = {
 };
 const INVOICE = { taxOn: true, taxNumber: "123456789", zeroTax: true, invoiceLang: "en", summary: true };
 /* what the mocked database answers (a test may change them, then puts them back) */
-const fake = { invoice: INVOICE as Record<string, unknown>, row: ROW as Record<string, unknown> };
+const fake = { invoice: INVOICE as Record<string, unknown>, row: ROW as Record<string, unknown>, since: null as Date | null, returns: null as Record<string, unknown> | null };
 
 vi.mock("@/server/crypto", () => ({ blind: (s: string) => "f".repeat(64) + s.length.toString(16).padStart(4, "0") }));
 vi.mock("@/server/settings", async () => {
   const { SETTING_DEFAULTS } = await import("@/components/diwan/platformSettings");
   return {
     readSettings: async () => ({ ...SETTING_DEFAULTS, invoice_emails: { ...SETTING_DEFAULTS.invoice_emails, on: true, days: 30 } }),
-    readSetting: async () => null,
+    readSetting: async (k: keyof typeof SETTING_DEFAULTS) => (k === "store_legal_templates" || k === "order_returns" || k === "store_english" ? SETTING_DEFAULTS[k] : null),
   };
 });
 vi.mock("@/server/db", () => ({
   db: async () => ({
     query: async (sql: string) => {
-      if (/FROM shops/.test(sql)) return { rows: [{ slug: "s", name: "S", status: "active" }] };
+      if (/FROM shops/.test(sql)) return { rows: [{ slug: "s", name: "S", status: "active", since: fake.since }] };
       if (/FROM store_data/.test(sql)) return { rows: [{ key: "seen-invoice", value: JSON.stringify(fake.invoice) }] };
       if (/FROM store_orders/.test(sql)) return { rows: [fake.row] };
+      if (/FROM store_returns/.test(sql)) return { rows: fake.returns ? [fake.returns] : [] };
       return { rows: [] };
     },
   }),
@@ -58,6 +59,7 @@ vi.mock("@/server/db", () => ({
 
 import { invoiceForLink, invoiceToken, type InvoiceView } from "@/server/invoiceEmails";
 import { InvoiceSheet, orderSheet } from "./InvoiceSheet";
+import { invoiceWords } from "./ordersContent";
 import { orderVatByRate, type CountedOrder } from "./storeNumbers";
 
 const store = { name: "S", logo: {} as never, color: "#000", url: "" };
@@ -87,6 +89,49 @@ describe("R25: the customer's invoice link and the A4 invoice print the same sal
     expect(link).toHaveLength(2);
     expect(link).toEqual(taxLines(text(v.settings, mine)));
     expect(text(v.settings, v.data)).not.toMatch(/Sales tax \(0%\)/);
+  });
+});
+
+describe("the courier is the order's own on both invoices, whatever the store's setting is today", () => {
+  it("Bastah Ship, his own courier, nothing to deliver", async () => {
+    for (const shipBy of ["dukkan", "own", "none"] as const) {
+      fake.row = { ...ROW, ship_by: shipBy };
+      const link = (await linkView()).data.carrier;
+      fake.row = ROW;
+      expect(orderSheet({ ...order, shipBy }, "en").carrier).toBe(link);
+      expect(link === "Bastah Ship").toBe(shipBy === "dukkan");
+    }
+  });
+});
+
+describe("an order with nothing to deliver", () => {
+  const paid = { ...ROW, delivery_fee: 0, total: 17.4 };
+  const both = async (row: object, more: object, L: "ar" | "en") => {
+    fake.row = { ...paid, ...row };
+    fake.invoice = { ...INVOICE, invoiceLang: L };
+    try {
+      const v = await linkView();
+      return [text(v.settings, v.data), text(v.settings, orderSheet({ ...order, delivery: 0, total: 17.4, ...more }, L))];
+    } finally {
+      fake.row = ROW;
+      fake.invoice = INVOICE;
+    }
+  };
+  it("no shipping details and no delivery fee, on his customer's invoice and his own print, in both languages", async () => {
+    for (const L of ["ar", "en"] as const)
+      for (const t of await both({ ship_by: "none" }, { shipBy: "none" }, L)) {
+        expect(t).not.toContain(invoiceWords[L].shipping);
+        expect(t).not.toContain(invoiceWords[L].ship);
+        expect(t).toContain(invoiceWords[L].payment);
+      }
+  });
+  it("a free delivery, a fee that was taken, and an older order with no way saved keep both", async () => {
+    const kept = [[{}, { shipBy: "dukkan" }], [{ ship_by: null }, {}], [{ ship_by: "none", delivery_fee: 3 }, { shipBy: "none", delivery: 3 }]] as const;
+    for (const [row, more] of kept)
+      for (const t of await both(row, more, "en")) {
+        expect(t).toContain(invoiceWords.en.shipping);
+        expect(t).toContain(invoiceWords.en.ship);
+      }
   });
 });
 
@@ -141,5 +186,47 @@ describe("R33: the customer's invoice link prints the tax as it was when the ord
     } finally {
       reset();
     }
+  });
+});
+
+describe("a fee the store still confirms (feeOpen.ts)", () => {
+  it("the customer's invoice link says so, as the merchant's sheet does", async () => {
+    fake.row = { ...ROW, ship_by: "own", fee_open: true, delivery_fee: "0.000" };
+    expect((await linkView()).data.feeOpen).toBe(true);
+    fake.row = { ...ROW, ship_by: "own", fee_open: null, delivery_fee: "0.000" };
+    expect((await linkView()).data.feeOpen).toBeUndefined();
+    fake.row = ROW;
+  });
+});
+
+/* a store that saved no pages has no return policy (they start empty); one live from before keeps Bastah's */
+describe("the return policy on the customer's invoice when the store saved no pages", () => {
+  it("none for a store of today, the template for one live before policies started empty", async () => {
+    try {
+      fake.since = new Date(Date.UTC(2026, 11, 20));
+      expect((await linkView()).data.policy).toBeUndefined();
+      fake.since = new Date(Date.UTC(2026, 10, 1));
+      expect((await linkView()).data.policy).toContain("within 7 days");
+      /* the store's own days, and none when its customers can't ask */
+      fake.returns = { enabled: true, days: 14, except_ids: [], digital: false };
+      expect((await linkView()).data.policy).toContain("within 14 days");
+      fake.returns = { ...fake.returns, enabled: false };
+      expect((await linkView()).data.policy).not.toMatch(/within \d+ days/);
+    } finally {
+      fake.since = null;
+      fake.returns = null;
+    }
+  });
+});
+
+describe("the products on the invoice his customer opens", () => {
+  it("are named in the invoice's language, their main name where they have none; the merchant's own sheet keeps the main names", async () => {
+    const was = { invoice: fake.invoice, row: fake.row };
+    const items = [{ id: 1, name: "هودي", nameEn: "Hoodie", qty: 1, price: 10 }, { id: 2, name: "قديم", qty: 1, price: 5 }];
+    fake.row = { ...ROW, items };
+    expect((await linkView()).data.items.map((x) => x.name)).toEqual(["Hoodie", "قديم"]);
+    fake.invoice = { ...INVOICE, invoiceLang: "ar" };
+    expect((await linkView()).data.items.map((x) => x.name)).toEqual(["هودي", "قديم"]);
+    Object.assign(fake, was);
   });
 });

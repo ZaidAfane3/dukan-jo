@@ -1,8 +1,9 @@
 import { answer } from "@/server/auth";
 import { db } from "@/server/db";
 import { readSetting } from "@/server/settings";
-import { prepareShops, REAL_STORE_ORDER } from "@/server/shops";
+import { prepareShops } from "@/server/shops";
 import { staffRoute } from "@/server/staff";
+import { REAL_STORE_ORDER } from "@/server/orderSql";
 
 export const dynamic = "force-dynamic";
 

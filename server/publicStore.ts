@@ -1,23 +1,34 @@
-import { PUBLIC_PRODUCT_FIELDS, salesRanks, type PublicSetup, type PublicStore } from "@/components/publicStore";
-import { cleanColours, cleanCoupon, parseList, PRODUCT_MAX } from "@/components/records";
-import { freeDeliveryShown, legacyFreeDelivery } from "@/components/discounts";
+import { PUBLIC_PRODUCT_FIELDS, salesRanks, type PublicSetup, type PublicStore, type PublicStoreOpen } from "@/components/publicStore";
+import { ordersPaused, planOf } from "./plans";
+import { inBin, SIZE_MAX, sizeName } from "@/components/safeOrder";
+import { storeReturns } from "./returns";
+import { cleanColours, cleanCoupon, cleanProductWords, parseList, PRODUCT_MAX } from "@/components/records";
+import { freeDeliveryShown } from "@/components/discounts";
 import { readSettings } from "./settings";
+import { PLAN_NUMBER_MAX } from "@/components/plans";
 import { publicDiscounts } from "./storeOrders";
 import { cleanLine, cleanLines, safeStoredImage, SLUG_RULE } from "@/components/safe";
 import { cleanSetup } from "@/components/safeAccount";
 import { safePicture, sanitizeDesign, sanitizePages } from "@/components/safeDesign";
 import { defaultConfig, type PageRef, type StorefrontConfig } from "@/components/storefront/config";
+import { shownBlocks, shownDesign } from "@/components/storefront/shownDesign";
 import { stripPaidLooks, withLookOf } from "@/components/themeLooks";
 import { db } from "./db";
-import { cliqOpenFor } from "./commission";
 import { courierApproved } from "./courierProof";
 import { keepLegalPages } from "./legalPages";
-import { pagesForShow } from "@/components/diwan/platformSettings";
+import { legalOf, pagesForShow } from "@/components/diwan/platformSettings";
 import { themeInUse, themeOwner } from "./themeOwnership";
 import { storeOnlyLang } from "@/components/storeEnglish";
+import { storeLangOf } from "./storeEnglish";
+import { wordsInOnly } from "@/components/productWords";
 import { withoutMegaMenu } from "@/components/storefront/categoryLinks";
 import { shownRatings } from "./storeRatings";
-import { cleanCategoryList, publicCategoryList } from "@/components/storefront/categories";
+import { returnDaysOf } from "@/components/returnsPromise";
+import { publicCategoryList } from "@/components/storefront/categories";
+import { savedCategories } from "@/components/store/categories";
+import { joinSavedKeys } from "./store/read";
+import { parsed } from "./rowValues";
+import { isObj } from "@/components/isObj";
 
 /* A store as anyone sees it at its address (app/[slug] and GET /api/public/store/<slug>). The shop is found by its link
    name in the shops table; its saved data (store_data, opened by db()) is read only for the few keys a storefront
@@ -28,25 +39,16 @@ import { cleanCategoryList, publicCategoryList } from "@/components/storefront/c
 
    - no shop with that link: null (the page answers "not found")
    - suspended by Bastah: only "unavailable", nothing about the store
-   - not published yet (its design was never saved): only its name, for a "not open yet" page
-   - paused by the merchant: its name, logo, colour and his "back soon" message
+   - not published yet (its design was never saved): only its name and its one language, for a "not open yet" page
+   - paused by the merchant: its name, logo, colour, one language and his "back soon" message
    - open: the store's public setup, design (with the free default theme in place of a paid theme it did not buy, and
      without the looks of one), visible products (with Diwan's «الأكثر مبيعًا» on, each one's place in the store's online
-     sales, never how many sold), published pages, free delivery offer and automatic discounts */
+     sales, never how many sold), published pages (of a hidden block only its place: storefront/shownDesign.ts), free delivery offer and automatic discounts */
 
 /* the only keys of the merchant's saved data this file ever asks the database for. Of "seen-themes" only the theme in
    use is read (server/themeOwnership.ts themeInUse), to know whether the store bought it; nothing of it is sent out. */
-const READ_KEYS = ["seen-setup", "seen-storefront", "seen-products", "seen-pages", "seen-freedelivery", "seen-maintenance", "seen-themes", "seen-coupons", "seen-categories"];
+const READ_KEYS = ["seen-setup", "seen-storefront", "seen-products", "seen-pages", "seen-maintenance", "seen-themes", "seen-coupons", "seen-categories"];
 
-const isObj = (x: unknown): x is Record<string, unknown> => !!x && typeof x === "object" && !Array.isArray(x);
-const parse = (v: string | undefined): unknown => {
-  if (v == null) return null;
-  try {
-    return JSON.parse(v);
-  } catch {
-    return null;
-  }
-};
 const strings = (v: unknown, max: number) => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string").slice(0, max) : undefined);
 
 /* one saved product, with only the parts a storefront reads; the storefront checks each value again (toStoreProduct).
@@ -56,10 +58,13 @@ const strings = (v: unknown, max: number) => (Array.isArray(v) ? v.filter((x): x
 const TEXT_MAX: Partial<Record<string, number>> = { name: PRODUCT_MAX.name, brand: PRODUCT_MAX.brand, notes: PRODUCT_MAX.notes, badge: PRODUCT_MAX.badge, category: PRODUCT_MAX.category };
 function publicProduct(p: Record<string, unknown>): Record<string, unknown> {
   const out: Record<string, unknown> = {};
+  const words = cleanProductWords(p);
   for (const k of PUBLIC_PRODUCT_FIELDS) {
     const v = p[k];
     if (v === undefined || v === null) continue;
-    if (k === "categories") out[k] = strings(v, 20)?.map((c) => cleanLine(c, PRODUCT_MAX.category)).filter(Boolean);
+    if (k === "nameAr" || k === "nameEn" || k === "descriptionAr" || k === "descriptionEn" || k === "notesAr" || k === "notesEn" || k === "badgeAr" || k === "badgeEn") {
+      if (words[k]) out[k] = words[k];
+    } else if (k === "categories") out[k] = strings(v, 20)?.map((c) => cleanLine(c, PRODUCT_MAX.category)).filter(Boolean);
     else if (k === "images") out[k] = strings(v, 8)?.map(safeStoredImage).filter(Boolean);
     else if (k === "sizeChart") {
       const chart = safeStoredImage(v);
@@ -74,8 +79,8 @@ function publicProduct(p: Record<string, unknown>): Record<string, unknown> {
       const colours = cleanColours(p, safeStoredImage);
       if (colours.length) out[k] = colours;
     } else if (k === "sizes") {
-      /* each size's name and stock only */
-      if (Array.isArray(v)) out[k] = v.filter(isObj).slice(0, 40).map((z) => ({ name: z.name, quantity: z.quantity }));
+      /* each size's name and stock only, and the names it had before he renamed it: a basket kept under one finds it */
+      if (Array.isArray(v)) out[k] = v.filter(isObj).slice(0, 40).map((z) => ({ name: z.name, quantity: z.quantity, ...(strings(z.was, SIZE_MAX.was)?.length ? { was: strings(z.was, SIZE_MAX.was)?.map(sizeName) } : {}) }));
     } else if (k === "focus") {
       if (isObj(v)) out[k] = { x: v.x, y: v.y, ...(v.zoom !== undefined ? { zoom: v.zoom } : {}) };
     } else if (typeof v === "string" || typeof v === "number" || typeof v === "boolean") out[k] = v;
@@ -100,7 +105,7 @@ export async function storeRows(slug: string): Promise<StoreRows | null> {
   const { rows } = await pool.query(
     `SELECT s.account_id, s.name, s.slug, s.color, s.status, s.paused, s.published, d.key, d.value
        FROM (SELECT account_id, name, slug, color, status, paused, published FROM shops WHERE lower(slug) = $1 LIMIT 1) s
-       LEFT JOIN store_data d ON d.account_id = s.account_id AND s.status <> 'suspended' AND d.key = ANY($2::text[])`,
+       ${joinSavedKeys("d", "s.account_id", "$2")} AND s.status <> 'suspended'`,
     [name, READ_KEYS],
   );
   const first = rows[0] as (ShopRow & { key: string | null; value: string | null }) | undefined;
@@ -131,7 +136,6 @@ export async function storeLoadingLook(rows: StoreRows): Promise<PublicStore> {
     async () => (await pool.query(`SELECT value FROM platform_settings WHERE key = 'starter_template'`)).rows[0]?.value ?? null,
     /* the same theme check as the real store: a paid theme the store did not buy is never drawn, not even while loading */
     () => themeOwner(pool, rows.shop.account_id),
-    undefined,
     undefined,
     s,
   );
@@ -165,20 +169,59 @@ export async function publicStore(slug: string, read?: StoreRows | null): Promis
     () => themeOwner(pool, shop.account_id),
     /* asked only for an open store that delivers with its own courier: approved for that courier (its phone) */
     (phone) => courierApproved(pool, shop.account_id, phone),
-    () => cliqOpenFor(shop.account_id, pool as never),
   );
+  /* closed: its page is in the store's one language too (a store not live yet has it in its draft); a failure says none */
+  if (shaped.status === "paused" || shaped.status === "soon") {
+    const only = await storeLangOf(pool, String(shop.account_id)).catch((e) => (console.error("[store language]", shop.account_id, e), "both" as const));
+    return only === "both" ? shaped : { ...shaped, onlyLang: only };
+  }
+  /* the days its customers can ask for a return in, null when they can't: what its pages promise. A failure promises none */
+  const returnDays = shaped.status === "open" ? await storeReturns(shop.account_id).then(returnDaysOf).catch((e) => (console.error("[returns]", shop.account_id, e), null)) : null;
   /* a policy with «استخدم السياسة التلقائية» on shows Diwan's template as it is now, and with the formatting switched
      off in Diwan every page shows its plain text (platformSettings.ts pagesForShow) */
   if (shaped.status === "open" && shaped.pages) {
     const s = await readSettings(["store_legal_templates", "info_pages"]);
-    shaped.pages = pagesForShow(shaped.pages as Parameters<typeof pagesForShow>[0], s.store_legal_templates, s.info_pages);
+    shaped.pages = pagesForShow(shaped.pages as Parameters<typeof pagesForShow>[0], s.store_legal_templates, s.info_pages, returnDays);
   }
   /* the ratings its customers allowed on its page (its reviews block shows them): a failure here never stops the store */
   if (shaped.status === "open") {
     const ratings = await shownRatings(shop.account_id).catch((e) => (console.error("[ratings]", shop.account_id, e), []));
     if (ratings.length) shaped.ratings = ratings;
+    /* it takes no new orders for now (server/freeStart.ts): said on the store and in its cart; never why */
+    if (await planOf(shop.account_id).then(ordersPaused).catch((e) => (console.error("[free start]", shop.account_id, e), false))) shaped.ordersPaused = true;
+    if (returnDays) {
+      shaped.returns = true;
+      shaped.returnDays = returnDays;
+    }
   }
   return shaped;
+}
+
+/** What the return page of a store its merchant paused needs (app/[slug] ?account=returns): the store's look, language and
+    return policy as it has them open, with nothing to buy and no contact numbers. The days to return go on while it is
+    paused, so its customers can still ask here. Null for any other store: open, suspended, or never opened yet. */
+export async function returnsWhilePaused(read: StoreRows): Promise<PublicStoreOpen | null> {
+  const { shop, data } = read;
+  if (!shop.paused || !shop.published || shop.status === "suspended") return null;
+  const maint = parsed(data.get("seen-maintenance"));
+  if (isObj(maint) && maint.ready === true) return null;
+  const s = await storeLoadingLook({ shop: { ...shop, paused: false }, data });
+  if (s.status !== "open") return null;
+  /* its policy says the days it takes returns for, as while it is open */
+  const [days, t] = await Promise.all([storeReturns(shop.account_id).then(returnDaysOf).catch((e) => (console.error("[returns]", shop.account_id, e), null)), readSettings(["store_legal_templates", "info_pages"])]);
+  const pages = s.pages?.filter((p) => legalOf(p as Parameters<typeof legalOf>[0]) === "returns");
+  const look = (d: unknown) => (isObj(d) ? { theme: d.theme, identity: d.identity } : null);
+  const { name, description, color, slug, logo } = s.setup;
+  return {
+    status: "open",
+    setup: { name, description, color, slug, logo, phone: "", whatsapp: "", pickup: false, shipping: null },
+    design: look(s.design),
+    template: look(s.template),
+    products: [],
+    pages: pages ? pagesForShow(pages as Parameters<typeof pagesForShow>[0], t.store_legal_templates, t.info_pages, days) : s.pages,
+    freeDelivery: { on: false, min: 0 },
+    ...(s.onlyLang ? { onlyLang: s.onlyLang } : {}),
+  };
 }
 
 /** What a visitor may see of a shop, from its shops row and its saved data (only READ_KEYS are looked at). `starter`
@@ -189,13 +232,12 @@ export async function shapePublicStore(
   starter: () => Promise<unknown>,
   owner?: () => Promise<(themeId: string) => boolean>,
   courierOk?: (phone: string) => Promise<boolean>,
-  cliqOpen?: () => Promise<boolean>,
   /* Bastah's settings, when they were read already (storeLoadingLook); otherwise read here */
   settings?: ShapeSettings,
 ): Promise<PublicStore> {
   const setting = <K extends (typeof SHAPE_SETTINGS)[number]>(keys: readonly K[]): Promise<Pick<ShapeSettings, K>> => (settings ? Promise.resolve(settings) : readSettings(keys));
   if (shop.status === "suspended") return { status: "unavailable" };
-  const setup = cleanSetup(parse(data.get("seen-setup")));
+  const setup = cleanSetup(parsed(data.get("seen-setup")));
   const storeName = setup?.name || shop.name || "";
   const color = setup?.color || (/^#[0-9a-f]{6}$/i.test(shop.color) ? shop.color : "#ae72ff");
   const logo = setup?.logo ?? "";
@@ -203,14 +245,14 @@ export async function shapePublicStore(
   if (!shop.published) return { status: "soon", name: storeName };
   /* closed since its setup ended and never opened yet (components/maintenance.ts `ready`, owner 15 Dec 2026): to
      visitors it is still "coming soon", not "under maintenance" */
-  const maint = parse(data.get("seen-maintenance"));
+  const maint = parsed(data.get("seen-maintenance"));
   if (shop.paused && isObj(maint) && maint.ready === true) return { status: "soon", name: storeName };
   if (shop.paused) {
-    /* the logo his open store and his own preview of the paused page show (resolveLogo, app/store/StorePreview.tsx): the
+    /* the logo his open store and his own preview of the paused page show (resolveLogo, app/(merchant)/store/StorePreview.tsx): the
        designer's choice of logo, read from his saved design and nothing else of it. "auto" is the setup logo, a picture
        of his own is that picture (cleaned like every picture of a design), a letter or a sample mark is no picture (the
        page draws the first letter on the store colour). */
-    const saved = parse(data.get("seen-storefront"));
+    const saved = parsed(data.get("seen-storefront"));
     const id = isObj(saved) ? saved.identity : null;
     const lg = isObj(id) && isObj(id.logo) ? id.logo : null;
     const kind = lg && typeof lg.kind === "string" ? lg.kind : "auto";
@@ -236,17 +278,12 @@ export async function shapePublicStore(
     shipping: setup?.shipping?.mode === "own" && courierOk && !(await courierOk(setup.shipping.phone))
       ? null
       : setup?.shipping
-      ? { mode: setup.shipping.mode, ...(setup.shipping.fee !== undefined ? { fee: setup.shipping.fee } : {}), ...(setup.shipping.cities ? { cities: setup.shipping.cities } : {}), ...(setup.shipping.speeds ? { speeds: setup.shipping.speeds } : {}), ...(setup.shipping.free ? { free: setup.shipping.free } : {}), ...(setup.shipping.options ? { options: setup.shipping.options } : {}) }
+      ? { mode: setup.shipping.mode, ...(setup.shipping.fee !== undefined ? { fee: setup.shipping.fee } : {}), ...(setup.shipping.cities ? { cities: setup.shipping.cities } : {}), ...(setup.shipping.free ? { free: setup.shipping.free } : {}), ...(setup.shipping.options ? { options: setup.shipping.options } : {}) }
       : null,
     ...(setup?.pays ? { pays: setup.pays } : {}),
   };
-  /* CliQ is offered only once the store holds the Silver Bastah Card, or kept from before the cards
-     (server/commission.ts): below it his ways to pay are sent without CliQ (none chosen: every way but CliQ), so the
-     checkout offers what the server accepts for his orders */
-  if (cliqOpen && !(await cliqOpen())) publicSetup.pays = (setup?.pays ?? (["cliq", "cash", "card"] as const)).filter((p) => p !== "cliq");
-
-  const rawPages = data.has("seen-pages") ? sanitizePages(parse(data.get("seen-pages"))) : undefined;
-  const rawDesign = parse(data.get("seen-storefront"));
+  const rawPages = data.has("seen-pages") ? sanitizePages(parsed(data.get("seen-pages"))) : undefined;
+  const rawDesign = parsed(data.get("seen-storefront"));
   let design = isObj(rawDesign) ? sanitizeDesign(rawDesign) : null;
   if (design && owner) {
     const owns = await owner();
@@ -270,15 +307,21 @@ export async function shapePublicStore(
     template = t ? sanitizeDesign(t) : null;
   }
 
-  const rawProducts = parse(data.get("seen-products"));
+  /* the store's one language while Diwan has the switch on (its «لغة المتجر» / "Store language", Arabic for a design from
+     before it with English off or no design of his own: components/storeEnglish.ts); none for a store in both */
+  const onlyLang = storeOnlyLang(design, (await setting(["store_english"] as const)).store_english.on);
+
+  const rawProducts = parsed(data.get("seen-products"));
   /* Diwan's product colours off: the store shows no colours (and the server sells as if there were none) */
   const coloursOn = (await setting(["product_colours"] as const)).product_colours.on;
-  const shown = Array.isArray(rawProducts) ? rawProducts.filter(isObj).filter((p) => !p.deletedAt && !p.hidden).slice(0, 2000) : [];
+  const shown = Array.isArray(rawProducts) ? rawProducts.filter(isObj).filter((p) => !inBin(p) && !p.hidden).slice(0, PLAN_NUMBER_MAX.products) : [];
   /* Diwan's «الأكثر مبيعًا» on: each product sold online gets only its place in the store's sales (`rank`, 1 = the most),
      never how many sold (components/publicStore.ts salesRanks); the sales are read from the products, no order is read */
   const ranks = (await setting(["best_selling"] as const)).best_selling.on ? salesRanks(shown) : null;
   const products = shown.map((p) => {
-    const out = publicProduct(coloursOn ? p : { ...p, colours: undefined, colourPics: undefined });
+    /* a store in one language sends its products' words in that language only */
+    const said = onlyLang ? wordsInOnly(p, onlyLang) : p;
+    const out = publicProduct(coloursOn ? said : { ...said, colours: undefined, colourPics: undefined });
     const rank = ranks?.get(p.id as number);
     return rank ? { ...out, rank } : out;
   });
@@ -288,17 +331,11 @@ export async function shapePublicStore(
     ? rawPages.filter((p) => isObj(p) && p.published === true && !(typeof p.id === "number" && p.id >= 9100 && p.id < 9300))
     : null;
 
-  /* the discounts (the Discounts page), with the old free delivery offer read as one of them (components/discounts.ts):
-     the automatic ones the cart applies by itself, and the "free delivery above N" line the store's bar shows */
-  const { discount_features, store_english } = await setting(["discount_features", "store_english"] as const);
-  const legacyFd = legacyFreeDelivery(parse(data.get("seen-freedelivery")));
-  const all = [...parseList(data.get("seen-coupons") ?? null, cleanCoupon), ...(legacyFd ? [legacyFd] : [])];
+  /* the discounts (the Discounts page): the automatic ones the cart applies by itself, and the "free delivery above N" line the store's bar shows */
+  const { discount_features } = await setting(["discount_features"] as const);
+  const all = parseList(data.get("seen-coupons") ?? null, cleanCoupon);
   const freeDelivery = freeDeliveryShown(all, discount_features);
   const discounts = publicDiscounts(all, discount_features);
-
-  /* the store's one language while Diwan has the switch on (its «لغة المتجر» / "Store language", Arabic for a design from
-     before it with English off or no design of his own: components/storeEnglish.ts); none for a store in both */
-  const onlyLang = storeOnlyLang(design, store_english.on);
 
   /* Diwan's mega menu switch off: header dropdowns and links to categories are sent as plain links (categoryLinks.ts) */
   if (!(await setting(["mega_menu"] as const)).mega_menu.on) {
@@ -306,9 +343,14 @@ export async function shapePublicStore(
     if (isObj(template)) template = withoutMegaMenu(template as Partial<StorefrontConfig>);
   }
 
+  /* what he switched off (hidden blocks, links, footer parts, the bar) never leaves the server (shownDesign.ts) */
+  if (design) design = shownDesign(design);
+  if (isObj(template)) template = shownDesign(template as Partial<StorefrontConfig>);
+  const openPages = pages && pages.map((p) => (isObj(p) && Array.isArray(p.sections) ? { ...p, sections: shownBlocks(p.sections) } : p));
+
   /* his categories list (the Products page), checked: names and ids only, and only the categories customers can see
      (made on purpose, a product on show is in it, or the main category of one kept: categories.ts publicCategoryList) */
-  const categories = publicCategoryList(cleanCategoryList(parse(data.get("seen-categories"))), shown);
+  const categories = publicCategoryList(savedCategories(data.get("seen-categories")), shown);
 
-  return { status: "open", setup: publicSetup, design, template, products, ...(categories.length ? { categories } : {}), pages, freeDelivery, discounts, ...(onlyLang ? { onlyLang } : {}) };
+  return { status: "open", setup: publicSetup, design, template, products, ...(categories.length ? { categories } : {}), pages: openPages, freeDelivery, discounts, ...(onlyLang ? { onlyLang } : {}) };
 }

@@ -1,10 +1,10 @@
 "use client";
 
 import { useEffect, useLayoutEffect, useState, type ReactNode } from "react";
-import { brandName } from "./content";
+import { brandName } from "./brandName";
 import { MaintenanceArt } from "./MaintenanceArt";
 import { OwnerBar } from "./MaintenancePage";
-import { Arrow } from "./Nav";
+import { Arrow } from "./siteIcon";
 import { usePrefs } from "./Prefs";
 import { isStoreAddress } from "./safe";
 import { usePageTitle } from "./pageTitle";
@@ -28,7 +28,7 @@ const notices = {
 };
 
 /* A short, polite page in place of a store that can't be shown: suspended by Bastah, or not open yet.
-   `ownerAction`: the merchant looks at his own store not opened yet (app/store/StorePreview.tsx): the same page his
+   `ownerAction`: the merchant looks at his own store not opened yet (app/(merchant)/store/StorePreview.tsx): the same page his
    visitors get, with the owner's bar on top (MaintenancePage.tsx OwnerBar) and this (his "Open your store now") under it */
 export function Notice({ kind, name, lang, ownerAction }: { kind: keyof typeof notices; name?: string; lang: "en" | "ar"; ownerAction?: ReactNode }) {
   const w = notices[kind][lang];
@@ -38,9 +38,9 @@ export function Notice({ kind, name, lang, ownerAction }: { kind: keyof typeof n
   return (
     <div dir={lang === "ar" ? "rtl" : "ltr"} className="flex min-h-screen flex-col bg-page text-brand-ink">
       {ownerAction && <OwnerBar lang={lang} />}
-      <main className="grid flex-1 place-items-center px-5 py-16">
+      <main className="grid flex-1 grid-cols-[minmax(0,1fr)] place-items-center px-5 py-16">
         <div className="w-full max-w-md text-center">
-          {name?.trim() && <p className="text-lg font-extrabold"><bdi>{name}</bdi></p>}
+          {name?.trim() && <p className="break-words text-lg font-extrabold"><bdi>{name}</bdi></p>}
           {/* a store not open yet is "under maintenance": the same big drawing (its own safety colours, MaintenanceArt.tsx) */}
           {kind === "soon" && <MaintenanceArt className="mt-6" />}
           <h1 className="mt-6 text-3xl font-extrabold tracking-tight sm:text-4xl">{w.title}</h1>
@@ -65,7 +65,7 @@ const missing = {
     ar: { title: "الصفحة غير موجودة!", lines: ["عذرًا، لا يوجد شيء على هذا العنوان.", "تأكد من الرابط، أو عد إلى الصفحة الرئيسية."] },
   },
   home: { en: "Go to Bastah's home page", ar: "العودة إلى صفحة بسطة الرئيسية" },
-  register: { en: "Register your store now", ar: "سجل متجرك الآن" },
+  register: { en: "Register your store now", ar: "سجّل متجرك الآن" },
   /* a missing page inside a store that exists: back to that store */
   storeHome: { en: "Back to the store", ar: "العودة إلى المتجر" },
   storeHomeNamed: { en: "Back to {name}", ar: "العودة إلى {name}" },
@@ -83,7 +83,7 @@ function SadMark() {
 }
 
 /** An address that leads nowhere, in the visitor's language. No store at the address: one centred column, the 404 with
-    the magnifying glass (StoreMissingArt), the title, two lines, and one link «سجل متجرك الآن» / "Register your store
+    the magnifying glass (StoreMissingArt), the title, two lines, and one link «سجّل متجرك الآن» / "Register your store
     now" (to sign-up) drawn as a raised key, all of it this page's own (storeMissing.css). Any other missing page: a big
     404 and a sad store, the words that the page doesn't exist, and one button to Bastah's main page.
     The words depend on the address, which is read in the browser once the page is there: the not-found page is drawn
@@ -120,7 +120,7 @@ export function MissingPage({ kind }: { kind?: "store" | "page" } = {}) {
   usePageTitle(`${w.title.replace(/!$/, "")} · ${brandName(lang)}`);
   if (which === "store" && !back) return (
     <div dir={lang === "ar" ? "rtl" : "ltr"} className="flex min-h-screen flex-col bg-page text-fg">
-      <main className="grid flex-1 place-items-center px-5 py-16">
+      <main className="grid flex-1 grid-cols-[minmax(0,1fr)] place-items-center px-5 py-16">
         {/* the picture, the title, the two lines and the link, centred; only the picture moves, the rest is there at once */}
         <div className="nf max-w-xl">
           <StoreMissingArt />
@@ -138,7 +138,7 @@ export function MissingPage({ kind }: { kind?: "store" | "page" } = {}) {
   );
   return (
     <div dir={lang === "ar" ? "rtl" : "ltr"} className="flex min-h-screen flex-col bg-page text-fg">
-      <main className="grid flex-1 place-items-center px-5 py-16">
+      <main className="grid flex-1 grid-cols-[minmax(0,1fr)] place-items-center px-5 py-16">
         <div className="w-full max-w-xl">
           <div dir="ltr" className={`flex items-center gap-5 ${lang === "ar" ? "justify-end" : "justify-start"}`}>
             <span className="text-7xl font-extrabold leading-none tracking-tight text-primary sm:text-8xl">404</span>
@@ -149,8 +149,8 @@ export function MissingPage({ kind }: { kind?: "store" | "page" } = {}) {
           <div className="mt-8 flex flex-wrap items-center gap-x-5 gap-y-3">
             {/* inside a store that exists: back to its home page first */}
             {back && (
-              <a href={`/${back.slug}`} className="inline-flex min-h-[44px] items-center rounded-full bg-ink px-6 text-sm font-bold text-onink shadow-sm transition hover:bg-deep">
-                {back.name ? <>{missing.storeHomeNamed[lang].split("{name}")[0]}<bdi>{back.name}</bdi>{missing.storeHomeNamed[lang].split("{name}")[1]}</> : missing.storeHome[lang]}
+              <a href={`/${back.slug}`} className="inline-flex min-h-[44px] max-w-full items-center rounded-full bg-ink px-6 text-sm font-bold text-onink shadow-sm transition hover:bg-deep">
+                <span className="truncate">{back.name ? <>{missing.storeHomeNamed[lang].split("{name}")[0]}<bdi>{back.name}</bdi>{missing.storeHomeNamed[lang].split("{name}")[1]}</> : missing.storeHome[lang]}</span>
               </a>
             )}
             {/* the home page the words speak of: Bastah's own */}
@@ -170,24 +170,33 @@ const moved = {
 };
 
 /** An old store link a store gave up less than two days ago (server/slugHolds.ts): says the store moved, with its new
-    address and a button to it, in the visitor's language */
+    address and a button to it, in the visitor's language. Both lead to the same page of the store at its new address:
+    what the old one asked (?p=, ?cart=, ?account=returns) and the part after its "#" (a return's private link) are kept. */
 export function MovedPage({ to, name }: { to: string; name: string }) {
   const { lang } = usePrefs();
   const w = moved[lang];
   usePageTitle(`${w.title} · ${brandName(lang)}`);
   const goNamed = w.goNamed.split("{name}");
+  const [rest, setRest] = useState("");
+  useEffect(() => {
+    const read = () => setRest(window.location.search + window.location.hash);
+    read();
+    window.addEventListener("hashchange", read);
+    return () => window.removeEventListener("hashchange", read);
+  }, []);
+  const href = `/${to}${rest}`;
   return (
     <div dir={lang === "ar" ? "rtl" : "ltr"} className="flex min-h-screen flex-col bg-page text-fg">
-      <main className="grid flex-1 place-items-center px-5 py-16">
+      <main className="grid flex-1 grid-cols-[minmax(0,1fr)] place-items-center px-5 py-16">
         <div className="w-full max-w-xl">
           <h1 className="text-3xl font-extrabold tracking-tight text-fg/80 sm:text-4xl">{w.title}</h1>
           <p className="mt-5 leading-relaxed text-muted">{w.line}</p>
           <p dir="ltr" className={`mt-3 break-all text-lg font-bold ${lang === "ar" ? "text-end" : ""}`}>
-            <a href={`/${to}`} className="hover:text-primary hover:underline">{`${STORE_PREFIX}${to}`}</a>
+            <a href={href} className="hover:text-primary hover:underline">{`${STORE_PREFIX}${to}`}</a>
           </p>
           <div className="mt-8 flex flex-wrap items-center gap-x-5 gap-y-3">
-            <a href={`/${to}`} className="inline-flex min-h-[44px] items-center rounded-full bg-ink px-6 text-sm font-bold text-onink shadow-sm transition hover:bg-deep">
-              {name ? <>{goNamed[0]}<bdi>{name}</bdi>{goNamed[1]}</> : w.go}
+            <a href={href} className="inline-flex min-h-[44px] max-w-full items-center rounded-full bg-ink px-6 text-sm font-bold text-onink shadow-sm transition hover:bg-deep">
+              <span className="truncate">{name ? <>{goNamed[0]}<bdi>{name}</bdi>{goNamed[1]}</> : w.go}</span>
             </a>
             <a href="/" className="inline-flex min-h-[44px] items-center rounded-full px-5 text-sm font-bold text-fg/80 ring-1 ring-fg/15 transition hover:ring-fg/30">{w.home}</a>
           </div>

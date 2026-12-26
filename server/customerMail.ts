@@ -1,14 +1,20 @@
+import type { NextRequest, NextResponse } from "next/server";
 import { storeHome } from "@/components/campaignRules";
 import { CONTACT_REPLIES_MAX, CUSTOMER_MAIL_LIMITS } from "@/components/customerMailRules";
 import { cleanLine, cleanLines } from "@/components/safe";
-import { reserveTry } from "./auth";
+import { answer, currentAccount, readJsonOr, reserveTry, tooManyFor, unreadable } from "./auth";
 import { shopOf } from "./campaigns";
 import { db } from "./db";
+import { isDev } from "./devMail";
 import { type Email, emailOn, sendEmail } from "./email";
 import { customerMailFrame } from "./emailWords";
-import { okKey } from "./onceKey";
+import { logMerchant } from "./merchantLog";
+import { okKey, requestKey } from "./onceKey";
 import { orderForEmail } from "./orderEmailData";
 import { readSetting } from "./settings";
+import { mailLangOf } from "./storeEnglish";
+import type { Merchant } from "./tickets";
+import { langOr } from "@/components/langs";
 
 /* A merchant writing to one of his store's customers through Bastah (owner, 19 Dec 2026). The merchant sees his
    customers' emails masked ("sa***@gmail.com": components/safeEmail.ts), so his own mail app can't reach them, and must
@@ -50,11 +56,10 @@ export type CustomerMailResult =
   /* "failed": refused, nothing sent (try again); "unsure": it may have been sent (send again with the same words) */
   | { status: 503; body: { result: "no-sender" | "failed" | "unsure" } };
 
-const isDev = () => process.env.NODE_ENV !== "production";
 const ID = /^\d{1,18}$/;
 
 /** The merchant's words, cleaned and checked: a subject when `subject` is asked for, and the message */
-export function readCustomerMail(body: Record<string, unknown>, o: { subject: boolean }): { subject: string; message: string } | { fields: string[] } {
+function readCustomerMail(body: Record<string, unknown>, o: { subject: boolean }): { subject: string; message: string } | { fields: string[] } {
   const subject = o.subject ? cleanLine(body.subject, CUSTOMER_MAIL_LIMITS.subject) : "";
   const message = cleanLines(body.message, CUSTOMER_MAIL_LIMITS.message);
   const fields = [...(o.subject && !subject ? ["subject"] : []), ...(!message ? ["message"] : [])];
@@ -71,12 +76,12 @@ async function takeDaily(accountId: string): Promise<(() => void) | null> {
    about, so the same key can never stand for another store's or another order's email; none without a key */
 const mailKey = (accountId: string, about: string, key: unknown) => (okKey(key) ? `customer-mail:${accountId}:${about}:${key}` : undefined);
 
-export type Delivery = "sent" | "refused" | "unsure";
+type Delivery = "sent" | "refused" | "unsure";
 
 /** What became of an email, from sendEmail's error (server/email.ts: "Resend refused the email (<status>)"), or none
     (sent). `key`: it went with an Idempotency-Key, so Resend's 409 (the same key sent before, still being answered)
     means it went already. A 4xx is a refusal (nothing was sent); a 5xx, a timeout or no connection may have been sent. */
-export function deliveryOf(err: unknown, key?: string): Delivery {
+function deliveryOf(err: unknown, key?: string): Delivery {
   if (err === undefined) return "sent";
   const code = Number(/\((\d{3})\)/.exec(String((err as Error)?.message ?? err))?.[1] ?? 0);
   if (code === 409 && key) return "sent";
@@ -138,7 +143,7 @@ export async function emailOrderCustomer(accountId: string, orderId: string, wor
   const shop = await shopOf(pool, accountId);
   if (!shop) return { status: 404, body: { result: "none" } };
   /* only an order of his own store: the query is by the order's id AND his account */
-  const o = await orderForEmail(pool, accountId, { id: orderId }, shop.store);
+  const o = await orderForEmail(pool, accountId, { id: orderId }, shop.store, "customer");
   if (!o) return { status: 404, body: { result: "none" } };
   if (shop.status === "suspended") return { status: 423, body: { result: "suspended" } };
   if (!o.email.includes("@")) return { status: 409, body: { result: "no-email" } };
@@ -147,7 +152,7 @@ export async function emailOrderCustomer(accountId: string, orderId: string, wor
   const was = heldFor(k);
   const back = was ? was.back : await takeDaily(accountId);
   if (!back) return { status: 429, body: { result: "daily-limit" } };
-  const lang = o.lang === "en" ? "en" : "ar";
+  const lang = langOr(o.lang);
   const f = customerMailFrame(lang, shop.store, { order: o.number });
   const d = await deliver(
     {
@@ -181,7 +186,9 @@ export async function replyToContact(accountId: string, noticeId: string, words:
   const shop = await shopOf(pool, accountId);
   if (!shop) return { status: 404, body: { result: "none" } };
   if (shop.status === "suspended") return { status: 423, body: { result: "suspended" } };
-  const p = (rows[0].params ?? {}) as Record<string, unknown>;
+  const kept = (rows[0].params ?? {}) as Record<string, unknown>;
+  /* the language he wrote in, or the store's own when it has one only */
+  const p: Record<string, unknown> = { ...kept, lang: await mailLangOf(pool, accountId, kept.lang) };
   /* a message kept before replies went through Bastah has no address to send to */
   const to = typeof p.email === "string" ? p.email : "";
   if (!to.includes("@")) return { status: 409, body: { result: "no-email" } };
@@ -212,7 +219,7 @@ export async function replyToContact(accountId: string, noticeId: string, words:
 
 /* sends a reply whose place and count on the message are taken (`h`), and settles them */
 async function sendReply(h: Held, k: string | undefined, to: string, p: Record<string, unknown>, shop: { store: string; slug: string }, words: { message: string }): Promise<CustomerMailResult> {
-  const lang = p.lang === "en" ? "en" : "ar";
+  const lang = langOr(p.lang);
   const f = customerMailFrame(lang, shop.store);
   const d = await deliver(
     {
@@ -231,4 +238,23 @@ async function sendReply(h: Held, k: string | undefined, to: string, p: Record<s
   );
   const end = await settle(d, k, h);
   return end === "sent" ? { status: 200, body: { result: "ok", replied: h.replied ?? 1 } } : end;
+}
+
+/** What both routes do with the merchant's words (merchantRoute): a few a minute, checked, sent with `send` to the
+    order's customer or the message's visitor (`id`). Resend gets the request's key too. */
+export async function mailRequest(
+  req: NextRequest,
+  me: Merchant,
+  id: unknown,
+  o: { subject: boolean; via: "order" | "contact"; send: typeof emailOrderCustomer },
+): Promise<NextResponse> {
+  if ((await currentAccount(req))?.suspended) return answer({ result: "suspended" }, 423);
+  if (tooManyFor(`customer-mail:${me.id}`, 10, 10)) return answer({ result: "slow-down" }, 429);
+  const read = await readJsonOr(req, 12_000);
+  if (!("body" in read)) return unreadable(read.why);
+  const words = readCustomerMail(read.body, o);
+  if ("fields" in words) return answer({ result: "invalid", fields: words.fields }, 400);
+  const r = await o.send(me.id, String(id ?? ""), words, requestKey(req));
+  if (r.status === 200) logMerchant(me.id, "customer.emailed", { via: o.via });
+  return answer(r.body, r.status);
 }

@@ -2,12 +2,13 @@
    here, on the server, and only a short list of safe facts goes to the page (Diwan's activity page and a store's page):
    which field changed and its old and new value for plain values (a status, a priority, a role, a price), the names of
    the staff members a ticket was given to (the log keeps their ids), a title, an amount. Nothing else from the details is
-   sent: never a password, a code, a setting's value (only which parts of it changed, and a short plain one like Bastah Ship's
+   sent: never a password, a code, a setting's value (only which parts of it changed, a switch turned on or off, and a short plain one like Bastah Ship's
    price, which every store shows anyway) or a note's text (the line's reason is already shown on its own).
    A reviewed document is named by its kind and number ("Proof of delivery #002"), never by its file's name. */
 
 import type { QueryResultRow } from "pg";
 import { SETTING_DEFAULTS, type SettingKey } from "@/components/diwan/platformSettings";
+import { objOf } from "@/components/isObj";
 
 type Pool = { query: (sql: string, params?: unknown[]) => Promise<{ rows: QueryResultRow[] }> };
 
@@ -15,7 +16,7 @@ export type Change = { field: string; from: string | null; to: string | null };
 /* the document a review was about: its kind, its number among its store's documents of that kind, and whether the
    merchant has removed it since; publicId is its address, as its card on the Documents page is named (#doc-<publicId>) */
 export type DocumentFacts = { kind: string; seq: number | null; removed: boolean; publicId?: string };
-export type Detail = {
+type Detail = {
   changes?: Change[]; title?: string; amount?: string; method?: string; member?: string; count?: number; changedFields?: string[];
   /* a Diwan page's title in both languages (the page picks the staff's, else the other): its title now, else the ones
      the line kept; `title` is then left out */
@@ -24,8 +25,7 @@ export type Detail = {
   status?: string; document?: DocumentFacts;
   /* a staff sign-in: with the emailed code, or the password alone on a remembered browser */
   via?: "email" | "remembered";
-  /* a Bastah Ship mark: the store's order number (its delivery state is the "shipState" change); an objection to the
-     commission: its case number */
+  /* a Bastah Ship mark: the store's order number (its delivery state is the "shipState" change) */
   order?: string;
 };
 export type ActivityRow = {
@@ -46,7 +46,6 @@ export type ActivityRow = {
 const PLAIN = new Set(["status", "priority", "role", "active", "mode", "price", "version", "featured", "sort", "placement", "audience", "template", "banner"]);
 
 const str = (v: unknown): string | null => (v == null ? null : typeof v === "string" || typeof v === "number" || typeof v === "boolean" ? String(v) : null);
-const obj = (v: unknown): Record<string, unknown> | null => (v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : null);
 const same = (a: unknown, b: unknown) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
 
 /** What changed between a "before" and an "after" kept in the log: plain values with both sides, the rest by name only */
@@ -62,23 +61,49 @@ function diff(before: Record<string, unknown> | null, after: Record<string, unkn
   return { ...(changes.length ? { changes } : {}), ...(named.length ? { changedFields: named.slice(0, 8) } : {}) };
 }
 
+/** The same for a platform setting, with each of its switches told on or off with both sides: its own (`on`), a part that
+    is a switch, and a part with a switch inside it (a way to pay: { on, note }; its other words are named as changed) */
+function settingDiff(before: Record<string, unknown> | null, after: Record<string, unknown> | null): Pick<Detail, "changes" | "changedFields"> {
+  if (!after) return {};
+  const switches: Change[] = [];
+  const rest: Record<string, unknown> = {};
+  for (const k of Object.keys(after)) {
+    const a = after[k];
+    const b = before?.[k];
+    if (typeof a === "boolean") {
+      if (a !== b) switches.push({ field: k, from: typeof b === "boolean" ? String(b) : null, to: String(a) });
+      continue;
+    }
+    const inA = objOf(a);
+    const inB = objOf(b);
+    if (typeof inA?.on === "boolean" && typeof inB?.on === "boolean" && inA.on !== inB.on) {
+      switches.push({ field: k, from: String(inB.on), to: String(inA.on) });
+      if (same({ ...inA, on: null }, { ...inB, on: null })) continue;
+    }
+    rest[k] = a;
+  }
+  const d = diff(before, rest);
+  const changes = [...switches, ...(d.changes ?? [])];
+  return { ...(changes.length ? { changes } : {}), ...(d.changedFields ? { changedFields: d.changedFields } : {}) };
+}
+
 /* a name kept in the log as text, or in both languages ({ en, ar }: a theme's) */
-const nameOf = (v: unknown): string | null => str(v) ?? str(obj(v)?.en) ?? str(obj(v)?.ar);
+const nameOf = (v: unknown): string | null => str(v) || str(objOf(v)?.en) || str(objOf(v)?.ar) || null;
 
 /** The safe facts of one line (see the top of this file) */
 function detailOf(action: string, meta: Record<string, unknown> | null, staffNames: Map<string, string>, targetName: string | null, targetId: string | null = null): Detail | null {
   const m = meta ?? {};
-  const before = obj(m.before);
-  const after = obj(m.after);
-  const title = str(m.title) ?? str(m.name) ?? str(m.slug) ?? undefined;
+  const before = objOf(m.before);
+  const after = objOf(m.after);
+  const title = str(m.title) || nameOf(m.name) || str(m.slug) || undefined;
   switch (action) {
     case "ticket.update": {
       const changes: Change[] = [];
       for (const field of ["status", "priority"]) {
-        const c = obj(m[field]);
+        const c = objOf(m[field]);
         if (c) changes.push({ field, from: str(c.from), to: str(c.to) });
       }
-      const a = obj(m.assignee);
+      const a = objOf(m.assignee);
       if (a) {
         const name = (id: unknown) => (str(id) ? staffNames.get(String(id)) ?? `#${id}` : null);
         changes.push({ field: "assignee", from: name(a.from), to: name(a.to) });
@@ -99,14 +124,10 @@ function detailOf(action: string, meta: Record<string, unknown> | null, staffNam
       const status = action === "document.review" ? str(after?.status) : null;
       return { changes, ...(before && after && !same(before[noteKey], after[noteKey]) ? { changedFields: [noteKey] } : {}), ...(status ? { status } : {}) };
     }
-    /* an objection to the commission: its case number, what it disputed (raised) or how it was answered */
-    case "shop.objection_raise":
-      return { order: str(m.case) ?? undefined, amount: str(m.amount) ?? undefined };
-    case "shop.objection_answer":
-      return { order: str(m.case) ?? undefined, status: str(m.result) ?? undefined };
     case "shop.payment":
-    case "shop.commission_confirm":
       return { amount: str(m.amount) ?? undefined, method: str(m.method) ?? undefined };
+    case "shop.plan":
+      return { changes: ["plan", "paidUntil"].filter((f) => !same(before?.[f], after?.[f])).map((field) => ({ field, from: str(before?.[field]), to: str(after?.[field]) })) };
     case "shop.payment_edit": {
       /* each value that changed, from what to what; the note only named (its words stay on the payment) */
       const changes: Change[] = [];
@@ -144,7 +165,14 @@ function detailOf(action: string, meta: Record<string, unknown> | null, staffNam
     case "page.status":
       return { title, changes: [{ field: "status", from: str(m.from), to: str(m.to) }] };
     case "marketplace.item_status":
-      return { changes: [{ field: "status", from: str(m.before), to: str(m.after) }] };
+      return { title, changes: [{ field: "status", from: str(m.before), to: str(m.after) }] };
+    case "marketplace.item_add":
+    case "marketplace.developer_add":
+      return { title: nameOf(after?.name) ?? undefined };
+    /* an old line that kept no name: the theme's id, as below */
+    case "theme.design":
+    case "theme.delete":
+      return { title: title ?? targetId ?? undefined };
     case "page.edit":
       return { title, changedFields: Array.isArray(m.changed) ? m.changed.filter((x): x is string => typeof x === "string").slice(0, 8) : undefined };
     case "theme.edit":
@@ -155,10 +183,10 @@ function detailOf(action: string, meta: Record<string, unknown> | null, staffNam
       /* a theme whose name did not change is named by its id (its key, as "lamma") */
       return { ...diff(before, after), title: nameOf(after?.name) ?? nameOf(before?.name) ?? (action.startsWith("theme.") ? targetId ?? undefined : undefined) };
     case "settings.change": {
-      /* which parts of the setting changed, by name; only short plain values (Bastah Ship's price) with both sides. A
+      /* which parts of the setting changed, by name; only switches and short plain values (Bastah Ship's price) with both sides. A
          first save compares with the starting value. */
-      const start = targetId && targetId in SETTING_DEFAULTS ? obj(SETTING_DEFAULTS[targetId as SettingKey]) : null;
-      const d = diff(before ?? start, after);
+      const start = targetId && targetId in SETTING_DEFAULTS ? objOf(SETTING_DEFAULTS[targetId as SettingKey]) : null;
+      const d = settingDiff(before ?? start, after);
       return d.changes || d.changedFields ? d : null;
     }
     case "tickets.canned.save":
@@ -194,7 +222,7 @@ const shopIdOf = (
 ) =>
   r.target_type === "shop"
     ? r.target_id
-    : (str(obj(r.meta)?.account) ?? str(obj(r.meta)?.shop) ?? (r.target_type && r.target_id ? owners?.get(`${r.target_type}:${r.target_id}`) ?? null : null));
+    : (str(objOf(r.meta)?.account) ?? str(objOf(r.meta)?.shop) ?? (r.target_type && r.target_id ? owners?.get(`${r.target_type}:${r.target_id}`) ?? null : null));
 
 /* the tables whose rows belong to one store, for the lines about them that don't name it */
 const OWNED: Record<string, string> = {
@@ -221,7 +249,7 @@ export async function describeActivity(pool: Pool, rows: AuditRow[]): Promise<Ac
   const shopIds = Array.from(new Set(rows.map((r) => shopIdOf(r, owners)).filter((x): x is string => !!x && /^\d{1,18}$/.test(x))));
   const staffIds = new Set<string>();
   for (const r of rows) {
-    const a = obj(obj(r.meta)?.assignee);
+    const a = objOf(objOf(r.meta)?.assignee);
     if (a?.from) staffIds.add(String(a.from));
     if (a?.to) staffIds.add(String(a.to));
     if (r.target_type === "staff" && r.target_id) staffIds.add(String(r.target_id));
@@ -248,7 +276,7 @@ export async function describeActivity(pool: Pool, rows: AuditRow[]): Promise<Ac
     docs.rows.map((d) => [String(d.id), { kind: String(d.kind), seq: d.seq == null ? null : Number(d.seq), removed: d.removed_at != null, ...(d.public_id ? { publicId: String(d.public_id) } : {}) }]),
   );
   return rows.map((r) => {
-    const meta = obj(r.meta);
+    const meta = objOf(r.meta);
     const sid = shopIdOf({ target_type: r.target_type, target_id: r.target_id, meta }, owners);
     /* the store's name now; for a store deleted since (or with no name at all), the name the line kept when it was
        written (meta.store), else its number, so the Store column never looks empty */

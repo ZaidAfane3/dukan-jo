@@ -1,14 +1,19 @@
 "use client";
 
-import { useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
 import { useRouter } from "next/navigation";
-import { AnimatePresence, motion, useReducedMotion, type Transition } from "framer-motion";
+import { AnimatePresence, motion, useIsPresent, useReducedMotion, type Transition } from "framer-motion";
+import { onAccountChange } from "../accountChange";
 import { BastahLogo } from "../BastahLogo";
+import { leaveFirst } from "../leaveGuard";
+import { tabState } from "../oneTab";
 import { usePrefs } from "../Prefs";
 import { getNotifications, markRead, notificationLink, notificationsComplete, onNotificationsChange, refreshServerNotifications } from "../notifications";
-import { merchantMoney } from "../moneyText";
+import { jodText, MERCHANT_MONEY } from "../moneyText";
+import { inLang, KNOWN_CITIES } from "../safeOrder";
 import { usePublicSettings } from "../platformPublic";
+import { choosePlace, mouseMoved, tookPlace, type Box, type Place } from "./toastPlace";
 import "./toastStack.css";
 
 /* The one toast stack of the dashboard and Diwan: every pop-up note goes through it (the corner toasts «تم النسخ»,
@@ -19,13 +24,15 @@ import "./toastStack.css";
    - at most 3 show: the newest in front at the bottom, the two before it tucked behind, each 14px higher and 5% smaller,
      drawn plain (their words faded out), so only a strip of each peeks out above the front one;
    - the mouse on the stack (or the keyboard focus in it) fans them out into a list 10px apart; their time stops meanwhile;
+     a toast that shows under a resting mouse is not held by it, and leaves by itself, also one that takes the place of
+     the toast he just pressed;
    - every move is a spring (stiffness 380, damping 34, mass 1); a new one rises in from 24px below, one that goes slides
      60px towards its screen edge and fades (.22s);
    - bottom corner on the end side (the right in English, the left in Arabic, moving mirrored); it moves to the other
      corner, or up, when it would cover the page's main button or a dialog's (as the Undo note always did);
    - reduced motion: nothing moves, the toasts only appear and disappear. */
 
-export type ToastTone = "good" | "bad" | "warn" | "info" | "none";
+type ToastTone = "good" | "bad" | "warn" | "info" | "none";
 
 export type ToastInput = {
   /** a toast with the same key takes the place of the one showing (that one leaves) */
@@ -74,6 +81,11 @@ const subscribe = (f: () => void) => {
   };
 };
 const EMPTY: Item[] = [];
+/* another account: a new-order pop-up still showing is the one before's customer */
+onAccountChange(() => {
+  items = items.filter((x) => !x.t.order);
+  emit();
+});
 
 /** Show a toast from anywhere: toast({ title: "تم النسخ" }) or toast({ title: "تذكرة جديدة", sub: "#12" }). Answers its id. */
 export function toast(t: ToastInput): number {
@@ -184,8 +196,6 @@ const LEAVE: Transition = { duration: 0.22, ease: [0.4, 0, 1, 1] };
 const NONE: Transition = { duration: 0 };
 const FADE: Transition = { duration: 0.15 };
 
-type Place = { side: "start" | "end"; lift: number };
-
 function Stack() {
   const list = useSyncExternalStore(subscribe, () => items, () => EMPTY);
   const { lang } = usePrefs();
@@ -193,21 +203,19 @@ function Stack() {
   const reduce = !!useReducedMotion();
   const [mounted, setMounted] = useState(false);
   useEffect(() => setMounted(true), []);
-  const [hover, setHover] = useState(false);
+  const area = useRef<HTMLDivElement>(null);
+  const { hover, bind } = useHover(list, area);
   const [focus, setFocus] = useState(false);
   const held = (hover || focus) && list.length > 0;
   const heldRef = useRef(held);
   heldRef.current = held;
   const [heights, setHeights] = useState<Record<number, number>>({});
-  const area = useRef<HTMLDivElement>(null);
-  const place = usePlace(list.length > 0, held, area);
+  const front = list[list.length - 1];
+  const place = usePlace(list.length > 0, held, area, front ? `${front.id}:${heights[front.id] ?? 0}` : "");
 
-  /* the mouse can leave while a card under it goes away: nothing is held once the stack is empty */
+  /* (a card with the focus can go away: nothing is held once the stack is empty) */
   useEffect(() => {
-    if (!list.length) {
-      setHover(false);
-      setFocus(false);
-    }
+    if (!list.length) setFocus(false);
   }, [list.length]);
 
   const shown = [...list].reverse(); /* newest first */
@@ -248,9 +256,8 @@ function Stack() {
         className="tst-area"
         data-open={held || undefined}
         style={{ height: areaH }}
-        onMouseEnter={() => setHover(true)}
-        onMouseLeave={() => setHover(false)}
-        onFocus={() => setFocus(true)}
+        {...bind}
+        onFocus={(e) => e.target.matches(":focus-visible") && setFocus(true)}
         onBlur={(e) => !e.currentTarget.contains(e.relatedTarget as Node) && setFocus(false)}
       >
         <AnimatePresence initial={false}>
@@ -308,6 +315,13 @@ function Card({
   const heightCb = useRef(onHeight);
   heightCb.current = onHeight;
 
+  /* it goes with the focus on one of its buttons: that goes back to the page, or it would hold the toasts that stay */
+  const here = useIsPresent();
+  useEffect(() => {
+    const on = document.activeElement;
+    if (!here && on instanceof HTMLElement && card.current?.contains(on)) on.blur();
+  }, [here]);
+
   /* its natural height, for the fanned-out list and for the ones tucked behind the front one */
   useLayoutEffect(() => {
     const el = body.current;
@@ -319,7 +333,8 @@ function Card({
     return () => ro.disconnect();
   }, []);
 
-  /* its time runs while it is really seen: stopped while the stack is held (mouse or focus on it) or the tab is hidden.
+  /* its time runs while it is really seen: stopped while the stack is held (mouse or focus on it), the tab is hidden
+     or "open in another tab" covers it (he comes back from the designer to the Undo of the theme he put on).
      --tp (0 to 1) is the part used, for the time bar and the Undo ring */
   useEffect(() => {
     if (!duration) return;
@@ -331,7 +346,7 @@ function Card({
       const dt = Math.min(250, Math.max(0, now - last));
       last = now;
       let u = used.get(item.id) ?? 0;
-      if (!heldRef.current && !document.hidden) u += dt;
+      if (!heldRef.current && !document.hidden && tabState() !== "inactive") u += dt;
       used.set(item.id, u);
       const part = Math.min(1, u / duration);
       card.current?.style.setProperty("--tp", String(part));
@@ -341,8 +356,6 @@ function Card({
         setLeft(s);
       }
       if (part >= 1) {
-        /* the focus was on one of its buttons: it goes back to the page instead of being lost */
-        if (card.current?.contains(document.activeElement)) (document.activeElement as HTMLElement).blur();
         used.delete(item.id);
         latest.current.onTimeout?.();
         dismissToast(item.id);
@@ -464,70 +477,73 @@ function somethingOpen() {
   );
 }
 
+/* the buttons the stack never covers: the page's main button (the one he just pressed, a form's submit or a Save:
+   StatefulButton.tsx), every button
+   of a pop-up, dialog or drawer open over the page (it is drawn above them), and those of another note at the bottom
+   (data-undo-avoid: the tour bar), and the orders' selection bar whole, with its count */
+const KEEP_CLEAR =
+  'main button[type="submit"], main [data-save-state], [data-bastah-popup] button, [role="dialog"] button, [role="alertdialog"] button, [aria-modal="true"] button, [data-undo-avoid] button, .ob-selbar.on';
+function buttonsToKeep(): Box[] {
+  const list = Array.from(document.querySelectorAll<HTMLElement>(KEEP_CLEAR));
+  const a = document.activeElement;
+  if (a instanceof HTMLElement && a.tagName === "BUTTON" && a.closest("main")) list.push(a);
+  return list.flatMap((b) => {
+    if (b.closest(".tst-stack")) return [];
+    const q = b.getBoundingClientRect();
+    return q.width > 0 ? [q] : [];
+  });
+}
+
 /* Never over the page's main button: the stack sits in the bottom corner on the end side (the start side while a
    dashboard drawer is open there), where a form's Save button often is (right after he pressed it). When it would cover
-   that button (the one he just pressed, or a page's submit button), or a button of a pop-up or dialog open over the page
-   (it is drawn above them, so their own Close or OK stays reachable), or of another note at the bottom (data-undo-avoid:
-   the tour bar), it moves to the other corner, and when that is taken too it sits just above the button. Checked when
-   a toast shows, while the page scrolls or resizes under it, and when something opens or closes over the page; never
-   while the mouse or the focus is on it (it would jump away from under the mouse). */
-function usePlace(on: boolean, held: boolean, area: React.RefObject<HTMLDivElement | null>): Place {
+   one of the buttons above, it moves to the other corner, and when that is taken too (always so on a phone) it sits just
+   above them (toastPlace.ts). Its place is chosen before each toast is seen (`stamp`: the toast in front and its height),
+   also when it comes in under the mouse, and again while the page scrolls or resizes under it, when something opens,
+   closes or finishes sliding, and when he takes the mouse off it; not while the mouse or the focus is on it (it would
+   jump away from under the mouse). */
+function usePlace(on: boolean, held: boolean, area: React.RefObject<HTMLDivElement | null>, stamp: string): Place {
   const [place, setPlace] = useState<Place>({ side: "end", lift: 0 });
   const now = useRef(place);
   const heldRef = useRef(held);
   heldRef.current = held;
-  useEffect(() => {
-    if (!on) return;
-    let frame = 0;
-    const covered = (r: DOMRect) => {
-      const mains = Array.from(
-        document.querySelectorAll<HTMLElement>(
-          'main button[type="submit"], main [data-main-action], [data-dukkan-popup] button, [role="dialog"] button, [aria-modal="true"] button, [data-undo-avoid] button',
-        ),
-      );
-      const a = document.activeElement;
-      if (a instanceof HTMLElement && a.tagName === "BUTTON" && a.closest("main")) mains.push(a);
-      return mains.filter((b) => {
-        if (b.closest(".tst-stack")) return false;
-        const q = b.getBoundingClientRect();
-        return q.width > 0 && q.right > r.left && q.left < r.right && q.bottom > r.top && q.top < r.bottom;
-      });
+  const choose = useCallback(() => {
+    const el = area.current;
+    const stack = el?.closest<HTMLElement>(".tst-stack");
+    if (!el || !stack || !el.offsetHeight) return;
+    /* measured in each corner itself, with no lift (the start one is past the side menu on a wide screen) */
+    const side = stack.dataset.side;
+    const lift = stack.style.getPropertyValue("--tst-lift");
+    stack.style.setProperty("--tst-lift", "0px");
+    const boxAt = (s: Place["side"]) => {
+      stack.dataset.side = s;
+      return el.getBoundingClientRect();
     };
+    const boxes = { start: boxAt("start"), end: boxAt("end") };
+    stack.dataset.side = side;
+    if (lift) stack.style.setProperty("--tst-lift", lift);
+    else stack.style.removeProperty("--tst-lift");
+    /* the corner it sits in by itself: the end one, or the start one while a dashboard drawer is open */
+    const next = choosePlace(document.querySelector(".dk-drawer.on") ? "start" : "end", boxes, buttonsToKeep());
+    if (next.side === now.current.side && next.lift === now.current.lift) return;
+    now.current = next;
+    setPlace(next);
+  }, [area]);
+  useLayoutEffect(() => {
+    if (on) choose();
+  }, [on, stamp, choose]);
+  useEffect(() => {
+    if (!on || held) return;
+    let frame = 0;
+    /* at most one check a frame */
     const check = () => {
       cancelAnimationFrame(frame);
-      frame = requestAnimationFrame(() => {
-        const el = area.current;
-        if (!el || heldRef.current) return;
-        const r = el.getBoundingClientRect();
-        if (!r.height) return;
-        const cur = now.current;
-        /* the corner it sits in by itself: the end one, or the start one while a dashboard drawer is open */
-        const home: Place["side"] = document.querySelector(".dk-drawer.on") ? "start" : "end";
-        /* lifted, it is measured where it would sit without the lift */
-        const base = cur.lift ? new DOMRect(r.left, r.top + cur.lift, r.width, r.height) : r;
-        /* the same box in the other corner: mirrored across the screen */
-        const mirror = new DOMRect(window.innerWidth - base.right, base.top, base.width, base.height);
-        const atHome = cur.side === home ? base : mirror;
-        const away = cur.side === home ? mirror : base;
-        let next: Place;
-        const hitHome = covered(atHome);
-        if (!hitHome.length) next = { side: home, lift: 0 };
-        else if (!covered(away).length) next = { side: home === "end" ? "start" : "end", lift: 0 };
-        else {
-          /* both corners taken: just above the highest button it would cover */
-          const top = Math.min(...hitHome.map((b) => b.getBoundingClientRect().top));
-          next = { side: home, lift: Math.max(0, Math.round(atHome.bottom - top + 12)) };
-        }
-        if (next.side !== cur.side || next.lift !== cur.lift) {
-          now.current = next;
-          setPlace(next);
-        }
-      });
+      frame = requestAnimationFrame(() => !heldRef.current && choose());
     };
     check();
     window.addEventListener("scroll", check, { passive: true, capture: true });
     window.addEventListener("resize", check);
-    /* a pop-up, dialog or note opened (or closed) meanwhile; at most one check a frame */
+    document.addEventListener("transitionend", check, true);
+    document.addEventListener("animationend", check, true);
     const watch = new MutationObserver(check);
     watch.observe(document.body, { childList: true, subtree: true });
     return () => {
@@ -535,8 +551,10 @@ function usePlace(on: boolean, held: boolean, area: React.RefObject<HTMLDivEleme
       cancelAnimationFrame(frame);
       window.removeEventListener("scroll", check, { capture: true });
       window.removeEventListener("resize", check);
+      document.removeEventListener("transitionend", check, true);
+      document.removeEventListener("animationend", check, true);
     };
-  }, [on, area]);
+  }, [on, held, choose]);
   /* when the last toast has gone, the next one starts from its own corner again */
   useEffect(() => {
     if (on) return;
@@ -544,6 +562,49 @@ function usePlace(on: boolean, held: boolean, area: React.RefObject<HTMLDivEleme
     setPlace(now.current);
   }, [on]);
   return place;
+}
+
+/* The mouse holds the stack (its time stops, the toasts fan out) only once it really moved onto it: a toast that shows
+   under a resting mouse leaves by itself. A finger on it holds it for a moment, as nothing says when it "left". */
+const TOUCH_HOLD_MS = 4000;
+function useHover(list: Item[], area: React.RefObject<HTMLDivElement | null>) {
+  const [hover, setHover] = useState(false);
+  const last = useRef<{ x: number; y: number } | null>(null);
+  const timer = useRef(0);
+  useEffect(() => {
+    const move = (e: PointerEvent) => {
+      if (e.pointerType === "touch") return;
+      const at = { x: e.clientX, y: e.clientY };
+      const moved = mouseMoved(last.current, at);
+      last.current = at;
+      if (moved && area.current?.contains(e.target as Node)) setHover(true);
+    };
+    document.addEventListener("pointermove", move, { passive: true, capture: true });
+    return () => {
+      document.removeEventListener("pointermove", move, { capture: true });
+      window.clearTimeout(timer.current);
+    };
+  }, [area]);
+  /* the mouse can leave while a card under it goes away: nothing is held once the stack is empty, nor is a new toast in
+     the place of the one he pressed */
+  const before = useRef<number[]>([]);
+  useEffect(() => {
+    const now = list.map((x) => x.id);
+    if (!now.length || tookPlace(before.current, now)) setHover(false);
+    before.current = now;
+  }, [list]);
+  return {
+    hover,
+    bind: {
+      onPointerDown: (e: React.PointerEvent) => {
+        if (e.pointerType !== "touch") return;
+        setHover(true);
+        window.clearTimeout(timer.current);
+        timer.current = window.setTimeout(() => setHover(false), TOUCH_HOLD_MS);
+      },
+      onPointerLeave: (e: React.PointerEvent) => e.pointerType !== "touch" && setHover(false),
+    },
+  };
 }
 
 /** The stack (bottom corner, on the side away from the sidebar) and the new-order pop-up. Drawn once by the dashboard
@@ -587,7 +648,7 @@ function useNewOrderPopup() {
         POPPED.add(n.id);
         const ar = langRef.current === "ar";
         const p = n.params;
-        const bits = [p.name, p.city, p.total ? `${merchantMoney(Number(p.total))} ${ar ? "د.أ" : "JOD"}` : ""].filter(Boolean);
+        const bits = [p.name, p.city && inLang(String(p.city), KNOWN_CITIES, ar ? "ar" : "en"), p.total ? jodText(Number(p.total), ar ? "ar" : "en", MERCHANT_MONEY) : ""].filter(Boolean);
         toast({
           order: true,
           ms: 5000,
@@ -596,7 +657,7 @@ function useNewOrderPopup() {
           onClick: () => {
             markRead(n.id);
             const href = notificationLink(n);
-            if (href) router.push(href);
+            if (href) leaveFirst(() => router.push(href));
           },
         });
       }

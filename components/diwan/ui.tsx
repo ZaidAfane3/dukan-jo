@@ -1,21 +1,24 @@
 "use client";
 
 import Link from "next/link";
+import { sendChange, type Answer } from "../sendChange";
 import { usePathname } from "next/navigation";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
-import { dateLocale } from "../content";
+import { jordanDaysAgo, jordanParts, dateText, agoLong } from "../jordanTime";
 import { usePrefs } from "../Prefs";
 import { DkIcon, type DkIconName } from "../dash/Icon";
 import { EmptyState } from "../dash/EmptyState";
 import { dkBtn } from "../dash/Button";
-import { ArchOutline, type IconName } from "./icons";
+import { ArchOutline } from "./icons";
+import { moreRows, rowKey } from "./moreRows";
 import { navItemFor } from "./nav";
 import type { Role } from "./perms";
-import { noteNoConnection } from "../connection";
 import { timeoutSignal } from "../timeoutSignal";
-import { arManyAt } from "../undo";
-import { toSignIn } from "./signInAgain";
+import { BACKGROUND, toSignIn } from "./signInAgain";
 import { StatefulButton, type StatefulButtonProps } from "../StatefulButton";
+import { countNum, arCount } from "../arCount";
+import { jodText } from "../moneyText";
+import { csvCell } from "../csvCell";
 
 /* Diwan's shared building blocks, so every page looks and behaves the same. Every page reads live data from
    /api/diwan/... with useApi; there is no sample data anywhere in Diwan. Merchant text is always shown as plain text
@@ -32,7 +35,8 @@ export function useT() {
   return useCallback((en: string, ar: string) => (lang === "ar" ? ar : en), [lang]);
 }
 
-export type ApiState<T> = { data: T | null; error: string | null; loading: boolean; reload: () => void };
+/** `follow`: asked again by the page itself (a campaign on its way), which is not the staff member doing something */
+export type ApiState<T> = { data: T | null; error: string | null; loading: boolean; reload: () => void; follow: () => void };
 
 /** Loads JSON from a Diwan API route. A signed-out answer sends the page to the sign-in, keeping the text typed on it
     and coming back here afterwards (signInAgain.tsx toSignIn). */
@@ -41,14 +45,17 @@ export function useApi<T>(url: string | null): ApiState<T> {
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(!!url);
   const [n, setN] = useState(0);
+  const byItself = useRef(false);
   useEffect(() => {
+    const headers = byItself.current ? BACKGROUND : undefined;
+    byItself.current = false;
     if (!url) return;
     let alive = true;
     setLoading(true);
     /* stopped when the page closes or asks again, and given up after 20 s (the page shows its error and "Try again"
        instead of a spinner that turns forever) */
     const stop = new AbortController();
-    fetch(url, { credentials: "same-origin", cache: "no-store", signal: timeoutSignal(20_000, stop.signal) })
+    fetch(url, { credentials: "same-origin", cache: "no-store", headers, signal: timeoutSignal(20_000, stop.signal) })
       .then(async (r) => {
         if (r.status === 401) {
           toSignIn();
@@ -69,56 +76,22 @@ export function useApi<T>(url: string | null): ApiState<T> {
       stop.abort();
     };
   }, [url, n]);
-  return { data, error, loading, reload: () => setN((x) => x + 1) };
-}
-
-/** Sends a change to a Diwan API route. Resolves to the JSON answer and whether it worked. It never throws: with no
-    connection it resolves to status 0 (like the sign-in form), so every page ends its "Saving…" and shows its message. */
-/** A form that makes something (an announcement, a pop-up, a page): `key()` is its request's key, the same for a repeat
-    of that request (a double click, a retry after a lost answer) and new once it was made (`made()`), so the server makes
-    it once (server/onceKey.ts); `begin()` is false while a save is already on its way (a second click does nothing), and
-    `end()` lets the next one go. */
-export function useCreateOnce() {
-  /* the key belongs to exactly what was sent: the same form sent again (its answer was lost) reuses it, so the server
-     makes it once; a form changed since gets a new key, so its changes are saved, never answered with the first save */
-  const key = useRef<{ what: string; key: string } | null>(null);
-  const busy = useRef(false);
-  return {
-    key: (sent?: unknown) => {
-      const what = JSON.stringify(sent ?? null);
-      if (!key.current || key.current.what !== what)
-        key.current = { what, key: typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : `k${Date.now().toString(36)}${Math.random().toString(36).slice(2)}` };
-      return key.current.key;
-    },
-    made: () => {
-      key.current = null;
-    },
-    begin: () => !busy.current && (busy.current = true),
-    end: () => {
-      busy.current = false;
-    },
+  const ask = (own: boolean) => {
+    byItself.current = own;
+    setN((x) => x + 1);
   };
+  return { data, error, loading, reload: () => ask(false), follow: () => ask(true) };
 }
 
-export async function send(url: string, method: "POST" | "PUT" | "PATCH" | "DELETE", body?: unknown): Promise<{ ok: boolean; status: number; data: any }> {
-  let r: Response;
-  try {
-    r = await fetch(url, {
-      method,
-      credentials: "same-origin",
-      headers: { "Content-Type": "application/json" },
-      body: body === undefined ? undefined : JSON.stringify(body),
-      /* a save with no answer in a minute ends like one with no connection (a theme's design can be a few MB to send) */
-      signal: timeoutSignal(60_000),
-    });
-  } catch {
-    noteNoConnection();
-    return { ok: false, status: 0, data: null };
-  }
+/** Sends a change to a Diwan API route (sendChange.ts: once, however often it is pressed or tried again). Resolves to the
+    JSON answer and whether it worked. It never throws: with no connection it resolves to status 0 (like the sign-in form),
+    so every page ends its "Saving…" and shows its message. (A theme's design can be a few MB: a minute to answer.) */
+export async function send(url: string, method: "POST" | "PUT" | "PATCH" | "DELETE", body?: unknown, o?: { fresh?: boolean }): Promise<Answer> {
+  const r = await sendChange(url, method, body, o);
   if (r.status === 401) toSignIn();
   /* a change was made: the sidebar's red numbers are asked again (components/diwan/badges.tsx) */
   if (r.ok) window.dispatchEvent(new Event(DIWAN_CHANGED));
-  return { ok: r.ok, status: r.status, data: await r.json().catch(() => null) };
+  return r;
 }
 
 /** The window event send() raises after every change that worked */
@@ -143,60 +116,37 @@ export type ArForms = { one: string; two: string; few: string; many: string };
 
 export function useFmt() {
   const { lang } = usePrefs();
-  /* the same dates as the rest of Bastah: يناير … ديسمبر, Western digits (components/content.ts) */
-  const loc = dateLocale(lang);
   return {
-    date: (v: string | number | null | undefined) => (v ? new Date(v).toLocaleDateString(loc, { day: "numeric", month: "short", year: "numeric" }) : "—"),
+    date: (v: string | number | null | undefined) => (v ? dateText(v, lang, "dayShort") : "-"),
     dateTime: (v: string | number | null | undefined) =>
-      v ? new Date(v).toLocaleString(loc, { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" }) : "—",
-    /** An amount the way the store pages write one (components/storefront/parts.tsx money): each amount on its own, a
-        whole one without decimals ("22"), any other with at least two ("12.50", never "12.5"; fils kept: "4.125") */
-    jod: (v: number | string | null | undefined) => {
-      const n = Number(v ?? 0) || 0;
-      const whole = Math.round(n * 1000) % 1000 === 0;
-      return `${n.toLocaleString(loc, { minimumFractionDigits: whole ? 0 : 2, maximumFractionDigits: whole ? 0 : 3 })} ${lang === "ar" ? "د.أ" : "JOD"}`;
-    },
-    num: (v: number | string | null | undefined) => Number(v ?? 0).toLocaleString(loc),
+      v ? dateText(v, lang, "dayShortTime") : "-",
+    jod: (v: number | string | null | undefined) => jodText(Number(v ?? 0), lang),
+    num: (v: number | string | null | undefined) => countNum(Number(v ?? 0)),
     /** A counted noun in the page's language, the one way every Diwan count is written: English "1 store" / "2 stores";
-        Arabic by its own forms, 1 «متجر واحد», 2 «متجران», 3–10 «3 متاجر», 11 and more «11 متجرًا», 0 «0 متاجر» (the
-        rule of components/undo.ts arCount, with the number written as f.num writes it). A form can carry the words
+        Arabic by its own forms (components/arCount.ts arCount). A form can carry the words
         that go with it ("store matches" / "stores match", «متجر واحد مطابق» …). */
-    count: (n: number, en: readonly [one: string, many: string], ar: ArForms) => {
-      const num = Number(n).toLocaleString(loc);
-      if (lang !== "ar") return `${n === 1 ? "1" : num} ${n === 1 ? en[0] : en[1]}`;
-      if (n === 1) return ar.one;
-      if (n === 2) return ar.two;
-      const r = Math.abs(n) % 100;
-      return `${num} ${n === 0 || (r >= 3 && r <= 10) ? ar.few : arManyAt(n, ar.many)}`;
-    },
-    /** The day as the mock-up's short tables write it (html:1326): «اليوم» / «أمس» ("Today" / "Yesterday"), else the date */
+    count: (n: number, en: readonly [one: string, many: string], ar: ArForms) => (lang === "ar" ? arCount(Number(n), ar) : `${countNum(Number(n))} ${Number(n) === 1 ? en[0] : en[1]}`),
+    /** The day as the mock-up's short tables write it: «اليوم» / «أمس» ("Today" / "Yesterday"), else the date */
     day: (v: string | number | null | undefined) => {
-      if (!v) return "—";
-      const d = new Date(v);
-      const start = new Date();
-      start.setHours(0, 0, 0, 0);
-      if (d >= start) return lang === "ar" ? "اليوم" : "Today";
-      if (d.getTime() >= start.getTime() - 86_400_000) return lang === "ar" ? "أمس" : "Yesterday";
-      return d.toLocaleDateString(loc, { day: "numeric", month: "short", year: d.getFullYear() === start.getFullYear() ? undefined : "numeric" });
+      if (!v) return "-";
+      const now = Date.now();
+      const at = new Date(v).getTime();
+      const ago = jordanDaysAgo(at, now);
+      if (ago <= 0) return lang === "ar" ? "اليوم" : "Today";
+      if (ago === 1) return lang === "ar" ? "أمس" : "Yesterday";
+      return dateText(v, lang, jordanParts(at).y === jordanParts(now).y ? "dayMonthShort" : "dayShort");
     },
-    /** The clock time only, «10:42» (the mock-up's logs, html:1339); `day` goes with it on lines older than today */
-    time: (v: string | number | null | undefined) => (v ? new Date(v).toLocaleTimeString(loc, { hour: "2-digit", minute: "2-digit" }) : "—"),
-    ago: (v: string | number | null | undefined) => {
-      if (!v) return "—";
-      const s = (Date.now() - new Date(v).getTime()) / 1000;
-      const rtf = new Intl.RelativeTimeFormat(loc, { numeric: "auto" });
-      if (s < 3600) return rtf.format(-Math.max(1, Math.round(s / 60)), "minute");
-      if (s < 86400) return rtf.format(-Math.round(s / 3600), "hour");
-      return rtf.format(-Math.round(s / 86400), "day");
-    },
+    /** The clock time only, «10:42» (the mock-up's logs); `day` goes with it on lines older than today */
+    time: (v: string | number | null | undefined) => (v ? dateText(v, lang, "time2") : "-"),
+    ago: (v: string | number | null | undefined) => (v ? agoLong(new Date(v).getTime(), lang) : "-"),
   };
 }
 
 /* ---------------- pieces ---------------- */
 
-/* a card (the mock-up's .card, html:118): white, a thin Silver line, 18px corners. Written in Tailwind classes (not the
+/* a card (the mock-up's .card): white, a thin Silver line, 18px corners. Written in Tailwind classes (not the
    shared .dk-card) so a page can still change its padding (`${card} p-0`). `cardHov`: it lifts 3px with the soft
-   Dark shadow under the pointer (.card.hov, html:119), for cards in a grid. */
+   Dark shadow under the pointer (.card.hov), for cards in a grid. */
 export const card = "rounded-[18px] border border-dk-line bg-white p-5";
 export const cardHov = "transition-[box-shadow,transform] duration-[350ms] [transition-timing-function:var(--dk-ease)] hover:-translate-y-[3px] hover:shadow-[var(--dk-shadow)] motion-reduce:transform-none";
 export const field =
@@ -205,19 +155,18 @@ export const area =
   "w-full rounded-xl border border-control bg-card px-3 py-2 text-sm outline-none transition placeholder:text-muted/70 focus:border-primary focus:ring-2 focus:ring-primary/25";
 
 /** The one warm colour: saffron, only for what needs someone (open tickets, new reports). Calm things have no colour. */
-export const ATTENTION = "text-amber-700";
+const ATTENTION = "text-amber-700";
 
-/** The one accent word of a page's headline (the mock-up's acc(), html:1131): Ruq'ah in Arabic, Amiri italic in
+/** The one accent word of a page's headline (the mock-up's acc()): Ruq'ah in Arabic, Amiri italic in
     English, in brand purple (app/globals.css .dk-accent) */
 export function Accent({ children }: { children: React.ReactNode }) {
   return <span className="dk-accent">{children}</span>;
 }
 
-/** A page's header (the mock-up's head(), html:1132): the Lavender-wash pill with the page's own menu icon and its name,
+/** A page's header (the mock-up's head()): the Lavender-wash pill with the page's own menu icon and its name,
     then the big headline with one accent word (`headline`, built with Accent; the plain `title` when there is none), an
-    optional short line, and the page's buttons at the end. `eyebrow` replaces the pill's words (Overview: the date).
-    `icon` is kept for older callers; the pill takes the menu's icon. */
-export function PageHead({ title, headline, sub, actions, eyebrow }: { title: string; headline?: React.ReactNode; sub?: string; actions?: React.ReactNode; icon?: IconName; eyebrow?: string }) {
+    optional short line, and the page's buttons at the end. `eyebrow` replaces the pill's words (Overview: the date). */
+export function PageHead({ title, headline, sub, actions, eyebrow }: { title: string; headline?: React.ReactNode; sub?: string; actions?: React.ReactNode; eyebrow?: string }) {
   const t = useT();
   const path = usePathname() ?? "";
   const item = navItemFor(path);
@@ -277,17 +226,15 @@ export function ListBar({ tabs, filters, className = "mb-4", bottom = false }: {
   );
 }
 
-/** A filter chip (the mock-up's .chip, html:133-136): a white pill with a thin line, its border turning Lavender under the
+/** A filter chip (the mock-up's .chip): a white pill with a thin line, its border turning Lavender under the
     pointer; the chosen one Dark with white words. */
-// PARITY: use <PillNav> (the gliding pill, wip/pill-nav.js) around every chip row once build-shared-2026-12-13 has it
 export const chip = (on: boolean) =>
   `inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border px-3 py-[5px] text-[12.5px] transition-[background-color,border-color,color] duration-[250ms] [transition-timing-function:var(--dk-ease)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${
     on ? "border-dk-ink bg-dk-ink text-white" : "border-dk-line bg-white text-dk-ink-2 hover:border-brand"
   }`;
 
-/** Tabs in a soft pill (the mock-up's .tabs, html:130-132): the chosen one white with a small shadow. Overview's
-    period («7 أيام / 30 يوماً / الكل»). */
-// PARITY: use <PillNav> (the gliding pill, wip/pill-nav.js) once build-shared-2026-12-13 has it
+/** Tabs in a soft pill (the mock-up's .tabs): the chosen one white with a small shadow. Overview's
+    period («7 أيام / 30 يومًا / الكل»). */
 export function Seg<V extends string>({ value, options, onChange, label }: { value: V; options: { value: V; label: string }[]; onChange: (v: V) => void; label: string }) {
   return (
     <div role="tablist" aria-label={label} className="inline-flex flex-wrap gap-0.5 rounded-full bg-dk-soft p-[3px]">
@@ -329,7 +276,7 @@ export function Figures({ items }: { items: Figure[] }) {
 }
 
 /** Nothing to show yet: an empty arch (Diwan's doorway) and a line, instead of an empty box */
-/** A log as a timeline in one card (the mock-up's logs, html:1339, css html:412-413): each line the clock time, a Lavender
+/** A log as a timeline in one card (the mock-up's logs): each line the clock time, a Lavender
     diamond and «<who> · <what>». The mock-up shows only the time, so the day is a small heading each time it changes
     («اليوم», «أمس», then the date); the full date and time is in each time's tooltip. Used by the Staff log, the Merchant
     log and a store's history. */
@@ -387,7 +334,7 @@ export function Empty({ icon, title, sub, action, compact = false }: { icon?: Dk
   );
 }
 
-/* a status is a coloured pill (the mock-up's .pill, html:136-142): Lavender wash for new, pale yellow for waiting, pale
+/* a status is a coloured pill (the mock-up's .pill): Lavender wash for new, pale yellow for waiting, pale
    green for live / done, pale red for bad, pale blue for ideas, grey for drafts and the closed */
 const tones = {
   grey: "bg-dk-soft text-dk-muted",
@@ -402,7 +349,7 @@ export function Badge({ tone = "grey", children }: { tone?: Tone; children: Reac
   return <span className={`inline-block whitespace-nowrap rounded-full px-[9px] py-0.5 text-[11px] font-semibold leading-[1.55] ${tones[tone]}`}>{children}</span>;
 }
 
-/* Diwan's buttons are the mock-up's pills (html:91-98, the shared .dk-btn): the main action black, the second white with
+/* Diwan's buttons are the mock-up's pills (the shared .dk-btn): the main action black, the second white with
    a thin line, a removal or decline pale red, an approval green. They lift 1px on hover and shrink while pressed. */
 type BtnKind = "primary" | "ghost" | "danger" | "good";
 const btnClass = (kind: BtnKind, className: string) =>
@@ -419,15 +366,16 @@ export function SaveBtn({ kind = "primary", className = "", ...p }: StatefulButt
 }
 
 /** A table that scrolls sideways on its own on small screens, never the page. Airy rows, soft lines between them. */
-/** dense: narrower cell padding (use tdDense in its rows), for a table with many columns that must fit its card */
+/** dense: narrower cell padding in its head, for a table with many columns that must fit its card */
 /** fit: no smallest width, for a small table in a narrow column (a few rows on the overview): its cells truncate
     instead, so it never scrolls sideways */
 /** empty: the line shown, in the app's one empty state in place of the table (no header row over nothing), when the
     list has no rows; pass it only then (false otherwise). compactEmpty: the small form, for a table inside a detail page. */
-export function DataTable({ head, children, empty, dense = false, fit = false, compactEmpty = false }: { head: React.ReactNode[]; children: React.ReactNode; empty?: string | false; dense?: boolean; fit?: boolean; compactEmpty?: boolean }) {
+/** opens: some of its rows are followed by an UnderRow */
+export function DataTable({ head, children, empty, dense = false, fit = false, compactEmpty = false, opens = false }: { head: React.ReactNode[]; children: React.ReactNode; empty?: string | false; dense?: boolean; fit?: boolean; compactEmpty?: boolean; opens?: boolean }) {
   if (empty) return <Empty title={empty} compact={compactEmpty} />;
   return (
-    <div className={`${card} overflow-x-auto p-0`}>
+    <div className={`${card} overflow-x-auto p-0 ${opens ? opensRows : ""}`}>
       <table className={`w-full text-sm ${fit ? "" : "min-w-[640px]"}`}>
         <thead>
           <tr className="border-b border-dk-line text-start text-[12px] text-dk-muted">
@@ -445,6 +393,20 @@ export function DataTable({ head, children, empty, dense = false, fit = false, c
 }
 
 export const td = "px-5 py-4 align-top";
+
+/** On the card a table scrolls in, for its UnderRow */
+export const opensRows = "[container-type:inline-size]";
+/** What opens under a table's row (a question, a report, a document): as wide as what is visible of the table, and in view
+    however far it is scrolled sideways on a phone. `className`: the cell's, `pad`: the room around what is in it. */
+export function UnderRow({ cols, className = "", pad, children }: { cols: number; className?: string; pad: string; children: React.ReactNode }) {
+  return (
+    <tr>
+      <td colSpan={cols} className={`p-0 ${className}`}>
+        <div className={`sticky start-0 w-[100cqw] ${pad}`}>{children}</div>
+      </td>
+    </tr>
+  );
+}
 
 /** What a detail page shows when its thing isn't there (a wrong or old link): what is missing, in words, and the way back
     to its list */
@@ -546,7 +508,7 @@ export const SkelBtn = ({ w = "w-28" }: { w?: string }) => <Bone className={`h-1
 /** The place of a page's heading (PageHead), the same size as the real one in both languages: its pill, its title (with
     its Accent word, `accent`), the line under it (`sub`), and the heading's buttons at the end (`actions`: true for one
     button, or the buttons' own skeleton) */
-export function SkelHead({ actions = false, sub = true, accent = true }: { actions?: boolean | React.ReactNode; sub?: boolean; accent?: boolean }) {
+function SkelHead({ actions = false, sub = true, accent = true }: { actions?: boolean | React.ReactNode; sub?: boolean; accent?: boolean }) {
   return (
     <>
       <Bone className="h-[29px] w-28" />
@@ -763,13 +725,6 @@ export type MoreState<T> = ApiState<T> & { more: () => void; hasMore: boolean; m
     `page=2` or `before=123`, or null when there is no more) and adds its rows below the ones shown, so the page stays
     where it is. New filters or a reload start again from the first batch. data.rows is every row loaded so far; the
     rest of data comes from the newest batch. */
-/* a row's identity in a list (its id or number, and its kind where two kinds share numbers: Payments) */
-const rowKey = (r: unknown): string | null => {
-  const o = r as Record<string, unknown> | null;
-  const id = o && typeof o === "object" ? o.id ?? o.number : undefined;
-  return typeof id === "string" || typeof id === "number" ? `${String(o?.kind ?? "")}|${id}` : null;
-};
-
 export function useMore<T extends { rows: unknown[] }>(url: string | null, nextOf: (d: T, loaded: number) => string | null): MoreState<T> {
   const first = useApi<T>(url);
   /* the batches after the first, kept only while the first batch they follow is the one shown */
@@ -789,14 +744,16 @@ export function useMore<T extends { rows: unknown[] }>(url: string | null, nextO
     if (!url || !base || !next || moreLoading) return;
     setMoreLoading(true);
     setMoreFailed(false);
-    fetch(`${url}${url.includes("?") ? "&" : "?"}${next}`, { credentials: "same-origin", cache: "no-store", signal: timeoutSignal(20_000) })
-      .then(async (r) => {
-        if (r.status === 401) {
-          toSignIn();
-          return;
-        }
-        const j = (await r.json().catch(() => null)) as T | null;
-        if (!r.ok || !j?.rows) return setMoreFailed(true);
+    const ask = async (query: string): Promise<T | null | "signin"> => {
+      const r = await fetch(`${url}${url.includes("?") ? "&" : "?"}${query}`, { credentials: "same-origin", cache: "no-store", signal: timeoutSignal(20_000) });
+      if (r.status === 401) return "signin";
+      const j = (await r.json().catch(() => null)) as T | null;
+      return r.ok && j?.rows ? j : null;
+    };
+    moreRows(ask, next, [...base.rows, ...(fresh ? extra.rows : [])])
+      .then((j) => {
+        if (j === "signin") return toSignIn();
+        if (!j) return setMoreFailed(true);
         setExtra((e) => {
           const prev = e.base === base ? e : { base, rows: [] as T["rows"], last: null, loaded: 1 };
           /* a list sorted by something that moves (the last update) can give again a row already shown when rows
@@ -823,7 +780,7 @@ export function LoadMore({ s, total }: { s: MoreState<{ rows: unknown[] }>; tota
   if (!shown) return null;
   return (
     <div className="mt-5 flex flex-col items-center gap-2 text-sm">
-      {total != null && <p className="text-xs text-muted">{t(`Showing ${f.num(shown)} of ${f.num(total)}`, `يظهر ${f.num(shown)} من ${f.num(total)}`)}</p>}
+      {total != null && <p className="text-xs text-muted">{t(`Showing ${f.num(shown)} of ${f.num(Math.max(total, shown))}`, `يظهر ${f.num(shown)} من ${f.num(Math.max(total, shown))}`)}</p>}
       {s.hasMore && (
         <Btn kind="ghost" onClick={s.more} disabled={s.moreLoading}>
           {s.moreLoading ? t("Loading…", "جارٍ التحميل…") : t("Load more", "عرض المزيد")}
@@ -836,13 +793,7 @@ export function LoadMore({ s, total }: { s: MoreState<{ rows: unknown[] }>; tota
 
 /** Downloads rows as a CSV file (Excel-friendly: UTF-8 with BOM so Arabic shows correctly) */
 export function downloadCsv(name: string, rows: (string | number | null | undefined)[][]) {
-  const esc = (v: string | number | null | undefined) => {
-    let s = v == null ? "" : String(v);
-    /* a cell starting with = + - @ would run as a formula in Excel */
-    if (/^[=+\-@]/.test(s)) s = `'${s}`;
-    return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
-  };
-  const blob = new Blob(["﻿" + rows.map((r) => r.map(esc).join(",")).join("\n")], { type: "text/csv;charset=utf-8" });
+  const blob = new Blob(["﻿" + rows.map((r) => r.map((v) => csvCell(v)).join(",")).join("\n")], { type: "text/csv;charset=utf-8" });
   const a = document.createElement("a");
   a.href = URL.createObjectURL(blob);
   a.download = name;

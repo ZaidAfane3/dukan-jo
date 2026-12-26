@@ -45,7 +45,7 @@ export function pickPictures<T>(list: T[], order: number[] | undefined): T[] {
 
 /** An edit as it came from the page, its fields cleaned as a saved product's are; null when it is not one (a field
     missing or of the wrong kind). A price or sale that is not an amount is none; more than LIMITED_STOCK_MAX pieces is
-    unlimited, as the product form and a save do (StockChoice.tsx, server/storeOrders.ts bigStockUnlimited). */
+    unlimited, as the product form and a save do (StockChoice.tsx, store/products.ts). */
 export function cleanImportEdit(x: unknown): ImportEdit | null {
   if (!x || typeof x !== "object" || Array.isArray(x)) return null;
   const o = x as Record<string, unknown>;

@@ -1,4 +1,5 @@
 import { qrMatrix } from "./qr";
+import { isObj } from "./isObj";
 
 /* The store's QR code as the Store link page draws it and lets the merchant download it (mock-up 6 and 12 Dec 2026): his
    store link, black or purple on white, with the 4-module quiet border scanners need, and, if he wants, his store's logo
@@ -6,38 +7,20 @@ import { qrMatrix } from "./qr";
    covers part of the code, so a code with one is made at error correction level Q (about 25% can be covered) rather than
    M. No browser APIs at the top level: the server reads STORE_QR_KEY (app/api/store). */
 
-/** Where the merchant's QR choices are kept (a store key, so they follow him to other devices: components/serverSync.ts) */
+/** Where the merchant's QR choices are kept (read and changed with useKind("qr"): components/store/memory.ts) */
 export const STORE_QR_KEY = "seen-store-qr";
 
 export type QrColor = "ink" | "brand";
 export type StoreQrPrefs = { logo: boolean; color: QrColor };
-/* the mock-up's start: no logo, black */
-export const QR_PREFS_DEFAULT: StoreQrPrefs = { logo: false, color: "ink" };
 
 /** The colours: Dark (the mock-up's "black") and the brand's purple. Hex on purpose: the downloaded PNG/SVG can't read the
     CSS tokens. "brand" is Purple text #6D33D6 (6.8:1 on white), not Lavender #AE72FF (3.2:1), so scanners read it well. */
 export const QR_COLORS: Record<QrColor, string> = { ink: "#1f0433", brand: "#6d33d6" };
 
-/** The saved choices, each checked (anything else: the default) */
+/** The saved choices, each checked (anything else: the mock-up's start, no logo and black) */
 export function cleanQrPrefs(v: unknown): StoreQrPrefs {
-  const o = v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : {};
+  const o = isObj(v) ? v : {};
   return { logo: o.logo === true, color: o.color === "brand" ? "brand" : "ink" };
-}
-
-export function loadQrPrefs(): StoreQrPrefs {
-  try {
-    return cleanQrPrefs(JSON.parse(localStorage.getItem(STORE_QR_KEY) ?? "null"));
-  } catch {
-    return QR_PREFS_DEFAULT;
-  }
-}
-
-export function saveQrPrefs(p: StoreQrPrefs): void {
-  try {
-    localStorage.setItem(STORE_QR_KEY, JSON.stringify(p));
-  } catch {
-    /* storage blocked: the choice lasts until the page closes */
-  }
 }
 
 const QUIET = 4;

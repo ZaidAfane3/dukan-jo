@@ -10,7 +10,7 @@ import { icons } from "./parts";
    from one picture to the next, and a click (a tap), the mouse wheel, a pinch or the + and - buttons go closer to look at
    the detail, where a drag moves around the picture. X, Escape or a press outside the picture closes it, and the focus
    goes back to where it was. A visitor who asked for less motion sees every change at once. Used for every theme
-   (sections.tsx Gallery). */
+   (ProductPage.tsx Gallery). */
 
 export const viewerWords = {
   en: {

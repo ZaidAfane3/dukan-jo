@@ -1,14 +1,18 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { sendChange } from "./sendChange";
 import { content } from "./content";
 import { jordanMobile, savedMobile } from "./phone";
 import { usePrefs } from "./Prefs";
 import { emailOf, passwordProblem } from "./safe";
 import { passwordError } from "./safeAccount";
 import { supportLinks, usePublicSettings } from "./platformPublic";
+import { LongCodeInput, longReady } from "./LongCode";
 import { CodeInput } from "./TwoStepSettings";
 import { secondsText } from "./EmailCodeStep";
+import { useSending } from "./useSending";
+import { EMAIL_MAX } from "./limits";
 
 /* A forgotten password, on the sign-in page (SignupForm.tsx): the merchant types the email or mobile of his account, gets
    a 6-digit code there, types it, then picks a new password (app/api/auth/reset/...). When it is done the sign-in form
@@ -33,6 +37,10 @@ const words = {
     codeIntro: "If this email has an account, enter the 6-digit code we sent to",
     codeIntroPhone: "If this number has an account, enter the 6-digit code we sent to that account's email. You typed",
     codeLabel: "6-digit code",
+    codeIntroLong: "If this email has an account, enter the newest code of 10 letters and numbers we sent to",
+    codeIntroPhoneLong: "If this number has an account, enter the newest code of 10 letters and numbers we sent to that account's email. You typed",
+    codeLabelLong: "Code from the message",
+    sentLong: "Many codes were asked for this email or number, so for your safety the code is now 10 letters and numbers, and we send one an hour at most. If there is an account, it is already in the messages we sent, and it works for at least 30 minutes from now.",
     codeNote: "The code works for 10 minutes.",
     verify: "Continue",
     resend: "Send a new code",
@@ -78,6 +86,10 @@ const words = {
     codeIntro: "إذا كان لهذا البريد حساب، فأدخل الرمز المكوّن من 6 أرقام الذي أرسلناه إلى",
     codeIntroPhone: "إذا كان لهذا الرقم حساب، فأدخل الرمز المكوّن من 6 أرقام الذي أرسلناه إلى البريد الإلكتروني لذلك الحساب. الرقم الذي أدخلته",
     codeLabel: "رمز من 6 أرقام",
+    codeIntroLong: "إذا كان لهذا البريد حساب، فأدخل أحدث رمز من 10 أحرف وأرقام أرسلناه إلى",
+    codeIntroPhoneLong: "إذا كان لهذا الرقم حساب، فأدخل أحدث رمز من 10 أحرف وأرقام أرسلناه إلى البريد الإلكتروني لذلك الحساب. الرقم الذي أدخلته",
+    codeLabelLong: "الرمز الموجود في الرسالة",
+    sentLong: "طُلبت رموز كثيرة لهذا البريد أو الرقم، لذلك أصبح الرمز من 10 أحرف وأرقام حفاظًا على أمانك، ونرسل رمزًا واحدًا كل ساعة على الأكثر. إذا كان هناك حساب، فستجد الرمز في الرسائل التي أرسلناها، وهو صالح لمدة 30 دقيقة على الأقل من الآن.",
     codeNote: "الرمز صالح لمدة 10 دقائق.",
     verify: "متابعة",
     resend: "إرسال رمز جديد",
@@ -135,7 +147,7 @@ const eyeOff = (
 const RESEND_SECONDS = 60;
 
 /** Where the code went, partly hidden: "079 ••• ••67" or "na•••@example.com" */
-export function maskedContact(typed: string): string {
+function maskedContact(typed: string): string {
   const d = jordanMobile(typed);
   if (d) return `0${d.slice(0, 2)} ••• ••${d.slice(-2)}`;
   const email = emailOf(typed);
@@ -144,16 +156,12 @@ export function maskedContact(typed: string): string {
   return `${user.slice(0, user.length > 2 ? 2 : 1)}•••@${domain}`;
 }
 
-type Reply = { status: number; result: string; token?: string; via?: string };
+type Reply = { status: number; result: string; token?: string; via?: string; long?: boolean };
 
 async function post(path: string, body: unknown): Promise<Reply | null> {
-  try {
-    const r = await fetch(path, { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
-    const j = ((await r.json().catch(() => ({}))) ?? {}) as { result?: string; token?: string; via?: string };
-    return { status: r.status, result: j.result ?? "", token: j.token, via: j.via };
-  } catch {
-    return null;
-  }
+  const r = await sendChange(path, "POST", body);
+  const j = (r.data ?? {}) as { result?: string; token?: string; via?: string; long?: boolean };
+  return r.status ? { status: r.status, result: j.result ?? "", token: j.token, via: j.via, long: j.long === true } : null;
 }
 
 export function ForgotPassword({
@@ -178,6 +186,8 @@ export function ForgotPassword({
   const [sentTo, setSentTo] = useState("");
   /* the code went to the account's email although a mobile was typed (no SMS service yet) */
   const [viaEmail, setViaEmail] = useState(false);
+  /* the code is a long one, of letters and digits */
+  const [long, setLong] = useState(false);
   const [code, setCode] = useState("");
   const [token, setToken] = useState("");
   const [password, setPassword] = useState("");
@@ -189,7 +199,15 @@ export function ForgotPassword({
   const [note, setNote] = useState("");
   /* resetting by code can't be done here (no sender in production): support is the way */
   const [noSender, setNoSender] = useState(false);
-  const [busy, setBusy] = useState(false);
+  /* one request at a time; the step's boxes hold still meanwhile, so a wrong code emptied is the one that was sent */
+  const form = useSending();
+  const { busy } = form;
+  const run = async <T,>(job: () => Promise<T>): Promise<T | undefined> => {
+    const r = await form.send(job, () => true);
+    /* the page stays open: ready for the next press at once */
+    if (r !== undefined) form.reset();
+    return r;
+  };
   /* the answer to a try of the new password never came: the server may have kept it, so a later "expired" (its token
      already used) does not mean it failed */
   const lostAnswer = useRef(false);
@@ -216,14 +234,14 @@ export function ForgotPassword({
 
   /* asks the server for a code (first time, or again) */
   const ask = async (to: string): Promise<boolean> => {
-    setBusy(true);
     setError("");
     setNote("");
-    const r = await post("/api/auth/reset/request", { contact: to, lang });
-    setBusy(false);
+    const r = await run(() => post("/api/auth/reset/request", { contact: to, lang }));
+    if (r === undefined) return false;
     if (r?.result === "sent") {
       setNoSender(false);
-      setNote(r.via === "email" ? w.sentEmail : w.sent);
+      setNote(r.long ? w.sentLong : r.via === "email" ? w.sentEmail : w.sent);
+      setLong(!!r.long);
       setViaEmail(r.via === "email");
       setResendAt(Date.now() + RESEND_SECONDS * 1000);
       setNow(Date.now());
@@ -257,11 +275,10 @@ export function ForgotPassword({
 
   const submitCode = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (busy || code.length !== 6) return;
-    setBusy(true);
+    if (busy || !longReady(code)) return;
     setError("");
-    const r = await post("/api/auth/reset/verify", { contact: sentTo, code });
-    setBusy(false);
+    const r = await run(() => post("/api/auth/reset/verify", { contact: sentTo, code }));
+    if (r === undefined) return;
     if (r?.result === "ok" && r.token) {
       setToken(r.token);
       setNote("");
@@ -286,8 +303,8 @@ export function ForgotPassword({
 
   const resend = async () => {
     if (busy || wait > 0) return;
-    setCode("");
-    await ask(sentTo);
+    /* a new code that could not be sent leaves the one he typed: it may still work */
+    if (await ask(sentTo)) setCode("");
     document.getElementById("fp-code")?.focus();
   };
 
@@ -301,9 +318,8 @@ export function ForgotPassword({
     setConfirmError(cfErr);
     if (pwErr) return void document.getElementById("fp-password")?.focus();
     if (cfErr) return void document.getElementById("fp-confirm")?.focus();
-    setBusy(true);
-    const r = await post("/api/auth/reset/set", { token, password });
-    setBusy(false);
+    const r = await run(() => post("/api/auth/reset/set", { token, password }));
+    if (r === undefined) return;
     if (r?.result === "ok") return onDone(sentTo, password);
     if (!r) lostAnswer.current = true;
     /* the token was used by a try whose answer was lost: the password was most likely changed then */
@@ -341,14 +357,14 @@ export function ForgotPassword({
       </h1>
 
       {step === "contact" && (
-        <form method="post" action="#" onSubmit={submitContact} noValidate className="mt-6 space-y-5">
+        <form ref={form.hold} method="post" action="#" onSubmit={submitContact} noValidate className="mt-6 space-y-5">
           <p className="text-sm leading-relaxed text-muted">{w.contactIntro}</p>
           <div>
             <label htmlFor="fp-contact" className="mb-2 block text-sm font-semibold">{w.contactLabel}</label>
             <input
               id="fp-contact"
               dir="auto"
-              maxLength={254}
+              maxLength={EMAIL_MAX}
               value={contact}
               onChange={(e) => {
                 setContact(e.target.value);
@@ -370,28 +386,42 @@ export function ForgotPassword({
       )}
 
       {step === "code" && (
-        <form method="post" action="#" onSubmit={submitCode} noValidate className="mt-6 space-y-5">
+        <form ref={form.hold} method="post" action="#" onSubmit={submitCode} noValidate className="mt-6 space-y-5">
           <p className="text-sm leading-relaxed text-muted">
-            {viaEmail && jordanMobile(sentTo) ? w.codeIntroPhone : w.codeIntro}{" "}
+            {viaEmail && jordanMobile(sentTo) ? (long ? w.codeIntroPhoneLong : w.codeIntroPhone) : long ? w.codeIntroLong : w.codeIntro}{" "}
             <bdi dir="ltr" className="font-semibold text-fg">{maskedContact(sentTo)}</bdi>
           </p>
           {note && <p role="status" className="rounded-xl bg-soft px-4 py-3 text-sm">{note}</p>}
           <div>
-            <label htmlFor="fp-code" className="mb-2 block text-sm font-semibold">{w.codeLabel}</label>
-            <CodeInput
-              id="fp-code"
-              label={w.codeLabel}
-              value={code}
-              onChange={(v) => {
-                setCode(v);
-                if (error) setError("");
-              }}
-              invalid={!!error}
-              describedBy={error ? "fp-error" : "fp-code-note"}
-            />
-            {errorBox ?? <p id="fp-code-note" className="mt-1.5 text-xs text-muted">{w.codeNote}</p>}
+            <label htmlFor="fp-code" className="mb-2 block text-sm font-semibold">{long ? w.codeLabelLong : w.codeLabel}</label>
+            {long ? (
+              <LongCodeInput
+                id="fp-code"
+                value={code}
+                onChange={(v) => {
+                  setCode(v);
+                  if (error) setError("");
+                }}
+                aria-invalid={!!error || undefined}
+                aria-describedby={error ? "fp-error" : undefined}
+                className={`${inputClass} ${error ? bad : ""}`}
+              />
+            ) : (
+              <CodeInput
+                id="fp-code"
+                label={w.codeLabel}
+                value={code}
+                onChange={(v) => {
+                  setCode(v);
+                  if (error) setError("");
+                }}
+                invalid={!!error}
+                describedBy={error ? "fp-error" : "fp-code-note"}
+              />
+            )}
+            {errorBox ?? (!long && <p id="fp-code-note" className="mt-1.5 text-xs text-muted">{w.codeNote}</p>)}
           </div>
-          <button type="submit" disabled={busy || code.length !== 6} className={primaryBtn}>
+          <button type="submit" disabled={busy || !longReady(code)} className={primaryBtn}>
             {w.verify}
           </button>
           <div className="flex flex-wrap items-center justify-between gap-3">
@@ -417,7 +447,7 @@ export function ForgotPassword({
       )}
 
       {step === "password" && (
-        <form method="post" action="#" onSubmit={submitPassword} noValidate className="mt-6 space-y-5">
+        <form ref={form.hold} method="post" action="#" onSubmit={submitPassword} noValidate className="mt-6 space-y-5">
           <p className="text-sm leading-relaxed text-muted">{w.passwordIntro}</p>
           {/* the account's email or mobile, for the browser's password manager to save the new password under */}
           <input type="text" name="username" autoComplete="username" value={sentTo} readOnly hidden />
@@ -431,6 +461,7 @@ export function ForgotPassword({
                 onChange={(e) => {
                   setPassword(e.target.value);
                   if (error) setError("");
+                  setConfirmError("");
                 }}
                 autoComplete="new-password"
                 aria-required

@@ -1,4 +1,4 @@
-import { answer, otherAccount, readJsonOr, unreadable } from "@/server/auth";
+import { answer, readJsonOr, unreadable } from "@/server/auth";
 import { sendTest } from "@/server/campaigns";
 import { merchantRoute } from "@/server/tickets";
 
@@ -11,7 +11,6 @@ export const dynamic = "force-dynamic";
 const MAX_BODY = 64_000;
 
 export const POST = merchantRoute(async (req, me) => {
-  if (otherAccount(req, me)) return answer({ result: "other-account" }, 409);
   const read = await readJsonOr(req, MAX_BODY);
   if (!("body" in read)) return unreadable(read.why);
   const r = await sendTest(me, read.body);

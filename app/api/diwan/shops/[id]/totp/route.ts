@@ -26,4 +26,5 @@ export const POST = staffRoute("shops.status", async (req, staff, ctx) => {
   await audit(req, staff.id, "shop.totp.off", { type: "shop", id }, reason, { store: await shopNameOf(id) });
   await notify(id, "twoStepOff");
   return answer({ result: "ok" });
-});
+  /* the merchant turned it on again since: off now, never the old "ok" */
+}, async (_kept, _staff, { id }) => !(await (await db()).query(`SELECT 1 FROM accounts WHERE id = $1 AND totp_on`, [id])).rows.length);

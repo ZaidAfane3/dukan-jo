@@ -2,11 +2,11 @@
 
 import { Nav } from "./Nav";
 import { Footer } from "./Sections";
-import { dateLocale } from "./content";
 import { LEGAL_DOCS, LEGAL_WORDS, type LegalKind } from "./legalContent";
 import { LegalText } from "./LegalText";
 import { SiteMeta, useSiteLang } from "./useSiteContent";
 import "./home.css";
+import { dateText } from "./jordanTime";
 
 /* Bastah's own privacy policy (/privacy) and terms of use (/terms): the landing page's nav and footer around one
    readable column of text, in the language on screen like the rest of the website. The words are in
@@ -18,7 +18,7 @@ export function LegalArticle({ kind }: { kind: LegalKind }) {
   const doc = LEGAL_DOCS[kind];
   const other: LegalKind = kind === "privacy" ? "terms" : "privacy";
   /* the date as the rest of Bastah writes it (Gregorian, Latin digits), read as a calendar day so no time zone moves it */
-  const date = new Date(`${doc.updated}T00:00:00Z`).toLocaleDateString(dateLocale(lang), { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
+  const date = dateText(doc.updated, lang, "day");
   return (
     <article className="mx-auto max-w-3xl px-5 py-16 sm:py-20">
       <h1 className="text-3xl font-extrabold tracking-tight sm:text-4xl">{doc.title[lang]}</h1>

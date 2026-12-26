@@ -1,10 +1,18 @@
+import { arCount, countNum, spanText, arProducts } from "@/components/arCount";
 import { SITE_HOST } from "@/components/siteAddress";
-import { moneyText, roundFils } from "@/components/moneyText";
+import { roundFils, jodText } from "@/components/moneyText";
+import { cutText } from "@/components/safe";
 import { colourName, KNOWN_CITIES } from "@/components/safeOrder";
+import { lineName } from "@/components/productWords";
+import { feeIsOpen, feeOpenWords } from "@/components/feeOpen";
+import { CASH_WORDS, howPaid } from "@/components/orderWords";
+import { isPlanId, planPhrase } from "@/components/plans";
 import { PRODUCT_MAX } from "@/components/records";
 import { storeHome } from "@/components/campaignRules";
 import type { CartAuto } from "@/components/cartReminderRules";
-import type { Email, EmailDetail, EmailReceipt, ReceiptItem, ReceiptRow } from "./emailLayout";
+import type { Email, EmailCart, EmailDetail, EmailReceipt, ReceiptItem, ReceiptRow } from "./emailLayout";
+import { PAY_LOGOS } from "./emailLayout";
+import { dateText } from "@/components/jordanTime";
 
 /* Every email Bastah sends, in one place so the words can be read and changed together. Each function gives one
    email's { subject, heading, text, details?, button? } in one language. `text` is a paragraph per line. `details` are
@@ -24,12 +32,12 @@ import type { Email, EmailDetail, EmailReceipt, ReceiptItem, ReceiptRow } from "
    - cartReminderEmail     server/storeCarts.ts, to a store's customer: the cart he left, sent by the store's automatic reminders
    - backInStockEmail      server/storeSignups.ts, to a store's customer: the product he asked about is back, when the merchant says so
    - campaignFoot          server/campaigns.ts, the line under a store's campaign email (the rest is the merchant's words)
-   - dukkanCampaignFoot    server/merchantCampaigns.ts, the line under Bastah's own campaign to merchants
+   - bastahCampaignFoot    server/merchantCampaigns.ts, the line under Bastah's own campaign to merchants
    - orderNoticeFrame      server/orderNotices.ts, the parts of a store's order-step email the merchant doesn't write
    - invoiceEmail          server/invoiceEmails.ts, a store's invoice to its customer (a button to the invoice's page)
    - customerMailFrame     server/customerMail.ts, the parts around a merchant's own message to one customer («راسل العميل»
                            on an order, a reply to a contact-form message)
-   - objectionAnsweredEmail, announcementEmail   NOT SENT YET: sample only, for the owner's preview (the bell has them)
+   - announcementEmail     NOT SENT YET: sample only, for the owner's preview (the bell has it)
 
    Notices go out in the language the reader uses Bastah in (accounts.lang / staff.lang, server/lang.ts): wordsIn. Someone
    whose language isn't saved yet gets the site's default, Arabic: an email is never in both languages (owner decision
@@ -47,25 +55,18 @@ export type EmailWords = {
   details?: EmailDetail[];
   /* an order written out like a receipt (orderReceipt) */
   receipt?: EmailReceipt;
+  /* a cart reminder's sentences one by one, for its own look (cartReminderEmail) */
+  cart?: EmailCart;
   button?: Button;
-  parts?: { lang: EmailLang; heading: string; text: string; details?: EmailDetail[]; button?: Button }[];
 };
 
 const link = (path: string) => `https://${SITE_HOST}${path}`;
 /* "3 طلبات جديدة", "11 طلبًا جديدًا" (Arabic counts take another form from 11 on) */
-const arOrders = (n: number) => {
-  if (n === 2) return "طلبان جديدان";
-  const r = n % 100;
-  if (r >= 3 && r <= 10) return `${n} طلبات جديدة`;
-  if (r >= 11) return `${n} طلبًا جديدًا`;
-  /* 100, 101, 102, 200…: the singular */
-  return `${n} طلب جديد`;
-};
+const arOrders = (n: number) => arCount(n, { one: "طلب جديد", two: "طلبان جديدان", few: "طلبات جديدة", many: "طلبًا جديدًا" });
 /* written as everywhere else (components/moneyText.ts): "22", "18.50", "14.475" */
-const jod = (total: string | number, lang: EmailLang) => `${moneyText(Number(total))} ${lang === "ar" ? "د.أ" : "JOD"}`;
-/* an amount taken off ("-3.75 د.أ"): the minus and the number kept together left to right (Unicode isolate marks), so an
-   Arabic line can't move the minus to the number's other end */
-const jodOff = (n: string | number, lang: EmailLang) => `\u2066-${moneyText(Number(n))}\u2069 ${lang === "ar" ? "د.أ" : "JOD"}`;
+const jod = (total: string | number, lang: EmailLang) => jodText(Number(total), lang);
+/* an amount taken off: "-3.75 د.أ" */
+const jodOff = (n: string | number, lang: EmailLang) => jodText(-Number(n), lang);
 /** An order's number as the emails write it, "#1042", kept left to right (Unicode isolate marks): in an Arabic line the
     "#" would otherwise land after the digits ("1042#"). Used in the merchant's notice texts too (server/orderNotices.ts). */
 export const orderNo = (n: number | string) => `\u2066#${n}\u2069`;
@@ -82,26 +83,25 @@ const line = (s: unknown, max = 200) => {
   return cut ? `⁨${cut}⁩` : cut;
 };
 
+/* a word a mail app may turn into a link or a number to call: a web or email address, or five digits or more. A dot
+   counts when two letters or a digit follow it ("shop.com", not "Dr." nor "M.A."). An Arabic title is no address when
+   everything after it is Arabic letters: one letter and a dot («د.محمد», «أ.د.سارة») or any word and a slash
+   («م/أحمد», «السيد/محمد»). A longer word and a dot may be one («شبكة.موقع») */
+const LINK_WORD = /[/\\:@。]|\.(?:\p{L}\p{M}*\p{L}|\p{Nd})|(?:\p{Nd}\P{Nd}*){5}/u;
+const ARABIC_TITLE = /^(?:[أإآادم]\.|(?:(?!\p{Nd})[\p{Script=Arabic}\p{M}])+\/)+(?=[\p{Script=Arabic}\p{M}،]+$)/u;
+
+/** A customer's first name as every email writes it: the first word of what was typed at checkout, at most 40 letters.
+    Anyone can type anything there, and the email goes to an address nobody checked, so a word that may become a link is
+    left out: "" then, as when no name was given, and the email says its neutral word instead. */
+export function firstName(name: unknown): string {
+  const word = String(name ?? "").trim().split(/\s+/)[0] ?? "";
+  if (LINK_WORD.test(word.normalize("NFKC").replace(ARABIC_TITLE, ""))) return "";
+  return word.length > 40 ? `${cutText(word, 39)}…` : word;
+}
+
 /* "متجر عطور" and not "متجر متجر عطور": an Arabic sentence names a store as «متجر X», unless its name already starts with
    «متجر» (the name as `line` gave it, inside its isolate marks) */
 const arStore = (name: string) => (/^\u2068?\s*متجر(\s|\u2069|$)/.test(name) ? name : `متجر ${name}`);
-
-/** One email in both languages: the Arabic first, the English under it */
-export function bothLangs(words: (lang: EmailLang) => EmailWords): EmailWords {
-  const ar = words("ar");
-  const en = words("en");
-  return {
-    subject: `${ar.subject} | ${en.subject}`,
-    heading: `${ar.heading} · ${en.heading}`,
-    text: `${ar.text}\n—\n${en.text}`,
-    ...(ar.button && en.button ? { button: { label: `${ar.button.label} · ${en.button.label}`, url: en.button.url } } : {}),
-    /* the email itself shows each language in its own block, right to left then left to right (email.ts) */
-    parts: [
-      { lang: "ar", heading: ar.heading, text: ar.text, ...(ar.details ? { details: ar.details } : {}), ...(ar.button ? { button: ar.button } : {}) },
-      { lang: "en", heading: en.heading, text: en.text, ...(en.details ? { details: en.details } : {}), ...(en.button ? { button: en.button } : {}) },
-    ],
-  };
-}
 
 /** One email in one language only (owner decision 2026-11-24: never both): the reader's saved language (`lang` as read
     from the database, the language they use the site in), else `fallback` (the language of the page that caused it, when
@@ -113,33 +113,24 @@ export function wordsIn(lang: unknown, words: (lang: EmailLang) => EmailWords, f
 
 /* ---------------- password reset (server/sendCode.ts) ---------------- */
 
+/* a code's minutes as Arabic counts them: 10 or fewer, or more (a long code: server/longCodes.ts) */
+const minutesAr = (m: number) => `${m} ${m > 10 ? "دقيقة" : "دقائق"}`;
+
 /** The code for a forgotten password (the code is shown on its own by email.ts and is not in the text) */
-export const resetCodeEmail = (lang: EmailLang): EmailWords =>
+export const resetCodeEmail = (lang: EmailLang, minutes = 10): EmailWords =>
   lang === "ar"
     ? {
         subject: "رمز إعادة تعيين كلمة المرور في بسطة",
         heading: "رمز إعادة تعيين كلمة المرور",
-        text: "هذا رمزك لإعادة تعيين كلمة المرور في بسطة. ينتهي خلال 10 دقائق.\nإذا لم تطلبه فتجاهل هذه الرسالة.",
+        text: `هذا رمزك لإعادة تعيين كلمة المرور في بسطة. ينتهي خلال ${minutesAr(minutes)}.\nإذا لم تطلبه فتجاهل هذه الرسالة.`,
       }
     : {
         subject: "Your Bastah password reset code",
         heading: "Password reset code",
-        text: "This is your Bastah password reset code. It expires in 10 minutes.\nIf you didn't ask for it, ignore this message.",
+        text: `This is your Bastah password reset code. It expires in ${minutes} minutes.\nIf you didn't ask for it, ignore this message.`,
       };
 
 /* ---------------- the merchant's notices (server/notify.ts) ---------------- */
-
-/* how a new order is paid, as its email says it: a cash order is a real order (cash on delivery, or on pickup), a card
-   or CliQ one waits for the customer to pay the merchant. Never "a test order": the Orders page, Diwan and the sales
-   count a cash order as a real one (NOTIF-007). The same words as the bell (components/content.ts orderHow). Empty
-   when it isn't known. */
-const orderHow = (lang: EmailLang, pay: string | undefined, fulfil: string | undefined) => {
-  const ar = lang === "ar";
-  if (pay === "cash") return fulfil === "pickup" ? (ar ? "الدفع نقدًا عند الاستلام من المتجر" : "cash on pickup") : ar ? "الدفع عند الاستلام" : "cash on delivery";
-  if (pay === "cliq") return ar ? "بانتظار الدفع عبر كليك" : "awaiting payment by CliQ";
-  if (pay === "card") return ar ? "بانتظار الدفع بالبطاقة" : "awaiting payment by card";
-  return "";
-};
 
 /** New orders on the store. `count` > 1: several came in within a few minutes, grouped into one email; `number`,
     `total`, `pay` and `fulfil` are then the newest one's. One order with the order itself at hand (`order`, read by
@@ -148,11 +139,11 @@ const orderHow = (lang: EmailLang, pay: string | undefined, fulfil: string | und
     it (the order could not be read), its number, total and payment only. */
 export function orderPlacedEmail(lang: EmailLang, p: { number: number | string; total: string | number; count: number; pay?: string; fulfil?: string; order?: ReceiptOrder }): EmailWords {
   const many = p.count > 1;
-  const how = orderHow(lang, p.pay, p.fulfil);
+  const how = howPaid(p.pay, p.fulfil, lang);
   const button = { label: lang === "ar" ? "افتح الطلب" : "Open the order", url: link(`/orders?open=${p.number}`) };
   const o = !many ? p.order : undefined;
   /* the customer's first name only: the heading is a greeting, not his details */
-  const first = o ? line(String(o.name ?? "").trim().split(/\s+/)[0] ?? "", 40) : "";
+  const first = o ? line(firstName(o.name), 40) : "";
   if (lang === "ar")
     return many
       ? {
@@ -182,9 +173,9 @@ export function orderPlacedEmail(lang: EmailLang, p: { number: number | string; 
           };
   return many
     ? {
-        subject: `${p.count} new orders on your store`,
+        subject: `${countNum(p.count)} new orders on your store`,
         heading: "New orders",
-        text: `${p.count} new orders came in on your store in the last few minutes.\nThe newest is order #${p.number}, ${jod(p.total, lang)}${how ? `, ${how}` : ""}.`,
+        text: `${countNum(p.count)} new orders came in on your store in the last few minutes.\nThe newest is order #${p.number}, ${jod(p.total, lang)}${how ? `, ${how}` : ""}.`,
         button: { label: "Open your orders", url: link("/orders") },
       }
     : o
@@ -226,6 +217,8 @@ export type ReceiptOrder = {
   delivery: number | string;
   total: number | string;
   coupon?: string | null;
+  /* the discounts it got: a code, or the name customers saw; `ship`: free delivery. Left out: an older order, `coupon` alone */
+  discounts?: { code: string; name: string; ship: boolean }[];
   pay: string;
   fulfil: string;
   shipBy?: string | null;
@@ -263,7 +256,7 @@ export function orderReceipt(lang: EmailLang, o: ReceiptOrder, who: "customer" |
   const ar = lang === "ar";
   const short = who === "short";
   const ships = o.shipBy !== "none";
-  const pickup = o.fulfil === "pickup" || o.shipBy === "pickup";
+  const pickup = ships && (o.fulfil === "pickup" || o.shipBy === "pickup");
   const city = cityIn(o.city, lang);
   const at = new Date(o.at);
   /* the store's name is the receipt's letterhead, so it isn't repeated among the facts */
@@ -272,7 +265,7 @@ export function orderReceipt(lang: EmailLang, o: ReceiptOrder, who: "customer" |
     ...(short
       ? []
       : [
-          ...(Number.isNaN(at.getTime()) ? [] : [{ label: ar ? "تاريخ الطلب" : "Order date", value: ammanTime(at, lang) }]),
+          ...(Number.isNaN(at.getTime()) ? [] : [{ label: ar ? "تاريخ الطلب" : "Order date", value: dateText(at, lang, "stamp") }]),
           ...(!ships ? [] : pickup ? [{ label: ar ? "الاستلام" : "Delivery", value: ar ? "من المتجر" : "Pickup from the store" }] : city ? [{ label: ar ? "التوصيل" : "Delivery", value: ar ? `إلى ${city}` : `To ${city}` }] : []),
         ]),
   ];
@@ -305,35 +298,38 @@ export function orderReceipt(lang: EmailLang, o: ReceiptOrder, who: "customer" |
       }
     : undefined;
   const head = { store: line(o.store, 60), title: ar ? "إيصال الطلب" : "Order receipt" };
-  const total: ReceiptRow = { label: ar ? "المجموع" : "Total", value: jod(o.total, lang) };
+  const open = feeIsOpen({ feeOpen: o.feeOpen, delivery: o.delivery, ships: ships && !pickup });
+  const total: ReceiptRow = { label: open ? feeOpenWords[lang].totalBefore : ar ? "المجموع" : "Total", value: jod(o.total, lang) };
   if (short) return { ...head, facts, items, ...(more ? { more } : {}), sums: [], total };
 
   /* delivery: its fee; free (a free delivery offer, or no fee); "the store confirms it" when his own courier has no fee
      set; no row for a pickup or an order with nothing to deliver */
   const fee = Number(o.delivery);
+  const off = Number(o.discount);
+  /* the discounts by name beside what they gave: the ones off the products or the order on the discount's row, a free
+     delivery code on the delivery's. An older order kept only its code: it gave the discount when there is one, else
+     the free delivery. Long names are cut, and past three only counted, so the row stays a row. */
+  const got = o.discounts ?? (o.coupon ? [{ code: o.coupon, name: "", ship: !(off > 0) }] : []);
+  const noteOf = (list: typeof got) => {
+    const names = list.map((d) => (d.code ? `${ar ? "الكود" : "Code"}: ${line(d.code, 30)}` : line(d.name, 40))).filter(Boolean);
+    const past = names.length - 3;
+    const note = [...names.slice(0, 3), ...(past > 0 ? [ltr(`+${past}`)] : [])].join(ar ? "، " : ", ");
+    return note ? { note } : {};
+  };
   const deliveryRow: ReceiptRow[] = !ships || pickup
     ? []
-    : [{ label: ar ? "رسوم التوصيل" : "Delivery fee", value: fee > 0 ? jod(fee, lang) : o.feeOpen ? (ar ? "يؤكّده المتجر" : "Confirmed by the store") : ar ? "مجاني" : "Free" }];
-  const off = Number(o.discount);
-  const code = o.coupon ? line(o.coupon, 30) : "";
+    : [{ label: ar ? "رسوم التوصيل" : "Delivery fee", ...(fee > 0 || open ? {} : noteOf(got.filter((d) => d.ship && d.code))), value: fee > 0 ? jod(fee, lang) : open ? feeOpenWords[lang].byStore : ar ? "مجاني" : "Free" }];
   const sums: ReceiptRow[] = [
     { label: ar ? "المجموع الفرعي" : "Subtotal", value: jod(o.subtotal, lang) },
     ...deliveryRow,
-    ...(off > 0 ? [{ label: ar ? "الخصم" : "Discount", ...(code ? { note: ar ? `الكود: ${code}` : `Code: ${code}` } : {}), value: jodOff(off, lang) }] : []),
+    ...(off > 0 ? [{ label: ar ? "الخصم" : "Discount", ...noteOf(got.filter((d) => !d.ship)), value: jodOff(off, lang) }] : []),
   ];
-  const how = who === "merchant" ? orderHow(lang, o.pay, o.fulfil) : payName(lang, o.pay, pickup);
-  const stamp = how ? { label: ar ? "طريقة الدفع" : "Payment", value: ar ? how : `${how[0].toUpperCase()}${how.slice(1)}` } : undefined;
+  /* CliQ and card by their logo (the merchant's says the payment is still awaited), cash in words */
+  const logo = o.pay === "cliq" || o.pay === "card" ? PAY_LOGOS[o.pay] : undefined;
+  const how = logo ? (who === "merchant" ? (ar ? "بانتظار الدفع" : "awaiting payment") : "") : o.pay === "cash" ? CASH_WORDS[!ships ? "none" : pickup ? "pickup" : "delivery"][lang] : "";
+  const stamp = how || logo ? { label: ar ? "طريقة الدفع" : "Payment", value: ar ? how : `${how.slice(0, 1).toUpperCase()}${how.slice(1)}`, ...(logo ? { logo } : {}) } : undefined;
   return { ...head, facts, items, ...(more ? { more } : {}), sums, total, ...(stamp ? { stamp } : {}) };
 }
-
-/* how the customer pays, as the store's checkout and his invoice name it (components/ordersContent.ts payNames) */
-const payName = (lang: EmailLang, pay: string, pickup: boolean) => {
-  const ar = lang === "ar";
-  if (pay === "cash") return pickup ? (ar ? "الدفع نقدًا عند الاستلام من المتجر" : "cash on pickup") : ar ? "الدفع عند الاستلام" : "cash on delivery";
-  if (pay === "cliq") return ar ? "كليك" : "CliQ";
-  if (pay === "card") return ar ? "بطاقة" : "card";
-  return "";
-};
 
 /** Bastah support replied to one of the merchant's tickets */
 export const ticketRepliedEmail = (lang: EmailLang, p: { number: number | string; subject?: string }): EmailWords => {
@@ -409,6 +405,105 @@ export const shopSuspendedEmail = (lang: EmailLang, p: { reason?: string }): Ema
 };
 
 /** The store is open again */
+
+/** The store's last free order came (server/freeStart.ts): `days` to choose a plan */
+export const freeUsedEmail = (lang: EmailLang, p: { orders: number; days: number }): EmailWords => {
+  const button = { label: lang === "ar" ? "اختر باقة" : "Choose a plan", url: link("/support?plan=any&about=start") };
+  return lang === "ar"
+    ? {
+        subject: "استخدمت طلباتك المجانية: اختر باقة لمتجرك",
+        heading: "استخدمت طلباتك المجانية",
+        text: `وصل متجرك إلى ${p.orders} من الطلبات المجانية. المدة لاختيار باقة: ${spanText(p.days, "day", "ar", { subject: true, alone: true })}، ومتجرك يستقبل الطلبات كالمعتاد خلالها.\nإن لم تختر باقة حتى ذلك الحين تتوقف الطلبات الجديدة مؤقتًا. طلباتك ومنتجاتك وتصميمك تبقى لك.`,
+        button,
+      }
+    : {
+        subject: "Your free orders are used: choose a plan for your store",
+        heading: "Your free orders are used",
+        text: `Your store reached its ${p.orders} free orders. You have ${spanText(p.days, "day", "en")} to choose a plan, and your store keeps taking orders meanwhile.\nIf you haven't chosen one by then, new orders pause. Your orders, products and design stay yours.`,
+        button,
+      };
+};
+
+/** Those days ended with no plan: new customer orders are paused */
+export const freePausedEmail = (lang: EmailLang): EmailWords => {
+  const button = { label: lang === "ar" ? "اختر باقة" : "Choose a plan", url: link("/support?plan=any&about=start") };
+  return lang === "ar"
+    ? {
+        subject: "الطلبات الجديدة في متجرك متوقفة مؤقتًا",
+        heading: "الطلبات الجديدة متوقفة مؤقتًا",
+        text: "انتهت المدة لاختيار باقة، فتوقفت الطلبات الجديدة مؤقتًا. متجرك ومنتجاتك ما زالت ظاهرة، وطلباتك السابقة تكمل كالمعتاد.\nاختر باقة ليعود متجرك إلى استقبال الطلبات.",
+        button,
+      }
+    : {
+        subject: "New orders in your store are paused",
+        heading: "New orders are paused",
+        text: "Your time to choose a plan has ended, so new orders are paused. Your store and products are still visible, and your earlier orders carry on as usual.\nChoose a plan and your store takes orders again.",
+        button,
+      };
+};
+
+/* "18 January" / «18 يناير», for a plan's days (dates "2027-01-18") */
+const planDay = (lang: EmailLang, d: string) => dateText(d, lang, "dayMonth");
+const planNamed = (lang: EmailLang, plan: string) => (isPlanId(plan) ? planPhrase(plan, lang) : lang === "ar" ? "باقتك" : "your plan");
+const renewButton = (lang: EmailLang, plan: string) => ({ label: lang === "ar" ? "جدّد باقتك" : "Renew your plan", url: link(`/support?plan=${isPlanId(plan) ? plan : "any"}&about=renew`) });
+
+/** His plan's last paid day is near, or today (server/planRenewals.ts) */
+export const planEndingEmail = (lang: EmailLang, p: { plan: string; days: number; until: string; stops: string | null }): EmailWords => {
+  const button = renewButton(lang, p.plan);
+  if (lang === "ar") {
+    const when = p.days === 0 ? "اليوم" : p.days === 1 ? "غدًا" : `بعد ${spanText(p.days, "day", "ar")}`;
+    return {
+      subject: `تنتهي باقتك ${when}: جدّدها`,
+      heading: `تنتهي باقتك ${when}`,
+      text: `آخر يوم مدفوع من ${planNamed("ar", p.plan)} هو ${planDay("ar", p.until)}. جدّدها ليبقى متجرك يستقبل الطلبات.${p.stops ? `\nإن لم تُجدَّد، تتوقف الطلبات الجديدة مؤقتًا يوم ${planDay("ar", p.stops)}.` : ""}`,
+      button,
+    };
+  }
+  const when = p.days === 0 ? "today" : p.days === 1 ? "tomorrow" : `in ${spanText(p.days, "day", "en")}`;
+  return {
+    subject: `Your plan ends ${when}: renew it`,
+    heading: `Your plan ends ${when}`,
+    text: `The last paid day of ${planNamed("en", p.plan)} is ${planDay("en", p.until)}. Renew it so your store keeps taking orders.${p.stops ? `\nIf it isn't renewed, new orders pause on ${planDay("en", p.stops)}.` : ""}`,
+    button,
+  };
+};
+
+/** That day passed, and the store still sells */
+export const planLateEmail = (lang: EmailLang, p: { plan: string; until: string; stops: string | null }): EmailWords => {
+  const button = renewButton(lang, p.plan);
+  return lang === "ar"
+    ? {
+        subject: p.stops ? `انتهت باقتك: جدّدها قبل ${planDay("ar", p.stops)}` : "انتهت باقتك: جدّدها",
+        heading: "انتهت المدة المدفوعة من باقتك",
+        text: `كان آخر يوم مدفوع من ${planNamed("ar", p.plan)} هو ${planDay("ar", p.until)}. متجرك ما زال يستقبل الطلبات.${p.stops ? `\nإن لم تُجدَّد، تتوقف الطلبات الجديدة مؤقتًا يوم ${planDay("ar", p.stops)}. طلباتك ومنتجاتك وتصميمك تبقى لك.` : ""}`,
+        button,
+      }
+    : {
+        subject: p.stops ? `Your plan ended: renew it before ${planDay("en", p.stops)}` : "Your plan ended: renew it",
+        heading: "Your plan's paid time has ended",
+        text: `The last paid day of ${planNamed("en", p.plan)} was ${planDay("en", p.until)}. Your store still takes orders.${p.stops ? `\nIf it isn't renewed, new orders pause on ${planDay("en", p.stops)}. Your orders, products and design stay yours.` : ""}`,
+        button,
+      };
+};
+
+/** The days after it are over: new customer orders are paused */
+export const planPausedEmail = (lang: EmailLang, p: { plan: string }): EmailWords => {
+  const button = renewButton(lang, p.plan);
+  return lang === "ar"
+    ? {
+        subject: "الطلبات الجديدة في متجرك متوقفة مؤقتًا",
+        heading: "الطلبات الجديدة متوقفة مؤقتًا",
+        text: "لم تُجدَّد باقتك، فتوقفت الطلبات الجديدة مؤقتًا. متجرك ومنتجاتك ما زالت ظاهرة، وطلباتك السابقة تكمل كالمعتاد.\nجدّد باقتك ليعود متجرك إلى استقبال الطلبات.",
+        button,
+      }
+    : {
+        subject: "New orders in your store are paused",
+        heading: "New orders are paused",
+        text: "Your plan wasn't renewed, so new orders are paused. Your store and products are still visible, and your earlier orders carry on as usual.\nRenew your plan and your store takes orders again.",
+        button,
+      };
+};
+
 export const shopReactivatedEmail = (lang: EmailLang): EmailWords => {
   const button = { label: lang === "ar" ? "افتح بسطة" : "Open Bastah", url: link("/dashboard") };
   return lang === "ar"
@@ -489,62 +584,15 @@ export const twoStepOnEmail = (lang: EmailLang, phone = ""): EmailWords => {
       };
 };
 
-/** Bastah's staff confirmed the commission payment the merchant sent from his Wallet (`amount`: what Bastah marked as
-    received). The same meaning as the bell's line (components/content.ts commissionConfirmed). */
-export const commissionConfirmedEmail = (lang: EmailLang, p: { amount: string | number }): EmailWords => {
-  const button = { label: lang === "ar" ? "افتح المحفظة" : "Open your Wallet", url: link("/wallet") };
-  return lang === "ar"
-    ? {
-        subject: "أكّدت بسطة دفعة العمولة",
-        heading: "تم تأكيد دفعة العمولة",
-        text: "أكّدت بسطة دفعة العمولة التي أرسلتها، شكرًا لك.\nيمكنك رؤيتها في المحفظة.",
-        details: [{ label: "المبلغ المستلم", value: jod(p.amount, lang) }],
-        button,
-      }
-    : {
-        subject: "Bastah confirmed your commission payment",
-        heading: "Commission payment confirmed",
-        text: "Bastah confirmed the commission payment you sent. Thank you.\nYou can see it in your Wallet.",
-        details: [{ label: "Amount received", value: jod(p.amount, lang) }],
-        button,
-      };
-};
-
-/** Bastah's staff could not confirm the commission payment the merchant sent from his Wallet (`reason`: what they
-    wrote, when they did). The same meaning as the bell's line (components/content.ts commissionRejected). */
-export const commissionRejectedEmail = (lang: EmailLang, p: { reason?: string }): EmailWords => {
-  const reason = line(p.reason);
-  const button = { label: lang === "ar" ? "افتح المحفظة" : "Open your Wallet", url: link("/wallet") };
-  return lang === "ar"
-    ? {
-        subject: "لم تتمكّن بسطة من تأكيد دفعة العمولة",
-        heading: "لم تُؤكَّد دفعة العمولة",
-        text: `لم تتمكّن بسطة من تأكيد دفعة العمولة.${reason ? `\nالسبب: ${reason}` : ""}\nافتح المحفظة لمعرفة التفاصيل.`,
-        button,
-      }
-    : {
-        subject: "Bastah couldn't confirm your commission payment",
-        heading: "Commission payment not confirmed",
-        text: `Bastah couldn't confirm your commission payment.${reason ? `\nReason: ${reason}` : ""}\nOpen your Wallet to see the details.`,
-        button,
-      };
-};
-
 /* ---------------- Diwan: a change to the staff, to the other owners ---------------- */
 
 export type StaffChange = "added" | "deactivated" | "reactivated" | "passwordReset" | "twoStepReset" | "emailFixed";
-
-/* the time in Jordan, e.g. "20 Nov 2026, 14:05" (Latin digits in Arabic too, as Diwan shows them) */
-const ammanTime = (at: Date, lang: EmailLang) =>
-  new Intl.DateTimeFormat(lang === "ar" ? "ar-JO-u-nu-latn" : "en-GB", {
-    timeZone: "Asia/Amman", day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", hour12: false,
-  }).format(at);
 
 /** What changed on Diwan's staff, who did it and when. `target`: the member it was done to; `by`: who did it. */
 export function staffChangeEmail(lang: EmailLang, p: { change: StaffChange; target: string; by: string; at: Date }): EmailWords {
   const target = line(p.target, 120);
   const by = line(p.by, 120);
-  const when = ammanTime(p.at, lang);
+  const when = dateText(p.at, lang, "stamp");
   const button = { label: lang === "ar" ? "افتح سجل النشاط في ديوان" : "Open Diwan Activity", url: link("/diwan/activity") };
   if (lang === "ar") {
     const what: Record<StaffChange, [string, string]> = {
@@ -711,23 +759,15 @@ export function stockAlertEmail(lang: EmailLang, p: { out: readonly { id: number
 
 /* ---------------- a store's customer (server/storeCarts.ts) ---------------- */
 
-/* "منتج واحد", "منتجان", "3 منتجات", "11 منتجًا", "100 منتج" (as the subject of a sentence) */
-const arPieces = (n: number) => {
-  if (n === 1) return "منتج واحد";
-  if (n === 2) return "منتجان";
-  const r = n % 100;
-  if (r >= 3 && r <= 10) return `${n} منتجات`;
-  if (r >= 11) return `${n} منتجًا`;
-  return `${n} منتج`;
-};
 
 /** A store's automatic reminder of the cart its customer left (server/storeCarts.ts, sent by the reminders sweep; the
     merchant's preview on Marketing > Automatic reminders is drawn from this same function), in the language he shopped
-    in. What is in it is the merchant's choice (components/cartReminderRules.ts):
+    in. `cart` gives its sentences one by one: the email has its own look (server/emailLayout.ts cartHtmlOf); `text`,
+    `details` and `receipt` hold the same words for the plain-text copy. What is in it is the merchant's choice (components/cartReminderRules.ts):
     - `message`: his own short words, on top (plain text, a paragraph per line; none when he wrote none in this language);
-    - `items`: the cart's products with their pictures, quantities and prices and the cart's total, as a receipt
-      (left out: the first few products are named in the text instead);
-    - `code`: one of his discount codes, in the small box under the text;
+    - `items`: the cart's products with their pictures, quantities and prices and the cart's total (left out: the first
+      few products are named in the text instead);
+    - `code`: one of his discount codes, in the green panel over the button;
     and always the «أكمل طلبك» button back to the cart (`url` fills the basket again). `max`: the most reminders this cart
     can get from the store, said in the line under the email. The store's and the products' names are the merchant's
     words, each kept apart on one line (line). */
@@ -744,7 +784,7 @@ export function cartReminderEmail(
     code?: string;
     max: number;
   },
-): EmailWords & { foot: string } {
+): EmailWords & { cart: EmailCart; foot: string } {
   const ar = lang === "ar";
   const store = line(p.store, 80);
   const shown = p.products.slice(0, 3).map((x) => line(x, 60)).filter(Boolean);
@@ -770,22 +810,27 @@ export function cartReminderEmail(
         return { store: line(p.store, 60), title: ar ? "سلتك" : "Your cart", facts: [], items, ...(moreRow ? { more: moreRow } : {}), sums: [], total: { label: ar ? "المجموع" : "Total", value: jod(total, lang) } };
       })()
     : undefined;
+  /* the email's sentences, each on its own and all together as its text */
+  const written = (cart: EmailCart) => ({
+    text: [...cart.message, cart.waiting, ...(cart.code ? [cart.code.text] : []), cart.note].join("\n"),
+    ...(receipt ? { receipt } : {}),
+    ...(cart.code ? { details: [{ label: cart.code.label, value: cart.code.value }] } : {}),
+    cart,
+  });
   /* at most `max` emails about this cart: "رسالة واحدة", "رسالتين", "3 رسائل" */
   const max = Math.max(1, Math.floor(p.max) || 1);
   if (ar) {
     const names = shown.length ? `: ${shown.join("، ")}${more ? "…" : ""}` : "";
-    const most = max === 1 ? "رسالة واحدة" : max === 2 ? "رسالتين" : max <= 10 ? `${max} رسائل` : `${max} رسالة`;
+    const most = arCount(max, { one: "رسالة واحدة", two: "رسالتين", few: "رسائل", many: "رسالة" });
     return {
       subject: `سلتك في ${store} بانتظارك`,
       heading: "سلتك بانتظارك",
-      text: [
-        ...message,
-        receipt ? `ما زالت منتجاتك في سلتك في ${arStore(store)} بانتظارك.` : `ما زال في سلتك في ${arStore(store)} ${arPieces(p.count)}${names}.`,
-        ...(code ? [`استخدم كود الخصم ${code} عند إكمال طلبك.`] : []),
-        "اضغط الزر لتعود إلى سلتك وتكمل طلبك. قد تتغير الأسعار أو الكميات المتوفرة قبل أن تطلب.",
-      ].join("\n"),
-      ...(receipt ? { receipt } : {}),
-      ...(code ? { details: [{ label: "كود الخصم", value: code }] } : {}),
+      ...written({
+        message,
+        waiting: receipt ? `ما زالت منتجاتك في سلتك في ${arStore(store)} بانتظارك.` : `ما زال في سلتك في ${arStore(store)} ${arProducts(p.count)}${names}.`,
+        ...(code ? { code: { label: "كود الخصم", text: `استخدم كود الخصم ${code} عند إكمال طلبك.`, value: code } } : {}),
+        note: "اضغط الزر لتعود إلى سلتك وتكمل طلبك. قد تتغير الأسعار أو الكميات المتوفرة قبل أن تطلب.",
+      }),
       button,
       foot: `وصلتك هذه الرسالة لأنك كتبت بريدك الإلكتروني عند الطلب في هذا المتجر ولم تكمله. لن تصلك أكثر من ${most} عن هذه السلة، وتتوقف إذا أكملت طلبك أو أفرغت سلتك. أُرسلت عبر بسطة، ولا يُستقبل الرد عليها.`,
     };
@@ -794,14 +839,12 @@ export function cartReminderEmail(
   return {
     subject: `Your cart at ${store} is waiting`,
     heading: "Your cart is waiting",
-    text: [
-      ...message,
-      receipt ? `Your products are still waiting in your cart at ${store}.` : `You still have ${p.count === 1 ? "1 item" : `${p.count} items`} in your cart at ${store}${names}.`,
-      ...(code ? [`Use the discount code ${code} when you finish your order.`] : []),
-      "Press the button to go back to your cart and finish your order. Prices and stock may change before you order.",
-    ].join("\n"),
-    ...(receipt ? { receipt } : {}),
-    ...(code ? { details: [{ label: "Discount code", value: code }] } : {}),
+    ...written({
+      message,
+      waiting: receipt ? `Your products are still waiting in your cart at ${store}.` : `You still have ${p.count === 1 ? "1 item" : `${countNum(p.count)} items`} in your cart at ${store}${names}.`,
+      ...(code ? { code: { label: "Discount code", text: `Use the discount code ${code} when you finish your order.`, value: code } } : {}),
+      note: "Press the button to go back to your cart and finish your order. Prices and stock may change before you order.",
+    }),
     button,
     foot: `You got this email because you typed it at checkout on this store and didn't finish your order. You'll get at most ${max === 1 ? "1 email" : `${max} emails`} about this cart, and they stop once you order or empty your cart. Sent through Bastah; replies aren't read.`,
   };
@@ -897,7 +940,7 @@ export function orderNoticeFrame(lang: EmailLang, step: string, o: ReceiptOrder)
   const s = line(o.store, 80);
   /* his first name only, as the subject's {name} (server/orderNotices.ts): the whole name is typed by anyone at checkout,
      and a heading in Bastah's email must not carry a sentence of a stranger's under the store's name */
-  const name = line(String(o.name ?? "").trim().split(/\s+/)[0] ?? "", 40);
+  const name = line(firstName(o.name), 40);
   const thanks =
     step !== "confirmed" && step !== "received" ? undefined : lang === "ar" ? `شكرًا ${name ? `${name} ` : ""}لطلبك من ${arStore(s)}` : `Thank you${name ? ` ${name}` : ""} for ordering from ${s}`;
   const receipt = orderReceipt(lang, o, step === "confirmed" || step === "received" ? "customer" : "short");
@@ -920,7 +963,7 @@ export function orderNoticeFrame(lang: EmailLang, step: string, o: ReceiptOrder)
     (server/nextOrderCodes.ts; owner, decision #37, made on delivery: 17 Dec 2026): the code and its last day (`ends`:
     YYYY-MM-DD) */
 export function nextCodeLine(lang: EmailLang, code: string, ends: string): string {
-  const day = new Intl.DateTimeFormat(lang === "ar" ? "ar-JO-u-nu-latn" : "en-GB", { timeZone: "UTC", day: "numeric", month: "long", year: "numeric" }).format(new Date(`${ends}T00:00:00Z`));
+  const day = dateText(ends, lang, "day");
   const c = line(code, 20);
   return lang === "ar" ? `كود خصم لطلبك القادم: ${c}\nصالح حتى ${day}، لك وحدك ولمرة واحدة.` : `A discount code for your next order: ${c}\nValid until ${day}, for you only, once.`;
 }
@@ -932,19 +975,75 @@ export function nextLaterLine(lang: EmailLang): string {
 }
 
 /** The email that gives a next-order code, within the hour after its order is delivered (server/nextCodeEmails.ts): its
-    subject and opening words, with the order notices' fill-in words (nextCodeLine goes under them) */
-export function nextCodeEmail(lang: EmailLang): { subject: string; body: string } {
+    subject and opening words, with the order notices' fill-in words (nextCodeLine goes under them). `delivered` false: he
+    picked it up, or nothing was delivered */
+export function nextCodeEmail(lang: EmailLang, delivered = true): { subject: string; body: string } {
   return lang === "ar"
-    ? { subject: "كود خصم لطلبك القادم من {المتجر}", body: "مرحبًا {الاسم}،\nوصلك طلبك {رقم_الطلب}، وشكرًا لتسوّقك من {المتجر}." }
-    : { subject: "A discount code for your next order at {store}", body: "Hi {name},\nYour order {order} was delivered. Thank you for shopping at {store}." };
+    ? { subject: "كود خصم لطلبك القادم من {المتجر}", body: `مرحبًا {الاسم}،\n${delivered ? "وصلك" : "اكتمل"} طلبك {رقم_الطلب}، وشكرًا لتسوّقك من {المتجر}.` }
+    : { subject: "A discount code for your next order at {store}", body: `Hi {name},\nYour order {order} ${delivered ? "was delivered" : "is complete"}. Thank you for shopping at {store}.` };
 }
+
+/** The emails a store's customer gets about his return request (server/returns.ts returnMail): it arrived, it was accepted
+    (or the store opened it for him), it was refused and why, and his money was given back, how much and how. The
+    products he returns are under the words. */
+export type ReturnMail = { kind: "requested" | "accepted" | "refused" | "refunded"; order: ReceiptOrder; lines: readonly { i: number; q: number }[]; reason: string; amount: number | null; pay: "cash" | "cliq" | null };
+export function returnEmail(lang: EmailLang, m: ReturnMail): { subject: string; heading: string; text: string; receipt: EmailReceipt; button: string; foot: string } {
+  const ar = lang === "ar";
+  const s = line(m.order.store, 80);
+  const store = ar ? arStore(s) : s;
+  const no = orderNo(m.order.number);
+  const first = line(firstName(m.order.name), 40);
+  const hi = ar ? `مرحبًا ${first || "عميلنا"}،` : `Hi ${first || "there"},`;
+  const items = m.lines.flatMap(({ i, q }) => (m.order.items[i] ? [{ ...m.order.items[i], qty: q }] : []));
+  const by = m.pay === "cliq" ? (ar ? "عبر كليك" : "by CliQ") : ar ? "نقدًا" : "in cash";
+  const receipt: EmailReceipt = {
+    ...orderReceipt(lang, { ...m.order, items }, "short"),
+    title: ar ? "المنتجات المرتجعة" : "Returned products",
+    total: m.kind === "refunded" && m.amount !== null ? { label: ar ? "المبلغ المُعاد" : "Money returned", value: jod(m.amount, lang) } : { label: ar ? "عدد القطع" : "Pieces", value: String(items.reduce((n, x) => n + Number(x.qty), 0)) },
+  };
+  const foot = orderNoticeFrame(lang, "shipping", m.order).foot;
+  const why = m.reason ? line(m.reason, 500) : "";
+  const w: [string, string, string] = ar
+    ? {
+        requested: [`وصل طلب الإرجاع للطلب ${no}`, "وصلنا طلب الإرجاع", `${hi}\nوصل طلب إرجاعك إلى ${store}. سيراجعه المتجر، وتصلك رسالة عند الرد.`],
+        accepted: [`قُبل إرجاع الطلب ${no}`, "قُبل طلب الإرجاع", `${hi}\nقبِل ${store} إرجاع المنتجات أدناه. جهّزها كما وصلتك، وسيتواصل معك المتجر لاستلامها.`],
+        refused: [`لم يُقبل إرجاع الطلب ${no}`, "لم يُقبل طلب الإرجاع", `${hi}\nراجع ${store} طلبك ولم يقبل الإرجاع.${why ? `\nالسبب: ${why}` : ""}\nللاستفسار، تواصل مع المتجر من صفحته.`],
+        refunded: [`أُعيد مبلغ إرجاع الطلب ${no}`, "أُعيد المبلغ إليك", `${hi}\nاستلم ${store} المنتجات وأعاد إليك ${m.amount === null ? "المبلغ" : jod(m.amount, lang)} ${by}.`],
+      }[m.kind] as [string, string, string]
+    : {
+        requested: [`We got your return request for order ${no}`, "We got your return request", `${hi}\nYour return request reached ${store}. The store will look at it, and you'll get an email with its answer.`],
+        accepted: [`Your return for order ${no} was accepted`, "Your return was accepted", `${hi}\n${store} accepted the return of the products below. Keep them as they arrived, and the store will contact you to collect them.`],
+        refused: [`Your return for order ${no} wasn't accepted`, "Your return wasn't accepted", `${hi}\n${store} looked at your request and didn't accept the return.${why ? `\nReason: ${why}` : ""}\nFor questions, contact the store from its page.`],
+        refunded: [`Your money for order ${no} was returned`, "Your money was returned", `${hi}\n${store} received the products and gave you back ${m.amount === null ? "your money" : jod(m.amount, lang)} ${by}.`],
+      }[m.kind] as [string, string, string];
+  return { subject: w[0], heading: w[1], text: w[2], receipt, button: ar ? "زيارة المتجر" : "Visit the store", foot };
+}
+
+/** The code that opens an order's return page (app/api/public/store/<link>/return/code), sent to the email saved on it */
+export function returnCodeEmail(lang: EmailLang, o: { store: string; number: number; minutes: number }): { subject: string; heading: string; text: string } {
+  const s = line(o.store, 80);
+  const no = orderNo(o.number);
+  return lang === "ar"
+    ? { subject: `رمز طلب الإرجاع للطلب ${no}`, heading: "رمز طلب الإرجاع", text: `هذا رمز فتح صفحة الإرجاع لطلبك ${no} من ${arStore(s)}.\nاكتبه في صفحة المتجر، وينتهي خلال ${minutesAr(o.minutes)}.\nإذا لم تطلبه، فتجاهل هذه الرسالة، ولا تعطِ الرمز لأحد.` }
+    : { subject: `Your return code for order ${no}`, heading: "Your return code", text: `Here is the code to open the return page of your order ${no} from ${s}.\nType it on the store's page. It expires in ${o.minutes} minutes.\nIf you didn't ask for it, ignore this email and give the code to nobody.` };
+}
+
+/** A customer asked to return products of an order: to the merchant */
+export const returnRequestedEmail = (lang: EmailLang, p: { number: number | string; name: string; count: number }): EmailWords => {
+  const no = orderNo(p.number);
+  const who = line(firstName(p.name), 40);
+  const button = { label: lang === "ar" ? "اعرض طلب الإرجاع" : "View the return request", url: link("/orders/returns") };
+  return lang === "ar"
+    ? { subject: `طلب إرجاع جديد للطلب ${no}`, heading: "طلب إرجاع جديد", text: `طلب ${who || "عميل"} إرجاع منتجات من الطلب ${no}. عدد القطع: ${p.count}.\nافتح الطلب لترى السبب والصور، ثم اقبله أو ارفضه.`, button }
+    : { subject: `New return request for order ${no}`, heading: "New return request", text: `${who || "A customer"} asked to return products from order ${no}. Pieces: ${p.count}.\nOpen the request to see the reason and photos, then accept or refuse it.`, button };
+};
 
 /** A store's invoice email to its customer (server/invoiceEmails.ts): his order in short (orderReceipt "short") and a
     button to his invoice's page, where he views it, prints it or saves it as a PDF. Sent from the store, with the same
     line under it as the store's order emails. */
 export function invoiceEmail(lang: EmailLang, o: ReceiptOrder): { subject: string; heading: string; text: string; receipt: EmailReceipt; button: string; foot: string } {
   const s = line(o.store, 80);
-  const first = line(String(o.name ?? "").trim().split(/\s+/)[0] ?? "", 40);
+  const first = line(firstName(o.name), 40);
   const no = orderNo(o.number);
   const receipt = orderReceipt(lang, o, "short");
   const foot = orderNoticeFrame(lang, "shipping", o).foot;
@@ -979,7 +1078,7 @@ export function codeEmail(purpose: CodeEmailPurpose, lang: EmailLang, minutes: n
   const m = minutes;
   if (lang === "ar") {
     const w = {
-      signup: ["رمز إنشاء حسابك في بسطة", "أكّد بريدك الإلكتروني", `أهلًا بك في بسطة! هذا رمز إنشاء حسابك.\nاكتبه في صفحة التسجيل، وينتهي خلال ${m} دقائق.\nإذا لم تطلبه فتجاهل هذه الرسالة.`],
+      signup: ["رمز إنشاء حسابك في بسطة", "أكّد بريدك الإلكتروني", `أهلًا بك في بسطة! هذا رمز إنشاء حسابك.\nاكتبه في صفحة التسجيل، وينتهي خلال ${minutesAr(m)}.\nإذا لم تطلبه فتجاهل هذه الرسالة.`],
       login: ["رمز تسجيل الدخول إلى بسطة", "رمز تسجيل الدخول", `هذا رمز تسجيل دخولك إلى بسطة.\nاكتبه في صفحة تسجيل الدخول، وينتهي خلال ${m} دقائق.\nإذا لم تحاول تسجيل الدخول فغيّر كلمة المرور الآن.`],
       twostep: ["رمز التحقق بخطوتين في بسطة", "رمز التحقق بخطوتين", `هذا رمزك لتغيير إعداد التحقق بخطوتين في بسطة.\nاكتبه في صفحة الإعدادات، وينتهي خلال ${m} دقائق.\nإذا لم تطلبه فغيّر كلمة المرور الآن.`],
       "change-old": ["رمز الموافقة على تغيير بريدك في بسطة", "الموافقة على تغيير البريد", `طُلب تغيير بريد حسابك في بسطة${to ? ` إلى ⁨${to}⁩` : ""}. هذا رمز الموافقة على التغيير، وهو لهذا البريد وحده.\nاكتبه في صفحة الإعدادات، وينتهي خلال ${m} دقائق.\nإذا لم تطلبه فلا تكتبه لأحد، وغيّر كلمة المرور الآن.`],
@@ -1028,43 +1127,8 @@ export const bastahCampaignFoot = (lang: EmailLang): { text: string; link: strin
     : { text: "You got this email because you have a store on Bastah. Replies to it aren't read.", link: "Stop Bastah's marketing emails" };
 
 /* ---------------- not sent yet: sample only (scripts/email-samples.mjs) ----------------
-   The owner asked for a sample of every email (2026-12-14). These two reach the merchant's bell today but not his
-   mailbox; their words wait here so the day they are emailed (server/notify.ts EMAILED) they read as the samples did. */
-
-export type ObjectionResult = "accepted" | "partly" | "rejected";
-
-/** NOT SENT YET. Bastah answered the merchant's objection to the commission (#`case`): every disputed order accepted,
-    some, or none. `back`: what comes off what he owes, when anything does. The same meaning as the bell's line
-    (components/content.ts objectionAccepted / objectionPartly / objectionRejected). */
-export function objectionAnsweredEmail(lang: EmailLang, p: { case: number | string; result: ObjectionResult; orders: number; back?: string | number }): EmailWords {
-  const ar = lang === "ar";
-  const button = { label: ar ? "اعرض الرد" : "See the answer", url: link("/wallet") };
-  const result = {
-    accepted: ar ? "مقبول" : "Accepted",
-    partly: ar ? "مقبول جزئيًا" : "Partly accepted",
-    rejected: ar ? "غير مقبول" : "Not accepted",
-  }[p.result];
-  const details: EmailDetail[] = [
-    { label: ar ? "رقم الاعتراض" : "Objection", value: `#${p.case}` },
-    { label: ar ? "الطلبات المعترض عليها" : "Orders disputed", value: String(p.orders) },
-    { label: ar ? "النتيجة" : "Result", value: result },
-    ...(p.back !== undefined && Number(p.back) > 0 ? [{ label: ar ? "يُخصم من المستحق" : "Taken off what you owe", value: jod(p.back, lang) }] : []),
-  ];
-  if (ar) {
-    const said = {
-      accepted: ["قبلت بسطة اعتراضك على العمولة", "قُبل اعتراضك", "راجع فريق بسطة اعتراضك وقبله، وعُدّلت العمولة على الطلبات التي اعترضت عليها."],
-      partly: ["قبلت بسطة اعتراضك على العمولة جزئيًا", "قُبل جزء من اعتراضك", "راجع فريق بسطة اعتراضك وقبل جزءًا منه. ترى في المحفظة الرد على كل طلب وسببه."],
-      rejected: ["لم تقبل بسطة اعتراضك على العمولة", "لم يُقبل اعتراضك", "راجع فريق بسطة اعتراضك ولم يجد ما يغيّر العمولة. ترى في المحفظة سبب الرد على كل طلب."],
-    }[p.result];
-    return { subject: `${said[0]} #${p.case}`, heading: said[1], text: said[2], details, button };
-  }
-  const said = {
-    accepted: ["Bastah accepted your objection to the commission", "Your objection was accepted", "Bastah's team looked at your objection and accepted it. The commission on the orders you disputed was corrected."],
-    partly: ["Bastah partly accepted your objection to the commission", "Part of your objection was accepted", "Bastah's team looked at your objection and accepted part of it. Your Wallet shows the answer for each order and why."],
-    rejected: ["Bastah turned down your objection to the commission", "Your objection was not accepted", "Bastah's team looked at your objection and found nothing that changes the commission. Your Wallet shows why, for each order."],
-  }[p.result];
-  return { subject: `${said[0]} #${p.case}`, heading: said[1], text: said[2], details, button };
-}
+   The owner asked for a sample of every email (2026-12-14). This one reaches the merchant's bell today but not his
+   mailbox; its words wait here so the day it is emailed (server/notify.ts EMAILED) it reads as the sample did. */
 
 /** NOT SENT YET. An announcement from Bastah's team (Diwan > Announcements), which today shows only in the merchant's
     bell: its title and text are what the team wrote, in his language. */
@@ -1086,11 +1150,11 @@ export function announcementEmail(lang: EmailLang, p: { title: string; body: str
 export const contactMessageEmail = (lang: EmailLang, p: { name: string; email?: string; phone?: string; message: string; reply?: string | number }): EmailWords => {
   const ar = lang === "ar";
   /* the message as the visitor wrote it, line by line (the layout escapes it) */
-  const message = String(p.message ?? "").slice(0, 2000);
+  const message = cutText(String(p.message ?? ""), 2000);
   const replyId = /^\d{1,18}$/.test(String(p.reply ?? "")) ? String(p.reply) : "";
   const button = replyId ? { label: ar ? "الرد من بسطة" : "Reply in Bastah", url: link(`/dashboard?reply=${replyId}`) } : { label: ar ? "افتح بسطة" : "Open Bastah", url: link("/dashboard") };
   const details = [
-    { label: ar ? "الاسم" : "Name", value: String(p.name ?? "").slice(0, 80) },
+    { label: ar ? "الاسم" : "Name", value: cutText(String(p.name ?? ""), 80) },
     ...(p.email ? [{ label: ar ? "البريد" : "Email", value: ltr(p.email) }] : []),
     ...(p.phone ? [{ label: ar ? "الهاتف" : "Phone", value: ltr(p.phone) }] : []),
     { label: ar ? "الرسالة" : "Message", value: message, long: true },
@@ -1107,11 +1171,11 @@ export function reminderEmail(lang: "ar" | "en", o: { store: string; slug: strin
   const words = cartReminderEmail(lang, {
     store: o.store,
     count: o.items.reduce((n, it) => n + (Number(it.qty) || 0), 0),
-    products: o.items.map((it) => String(it.name ?? "")).filter(Boolean),
+    products: o.items.map((it) => lineName(it, lang)).filter(Boolean),
     url: o.url,
     items: o.auto.items
       ? o.items.map((it) => ({
-          name: String(it.name ?? ""),
+          name: lineName(it, lang),
           qty: Number(it.qty) || 0,
           price: Number(it.price) || 0,
           ...(typeof it.size === "string" && it.size ? { size: it.size } : {}),
@@ -1133,6 +1197,7 @@ export function reminderEmail(lang: "ar" | "en", o: { store: string; slug: strin
     text: words.text,
     ...(words.receipt ? { receipt: words.receipt } : {}),
     ...(words.details ? { details: words.details } : {}),
+    cart: words.cart,
     button: words.button,
     sender: o.store,
     contact: storeHome(o.slug),

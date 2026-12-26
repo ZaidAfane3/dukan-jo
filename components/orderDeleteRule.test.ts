@@ -42,10 +42,10 @@ describe("R31: a hand order that was ever a sale can't be deleted", () => {
     ]);
     const span = (p: Period) => periodSpans(p, now).span;
     const nov = (list: CountedOrder[]) => {
-      const f = summaryFigures(list as never, [], span(NOV), 250);
+      const f = summaryFigures(list as never, [], span(NOV));
       return [f.figures.net, f.profit, f.figures.orders];
     };
-    const decRefund = (list: CountedOrder[]) => summaryFigures(list as never, [], span(DEC), 250).refunds.net;
+    const decRefund = (list: CountedOrder[]) => summaryFigures(list as never, [], span(DEC)).refunds.net;
     expect(nov([o])).toEqual([20, 8, 1]);
     expect(decRefund([o])).toBe(20);
 

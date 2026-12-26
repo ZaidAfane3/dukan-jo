@@ -1,4 +1,4 @@
-/* The owner's final art for the abandoned carts card, 16 Dec 2026 (Downloads/Bastah-abandoned-carts-frames-demo.html):
+/* The owner's final art for the abandoned carts card, 16 Dec 2026:
  the three framed pictures, the arrow between them, the status tick and the settings cog, copied as drawn. Only the
  attribute names are turned into React's (class → className, stroke-width → strokeWidth, clip-path → clipPath, the
  style strings into objects); no number, path or colour is changed (hex colours allowed here: it is the owner's

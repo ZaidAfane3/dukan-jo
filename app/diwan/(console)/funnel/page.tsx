@@ -5,23 +5,23 @@ import { Select } from "@/components/diwan/shopBits";
 import { FunnelBars } from "@/components/diwan/overviewBits";
 import { Accent, Empty, card, Loaded, PageHead, useApi, useFmt, useT } from "@/components/diwan/ui";
 import { FunnelSkeleton } from "@/components/diwan/skeletons";
+import { ratePercent, sharesOf } from "@/components/storeNumbers";
 
 /* how the period's new merchants heard about Bastah (app/api/diwan/funnel `heard`) */
 type Heard = { on: boolean; choices: { id: string; label: { en: string; ar: string } | null; n: number }[]; skipped: number; waiting: number };
 type Funnel = { period: string; signed_up: number; setup: number; product: number; published: number; ordered: number; heard: Heard };
 
 /* How far new shops get: of the shops that signed up in the period, how many reached each step. The redesign mock-up's
-   funnel (html:1313, 1330): one card (760px at most) of bars that get shorter step by step, the number inside, the step's
+   funnel: one card (760px at most) of bars that get shorter step by step, the number inside, the step's
    name beside it, filling in one after another (the same bars as on Overview, components/diwan/overviewBits.tsx). Kept
    from before, under the card: the period list, each step's share and drop-off, and the footnote. */
 export default function FunnelPage() {
   const t = useT();
-  const f = useFmt();
   const [period, setPeriod] = useState("30");
   const s = useApi<Funnel>(`/api/diwan/funnel?period=${period}`);
-  const pct = (n: number, of: number) => (of ? `${Math.round((n / of) * 1000) / 10}%` : "—");
+  const pct = (n: number, of: number) => (of ? `${ratePercent(n, of)}%` : "-");
   const periodLine =
-    period === "7" ? t("Last 7 days.", "آخر 7 أيام.") : period === "30" ? t("Last 30 days.", "آخر 30 يوماً.") : period === "90" ? t("Last 90 days.", "آخر 90 يوماً.") : t("All time.", "كل الوقت.");
+    period === "7" ? t("Last 7 days.", "آخر 7 أيام.") : period === "30" ? t("Last 30 days.", "آخر 30 يومًا.") : period === "90" ? t("Last 90 days.", "آخر 90 يومًا.") : t("All time.", "كل الوقت.");
 
   return (
     <>
@@ -35,7 +35,6 @@ export default function FunnelPage() {
         }
         sub={periodLine}
         actions={
-          /* PARITY: use <Gooey> (wip/gooey.js) */
           <Select
             label={t("Period", "الفترة")}
             value={period}
@@ -55,7 +54,7 @@ export default function FunnelPage() {
           /* the same order as the bars: new accounts, added a product, finished setup, published, first order */
           const steps = [
             { n: d.signed_up, label: t("New accounts", "حسابات جديدة") },
-            { n: d.product, label: t("Added a product", "أضافوا منتجاً") },
+            { n: d.product, label: t("Added a product", "أضافوا منتجًا") },
             { n: d.setup, label: t("Finished setup", "أكملوا التجهيز") },
             { n: d.published, label: t("Published", "نشروا المتجر") },
             { n: d.ordered, label: t("First order", "أول طلب") },
@@ -102,6 +101,7 @@ function HeardCard({ h }: { h: Heard }) {
   const t = useT();
   const f = useFmt();
   const answered = h.choices.reduce((a, c) => a + c.n, 0);
+  const shares = sharesOf(h.choices.map((c) => c.n));
   return (
     <section className={`${card} !mt-6`}>
       <h2 className="text-base font-bold">{t("How they heard about Bastah", "كيف سمعوا عن بسطة")}</h2>
@@ -111,7 +111,7 @@ function HeardCard({ h }: { h: Heard }) {
           : t("The question is switched off in Settings: nobody is asked now.", "السؤال متوقف من الإعدادات: لا يُسأل أحد الآن.")}
       </p>
       <ul className="mt-4 space-y-2.5">
-        {h.choices.map((c) => {
+        {h.choices.map((c, i) => {
           const label = c.label ? t(c.label.en, c.label.ar) : c.id === "other" ? t("Other", "أخرى") : t(`${c.id} (removed)`, `${c.id} (محذوف)`);
           const share = answered ? c.n / answered : 0;
           return (
@@ -120,7 +120,7 @@ function HeardCard({ h }: { h: Heard }) {
                 <span className="font-semibold">{label}</span>
                 <span className="tabular-nums text-muted">
                   {f.num(c.n)}
-                  {answered ? ` · ${Math.round(share * 100)}%` : ""}
+                  {answered ? ` · ${shares[i]}%` : ""}
                 </span>
               </div>
               <div className="mt-1 h-2 overflow-hidden rounded-full bg-fg/[.06]">

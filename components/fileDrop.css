@@ -1,0 +1,76 @@
+/* The upload box (components/FileDrop.tsx), after Arc's File dropzone (uiarc.dev, MIT, licenses/uiarc-LICENSE.txt) in Bastah's
+   tokens (app/globals.css). One-time movements only; none of them with reduced motion. */
+.fd { position: relative; display: grid; min-width: 0; --fd-ease: cubic-bezier(.22, 1, .36, 1); }
+.fd-box { position: relative; min-width: 0; border-radius: 18px; background: #fff; transition: background-color .18s var(--fd-ease); }
+.fd-box.is-low { border-radius: 14px; }
+.fd-edge { position: absolute; top: .5px; left: .5px; width: calc(100% - 1px); height: calc(100% - 1px); overflow: visible; pointer-events: none; }
+.fd-edge rect { fill: none; stroke: rgb(var(--control)); stroke-width: 1; stroke-dasharray: 3.5 3.5; transition: stroke .14s var(--fd-ease), stroke-dasharray .18s var(--fd-ease), stroke-dashoffset .18s var(--fd-ease); }
+.fd-pick { display: flex; width: 100%; flex-direction: column; justify-content: center; border-radius: inherit; padding: 20px 18px 24px; text-align: center; color: rgb(var(--fg)); cursor: pointer; }
+.fd-box.is-low .fd-pick { padding: 13px 16px; }
+/* children take no pointer events, so the whole box is one place to press and to drop on */
+.fd-pick > * { pointer-events: none; }
+/* the box never shrinks when pressed (components/PressFeel.tsx): its colour answers */
+.fd-pick:active { scale: none !important; filter: none; }
+.fd-pick:focus-visible { outline: 2px solid rgb(var(--primary)); outline-offset: 2px; }
+@media (hover: hover) and (pointer: fine) {
+  .fd-box:not(.is-off):has(.fd-pick:hover) { background: rgb(var(--lavender-wash)); }
+  .fd-box:not(.is-off):has(.fd-pick:hover) .fd-edge rect { stroke: rgb(var(--primary)); }
+}
+.fd-box:not(.is-off):has(.fd-pick:active) { background: rgb(var(--lavender-wash)); }
+.fd-box.is-bad .fd-edge rect { stroke: #e11d48; }
+.fd-box.is-filled .fd-edge rect { stroke: rgb(var(--divider)); stroke-dasharray: 7 0; }
+.fd-box.is-over { background: rgb(var(--lavender-wash)); }
+.fd-box.is-over .fd-edge rect { stroke: rgb(var(--lavender)); stroke-dasharray: 7 0; stroke-dashoffset: 1.75; }
+.fd-box.is-off .fd-pick { cursor: not-allowed; opacity: .6; }
+
+.fd-slot { display: flex; flex-direction: column; overflow: hidden; }
+.fd-sheets { position: relative; display: block; width: 36px; height: 44px; align-self: center; margin: 10px 0 14px; }
+.fd-sheet { --r: 0deg; --x: 0px; --y: 0px; position: absolute; inset: 0; display: grid; place-items: end center; padding-bottom: 5px; border: 1px solid rgb(var(--divider)); border-radius: 8px; background: #fff; color: rgb(var(--muted)); box-shadow: 0 1px 2px rgb(var(--dark) / .06), 0 3px 8px rgb(var(--dark) / .05); transform: translate(var(--x), var(--y)) rotate(var(--r)); transform-origin: 50% 100%; transition: transform .32s var(--fd-ease), border-color .18s var(--fd-ease); }
+.fd-sheet::before, .fd-sheet::after { position: absolute; top: 8px; inset-inline-start: 7px; width: 16px; height: 2px; border-radius: 2px; background: currentColor; content: ""; opacity: .3; }
+.fd-sheet::after { top: 13px; width: 11px; }
+.fd-sheet > svg { transition: transform .32s var(--fd-ease); }
+.fd-sheet[data-sheet="back"] { --r: -10deg; --x: -9px; --y: 2px; }
+.fd-sheet[data-sheet="side"] { --r: 10deg; --x: 9px; --y: 2px; }
+.fd-sheet[data-sheet="front"] { color: rgb(var(--primary)); }
+@media (hover: hover) and (pointer: fine) {
+  .fd-pick:hover:not(:disabled) .fd-sheet[data-sheet="back"] { --r: -15deg; --x: -13px; --y: 0px; }
+  .fd-pick:hover:not(:disabled) .fd-sheet[data-sheet="side"] { --r: 15deg; --x: 13px; --y: 0px; }
+  .fd-pick:hover:not(:disabled) .fd-sheet[data-sheet="front"] { --y: -3px; }
+}
+.fd-box.is-over .fd-sheet { border-color: rgb(var(--lavender)); }
+.fd-box.is-over .fd-sheet[data-sheet="back"] { --r: -22deg; --x: -20px; --y: -2px; }
+.fd-box.is-over .fd-sheet[data-sheet="side"] { --r: 22deg; --x: 20px; --y: -2px; }
+.fd-box.is-over .fd-sheet[data-sheet="front"] { --y: -8px; }
+.fd-box.is-over .fd-sheet > svg { transform: translateY(-3px); }
+
+.fd-label { position: relative; display: block; font-size: 14px; font-weight: 600; line-height: 1.5; }
+.fd-hint { margin-top: 4px; font-size: 12.5px; line-height: 1.6; color: rgb(var(--muted)); }
+.fd-note { margin-top: 4px; font-size: 12px; line-height: 1.5; color: rgb(var(--muted)); }
+.fd-box.is-low .fd-hint { margin-top: 1px; font-size: 12px; }
+.fd-refused { overflow: hidden; font-size: 12px; line-height: 1.6; color: #e11d48; }
+.fd-refused > span { display: block; padding-top: 8px; }
+
+/* the pictures added, inside the box, with the add tile after them */
+.fd-tiles { position: relative; display: grid; grid-template-columns: repeat(auto-fill, minmax(112px, 1fr)); gap: 10px; padding: 14px; }
+.fd-tiles.is-small { grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: 8px; padding: 12px; }
+.fd-more { display: grid; aspect-ratio: 1; place-items: center; align-content: center; gap: 6px; border-radius: 16px; padding: 8px; background: rgb(var(--lavender-wash)); font-size: 12px; font-weight: 600; line-height: 1.4; text-align: center; color: rgb(var(--primary)); transition: background-color .14s, scale .16s; }
+.is-small .fd-more { border-radius: 12px; font-size: 11px; gap: 4px; }
+.fd-more:hover:not(:disabled) { background: rgb(var(--lavender-wash-2)); }
+.fd-more:focus-visible { outline: 2px solid rgb(var(--primary)); outline-offset: 2px; }
+.fd-more:disabled { cursor: progress; }
+.fd-box.is-over .fd-more { background: rgb(var(--lavender-wash-2)); }
+
+.fd-row { display: flex; align-items: center; gap: 12px; padding: 9px; }
+.fd-thumb { width: 52px; height: 52px; flex: none; border-radius: 10px; object-fit: cover; background: #fff; box-shadow: 0 0 0 1px rgb(var(--silver)); }
+.fd-thumb.is-whole { object-fit: contain; }
+.fd-name { display: block; overflow: hidden; font-size: 13.5px; font-weight: 600; line-height: 1.5; text-overflow: ellipsis; white-space: nowrap; }
+.fd-state { display: flex; align-items: center; gap: 5px; font-size: 12px; line-height: 1.5; color: rgb(var(--muted)); }
+.fd-state svg { color: rgb(var(--success)); }
+.fd-change, .fd-x { flex: none; border-radius: 999px; transition: background-color .14s, border-color .14s, scale .16s; }
+.fd-change { padding: 5px 12px; border: 1px solid rgb(var(--divider)); font-size: 12px; font-weight: 600; background: #fff; }
+.fd-x { display: grid; width: 32px; height: 32px; place-items: center; color: rgb(var(--muted)); }
+.fd-change:hover:not(:disabled), .fd-x:hover:not(:disabled) { background: rgb(var(--lavender-wash)); }
+.fd-change:focus-visible, .fd-x:focus-visible { outline: 2px solid rgb(var(--primary)); outline-offset: 2px; }
+.fd-change:disabled, .fd-x:disabled { opacity: .5; cursor: not-allowed; }
+@media (pointer: coarse) { .fd-x { width: 44px; height: 44px; } .fd-change { min-height: 44px; } }
+@media (prefers-reduced-motion: reduce) { .fd-box, .fd-edge rect, .fd-sheet, .fd-sheet > svg, .fd-change, .fd-x { transition: none; } }

@@ -9,7 +9,7 @@ import "./launchRibbon.css";
    a tinted outline, a step not started a dashed outline. When all six are finished while the page is open, scissors cut
    the ribbon and the two halves fall (launchRibbon.css).
 
-   Owner's final art, 16 Dec 2026 (Bastah-launch-ribbon-prompt.md / -demo.html): the SVG below is the owner's drawing
+   Owner's final art, 16 Dec 2026: the SVG below is the owner's drawing
    with only its attribute names turned into React's. Its hex colours are the owner's art; do not redraw, simplify or
    change any number. Two changes the owner asked for: the steps are the dashboard's own (names, order, done values,
    links), and each length shows that step's own icon from setupIcons.ts (drawn in the art's 22px box, currentColor).

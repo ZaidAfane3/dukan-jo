@@ -3,7 +3,7 @@ import { aboutShopSql, describeActivity } from "@/server/activityDetail";
 import { db } from "@/server/db";
 import { MERCHANT_LOG_SELECT, merchantLines } from "@/server/merchantLogRead";
 import { notFound, shopId } from "@/server/shopActions";
-import { ORDERS_SQL, prepareShops, SALES_SQL, SHOP_KEYS, STATUS_SQL, STORE_ORDERS_SQL, STORE_PAGE_SQL, syncShop } from "@/server/shops";
+import { ORDERS_SQL, prepareShops, SALES_SQL, SHOP_KEYS, STATUS_SQL, STORE_PAGE_SQL, syncShopLocked } from "@/server/shops";
 import { SHOWN_SQL } from "@/components/diwan/activityWords";
 import { can, staffRoute } from "@/server/staff";
 import { shopVisitors30 } from "@/server/storeVisits";
@@ -18,6 +18,11 @@ import { sellPlatform } from "@/server/storeOrders";
 import { cleanSetup } from "@/components/safeAccount";
 import { readyToSell, type SellNeed } from "@/components/safeOrder";
 import { readSetting } from "@/server/settings";
+import { freeStart } from "@/components/plans";
+import { planForMerchant, planOf } from "@/server/plans";
+import { lastSavedSql } from "@/server/store/read";
+import { savedValue } from "@/server/store/values";
+import { STORE_ORDERS_SQL } from "@/server/orderSql";
 
 export const dynamic = "force-dynamic";
 
@@ -51,13 +56,15 @@ function themeInUse(r: Record<string, unknown>): ThemeInUse {
 
 /* how many rows of each part of the store's history the page shows; "See all" opens the whole list, filtered to it */
 const FEW = 5;
+/* the page's «السجل» puts the merchant's and the team's lines together and shows the newest 8: as many of each are sent */
+const HISTORY = 8;
 
 /* One shop, as Diwan shows it: the shop row, its owner, its status, and its whole history with Bastah, each part with
    its count and newest rows: payments and themes bought, tickets (support, bugs and ideas), documents, reports about it,
    deleted orders and the activity log's lines about it. A part comes only to staff whose role may open its own page
    (payments: billing, tickets: tickets, and so on); for the others it is null and the page leaves it out.
    Never its products, orders or customers: only their counts and totals. Never a document's file: only what it is. */
-export const GET = staffRoute("shops.read", async (req, staff, ctx) => {
+export const GET = staffRoute("shops.read", async (_req, staff, ctx) => {
   await prepareShops();
   let id = await shopId(ctx);
   const pool = await db();
@@ -68,22 +75,22 @@ export const GET = staffRoute("shops.read", async (req, staff, ctx) => {
     if (rows[0]) {
       await pool.query(`INSERT INTO shops (account_id, created_at) VALUES ($1, $2) ON CONFLICT DO NOTHING`, [rows[0].id, rows[0].created_at]);
       await giveStoreNumber(pool, rows[0].id);
-      await syncShop(rows[0].id, pool);
+      await syncShopLocked(rows[0].id);
       id = String(rows[0].id);
     }
   }
   if (!id) return notFound();
   const q = (sql: string) => pool.query(sql, [id]).then((r) => r.rows);
   /* a part of the history: its newest rows and how many there are, or null when this staff member's role can't see it */
-  const part = async (allowed: boolean, rowsSql: string, countSql: string) => {
+  const part = async (allowed: boolean, rowsSql: string, countSql: string, few = FEW) => {
     if (!allowed) return null;
-    const rows = await q(`${rowsSql} LIMIT ${FEW}`);
+    const rows = await q(`${rowsSql} LIMIT ${few}`);
     const counted = (await q(countSql))[0];
     /* total: the sum the count query gives too (payments), so it is not asked for again */
     return { rows, count: Number(counted?.n ?? 0), ...(counted?.total !== undefined ? { total: counted.total as string } : {}) };
   };
   const billing = can(staff, "billing");
-  const [shop, payments, themes, tickets, documents, reports, deletions, activityRaw] = await Promise.all([
+  const [shop, payments, themes, tickets, documents, reports, deletions, activityRaw, returns] = await Promise.all([
     q(`SELECT s.account_id AS id, s.name, s.slug, s.store_number, s.color, s.phone AS store_phone, s.setup_done, s.published, s.paused, s.ship_mode, s.ship_name, s.pickup, s.store_pays,
               s.pickup_city, s.pickup_address, s.status AS shop_status, s.suspend_reason, s.suspended_at, s.product_count,
               /* its orders and sales as the merchant's Home shows them: its own and its store page's, without the card
@@ -103,7 +110,7 @@ export const GET = staffRoute("shops.read", async (req, staff, ctx) => {
               so.n AS storefront_orders, so.test AS storefront_test,
               (${STATUS_SQL}) AS status,
               /* its saved data changed since its row was worked out (server/shops.ts SHOP_KEYS) */
-              COALESCE((SELECT max(d.updated_at) FROM store_data d WHERE d.account_id = s.account_id AND d.key = ANY('{${[...SHOP_KEYS].join(",")}}'::text[])) > s.updated_at, false) AS changed,
+              COALESCE(${lastSavedSql("s.account_id", SHOP_KEYS)} > s.updated_at, false) AS changed,
               /* the theme in use (themeInUse above): its row in the theme store's list, the store's purchase of it, and for
                  one deleted from the list the name the activity log kept */
               s.theme_id, ct.name AS theme_listed_name, ct.source AS theme_source, ct.price::float AS theme_list_price,
@@ -111,7 +118,8 @@ export const GET = staffRoute("shops.read", async (req, staff, ctx) => {
               /* its own domain, if it connected one (server/customDomains.ts): the domain and where it stands only */
               sd.domain AS custom_domain, sd.status AS custom_domain_status, sd.problem AS custom_domain_problem,
               CASE WHEN ct.id IS NULL THEN (SELECT l.meta->'name' FROM audit_log l WHERE l.action = 'theme.delete' AND l.target_type = 'theme'
-                                              AND l.target_id = s.theme_id ORDER BY l.at DESC LIMIT 1) END AS theme_deleted_name
+                                              AND l.target_id = s.theme_id ORDER BY l.at DESC LIMIT 1) END AS theme_deleted_name,
+              s.plan, s.plan_since::text AS plan_since, s.plan_paid_until::text AS plan_paid_until, s.plan_day
          FROM shops s JOIN accounts a ON a.id = s.account_id
          LEFT JOIN LATERAL ${STORE_ORDERS_SQL("s")} so ON true
          LEFT JOIN catalog_themes ct ON ct.id = s.theme_id
@@ -120,7 +128,7 @@ export const GET = staffRoute("shops.read", async (req, staff, ctx) => {
         WHERE s.account_id = $1`),
     part(
       billing,
-      `SELECT pay.id, pay.amount, pay.method, pay.reference, pay.paid_on::text AS paid_on, pay.note, pay.purpose, st.name AS marked_by, pay.created_at
+      `SELECT pay.id, pay.amount, pay.method, pay.reference, pay.paid_on::text AS paid_on, pay.note, st.name AS marked_by, pay.created_at
          FROM payments pay LEFT JOIN staff st ON st.id = pay.marked_by WHERE pay.account_id = $1 ORDER BY pay.paid_on DESC, pay.id DESC`,
       `SELECT count(*)::int AS n, COALESCE(sum(amount), 0)::numeric(14, 3) AS total FROM payments WHERE account_id = $1`,
     ),
@@ -159,6 +167,13 @@ export const GET = staffRoute("shops.read", async (req, staff, ctx) => {
          FROM audit_log l LEFT JOIN staff st ON st.id = l.staff_id
         WHERE ${aboutShopSql("l", "$1")} AND ${SHOWN_SQL("l")} ORDER BY l.at DESC, l.id DESC`,
       `SELECT count(*)::int AS n FROM audit_log l WHERE ${aboutShopSql("l", "$1")} AND ${SHOWN_SQL("l")}`,
+      HISTORY,
+    ),
+    /* its return requests: the order's number and where each stands, never the customer, the products or the note */
+    part(
+      true,
+      `SELECT id::text AS id, order_no, status, created_at FROM order_returns WHERE account_id = $1 ORDER BY order_returns.id DESC`,
+      `SELECT count(*)::int AS n FROM order_returns WHERE account_id = $1`,
     ),
   ]);
   /* a store whose row counts products or orders without the date of the first one (counted before those dates were
@@ -167,7 +182,7 @@ export const GET = staffRoute("shops.read", async (req, staff, ctx) => {
   const { changed, ...sh0 } = shop[0] ?? {};
   if (shop[0]) shop[0] = sh0;
   if (shop[0] && changed && ((sh0.product_count > 0 && !sh0.first_product_at) || (sh0.order_count > 0 && !sh0.first_order_at))) {
-    await syncShop(id, pool).catch((e) => console.error("[shops] sync", id, e));
+    await syncShopLocked(id).catch((e) => console.error("[shops] sync", id, e));
     const again = await q(
       `SELECT s.first_product_at, LEAST(s.first_order_at, (SELECT min(o.created_at) FROM store_orders o WHERE o.account_id = s.account_id)) AS first_order_at
          FROM shops s WHERE s.account_id = $1`,
@@ -175,16 +190,26 @@ export const GET = staffRoute("shops.read", async (req, staff, ctx) => {
     if (again[0]) Object.assign(sh0, again[0]);
   }
   /* asked together, each on its own (none needs another's answer): */
-  const [activity, visitors30, saved, platform, merchantLog] = await Promise.all([
+  const [planHistory, activity, visitors30, saved, platform, merchantLog] = await Promise.all([
+    /* who gave it which plan, and when (the activity log's own lines), for staff who may open the payments */
+    billing
+      ? part(
+          true,
+          `SELECT l.id, l.at, l.staff_id, st.name AS staff_name, l.action, l.target_type, l.target_id, l.reason, l.meta
+             FROM audit_log l LEFT JOIN staff st ON st.id = l.staff_id
+            WHERE l.target_type = 'shop' AND l.target_id = $1::text AND l.action = 'shop.plan' ORDER BY l.at DESC, l.id DESC`,
+          `SELECT count(*)::int AS n FROM audit_log l WHERE l.target_type = 'shop' AND l.target_id = $1::text AND l.action = 'shop.plan'`,
+        ).then((p) => p && describeActivity(pool, p.rows).then((rows) => ({ rows, count: p.count })))
+      : null,
     /* the activity lines in words (server/activityDetail.ts: only safe facts leave the server) */
     activityRaw && describeActivity(pool, activityRaw.rows).then((rows) => ({ rows, count: activityRaw.count })),
     /* visitors of its store at its link over the last 30 days: a count only (server/storeVisits.ts) */
     shop[0] ? shopVisitors30(pool, id) : 0,
-    shop[0] ? q(`SELECT value FROM store_data WHERE account_id = $1 AND key = 'seen-setup'`) : [],
-    shop[0] ? Promise.all([sellPlatform(id), courierApprovals(pool, id), proofChecks(pool, id)]).then(([p, approvals, proofs]) => ({ ...p, approvals, proofs })) : null,
+    shop[0] ? savedValue(pool, id, "seen-setup") : null,
+    shop[0] ? Promise.all([sellPlatform(), courierApprovals(pool, id), proofChecks(pool, id)]).then(([p, approvals, proofs]) => ({ ...p, approvals, proofs })) : null,
     /* what the merchant did with the account and the store (server/merchantLog.ts): the newest lines and how many */
     Promise.all([
-      q(`${MERCHANT_LOG_SELECT} WHERE l.account_id = $1 ORDER BY l.id DESC LIMIT ${FEW}`),
+      q(`${MERCHANT_LOG_SELECT} WHERE l.account_id = $1 ORDER BY l.id DESC LIMIT ${HISTORY}`),
       q(`SELECT count(*)::int AS n FROM merchant_log WHERE account_id = $1`),
     ])
       .then(async ([rows, n]) => ({ rows: await merchantLines(pool, rows), count: Number(n[0]?.n ?? 0) }))
@@ -196,7 +221,7 @@ export const GET = staffRoute("shops.read", async (req, staff, ctx) => {
   if (shop[0] && platform) {
     let setup = null;
     try {
-      setup = saved[0] ? cleanSetup(JSON.parse(saved[0].value)) : null;
+      setup = saved !== null ? cleanSetup(JSON.parse(saved)) : null;
     } catch {
       setup = null;
     }
@@ -218,8 +243,16 @@ export const GET = staffRoute("shops.read", async (req, staff, ctx) => {
   /* the words of his answer, from Diwan's list of choices (null: "other", "skip", none, or a choice since removed) */
   const heardChoice = shopRow.heard_about ? (await readSetting("heard_about")).choices.find((c) => c.id === shopRow.heard_about) : undefined;
   const heardLabel = heardChoice ? { en: heardChoice.en, ar: heardChoice.ar } : null;
+  /* its plan as the merchant sees it (server/plans.ts): the one whose limits count, the free start's orders, what he used */
+  const plan = shop[0] ? await planForMerchant(id) : null;
+  /* where its free start would stand with no plan, said before staff take its plan away */
+  const given = plan && !plan.free ? await planOf(id) : null;
+  const noPlan = given && freeStart(given.setting, { ...given.row, plan: null }, Number(shopRow.storefront_orders) || 0, Date.now());
   return answer({
     result: "ok",
+    plan,
+    noPlan,
+    planHistory,
     shop: shop[0] && { ...shopRow, visitors_30: visitors30, not_ready: notReady, heard_label: heardLabel },
     theme,
     payments: payments && { ...payments, total: payments.total ?? "0" },
@@ -234,6 +267,7 @@ export const GET = staffRoute("shops.read", async (req, staff, ctx) => {
     },
     reports,
     deletions,
+    returns,
     activity,
     merchantLog,
     can: {

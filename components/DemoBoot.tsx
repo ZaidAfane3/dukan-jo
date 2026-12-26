@@ -1,22 +1,24 @@
 "use client";
 
 import { usePathname } from "next/navigation";
-import { Fragment, useEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useState } from "react";
 import { syncOnOpen } from "./accounts";
-import { isStaffPage } from "./diwan/nav";
-import { isSitePage, isStoreAddress } from "./safe";
-import { carryTour, demoActive, dropCarryFromAddress, endDemo, installAccounts, installDemoIfActive, reseedDemo } from "./demoSandbox";
-import { usePrefs } from "./Prefs";
+import { merchantPart, notMerchantPage } from "./Boot";
+import { isSitePage } from "./safe";
+import { carryTour, demoActive, dropCarryFromAddress, endDemo, guideStoreOn, tourLang } from "./demoSandbox";
+import { installDemoIfActive, reseedDemo } from "./tourStart";
+import { usePrefs, usePrefsReady } from "./Prefs";
+import { OtherDeviceScreen } from "./OtherDeviceScreen";
 import { OtherTabScreen } from "./OtherTabScreen";
 import { SaveNotice } from "./SaveNotice";
+import { WelcomeGuide } from "./WelcomeGuide";
+import { useGuide } from "./welcomeGuideState";
 
 const words = {
   en: { create: "Create your own store", end: "End the tour" },
   ar: { create: "أنشئ متجرك الخاص", end: "إنهاء التجربة" },
 };
 
-/* Switches the browser's storage to the tour's made-up copy (see demoSandbox.ts) before any page
-   reads its data, and shows a small bar while the tour is running. It sits first in the layout. */
 /* In the tour every form can be opened and looked at, but never filled in or sent. Text fields are
    switched off (choices stay usable) and say "Fake demo" where they are empty, and a note sits on top of each form.
    It works on the page itself, so it covers every form without changing each page. */
@@ -104,10 +106,11 @@ function useCarryTour(on: boolean) {
   }, [on]);
 }
 
+/* (its store behind the welcome guide is not the tour: no bar, and the guide's card already holds the page still) */
 function useTour() {
   const { lang } = usePrefs();
   const [on, setOn] = useState(false);
-  useEffect(() => setOn(demoActive()), []);
+  useEffect(() => setOn(demoActive() && !guideStoreOn()), []);
   return { on, lang, w: words[lang] };
 }
 
@@ -117,21 +120,21 @@ function useTour() {
 const create = "rounded-lg bg-brand-light px-3.5 py-1.5 text-xs font-bold text-brand-dark transition hover:bg-brand-pale";
 const end = "rounded-lg border border-white/50 px-3.5 py-1.5 text-xs font-semibold text-white transition hover:bg-white/10";
 
-/* Switches the browser's storage to the tour's made-up copy (see demoSandbox.ts) before any page
-   reads its data. It sits first in the layout. On pages without a dashboard header it also shows
-   a small floating bar. */
-/* Diwan and the starter template designer are staff pages, and a store at its address (app/[slug]) belongs to its
-   visitors: none of them has the tour, the signed-in merchant's storage, or the session check that could send a visitor
-   to sign up or to the suspended page while they only look at someone else's store */
-const notMerchantPage = () => isStaffPage(window.location.pathname, window.location.search) || isStoreAddress(window.location.pathname);
+/* a signed-in account: check its session and bring in its store from the server (accounts.ts; once per page load) */
+const useSessionCheck = () => useEffect(() => void (notMerchantPage() || syncOnOpen()), []);
+/* Drawn before a page of his, so the check starts before the page's own code asks for anything. The part itself comes a
+   moment later: Boot.tsx draws it once the page is running. */
+function SessionCheck() {
+  useSessionCheck();
+  return null;
+}
 
-export function DemoBoot() {
-  const staff = typeof window !== "undefined" && notMerchantPage();
-  if (typeof window !== "undefined" && !staff) {
-    installDemoIfActive();
-    /* each account's own store (not while the tour runs) */
-    installAccounts();
-  }
+/* The merchant's part of every page he opens, drawn by Boot.tsx: his session's check, what no page can say itself, and the
+   tour's bar on pages without a dashboard header */
+function DemoBoot() {
+  const staff = notMerchantPage();
+  /* (the tour's data is of an older version, on a page of the website: Boot.tsx can't write it again) */
+  if (!staff) installDemoIfActive();
   const { on, lang, w } = useTour();
   const path = usePathname() ?? "";
   /* Bastah's public website (home, privacy, terms, the site pages) is not part of the tour: no tour bar there and its
@@ -140,16 +143,16 @@ export function DemoBoot() {
   const site = isSitePage(path);
   useFormLock(on && !staff && !site, lang);
   useCarryTour(on && !staff);
-  /* a signed-in account: check its session and bring in its store from the server (accounts.ts) */
-  useEffect(() => void (notMerchantPage() || syncOnOpen()), []);
+  useSessionCheck();
   /* In the store designer the bar sits higher, so it does not cover the zoom controls at the bottom of the canvas */
   const inDesigner = path.startsWith("/design");
   if (staff) return null;
   /* a signed-in store: a change the server refused for good is said, on every page (the tour saves nothing) */
-  /* ...and when another tab of the account is the active one, the screen that says so (oneTab.ts) */
-  if (!on || site) return <><SaveNotice /><OtherTabScreen /></>;
+  /* ...and when another tab of the account is the active one, the screen that says so (oneTab.ts), or signed out by
+     another device, the one that says that. The welcome guide is here too: it stays while its pages change */
+  if (!on || site) return <><SaveNotice /><WelcomeGuide /><OtherTabScreen /><OtherDeviceScreen /></>;
   return (
-    <div role="status" data-undo-avoid className={`demo-pill dash fixed ${inDesigner ? "bottom-20" : "bottom-4"} start-1/2 z-[70] flex max-w-[calc(100vw-1.5rem)] -translate-x-1/2 flex-wrap items-center justify-center gap-x-4 gap-y-2 rounded-2xl bg-brand-dark px-4 py-2.5 text-white shadow-2xl ring-1 ring-white/15 rtl:translate-x-1/2`}>
+    <div role="status" data-undo-avoid className={`demo-pill dash fixed ${inDesigner ? "bottom-20" : "bottom-4"} start-1/2 z-[70] flex w-max max-w-[calc(100vw-1.5rem)] -translate-x-1/2 flex-wrap items-center justify-center gap-x-4 gap-y-2 rounded-2xl bg-brand-dark px-4 py-2.5 text-white shadow-2xl ring-1 ring-white/15 rtl:translate-x-1/2`}>
       <div className="flex gap-2">
         <button type="button" onClick={() => endDemo("/signup")} className={create}>{w.create}</button>
         <button type="button" onClick={() => endDemo()} className={end}>{w.end}</button>
@@ -157,6 +160,8 @@ export function DemoBoot() {
     </div>
   );
 }
+
+merchantPart(DemoBoot);
 
 /** The tour bar under the dashboard's top bar. It hides the floating one while it is on the page. */
 export function DemoStrip() {
@@ -179,16 +184,28 @@ export function DemoStrip() {
   );
 }
 
-/* Keeps the whole tour in the language the visitor chose. The names, products and orders of the tour are
+/* Around every page of the merchant (app/(merchant)/layout.tsx): the tour's made-up store is there before any of them
+   reads its data.
+   It also keeps the whole tour in the language the visitor chose. The names, products and orders of the tour are
    written in one language, so when the language changes they are written again and every page is built
-   again from them. Outside the tour this does nothing. */
-export function DemoRemount({ children }: { children: React.ReactNode }) {
+   again from them. A page opened again in the same language keeps what the visitor changed: every page starts in Arabic
+   until his choice is read, which is not a switch. Outside the tour this does nothing.
+   The welcome guide shows the made-up store too, to someone not signed in: as it opens and closes, the pages are built
+   again here. */
+export function MerchantPages({ children }: { children: React.ReactNode }) {
   const { lang } = usePrefs();
-  const seeded = useRef<string | null>(null);
+  useGuide();
+  const ready = usePrefsReady();
+  if (typeof window !== "undefined" && !notMerchantPage()) installDemoIfActive();
   if (typeof window !== "undefined" && demoActive()) {
-    if (seeded.current !== null && seeded.current !== lang) reseedDemo(lang);
-    seeded.current = lang;
+    const written = tourLang();
+    if (ready && written && written !== lang) reseedDemo(lang);
     return <Fragment key={lang}>{children}</Fragment>;
   }
-  return <>{children}</>;
+  return (
+    <>
+      <SessionCheck />
+      {children}
+    </>
+  );
 }

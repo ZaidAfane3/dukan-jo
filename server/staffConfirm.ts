@@ -1,9 +1,9 @@
-import { readCookie } from "@/components/legacyNames";
-import { createHash } from "node:crypto";
 import type { NextRequest } from "next/server";
 import { answer, checkPassword, clearFailures, failedTooOften, noteFailure, tooMany, tooManyFor, visitorIp } from "./auth";
 import { db } from "./db";
 import { audit, STAFF_COOKIE, type Staff } from "./staff";
+import { tokenHash } from "./tokenHash";
+import { PASSWORD } from "@/components/safe";
 
 /* A staff member types his own password again before a change that reaches every new store (today: the legal pages new
    stores start with). The password is checked here, on the server, with the same scrypt check as the sign-in
@@ -16,9 +16,8 @@ import { audit, STAFF_COOKIE, type Staff } from "./staff";
    exception for the dev server. */
 
 export const CONFIRM_MINUTES = 10;
-const tokenHash = (t: string) => createHash("sha256").update(t).digest("hex");
 const tokenOf = (req: NextRequest) => {
-  const t = readCookie(req.cookies, STAFF_COOKIE);
+  const t = req.cookies.get(STAFF_COOKIE)?.value;
   return t && t.length <= 100 ? t : null;
 };
 
@@ -34,7 +33,7 @@ export type ConfirmResult = "ok" | "wrong" | "no-password" | "slow-down" | "no-s
     CONFIRM_MINUTES. Ten tries per address and five per staff member in 15 minutes, like the sign-in's limit. */
 export async function confirmPassword(req: NextRequest, me: Staff, password: unknown): Promise<ConfirmResult> {
   if (tooMany(req, "diwan-confirm", 10, 15) || tooManyFor(`diwan-confirm:${me.id}`, 5, 15)) return "slow-down";
-  if (typeof password !== "string" || !password || password.length > 128) return "wrong";
+  if (typeof password !== "string" || !password || password.length > PASSWORD.max) return "wrong";
   const pool = await db();
   const { rows } = await pool.query(`SELECT password_hash FROM staff WHERE id = $1 AND active`, [me.id]);
   const hash: unknown = rows[0]?.password_hash;
@@ -95,7 +94,7 @@ export async function passwordAgain(req: NextRequest, me: Staff, password: unkno
   const hash: unknown = rows[0]?.password_hash;
   /* the local dev owner has no password: no exception for the dev server, as with the legal pages */
   if (typeof hash !== "string" || !hash.startsWith("scrypt$")) return answer({ result: "password", why: "no-password" }, 403);
-  if (password.length > 128 || !(await checkPassword(password, hash))) {
+  if (password.length > PASSWORD.max || !(await checkPassword(password, hash))) {
     await audit(req, me.id, "staff.password_again_failed", { type: "staff", id: me.id }, null, { for: what });
     return answer({ result: "password", why: "wrong" }, 403);
   }

@@ -17,8 +17,8 @@ import {
   type BastahTone,
 } from "./bastahLogoArt";
 
-/* Bastah's logo, the one component every page draws it with (the owner's updated logo spec, 16 Dec 2026:
-   Downloads/Bastah-logo-detailed-prompt (1).md). The artwork is the brand files' own shapes (components/bastahLogoArt.ts,
+/* Bastah's logo, the one component every page draws it with (the owner's updated logo spec,
+   16 Dec 2026). The artwork is the brand files' own shapes (components/bastahLogoArt.ts,
    copied from public/brand/), drawn inline so `currentColor` works and no extra request is made. The name is never
    typed as text: the B exists in no font.
 

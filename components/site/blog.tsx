@@ -1,7 +1,7 @@
 "use client";
 
 import { PageBody } from "@/components/bastahPages";
-import { dateLocale } from "@/components/content";
+import { dateText } from "@/components/jordanTime";
 import { Arrow } from "@/components/Nav";
 import { useHomeLink, useSiteLang } from "@/components/useSiteContent";
 import { BLOG_META, BLOG_WORDS, blogCover, type BlogCard, type BlogPost } from "./blogContent";
@@ -33,12 +33,12 @@ function Cover({ slug, alt, sizes, first }: { slug: string; alt: string; sizes: 
   );
 }
 
-/** "24 December 2026 · 3 min read". The day is read in UTC, so it is the same on the server and in any browser. */
+/** "24 December 2026 · 3 min read". */
 function Facts({ date, minutes }: { date: string; minutes: Bi }) {
   const lang = useSiteLang();
   return (
     <span className="bl__facts">
-      <time dateTime={date}>{new Date(date).toLocaleDateString(dateLocale(lang), { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" })}</time>
+      <time dateTime={date}>{dateText(date, lang, "day")}</time>
       <span aria-hidden="true">·</span>
       <span>{minutes[lang]}</span>
     </span>

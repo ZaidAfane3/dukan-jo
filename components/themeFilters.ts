@@ -5,8 +5,8 @@
    Free and Paid together show both. Any other part of the address (?theme=<id>, the designer's "show me this theme") is
    left as it is. Pure code, so it is tested on its own (themeFilters.test.ts). */
 
-export const THEME_SORTS = ["relevance", "newest", "price-asc", "price-desc"] as const;
-export type ThemeSort = (typeof THEME_SORTS)[number];
+const THEME_SORTS = ["relevance", "newest", "price-asc", "price-desc"] as const;
+type ThemeSort = (typeof THEME_SORTS)[number];
 export const PRICE_KEYS = ["free", "paid"] as const;
 export type PriceKey = (typeof PRICE_KEYS)[number];
 
@@ -39,7 +39,7 @@ export function writeFilters(params: URLSearchParams, f: ThemeFilters): URLSearc
 /** How many options are picked (the sort is not a filter): the Clear link and the phone's Filters button show it */
 export const pickedCount = (f: ThemeFilters) => f.price.length;
 
-export const priceKey = (x: FilterItem): PriceKey => (x.price > 0 ? "paid" : "free");
+const priceKey = (x: FilterItem): PriceKey => (x.price > 0 ? "paid" : "free");
 
 /** The themes that pass, in the chosen order. "Relevance" is the store's own order (featured first, then Diwan's
     places), which is the order the list comes in; the others keep it among equals. */

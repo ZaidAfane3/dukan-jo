@@ -12,7 +12,7 @@ import { CART_IDLE_MINUTES } from "./storeCarts";
    again. The bell has its own moment ("bell"): the newest notification its open panel showed, given back as bellSeen so
    the page counts the unread notifications after it (components/DashboardBar.tsx NotificationBell). */
 
-export const MERCHANT_BADGE_TABS = ["orders", "carts", "signups"] as const;
+const MERCHANT_BADGE_TABS = ["orders", "carts", "signups"] as const;
 export type MerchantBadgeTab = (typeof MERCHANT_BADGE_TABS)[number];
 export const isMerchantBadgeTab = (v: unknown): v is MerchantBadgeTab => typeof v === "string" && (MERCHANT_BADGE_TABS as readonly string[]).includes(v);
 

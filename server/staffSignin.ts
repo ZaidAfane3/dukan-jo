@@ -1,5 +1,4 @@
-import { readCookie, setCookie } from "@/components/legacyNames";
-import { createHash, randomBytes } from "node:crypto";
+import { randomBytes } from "node:crypto";
 import type { NextRequest, NextResponse } from "next/server";
 import { secureCookies } from "./auth";
 import { emailKey, seal } from "./crypto";
@@ -7,19 +6,20 @@ import { db } from "./db";
 import { emailOn, sendEmailSoon } from "./email";
 import { CODE_MINUTES, maskEmail, sendCodeEmail, type SendResult } from "./emailVerify";
 import { staffEmailApproveEmail, staffEmailChangedEmail, staffEmailCodeEmail, staffSigninCodeEmail, wordsIn } from "./emailWords";
+import { tokenHash } from "./tokenHash";
 
 /* Diwan's 2-step sign-in, by emailed code (since 2026-11-22; the authenticator app is gone for staff, its columns stay
    unread). The codes themselves are the merchants' (server/emailVerify.ts: 10 minutes, 5 tries each, one use, a new
    one ends the ones before it, locks per sign-in and per address and visitor, caps on sending), with their own kinds
    ("staff-login", "staff-change": their own allowances, server/email.ts CODE_LIMITS) and Diwan's words
-   (server/emailWords.ts), in the member's saved language (staff.lang) or both while none is saved.
+   (server/emailWords.ts), in the member's saved language (staff.lang), else Arabic.
 
    1. app/api/diwan/auth/login: the right password makes a waiting sign-in (staff_signins), NOT a staff session: its
-      browser gets only the dukkan-diwan-wait cookie, sent to /api/diwan/auth/* alone, and a code goes to the member's
+      browser gets only the bastah-diwan-wait cookie, sent to /api/diwan/auth/* alone, and a code goes to the member's
       email on file. The address is never typed or changed at sign-in, so whoever saw a temporary password can't send
       the code to a mailbox of his own.
    2. app/api/diwan/auth/code: the right code ends the waiting sign-in (once) and starts the staff session, verified,
-      with the dukkan-diwan cookie (server/staff.ts startStaffSession). A temporary password is replaced in the same
+      with the bastah-diwan cookie (server/staff.ts startStaffSession). A temporary password is replaced in the same
       step. Typing the code also confirms the email (staff.email_confirmed_at).
    A waiting sign-in lasts 15 minutes and finishes only while the account still has the password it was made with
    and is active.
@@ -30,10 +30,9 @@ import { staffEmailApproveEmail, staffEmailChangedEmail, staffEmailCodeEmail, st
    its row names the address it approves), so someone holding a session and the password but not the mailbox can't move
    the sign-in codes away; then a code to the new address proves it (ref "sc:<staff id>"); then a notice to the old one. */
 
-export const WAIT_COOKIE = "bastah-diwan-wait";
+const WAIT_COOKIE = "bastah-diwan-wait";
 const WAIT_MINUTES = 15;
 const WAIT_PATH = "/api/diwan/auth";
-const tokenHash = (t: string) => createHash("sha256").update(t).digest("hex");
 const signinRef = (hash: string) => `sl:${hash}`;
 export const emailChangeRef = (staffId: string) => `sc:${staffId}`;
 export const emailApproveRef = (staffId: string) => `sco:${staffId}`;
@@ -64,14 +63,13 @@ export async function startSignin(res: NextResponse, req: NextRequest, staffId: 
     [tokenHash(token), staffId, passwordHash, WAIT_MINUTES],
   );
   if (!r.rowCount) return null;
-  if (Math.random() < 0.1) pool.query(`DELETE FROM staff_signins WHERE expires_at < now()`).catch(() => {});
-  setCookie(req, res, WAIT_COOKIE, token, { httpOnly: true, sameSite: "strict", secure: secureCookies(req), path: WAIT_PATH, maxAge: WAIT_MINUTES * 60 });
+  res.cookies.set(WAIT_COOKIE, token, { httpOnly: true, sameSite: "strict", secure: secureCookies(req), path: WAIT_PATH, maxAge: WAIT_MINUTES * 60 });
   return signinRef(tokenHash(token));
 }
 
 /** The sign-in this browser is waiting to finish, or null (none, ran out, the password changed, access taken away) */
 export async function waitingSignin(req: NextRequest): Promise<WaitingSignin | null> {
-  const token = readCookie(req.cookies, WAIT_COOKIE);
+  const token = req.cookies.get(WAIT_COOKIE)?.value;
   if (!token || token.length > 100) return null;
   const { rows } = await (await db()).query(
     `SELECT w.staff_id, w.password_hash, s.email, s.lang, s.must_change_password, s.email_confirmed_at IS NOT NULL AS confirmed
@@ -96,7 +94,7 @@ export async function waitingSignin(req: NextRequest): Promise<WaitingSignin | n
 /** Ends the waiting sign-in (a code finishes it once: true only for the request that ended it) and clears its cookie */
 export async function endSignin(res: NextResponse, req: NextRequest, hash: string): Promise<boolean> {
   const r = await (await db()).query(`DELETE FROM staff_signins WHERE token_hash = $1`, [hash]);
-  setCookie(req, res, WAIT_COOKIE, "", { httpOnly: true, sameSite: "strict", secure: secureCookies(req), path: WAIT_PATH, maxAge: 0 });
+  res.cookies.set(WAIT_COOKIE, "", { httpOnly: true, sameSite: "strict", secure: secureCookies(req), path: WAIT_PATH, maxAge: 0 });
   return r.rowCount === 1;
 }
 
@@ -185,18 +183,18 @@ export function noticeOldStaffEmail(oldEmail: string, newEmail: string, lang: un
 
 /* ---------------- remembered browsers (owner decision, 2026-11-22) ----------------
    Once the member typed the emailed code on a browser, that browser is remembered: a random token in the
-   dukkan-diwan-device cookie (httpOnly, SameSite=Strict, sent to /api/diwan/auth/* only, 365 days), its hash in
+   bastah-diwan-device cookie (httpOnly, SameSite=Strict, sent to /api/diwan/auth/* only, 365 days), its hash in
    staff_devices. At a later sign-in there (app/api/diwan/auth/login), the right password alone starts the session, but
    only for the member it was made for, before it runs out, while the account still has the password and the email it
    had then, and not with a temporary password. The password is always asked. A password change, an email change and
    taking access away forget all the member's browsers (forgetDevices); signing out does not. At most 10 a member: the
    one used longest ago goes first. */
 
-export const DEVICE_COOKIE = "bastah-diwan-device";
+const DEVICE_COOKIE = "bastah-diwan-device";
 const DEVICE_DAYS = 365;
 const DEVICE_MAX = 10;
 const deviceHash = (req: NextRequest): string | null => {
-  const t = readCookie(req.cookies, DEVICE_COOKIE);
+  const t = req.cookies.get(DEVICE_COOKIE)?.value;
   return t && t.length <= 100 ? tokenHash(t) : null;
 };
 
@@ -219,8 +217,7 @@ export async function rememberDevice(res: NextResponse, req: NextRequest, staffI
        SELECT token_hash FROM staff_devices WHERE staff_id = $1 ORDER BY last_used_at DESC, created_at DESC OFFSET $2)`,
     [staffId, DEVICE_MAX],
   );
-  if (Math.random() < 0.1) pool.query(`DELETE FROM staff_devices WHERE expires_at < now()`).catch(() => {});
-  setCookie(req, res, DEVICE_COOKIE, token, { httpOnly: true, sameSite: "strict", secure: secureCookies(req), path: WAIT_PATH, maxAge: DEVICE_DAYS * 86400 });
+  res.cookies.set(DEVICE_COOKIE, token, { httpOnly: true, sameSite: "strict", secure: secureCookies(req), path: WAIT_PATH, maxAge: DEVICE_DAYS * 86400 });
 }
 
 /** True when this browser is remembered for this member, whose password was just checked against `passwordHash`: not run

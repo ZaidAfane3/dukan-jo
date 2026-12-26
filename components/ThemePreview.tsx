@@ -2,10 +2,9 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { usePrefs } from "./Prefs";
-import { loadSetup } from "./setup";
+import { useKind } from "./store/memory";
 import { StorefrontTheme } from "./storefront/StorefrontTheme";
-import { composeDesign, DEFAULT_THEME_ID, lookOf, previewProducts, themeAddress, type ThemeInfo } from "./themes";
-import { loadConfig } from "./storefront/storage";
+import { DEFAULT_THEME_ID, designWith, previewProducts, themeAddress, type ThemeInfo } from "./themes";
 import { storeAddress } from "./siteAddress";
 import { pictureProps } from "./picture";
 import { Glyph } from "./themeIcons";
@@ -13,6 +12,16 @@ import { Glyph } from "./themeIcons";
 /* A live preview is laid out as on a wide screen and shrunk to fit, so it shows a lot of the page, not a zoomed-in corner */
 const WIDTH = 1920;
 const SPEED = 28; /* px a second, while it scrolls by itself */
+/* The day the theme pictures (public/themes) were last taken again. Browsers keep a picture for days (next.config.mjs), so a
+   picture that changed under the same name needs a new address to be seen: change this each time they are retaken. */
+const SHOTS_TAKEN = "2026-12-25";
+
+/** The props of a theme's picture, each address with the day it was taken */
+export function shotProps(shot: string, sizes: string) {
+  const p = pictureProps(shot, sizes);
+  const dated = (list: string) => list.replace(/\.webp(?= |$)/g, `.webp?v=${SHOTS_TAKEN}`);
+  return { ...p, src: dated(p.src), ...(p.srcSet ? { srcSet: dated(p.srcSet) } : {}) };
+}
 
 /** A theme's picture: a browser window with the whole home page inside.
     In the theme store the page scrolls by itself, slowly, down to the end and back up again, without end (it pauses while the
@@ -20,8 +29,8 @@ const SPEED = 28; /* px a second, while it scrolls by itself */
     leaves it.
     With `scroll` the picture is a plain scrolling area (the preview window). */
 /* With `sample` the theme is always shown on its own made-up store, never on the store of whoever is looking (Diwan). */
-/* With `still` it is the merchant pages' picture (My themes, the theme store, the payment window: the redesign mock-up,
-   themes-account.js .ta-pic): no browser frame, 18px corners, the top of the page standing still; on hover the page slides
+/* With `still` it is the merchant pages' picture (My themes, the theme store, the payment window: the redesign
+   mock-up): no browser frame, 18px corners, the top of the page standing still; on hover the page slides
    down slowly (7 seconds) and, with `onOpen`, a dark «معاينة» label with an eye fades in at the corner. Pressing it opens
    the preview window. */
 export function ThemePreview({
@@ -51,10 +60,8 @@ export function ThemePreview({
   const box = useRef<HTMLDivElement>(null);
   const [w, setW] = useState(380);
   /* The address of the merchant's own store: his store link (every store lives at Bastah's address) */
-  const [address, setAddress] = useState("");
-  useEffect(() => {
-    setAddress(storeAddress(sample ? themeAddress(theme.id) : loadSetup()?.slug || "your-store"));
-  }, [sample, theme.id]);
+  const setup = useKind("setup", !sample);
+  const address = sample ? storeAddress(themeAddress(theme.id)) : setup.state === "ready" ? storeAddress(setup.value.slug || "your-store") : "";
 
   /* React 18 does not know the inert attribute yet, so it is set by hand */
   const inertRef = useRef<HTMLDivElement>(null);
@@ -187,9 +194,9 @@ export function ThemePreview({
   const config = useMemo(() => {
     if (theme.shot) return null;
     /* A design the merchant saved is shown on his own store (his logo and his products) */
-    if (theme.look && !sample) return composeDesign(loadConfig(), theme.look);
+    if (theme.look && !sample) return theme.build(lang, { samples: false });
     /* Bastah's default design is shown on his own store too, so he sees what going back to it looks like */
-    if (theme.id === DEFAULT_THEME_ID && !sample) return composeDesign(loadConfig(), lookOf(theme.build(lang, { samples: false })));
+    if (theme.id === DEFAULT_THEME_ID && !sample) return designWith(theme, lang);
     const c = theme.build(lang, { samples: true });
     c.identity.logo = { kind: "image", sample: "star", image: "/demo/perfume/logo.png" };
     return c;
@@ -225,7 +232,7 @@ export function ThemePreview({
 
   const drawn = theme.shot ? (
     // eslint-disable-next-line @next/next/no-img-element
-    <img {...pictureProps(theme.shot, still ? "(min-width: 1024px) 560px, 100vw" : "(min-width: 1024px) 720px, 100vw")} alt={still ? "" : theme.name[lang]} className="block w-full" draggable={false} loading={scroll ? undefined : "lazy"} decoding="async" />
+    <img {...shotProps(theme.shot, still ? "(min-width: 1024px) 560px, 100vw" : "(min-width: 1024px) 720px, 100vw")} alt={still ? "" : theme.name[lang]} className="block w-full" draggable={false} loading={scroll ? undefined : "lazy"} decoding="async" />
   ) : (
     /* only a picture: its links and buttons can't be reached with the mouse or the keys (inert) */
     <div ref={inertRef} aria-hidden className="pointer-events-none" style={{ width: WIDTH, zoom: w / WIDTH }}>

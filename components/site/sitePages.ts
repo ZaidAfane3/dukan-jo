@@ -40,7 +40,7 @@ export const SITE_PAGES: SitePage[] = [
   { path: "/solutions/themes", title: bi("Themes", "الثيمات"), priority: 0.7 },
   { path: "/industries", title: bi("Industries", "القطاعات"), priority: 0.7 },
   ...INDUSTRY_SLUGS.map((s) => ({ path: `/industries/${s}`, title: INDUSTRY_TITLES[s], priority: 0.6 })),
-  /* the Guides pages (/guides) were deleted (owner, 16 Dec 2026) */
+  { path: "/pricing", title: bi("Pricing", "الأسعار"), priority: 0.8 },
   { path: "/blog", title: bi("Blog", "المدونة"), priority: 0.7 },
   ...BLOG_SLUGS.map((s) => ({ path: `/blog/${s}`, title: BLOG_TITLES[s], priority: 0.6 })),
   { path: "/faq", title: bi("FAQ", "الأسئلة الشائعة"), priority: 0.7 },

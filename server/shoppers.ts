@@ -1,17 +1,25 @@
-import { createHash, randomBytes } from "node:crypto";
+import { randomBytes } from "node:crypto";
 import type { NextRequest, NextResponse } from "next/server";
 import type { Pool, PoolClient } from "pg";
+import { feeIsOpen } from "@/components/feeOpen";
 import { jordanMobile, savedMobile } from "@/components/phone";
 import { cleanLine, cleanLines, safeStoredImage } from "@/components/safe";
-import { storeToday } from "@/components/records";
+import { lineNames } from "@/components/productWords";
+import { latestBirthday } from "@/components/records";
 import { RATING_TEXT_MAX } from "@/components/storefront/ratingRules";
 import { cleanSetup } from "@/components/safeAccount";
 import { visitorEmail } from "@/components/safeOrder";
-import { secureCookies } from "./auth";
+import { cookieOptions } from "./auth";
 import { blind, seal } from "./crypto";
 import { db } from "./db";
 import { liveOrderSql, nextCodeCols, nextCodeRow, nextCodeRules, usableNextCode } from "./nextOrderCodes";
 import { SHOPPER_SCHEMA } from "./shopperSchema";
+import { tokenHash } from "./tokenHash";
+import { storeToday } from "@/components/jordanTime";
+import { joinSaved } from "./store/read";
+import { SHOPPER_NAME_MAX } from "@/components/limits";
+import { isPaid } from "@/components/storeNumbers";
+import type { OrderReturn } from "./returns";
 
 /* Shoppers' accounts on Bastah stores (owner, 16 Dec 2026). The tables: server/shopperSchema.ts. The pages: the store's
    account icon and «حسابي» pages (components/storefront/ShopperAccount.tsx), through app/api/shopper/*.
@@ -104,10 +112,15 @@ async function linkOlderOrders(pool: Pool): Promise<void> {
   }
 }
 
+/* The account's name follows the orders' names only until its owner signed in once (last_login_at): nobody checks the
+   mobile typed on an order, so after that only an order from a browser signed in to it changes the name
+   (nameFromOwnOrder); an account without a name takes the first that comes. */
 async function upsertAccount(c: PoolClient, hash: string, phone: string, name: string): Promise<void> {
   const { rows } = await c.query(
     `INSERT INTO shopper_accounts (phone_hash, phone, name) VALUES ($1, $2, $3)
-     ON CONFLICT (phone_hash) DO UPDATE SET name = EXCLUDED.name, updated_at = now() RETURNING id`,
+     ON CONFLICT (phone_hash) DO UPDATE SET updated_at = now(),
+       name = CASE WHEN shopper_accounts.last_login_at IS NULL THEN EXCLUDED.name ELSE COALESCE(shopper_accounts.name, EXCLUDED.name) END
+     RETURNING id`,
     [hash, seal(phone), name ? seal(name) : null],
   );
   await adoptPromoOff(c, String(rows[0].id), hash, phone);
@@ -136,7 +149,7 @@ async function adoptPromoOff(c: PoolClient, id: string, hash: string, phone: str
 }
 
 /** An order just placed (inside placeStoreOrder's transaction): it becomes the order of the account of its mobile, made
-    now if this is his first order anywhere on Bastah, and named after it. An order with no mobile belongs to none. Under
+    now if this is his first order anywhere on Bastah, and named after it (until he signs in: upsertAccount). An order with no mobile belongs to none. Under
     a savepoint, so nothing here can ever stop the order itself: an order that couldn't be noted keeps shopper_hash NULL
     and is linked at the next start (linkOlderOrders). */
 export async function noteShopperOrder(c: PoolClient, orderId: unknown, phone: string, name: string, email: string): Promise<void> {
@@ -167,6 +180,22 @@ export async function noteShopperOrder(c: PoolClient, orderId: unknown, phone: s
   }
 }
 
+/** An order just placed from this browser (app/api/public/store/[slug]/orders): when the browser is signed in to the
+    account the order belongs to, the account takes the order's name. Never stops the order: a failure is only logged. */
+export async function nameFromOwnOrder(req: NextRequest, storeId: string, number: number): Promise<void> {
+  try {
+    const me = await currentShopper(req);
+    if (!me) return;
+    await (await db()).query(
+      `UPDATE shopper_accounts a SET name = o.customer_name, updated_at = now() FROM store_orders o
+        WHERE a.id = $1 AND o.account_id = $2 AND o.number = $3 AND o.shopper_hash = a.phone_hash AND o.customer_name <> ''`,
+      [me.id, storeId, number],
+    );
+  } catch (e) {
+    console.error("[shopper] an account could not take its order's name:", (e as Error)?.message ?? e);
+  }
+}
+
 /** The account of a mobile (+9627XXXXXXXX), or null */
 export async function shopperByPhone(phone: string): Promise<{ id: string } | null> {
   await shopperReady();
@@ -179,10 +208,8 @@ export async function shopperByPhone(phone: string): Promise<{ id: string } | nu
 /* The browser holds a random token in an http-only cookie (SameSite=Lax, Secure on https, the whole site: one sign-in
    for every store at Bastah's address); the database keeps only its SHA-256, so a leaked database can't sign anyone in.
    A session lasts SESSION_DAYS and is not renewed; signing out or deleting the account ends it at once. */
-export const SHOPPER_COOKIE = "bastah-shopper";
+const SHOPPER_COOKIE = "bastah-shopper";
 const SESSION_DAYS = 60;
-const tokenHash = (t: string) => createHash("sha256").update(t).digest("hex");
-const cookieOptions = (req: NextRequest, maxAge: number) => ({ httpOnly: true, sameSite: "lax" as const, secure: secureCookies(req), path: "/", maxAge });
 const tokenOf = (req: NextRequest) => {
   const t = req.cookies.get(SHOPPER_COOKIE)?.value;
   return t && t.length <= 100 ? t : null;
@@ -199,7 +226,6 @@ export async function startShopperSession(res: NextResponse, req: NextRequest, s
     [tokenHash(token), shopperId, SESSION_DAYS],
   );
   await pool.query(`UPDATE shopper_accounts SET last_login_at = now() WHERE id = $1`, [shopperId]);
-  if (Math.random() < 0.05) pool.query(`DELETE FROM shopper_sessions WHERE expires_at < now()`).catch(() => {});
   res.cookies.set(SHOPPER_COOKIE, token, cookieOptions(req, SESSION_DAYS * 86400));
 }
 
@@ -215,6 +241,14 @@ export async function currentShopper(req: NextRequest): Promise<{ id: string; ha
   return rows[0] ? { id: String(rows[0].id), hash: String(rows[0].phone_hash) } : null;
 }
 
+/** The signed-in account's tag for the page: which account it shows, never its id or mobile (a keyed fingerprint). The
+    page sends it back (`account`) with each change, so a change made on one person's page is never saved to the account
+    signed in since from another tab of the same browser. */
+export const shopperTag = (id: string) => blind(`shopper-tag:${id}`).slice(0, 24);
+/** True when the page's tag is another account's (answer 409 "other-account"). No tag (a page opened before it existed)
+    passes, unless `must`: deleting an account always names it. */
+export const otherShopper = (me: { id: string }, tag: unknown, must = false): boolean => (tag === undefined && !must ? false : tag !== shopperTag(me.id));
+
 export async function endShopperSession(res: NextResponse, req: NextRequest): Promise<void> {
   const token = tokenOf(req);
   if (token) await (await db()).query(`DELETE FROM shopper_sessions WHERE token_hash = $1`, [tokenHash(token)]);
@@ -224,7 +258,7 @@ export async function endShopperSession(res: NextResponse, req: NextRequest): Pr
 /* ---------------- his details ---------------- */
 
 export type ShopperProfile = {
-  /** the name of his latest order (shown until he saves his own first and last name) */
+  /** the name of his latest order (upsertAccount, nameFromOwnOrder), shown until he saves his own first and last name */
   name: string;
   firstName: string;
   lastName: string;
@@ -262,7 +296,6 @@ export async function shopperProfile(id: string): Promise<ShopperProfile | null>
   };
 }
 
-export const NAME_MAX = 40;
 const DAY = /^(\d{4})-(\d{2})-(\d{2})$/;
 /** A birthday he may give: a real day, after 1900 and at least 10 years ago (or "" for none) */
 export function cleanBirthday(v: unknown): string | null {
@@ -272,16 +305,14 @@ export function cleanBirthday(v: unknown): string | null {
   if (!m) return null;
   const d = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3]));
   if (d.getUTCMonth() !== +m[2] - 1 || +m[1] < 1900) return null;
-  const latest = new Date();
-  latest.setUTCFullYear(latest.getUTCFullYear() - 10);
-  return d.getTime() <= latest.getTime() ? v : null;
+  return v <= latestBirthday() ? v : null;
 }
 
 /** Saves «حسابي»: his first and last name, email, birthday and gender (his mobile is his sign-in: never changed here).
     Answers the fields that were refused. */
 export async function saveShopperProfile(id: string, body: Record<string, unknown>): Promise<{ ok: true } | { ok: false; fields: string[] }> {
-  const firstName = cleanLine(body.firstName, NAME_MAX);
-  const lastName = cleanLine(body.lastName, NAME_MAX);
+  const firstName = cleanLine(body.firstName, SHOPPER_NAME_MAX);
+  const lastName = cleanLine(body.lastName, SHOPPER_NAME_MAX);
   const emailIn = typeof body.email === "string" ? body.email.trim() : "";
   const email = emailIn ? visitorEmail(emailIn) : "";
   const birthday = cleanBirthday(body.birthday);
@@ -393,9 +424,9 @@ export async function promoOffAmong(q: Pool | PoolClient, channel: "email" | "mo
 
 /** «حذف الحساب». His account and everything it kept about him go (names, mobile, email, birthday, gender, sessions,
     sign-in codes). His orders stay with the stores he bought from: they are the merchants' records (delivery, payment,
-    returns, the commission Bastah is owed), so they are not deleted or changed; they only stop being his account's
-    (shopper_hash ''), so an account made later with the same mobile never shows them. His "no promotional messages" stays
-    on the list (fingerprints only), so deleting the account never starts them again. */
+    returns), so they are not deleted or changed, and neither are the return requests on them (his note and photos:
+    server/returns.ts), which go only with the order. The orders only stop being his account's (shopper_hash ''), so an
+    account made later with the same mobile never shows them. His "no promotional messages" stays on the list (fingerprints only), so deleting the account never starts them again. */
 export async function deleteShopper(me: { id: string; hash: string }): Promise<void> {
   const c = await (await db()).connect();
   try {
@@ -418,20 +449,25 @@ export async function deleteShopper(me: { id: string; hash: string }): Promise<v
 
 /* ---------------- his orders ---------------- */
 
-export type ShopperOrderLine = { name: string; qty: number; price: number; size?: string; colour?: { ar: string; en: string }; image?: string };
+/* nameAr / nameEn: its name in the store's other language, as it was when he bought it (components/productWords.ts) */
+type ShopperOrderLine = { name: string; nameAr?: string; nameEn?: string; qty: number; price: number; size?: string; colour?: { ar: string; en: string }; image?: string };
 export type ShopperOrder = {
   /** the store's link name and the order's number together: the order's key on the page */
   key: string;
   number: number;
   store: { name: string; slug: string };
   created: number;
-  status: "pending" | "review" | "processing" | "shipping" | "delivered" | "cancelled" | "refunded";
+  status: "pending" | "processing" | "shipping" | "delivered" | "cancelled" | "refunded";
   items: ShopperOrderLine[];
   subtotal: number;
   discount: number;
   delivery: number;
   total: number;
   fulfil: "delivery" | "pickup";
+  /** nothing in it is delivered (codes, services...): no delivery row, as in its emailed receipt */
+  noShip?: true;
+  /** the store's own courier with no fee set: the store confirms it (never shown as free, and not in `total`) */
+  feeOpen?: true;
   city: string;
   pay: "cliq" | "cash" | "card";
   /** paid: a card or CliQ order the store marked received, or a cash order delivered */
@@ -440,6 +476,8 @@ export type ShopperOrder = {
   awaitingPayment: boolean;
   /** his rating of it (a delivered order: server/storeRatings.ts), when he gave one */
   rating?: { stars: number; text: string; show: boolean };
+  /** its return: he can ask for one now, or the one it has (server/returns.ts returnsOfShopper); left out: neither */
+  returns?: OrderReturn;
   /** the code for his next order at this store that this order gave him once it was delivered (server/nextOrderCodes.ts),
       and its last day (YYYY-MM-DD): only while it can be used (nextOrderCodes.ts usableNextCode, the one rule checkout
       and the emails ask too: the order delivered and, by card or CliQ, paid; the code not used, not past its day; its
@@ -447,7 +485,7 @@ export type ShopperOrder = {
   nextCode?: { code: string; ends: string };
 };
 
-const STATUSES = new Set(["pending", "review", "processing", "shipping", "delivered", "cancelled", "refunded"]);
+const STATUSES = new Set(["pending", "processing", "shipping", "delivered", "cancelled", "refunded"]);
 const num = (v: unknown) => (Number.isFinite(Number(v)) ? Number(v) : 0);
 
 function lineOf(x: unknown): ShopperOrderLine[] {
@@ -460,6 +498,7 @@ function lineOf(x: unknown): ShopperOrderLine[] {
   return [
     {
       name,
+      ...lineNames({ nameAr: cleanLine(l.nameAr, 120), nameEn: cleanLine(l.nameEn, 120) }),
       qty: Math.max(0, Math.floor(num(l.qty))),
       price: num(l.price),
       ...(typeof l.size === "string" && l.size ? { size: cleanLine(l.size, 40) } : {}),
@@ -469,23 +508,23 @@ function lineOf(x: unknown): ShopperOrderLine[] {
   ];
 }
 
-/** Every order of his, in every Bastah store, newest first (the last ORDERS_MAX): only what he needs to see of each */
-export const ORDERS_MAX = 200;
+export const SHOPPER_ORDERS_MAX = 200;
+/** Every order of his, in every Bastah store, newest first (the last SHOPPER_ORDERS_MAX): only what he needs to see of each */
 export async function shopperOrders(me: { hash: string }): Promise<ShopperOrder[]> {
   const pool = await db();
   const { rows } = await pool.query(
     `SELECT o.account_id, o.number, o.created_at, o.status, o.items, o.subtotal, o.discount, o.delivery_fee, o.total, o.fulfil, o.city,
-            o.payment_method, o.payment_status, s.slug, s.name AS shop_name, d.value AS setup,
+            o.ship_by, o.fee_open, o.payment_method, o.payment_status, s.slug, s.name AS shop_name, d.value AS setup,
             r.stars AS rating_stars, r.text AS rating_text, r.show_on_store AS rating_show,
             ${nextCodeCols("n")}, COALESCE(${liveOrderSql("o")}, false) AS live
        FROM store_orders o
        JOIN shops s ON s.account_id = o.account_id
-       LEFT JOIN store_data d ON d.account_id = o.account_id AND d.key = 'seen-setup'
+       ${joinSaved("d", "o.account_id", "seen-setup")}
        LEFT JOIN store_ratings r ON r.order_id = o.id
        LEFT JOIN store_next_codes n ON n.account_id = o.account_id AND n.order_number = o.number
       WHERE o.shopper_hash = $1
       ORDER BY o.created_at DESC
-      LIMIT ${ORDERS_MAX}`,
+      LIMIT ${SHOPPER_ORDERS_MAX}`,
     [me.hash],
   );
   /* each code shown only while it can be used: the one rule (nextOrderCodes.ts usableNextCode), with its store's coupons */
@@ -502,7 +541,7 @@ export async function shopperOrders(me: { hash: string }): Promise<ShopperOrder[
     const slug = String(r.slug ?? "");
     const status = (STATUSES.has(String(r.status)) ? String(r.status) : "pending") as ShopperOrder["status"];
     const pay = (r.payment_method === "cash" || r.payment_method === "card" ? r.payment_method : "cliq") as ShopperOrder["pay"];
-    const paid = pay === "cash" ? status === "delivered" : r.payment_status === "paid";
+    const paid = isPaid(pay, status, r.payment_status);
     return {
       key: `${slug}-${num(r.number)}`,
       number: num(r.number),
@@ -515,6 +554,8 @@ export async function shopperOrders(me: { hash: string }): Promise<ShopperOrder[
       delivery: num(r.delivery_fee),
       total: num(r.total),
       fulfil: r.fulfil === "pickup" ? "pickup" : "delivery",
+      ...(r.ship_by === "none" ? { noShip: true as const } : {}),
+      ...(feeIsOpen({ feeOpen: r.fee_open, delivery: r.delivery_fee, ships: r.fulfil !== "pickup" && r.ship_by !== "none" }) ? { feeOpen: true as const } : {}),
       city: cleanLine(r.city ?? "", 60),
       pay,
       paid,

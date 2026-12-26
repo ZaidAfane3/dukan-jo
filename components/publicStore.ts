@@ -5,6 +5,7 @@
 
 import { soldOnline, type OwnSpeed } from "./safeOrder";
 import type { ShownRating } from "./storefront/ratingRules";
+import { jordanWall } from "./jordanTime";
 
 /** The parts of the store's setup a visitor sees: its name, words, colour, logo, contact numbers it shows, and how it
     delivers. Never the courier's phone, the pickup address, the setup steps or anything about the account. */
@@ -24,7 +25,7 @@ export type PublicSetup = {
   /* only how the store delivers and, with its own courier, its fee per order and the cities it delivers to (left out: all);
      with Bastah Ship, the faster speeds it offers (left out: standard only) and the ones its free delivery covers (left
      out: Diwan's default, safeOrder freeKeys); with its own courier, its own delivery options (safeOrder ownSpeeds) */
-  shipping: { mode: "own" | "seen"; fee?: number; cities?: string[]; speeds?: ("express" | "sameDay")[]; free?: string[]; options?: OwnSpeed[] } | null;
+  shipping: { mode: "own" | "seen"; fee?: number; cities?: string[]; free?: string[]; options?: OwnSpeed[] } | null;
   /* the ways to pay the merchant chose (left out: an older store, every way Bastah has on) */
   pays?: ("cliq" | "cash" | "card")[];
 };
@@ -52,21 +53,35 @@ export type PublicStoreOpen = {
   /* its customers' ratings they allowed on its page, newest first (server/storeRatings.ts; the reviews block shows them).
      Left out: none. */
   ratings?: ShownRating[];
+  /* new orders are paused for now: the store and its products stay visible, and its bar and cart say so. Left out: no. */
+  ordersPaused?: true;
+  /* its customers may ask for a return here (server/returns.ts): its return policy page offers it. Left out: no. */
+  returns?: true;
+  /* the days it takes them for: what its pages promise (components/returnsPromise.ts) */
+  returnDays?: number;
 };
+
+/** The server's Jordan date and time as it answers, in ms (jordanTime.ts jordanWall). Sent beside the store and with a
+    "changed" answer, never inside what a cache may keep, so a phone whose Jordan time is wrong still prices the timed
+    discounts by the server's (components/storefront/storeClock.ts) */
+export const storeClock = (now = Date.now()): number => jordanWall(now);
 
 /** What a store's address shows: the store, its "back soon" page, a store that is not open yet, or one Bastah suspended */
 export type PublicStore =
   | PublicStoreOpen
-  | { status: "paused"; name: string; logo: string; color: string; message: { en: string; ar: string } }
-  | { status: "soon"; name: string }
+  /* onlyLang: the store's one language, as an open store's (PublicStoreOpen); none for a store in both */
+  | { status: "paused"; name: string; logo: string; color: string; message: { en: string; ar: string }; onlyLang?: "ar" | "en" }
+  | { status: "soon"; name: string; onlyLang?: "ar" | "en" }
   | { status: "unavailable" };
 
 /** The parts of a saved product a visitor's storefront reads (useStoreData.ts toStoreProduct). Anything else saved with
     a product (its cost, notes for himself, dates, the bin) never leaves the server. `kind` and `shipping` tell the cart
-    whether it is delivered to an address (safeOrder productShips). */
+    whether it is delivered to an address (safeOrder productShips). The last eight, its words in the other language, are sent
+    only by a store in both (a store in one language sends the words in it as the main ones: components/productWords.ts). */
 export const PUBLIC_PRODUCT_FIELDS = [
   "id", "name", "category", "categories", "price", "sale", "featured", "quantity", "unlimited", "kind", "shipping", "sizes", "sizeChart",
   "colours", "colourPics", "images", "notes", "badge", "description", "brand", "focus",
+  "nameAr", "nameEn", "descriptionAr", "descriptionEn", "notesAr", "notesEn", "badgeAr", "badgeEn",
 ] as const;
 
 /** «الأكثر مبيعًا» / "Best selling" (decision #24): each product's place in the store's online sales, 1 for the one sold the

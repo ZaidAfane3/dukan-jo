@@ -1,471 +1,65 @@
 "use client";
 
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
-import {
-  AUDIENCE_DAYS, AUDIENCE_MIN_ORDERS, CAMPAIGN_MAX, campaignLang, campaignProblems, cleanAudience, cleanContent, EVERYONE,
-  mobileText, ordersFiltered, PAUSE_DAYS, smsParts, storeHome, UNSUB_REASONS, type CampaignAudience,
-  type CampaignChannel, type CampaignContent, type CampaignField, type CampaignProblem, type CampaignWho, type UnsubReason,
-} from "./campaignRules";
-import { brandName, dateLocale, type Lang } from "./content";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
+import { campaignLang, EVERYONE, UNSUB_REASONS } from "./campaignRules";
+import { brandName, type Lang } from "./content";
+import { countNum } from "./arCount";
 import { DashboardBar } from "./DashboardBar";
 import { DashModal as Modal } from "./DashModal";
 import { demoActive, demoOff, demoOffText } from "./demoSandbox";
-import { LengthCounter } from "./LengthCounter";
 import { onServer } from "./merchantApi";
 import { usePageTitle } from "./pageTitle";
 import { usePrefs } from "./Prefs";
-import { cleanLines } from "./safe";
-import { accountHeader, leaveUnasked } from "./serverSync";
-import { SAVED_CLOSE_MS, StatefulButton, useSaveState } from "./StatefulButton";
+import { whyRefused } from "./whyRefused";
 import { CAMPAIGN_LIMIT_DEFAULTS } from "./diwan/platformSettings";
-import { noteNoConnection } from "./connection";
-import { timeoutSignal } from "./timeoutSignal";
 import { EmptyState } from "./dash/EmptyState";
+import { PLANS_DEFAULT } from "./plans";
+import { usePlan } from "./planClient";
+import { PlanLock } from "./PlanLock";
 import { InfoNote, marketingNotes } from "./dash/InfoNote";
+import { accent } from "./headAccent";
+import { calm, usePlay } from "./playOnce";
 import { cmFunnelPath, sharePct } from "./campaignFunnel";
 import "./campaignsList.css";
-import { arCount } from "./undo";
+import { copy, type Copy, type Status } from "./campaignsWords";
+import { btn, call, dateOf, type Full, type Info, type Row, type Stats, whyOf } from "./campaignParts";
+import { CampaignForm } from "./CampaignForm";
+import { headChip } from "./dash/looks";
+import { DkIcon } from "./dash/Icon";
 
 /* Marketing > Campaigns: the merchant writes one message and Bastah sends it to his own store's customers
    (server/campaigns.ts; GET/POST /api/campaigns, /api/campaigns/<id>, .../send, /api/campaigns/test,
    /api/campaigns/audience). His numbers on top, every campaign in a list (newest first; one that is sending shows its
    progress, read again every few seconds), and one form for a new campaign or a draft: by email (subject, heading,
    message, an optional button to a page of his store) or by SMS / WhatsApp (written and saved only: no provider yet),
-   the extra filters for who gets it, and how many customers that is now, counted by the server as he changes them
-   (and how many the anti-spam gap leaves out: one of his campaigns reached them within Diwan's gap days).
+   the extra filters for who gets it, and how many customers that is now, counted by the server as he changes them.
    "Send now" saves the draft, asks once with the number, and starts it. In the tour (or signed out) the page shows
    sample campaigns and nothing can be saved or sent. */
 
-type Status = "draft" | "sending" | "sent" | "failed" | "stopped";
-type Row = {
-  id: string;
-  channel: CampaignChannel;
-  status: Status;
-  subject: string;
-  preview: string;
-  audience: CampaignAudience;
-  recipients: number;
-  sent: number;
-  failed: number;
-  skipped: number;
-  /* left out when it started: one of the store's campaigns reached them within Diwan's gap days (anti-spam) */
-  tooSoon: number;
-  /* readers who opened it and who pressed its button, each counted once (null: it carries no counting: started before
-     the counting, by SMS / WhatsApp, or while Diwan's campaign_tracking was off) */
-  opened: number | null;
-  clicked: number | null;
-  note: string | null;
-  createdAt: string;
-  updatedAt: string;
-  startedAt: string | null;
-  finishedAt: string | null;
-};
-type Full = Row & Omit<CampaignContent, "channel">;
-/* unsubscribed: for good; paused: now, until their pause ends; reasons: how many of those unsubscribed now gave each
-   (an Undo takes its reason away). Counts only. */
-type Stats = { total: number; drafts: number; sent: number; lastAt: string | null; unsubscribed: number; paused: number; reasons: Record<UnsubReason, number> };
-/* tracking: Diwan's campaign_tracking; off, the page shows no Opened / Clicked. today.max and gapDays: Diwan's
-   campaign_limits (campaigns a day; days between two campaigns to the same customer, 0: no gap) */
-type Info = { stats: Stats; today: { used: number; max: number }; gapDays: number; emailOn: boolean; mobileOn: boolean; tracking: boolean; slug: string };
-
-const arCustomers = (n: number) => (n === 1 ? "عميل واحد" : n === 2 ? "عميلان" : n % 100 >= 3 && n % 100 <= 10 ? `${n} عملاء` : n === 0 ? "0 عملاء" : `${n} عميلًا`);
-const enCustomers = (n: number) => (n === 1 ? "1 customer" : `${n.toLocaleString("en")} customers`);
-/* "every 3 days" / "in the last 3 days", and their Arabic twins (1, 2, 3-10, 11+ days) */
-const enDays = (n: number) => (n === 1 ? "day" : `${n} days`);
-/* campaigns counted: «حملة واحدة / حملتان / 3 حملات / 11 حملة», "1 campaign / 3 campaigns" (Diwan sets the daily limit) */
-const arCampaigns = (n: number) => arCount(n, { one: "حملة واحدة", two: "حملتين", few: "حملات", many: "حملة" });
-const enCampaigns = (n: number) => (n === 1 ? "1 campaign" : `${n} campaigns`);
-const arDays = (n: number) => (n === 1 ? "يوم" : n === 2 ? "يومين" : n % 100 >= 3 && n % 100 <= 10 ? `${n} أيام` : `${n} يومًا`);
-
-const copy = {
-  en: {
-    title: "Campaigns",
-    /* the page head, the mock-up's words */
-    eyebrow: "Campaigns",
-    head: { title: "One message, ", accent: "to every customer", sub: "Write it, pick who gets it, send." },
-    create: "New campaign",
-    /* the three numbers on each campaign's card */
-    nums: { to: "Sent to", opened: "Opened", clicked: "Clicked" },
-    cards: { total: "Total campaigns", sent: "Messages sent", drafts: "Drafts" },
-    today: (u: number, m: number) => `Sent today: ${u} of ${m}`,
-    last: (d: string) => `Last sent ${d}`,
-    never: "None sent yet",
-    left: {
-      title: "People who stopped your emails",
-      unsubscribed: "Unsubscribed",
-      paused: `Paused for ${PAUSE_DAYS} days`,
-      reasons: "Reasons they gave",
-      reason: { "too-many": "Too many emails", "not-relevant": "Not relevant to them", "never-signed-up": "Never signed up", other: "Another reason" } as Record<UnsubReason, string>,
-      note: "They're left out of your campaigns; people who paused get them again when the pause ends. You only see counts, never who they are.",
-    },
-    noSender: "Email sending isn't set up on this server yet. You can write and save campaigns, but they can't be sent.",
-    list: "All campaigns",
-    empty: "No campaigns yet. Create one to tell your customers about new products, offers or news.",
-    tour: "Sample campaigns: nothing is saved or sent in the tour.",
-    status: { draft: "Draft", sending: "Sending", sent: "Sent", failed: "Failed", stopped: "Stopped" } as Record<Status, string>,
-    stoppedBastah: "Stopped by Bastah",
-    stoppedSuspended: "Stopped (store suspended)",
-    channel: { email: "Email", mobile: "SMS / WhatsApp" } as Record<CampaignChannel, string>,
-    noSubject: "(no subject)",
-    recipients: (n: number) => `To ${enCustomers(n)}`,
-    /* the sent count in bold (the owner's card, 19 Dec 2026) */
-    progress: (s: string, n: string): ReactNode => <><b>{s}</b> of {n} sent</>,
-    sentFailed: (s: number, f: number) => `${s} sent${f ? ` · ${f} failed` : ""}`,
-    created: (d: string) => `Created ${d}`,
-    started: (d: string) => `Started ${d}`,
-    edit: "Edit",
-    view: "View",
-    del: "Delete",
-    delAsk: "Delete this draft?",
-    keep: "Keep",
-    delFail: "It couldn't be deleted. Try again.",
-    delStarted: "This campaign has already started, so it can't be deleted. Its numbers are shown above.",
-    loading: "Loading campaigns…",
-    loadFail: "The campaigns couldn't load. Check your connection and try again.",
-    retry: "Try again",
-    more: "Show more",
-    form: {
-      newTitle: "Create a new campaign",
-      editTitle: "Edit draft",
-      type: "Campaign type",
-      soon: "Coming soon",
-      mobileNote: "Sending by SMS or WhatsApp is coming soon. You can write the message and save it as a draft now.",
-      subject: "Email subject",
-      subjectPh: "Special offers this week!",
-      heading: "Heading inside the email",
-      optional: "(optional)",
-      headingPh: "End of season offers!",
-      body: "Message",
-      bodyPh: "Write your message here…",
-      mobileBodyPh: "Write a short message…",
-      bodyHint: "Plain text: each line becomes a paragraph.",
-      sms: (c: number, p: number) => `${c} characters · ${p === 1 ? "1 SMS" : `${p} SMS`}`,
-      addButton: "Add a link button",
-      addLink: "Add a link",
-      buttonLabel: "Button text",
-      buttonLabelPh: "Shop now",
-      buttonUrl: "Link",
-      urlHint: (home: string) => `A page of your store on Bastah, starting with ${home}`,
-      linkHint: "Written on its own line at the end of the message.",
-      useHome: "Use my store's address",
-      removeButton: "Remove",
-      filters: "Extra filtering",
-      who: "Who gets it",
-      whoAll: "Everyone: buyers and newsletter subscribers",
-      whoSubs: "Newsletter subscribers only",
-      whoBuyers: "Buyers only",
-      mobileWho: "Buyers who left a mobile number at checkout.",
-      days: "Ordered in the last",
-      anyTime: "Any time",
-      dayN: (d: number) => (d === 365 ? "12 months" : `${d} days`),
-      minOrders: "At least",
-      orders: (n: number) => (n === 1 ? "1 order" : `${n} orders`),
-      ordersNote: "Order filters keep only customers who ordered (cancelled and refunded orders don't count).",
-      willEmail: (n: number) => `Will be sent to ~${enCustomers(n)} (who have an email)`,
-      willMobile: (n: number) => `Will be sent to ~${enCustomers(n)} (who have a mobile number)`,
-      counting: "Counting customers…",
-      countFail: "The customers couldn't be counted right now.",
-      unsubNote: "People who unsubscribed are left out. Every email has an unsubscribe link.",
-      send: "Send now",
-      save: "Save as draft",
-      saving: "Saving…",
-      cancel: "Cancel",
-      test: "Send a test to me",
-      testing: "Sending the test…",
-      testDone: (to: string) => `A test was sent to ${to}.`,
-      limit: (u: number, m: number, g: number) => `You can send ${enCampaigns(m)} a day${g ? `, and each customer gets at most one from your store every ${enDays(g)}` : ""}. Sent today: ${u}.`,
-      tooSoon: (n: number, g: number) => `${n === 1 ? "1 more customer" : `${n.toLocaleString("en")} more customers`} got one of your campaigns in the last ${enDays(g)}, so they're left out of this one.`,
-      confirmTitle: "Send this campaign now?",
-      confirmBody: (n: number) => `It goes to ${enCustomers(n)} by email, starting now. Once it starts it can't be changed or taken back.`,
-      confirmSend: (n: number) => `Send to ${enCustomers(n)}`,
-      starting: "Starting…",
-      back: "Back",
-      discard: "Discard your changes?",
-      discardYes: "Discard",
-      keepEditing: "Keep editing",
-      started: "This campaign has already started, so it can't be changed any more. Your changes here weren't saved; close this to see it in the list.",
-    },
-    problems: {
-      subject: { missing: "Write the email's subject.", long: `Up to ${CAMPAIGN_MAX.subject} characters.` },
-      heading: { long: `Up to ${CAMPAIGN_MAX.heading} characters.` },
-      body: { missing: "Write the message.", long: "The message is too long." },
-      buttonLabel: { missing: "Write the button's text.", long: `Up to ${CAMPAIGN_MAX.buttonLabel} characters.` },
-      buttonUrl: { missing: "Add the button's link.", link: "Use a link to a page of your store (see below)." },
-      empty: "Write something first.",
-    },
-    why: {
-      "no-recipients": "Nobody matches these filters right now (or they all unsubscribed). Change the filters and try again.",
-      "no-sender": "Email isn't set up on this server yet, so nothing can be sent. Your draft is saved.",
-      "mobile-soon": "Sending by SMS or WhatsApp is coming soon. Your draft is saved.",
-      "not-draft": "This campaign has already started.",
-      suspended: "Your store is suspended, so nothing can be sent.",
-      "too-many-drafts": "You have too many drafts. Delete some first.",
-      "slow-down": "Too many tries for now. Wait a little and try again.",
-      "other-account": "This page was opened for another account. Reload the page.",
-      failed: "The email couldn't be sent. Try again later.",
-      none: "This campaign is no longer there.",
-      offline: "Couldn't reach the server. Check your connection and try again.",
-      error: "Something went wrong. Try again.",
-    } as Record<string, string>,
-    dailyLimit: (m: number) => `You've started ${enCampaigns(m)} today, the most in a day. You can send this one tomorrow; it's saved as a draft.`,
-    tooSoon: (g: number) => `Everyone this campaign is for got one of your campaigns in the last ${enDays(g)}. Each customer gets at most one every ${enDays(g)}, so send it later; it's saved as a draft.`,
-    details: {
-      title: "Campaign details",
-      started: "Started",
-      finished: "Finished",
-      recipients: "Recipients",
-      sent: "Sent",
-      failed: "Failed",
-      skipped: "Not sent",
-      skippedHint: "Unsubscribed meanwhile, or not reached because it was stopped.",
-      tooSoon: "Left out",
-      tooSoonHint: "Left out: they got another of your campaigns shortly before, and each customer gets at most one every few days.",
-      audience: "Audience",
-      button: "Button",
-      link: "Link",
-      close: "Close",
-      notes: {
-        dukkan: "Bastah stopped this campaign while it was sending. Customers it hadn't reached didn't get it. Contact support to know why.",
-        suspended: "It stopped because your store was suspended.",
-        "no-sender": "Email wasn't set up on the server, so it couldn't be sent.",
-        "mobile-soon": "Sending by SMS or WhatsApp isn't available yet.",
-        failed: "The emails couldn't be sent.",
-      } as Record<string, string>,
-    },
-  },
-  ar: {
-    title: "حملات تسويقية",
-    eyebrow: "الحملات",
-    head: { title: "رسالة واحدة، ", accent: "لكل عملائك", sub: "اكتب، اختر الجمهور، وأرسل." },
-    create: "حملة جديدة",
-    nums: { to: "مستلم", opened: "فتح", clicked: "نقر" },
-    cards: { total: "إجمالي الحملات", sent: "الرسائل المرسلة", drafts: "المسودات" },
-    today: (u: number, m: number) => `أُرسل اليوم: ${u} من ${m}`,
-    last: (d: string) => `آخر إرسال ${d}`,
-    never: "لم تُرسل أي حملة بعد",
-    left: {
-      title: "من أوقف رسائلك",
-      unsubscribed: "ألغوا الاشتراك",
-      paused: `أوقفوها مؤقتًا لمدة ${PAUSE_DAYS} يومًا`,
-      reasons: "الأسباب التي ذكروها",
-      reason: { "too-many": "رسائل كثيرة", "not-relevant": "الرسائل لا تهمّهم", "never-signed-up": "لم يشتركوا أصلًا", other: "سبب آخر" } as Record<UnsubReason, string>,
-      note: "يُستبعدون من حملاتك، ومن أوقفها مؤقتًا تعود إليه عند انتهاء المدة. ترى الأعداد فقط، ولا ترى من هم أبدًا.",
-    },
-    noSender: "إرسال البريد غير مفعّل على هذا الخادم بعد. يمكنك كتابة الحملات وحفظها، لكن لا يمكن إرسالها.",
-    list: "جميع الحملات",
-    empty: "لا توجد حملات بعد. أنشئ حملة لتخبر عملاءك بالمنتجات الجديدة أو العروض أو الأخبار.",
-    tour: "حملات تجريبية: لا يُحفظ أو يُرسل شيء في الجولة.",
-    status: { draft: "مسودة", sending: "قيد الإرسال", sent: "أُرسلت", failed: "فشلت", stopped: "أُوقفت" } as Record<Status, string>,
-    stoppedBastah: "أوقفتها بسطة",
-    stoppedSuspended: "أُوقفت (المتجر موقوف)",
-    channel: { email: "بريد إلكتروني", mobile: "رسالة نصية / واتساب" } as Record<CampaignChannel, string>,
-    noSubject: "(بلا عنوان)",
-    recipients: (n: number) => `إلى ${arCustomers(n)}`,
-    progress: (s: string, n: string): ReactNode => <>أُرسل <b>{s}</b> من {n}</>,
-    sentFailed: (s: number, f: number) => `أُرسل ${s}${f ? ` · فشل ${f}` : ""}`,
-    created: (d: string) => `أُنشئت ${d}`,
-    started: (d: string) => `بدأت ${d}`,
-    edit: "تعديل",
-    view: "عرض",
-    del: "حذف",
-    delAsk: "حذف هذه المسودة؟",
-    keep: "إبقاء",
-    delFail: "تعذّر الحذف. حاول مرة أخرى.",
-    delStarted: "بدأ إرسال هذه الحملة، فلا يمكن حذفها. أرقامها ظاهرة أعلاه.",
-    loading: "جارٍ تحميل الحملات…",
-    loadFail: "تعذّر تحميل الحملات. تحقّق من اتصالك وحاول مجددًا.",
-    retry: "حاول مجددًا",
-    more: "عرض المزيد",
-    form: {
-      newTitle: "إنشاء حملة جديدة",
-      editTitle: "تعديل المسودة",
-      type: "نوع الحملة",
-      soon: "قريبًا",
-      mobileNote: "الإرسال عبر الرسائل النصية أو واتساب قريبًا. يمكنك كتابة الرسالة وحفظها كمسودة الآن.",
-      subject: "عنوان البريد",
-      subjectPh: "عروض حصرية لهذا الأسبوع!",
-      heading: "عنوان داخل الرسالة",
-      optional: "(اختياري)",
-      headingPh: "عروض نهاية الموسم!",
-      body: "محتوى الرسالة",
-      bodyPh: "اكتب رسالتك هنا…",
-      mobileBodyPh: "اكتب رسالة قصيرة…",
-      bodyHint: "نص عادي: كل سطر يصبح فقرة.",
-      sms: (c: number, p: number) => `${c === 1 ? "حرف واحد" : c === 2 ? "حرفان" : c % 100 >= 3 && c % 100 <= 10 ? `${c} أحرف` : `${c} حرفًا`} ·${p === 1 ? "رسالة نصية واحدة" : p === 2 ? "رسالتان نصيتان" : `${p} رسائل نصية`}`,
-      addButton: "إضافة زر رابط",
-      addLink: "إضافة رابط",
-      buttonLabel: "نص الزر",
-      buttonLabelPh: "تسوّق الآن",
-      buttonUrl: "الرابط",
-      urlHint: (home: string) => `صفحة من متجرك على بسطة، تبدأ بـ ${home}`,
-      linkHint: "يُكتب في سطر مستقل في نهاية الرسالة.",
-      useHome: "استخدم عنوان متجري",
-      removeButton: "إزالة",
-      filters: "تصفية إضافية",
-      who: "من يستلمها",
-      whoAll: "الجميع: المشترون والمشتركون في النشرة البريدية",
-      whoSubs: "المشتركون في النشرة البريدية فقط",
-      whoBuyers: "المشترون فقط",
-      mobileWho: "المشترون الذين كتبوا رقم جوالهم عند الطلب.",
-      days: "طلبوا خلال آخر",
-      anyTime: "أي وقت",
-      dayN: (d: number) => (d === 365 ? "12 شهرًا" : `${d} يومًا`),
-      minOrders: "على الأقل",
-      orders: (n: number) => (n === 1 ? "طلب واحد" : n === 2 ? "طلبان" : `${n} طلبات`),
-      ordersNote: "تصفية الطلبات تُبقي فقط العملاء الذين طلبوا (الطلبات الملغاة والمستردة لا تُحسب).",
-      willEmail: (n: number) => `سيتم الإرسال إلى ~${arCustomers(n)} (لديهم بريد إلكتروني)`,
-      willMobile: (n: number) => `سيتم الإرسال إلى ~${arCustomers(n)} (لديهم رقم جوال)`,
-      counting: "جارٍ عدّ العملاء…",
-      countFail: "تعذّر عدّ العملاء الآن.",
-      unsubNote: "يُستبعد من ألغى اشتراكه. في كل رسالة رابط لإلغاء الاشتراك.",
-      send: "إرسال الآن",
-      save: "حفظ كمسودة",
-      saving: "جارٍ الحفظ…",
-      cancel: "إلغاء",
-      test: "أرسل نسخة تجريبية إليّ",
-      testing: "جارٍ إرسال النسخة التجريبية…",
-      testDone: (to: string) => `أُرسلت نسخة تجريبية إلى ${to}.`,
-      limit: (u: number, m: number, g: number) => `يمكنك إرسال ${arCampaigns(m)} في اليوم${g ? `، ولا تصل العميل أكثر من حملة واحدة من متجرك كل ${arDays(g)}` : ""}. أُرسل اليوم: ${u}.`,
-      tooSoon: (n: number, g: number) => `ويُستبعد منها ${arCustomers(n)} وصلتهم إحدى حملاتك خلال آخر ${arDays(g)}.`,
-      confirmTitle: "إرسال هذه الحملة الآن؟",
-      confirmBody: (n: number) => `ستُرسل إلى ${arCustomers(n)} بالبريد الإلكتروني، بدءًا من الآن. بعد أن تبدأ لا يمكن تعديلها أو التراجع عنها.`,
-      confirmSend: (n: number) => `أرسل إلى ${arCustomers(n)}`,
-      starting: "جارٍ البدء…",
-      back: "رجوع",
-      discard: "تجاهل تعديلاتك؟",
-      discardYes: "تجاهل",
-      keepEditing: "متابعة التعديل",
-      started: "بدأ إرسال هذه الحملة، فلا يمكن تعديلها بعد الآن. لم تُحفظ تعديلاتك هنا؛ أغلق هذه النافذة لتراها في القائمة.",
-    },
-    problems: {
-      subject: { missing: "اكتب عنوان البريد.", long: `حتى ${CAMPAIGN_MAX.subject} حرفًا.` },
-      heading: { long: `حتى ${CAMPAIGN_MAX.heading} حرفًا.` },
-      body: { missing: "اكتب محتوى الرسالة.", long: "الرسالة أطول من المسموح." },
-      buttonLabel: { missing: "اكتب نص الزر.", long: `حتى ${CAMPAIGN_MAX.buttonLabel} حرفًا.` },
-      buttonUrl: { missing: "أضف رابط الزر.", link: "استخدم رابطًا لصفحة من متجرك (انظر أدناه)." },
-      empty: "اكتب شيئًا أولًا.",
-    },
-    why: {
-      "no-recipients": "لا يوجد عملاء يطابقون هذه التصفية الآن (أو ألغوا جميعًا اشتراكهم). غيّر التصفية وحاول مجددًا.",
-      "no-sender": "إرسال البريد غير مفعّل على هذا الخادم بعد، فلا يمكن إرسال شيء. مسودتك محفوظة.",
-      "mobile-soon": "الإرسال عبر الرسائل النصية أو واتساب قريبًا. مسودتك محفوظة.",
-      "not-draft": "بدأ إرسال هذه الحملة بالفعل.",
-      suspended: "متجرك موقوف، فلا يمكن إرسال شيء.",
-      "too-many-drafts": "لديك مسودات كثيرة. احذف بعضها أولًا.",
-      "slow-down": "محاولات كثيرة الآن. انتظر قليلًا وحاول مجددًا.",
-      "other-account": "فُتحت هذه الصفحة لحساب آخر. أعد تحميل الصفحة.",
-      failed: "تعذّر إرسال البريد. حاول لاحقًا.",
-      none: "لم تعد هذه الحملة موجودة.",
-      offline: "تعذّر الوصول إلى الخادم. تحقّق من اتصالك وحاول مجددًا.",
-      error: "حدث خطأ. حاول مجددًا.",
-    } as Record<string, string>,
-    dailyLimit: (m: number) => `بدأت ${arCampaigns(m)} اليوم، وهو الحد الأقصى في اليوم. يمكنك إرسال هذه الحملة غدًا، وهي محفوظة كمسودة.`,
-    tooSoon: (g: number) => `كل من تستهدفهم هذه الحملة وصلتهم إحدى حملاتك خلال آخر ${arDays(g)}. لا تصل العميل أكثر من حملة واحدة كل ${arDays(g)}، فأرسلها لاحقًا، وهي محفوظة كمسودة.`,
-    details: {
-      title: "تفاصيل الحملة",
-      started: "بدأت",
-      finished: "انتهت",
-      recipients: "المستلمون",
-      sent: "أُرسلت",
-      failed: "فشلت",
-      skipped: "لم تُرسل",
-      skippedHint: "ألغوا الاشتراك أثناء الإرسال، أو لم تصلهم لأن الحملة أُوقفت.",
-      tooSoon: "استُبعدوا",
-      tooSoonHint: "استُبعدوا: وصلتهم حملة أخرى من متجرك قبلها بقليل، ولا تصل العميل أكثر من حملة واحدة كل بضعة أيام.",
-      audience: "الجمهور",
-      button: "الزر",
-      link: "الرابط",
-      close: "إغلاق",
-      notes: {
-        dukkan: "أوقفت بسطة هذه الحملة أثناء إرسالها. لم تصل إلى العملاء الذين لم تصلهم بعد. تواصل مع الدعم لمعرفة السبب.",
-        suspended: "توقفت لأن متجرك أُوقف.",
-        "no-sender": "لم يكن إرسال البريد مفعّلًا على الخادم، فتعذّر إرسالها.",
-        "mobile-soon": "الإرسال عبر الرسائل النصية أو واتساب غير متاح بعد.",
-        failed: "تعذّر إرسال الرسائل.",
-      } as Record<string, string>,
-    },
-  },
-};
-type Copy = (typeof copy)["en"];
-
-const field =
-  "h-11 w-full rounded-xl border border-control bg-card px-4 text-sm outline-none transition placeholder:text-muted/70 focus:border-primary focus:ring-2 focus:ring-primary/25";
-const bad = "!border-rose-500 focus:!ring-rose-500/25";
-const label = "mb-2 block text-sm font-semibold";
-const btn = "inline-flex h-11 items-center justify-center gap-2 rounded-xl px-4 text-sm font-semibold transition disabled:cursor-not-allowed disabled:opacity-50";
-
-const ico = { viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: 1.7, strokeLinecap: "round" as const, strokeLinejoin: "round" as const, "aria-hidden": true };
-const icons = {
-  megaphone: <svg {...ico} className="h-6 w-6"><path d="M4 10v4l12 5V5L4 10ZM8 15l1 5h3l-1-4M19 9v6" /></svg>,
-  email: <svg {...ico} className="h-5 w-5"><rect x="3" y="5" width="18" height="14" rx="2" /><path d="m4 7 8 6 8-6" /></svg>,
-  mobile: <svg {...ico} className="h-5 w-5"><path d="M5 18.5V6a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H9l-4 2.5Z" /><path d="M9 9h6M9 12h4" /></svg>,
-  people: <svg {...ico} className="h-5 w-5"><circle cx="9" cy="8" r="3" /><path d="M3 19c0-3 2.7-5 6-5s6 2 6 5M16 5a3 3 0 0 1 0 6M18 14c2 .6 3 2.2 3 5" /></svg>,
-  chevron: <svg {...ico} className="h-4 w-4 transition-transform"><path d="m6 9 6 6 6-6" /></svg>,
-  close: <svg {...ico} className="h-5 w-5"><path d="M6 6l12 12M18 6 6 18" /></svg>,
-};
-
-const dateOf = (iso: string, lang: Lang) =>
-  new Intl.DateTimeFormat(dateLocale(lang), { year: "numeric", month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23", timeZone: "Asia/Amman" }).format(new Date(iso));
-
-/* one call to the campaigns' routes: its status and JSON, or null when the server could not be reached. Changes name the
-   account the page is signed in as (server/auth.ts otherAccount), so a tab left on another account can't act here. */
-async function call(path: string, method: "GET" | "POST" | "PUT" | "DELETE", body?: unknown, signal?: AbortSignal): Promise<{ status: number; data: Record<string, any> } | null> {
-  try {
-    const r = await fetch(path, {
-      method,
-      credentials: "same-origin",
-      cache: "no-store",
-      signal: timeoutSignal(20_000, signal),
-      headers: { ...(body === undefined ? {} : { "Content-Type": "application/json" }), ...(method === "GET" ? {} : accountHeader()) },
-      body: body === undefined ? undefined : JSON.stringify(body),
-    });
-    return { status: r.status, data: ((await r.json().catch(() => ({}))) ?? {}) as Record<string, any> };
-  } catch {
-    /* not reached (a call this page stopped itself does not count) */
-    if (!signal?.aborted) noteNoConnection();
-    return null;
-  }
-}
-const whyOf = (c: Copy, r: { status: number; data: Record<string, any> } | null) =>
-  !r ? c.why.offline
-  : r.data.result === "daily-limit" ? c.dailyLimit(Number(r.data.max) || 0)
-  : r.data.result === "too-soon" ? c.tooSoon(Number(r.data.gapDays) || 0)
-  : c.why[String(r.data.result)] ?? c.why.error;
 const infoOf = (d: Record<string, any>): Info => ({
   stats: d.stats,
-  today: d.today,
-  gapDays: Number(d.gapDays) || 0,
+  gapDays: Number(d.gapDays) || 1,
+  nextAt: typeof d.nextAt === "string" ? d.nextAt : null,
   emailOn: !!d.emailOn,
   mobileOn: !!d.mobileOn,
   tracking: d.tracking === true,
   slug: String(d.slug ?? ""),
+  month: d.month && typeof d.month === "object" ? { limit: Number(d.month.limit) || 0, used: Number(d.month.used) || 0 } : null,
 });
-
-/* how many customers an audience reaches now. The server counts at most two at a time for one account and answers 429
-   "slow-down" past that (filters changed quickly, the counts before still running): that is still counting, so it asks
-   again a moment later, a few times, before saying it couldn't count. */
-async function countOf(channel: CampaignChannel, a: CampaignAudience, signal?: AbortSignal) {
-  const path = `/api/campaigns/audience?channel=${channel}&who=${a.who}&days=${a.days}&min=${a.minOrders}`;
-  for (let i = 0; ; i++) {
-    const r = await call(path, "GET", undefined, signal);
-    if (r?.status !== 429 || i >= 5 || signal?.aborted) return r;
-    await new Promise((ok) => setTimeout(ok, 700 + i * 400));
-  }
-}
 
 /* ---------------- the tour's samples ---------------- */
 
 function samples(lang: Lang): { rows: Row[]; info: Info } {
   const ar = lang === "ar";
   const at = (days: number) => new Date(Date.now() - days * 86_400_000).toISOString();
-  const base = { audience: EVERYONE, note: null, skipped: 0, failed: 0, tooSoon: 0 };
+  const base = { audience: EVERYONE, note: null, skipped: 0, failed: 0 };
   /* the mock-up's three campaigns of the perfume store, with its numbers (38% / 4.1% opened and clicked, and so on) */
   const rows: Row[] = [
-    { ...base, id: "s1", channel: "email", status: "sent", subject: ar ? "عروض الجمعة البيضاء" : "White Friday offers", preview: ar ? "خصومات على عطورنا المختارة…" : "Offers on our chosen perfumes…", recipients: 1240, sent: 1240, tooSoon: 37, opened: 471, clicked: 51, createdAt: at(9), updatedAt: at(8), startedAt: at(8), finishedAt: at(7.9) },
+    { ...base, id: "s1", channel: "email", status: "sent", subject: ar ? "عروض الجمعة البيضاء" : "White Friday offers", preview: ar ? "خصومات على عطورنا المختارة…" : "Offers on our chosen perfumes…", recipients: 1240, sent: 1240, opened: 471, clicked: 51, createdAt: at(9), updatedAt: at(8), startedAt: at(8), finishedAt: at(7.9) },
     { ...base, id: "s2", channel: "email", status: "sending", subject: ar ? "وصل العود الجديد" : "New oud arrived", preview: ar ? "اكتشف عودنا الجديد…" : "Discover our new oud…", recipients: 860, sent: 412, opened: 0, clicked: 0, createdAt: at(0.2), updatedAt: at(0.01), startedAt: at(0.02), finishedAt: null },
-    { ...base, id: "s3", channel: "email", status: "sent", subject: ar ? "شكراً لعملائنا" : "Thank you customers", preview: ar ? "شكرًا لأنكم معنا…" : "Thank you for being with us…", recipients: 1102, sent: 1102, opened: 485, clicked: 29, createdAt: at(20), updatedAt: at(19), startedAt: at(19), finishedAt: at(18.9) },
+    { ...base, id: "s3", channel: "email", status: "sent", subject: ar ? "شكرًا لعملائنا" : "Thank you customers", preview: ar ? "شكرًا لأنكم معنا…" : "Thank you for being with us…", recipients: 1102, sent: 1102, opened: 485, clicked: 29, createdAt: at(20), updatedAt: at(19), startedAt: at(19), finishedAt: at(18.9) },
   ];
-  return { rows, info: { stats: { total: 3, drafts: 0, sent: 2754, lastAt: at(0.02), unsubscribed: 4, paused: 2, reasons: { "too-many": 2, "not-relevant": 1, "never-signed-up": 0, other: 1 } }, today: { used: 1, max: CAMPAIGN_LIMIT_DEFAULTS.perDay }, gapDays: CAMPAIGN_LIMIT_DEFAULTS.gapDays, emailOn: true, mobileOn: false, tracking: true, slug: "your-store" } };
+  return { rows, info: { stats: { total: 3, drafts: 0, sent: 2754, lastAt: at(0.02), unsubscribed: 4, paused: 2, reasons: { "too-many": 2, "not-relevant": 1, "never-signed-up": 0, other: 1 } }, gapDays: CAMPAIGN_LIMIT_DEFAULTS.gapDays, nextAt: at(0.02 - CAMPAIGN_LIMIT_DEFAULTS.gapDays), emailOn: true, mobileOn: false, tracking: true, slug: "your-store", month: { limit: PLANS_DEFAULT.plans.pro.campaignEmails, used: 2754 } } };
 }
 
 /* ---------------- the page ---------------- */
@@ -474,6 +68,7 @@ export function Campaigns() {
   const { lang } = usePrefs();
   const c = copy[lang];
   usePageTitle(`${brandName(lang)} | ${c.title}`);
+  const plan = usePlan();
   /* null until known: false in the tour or signed out (samples, nothing sent) */
   const [live, setLive] = useState<boolean | null>(null);
   const [rows, setRows] = useState<Row[]>([]);
@@ -490,6 +85,8 @@ export function Campaigns() {
   const [form, setForm] = useState<{ draft: Full | null } | null>(null);
   const [viewing, setViewing] = useState<Full | null>(null);
   const [opening, setOpening] = useState<string | null>(null);
+  /* the campaign asked for last: the answer about an earlier one opens nothing over it */
+  const asked = useRef(0);
   const [openFail, setOpenFail] = useState("");
   const reading = useRef(0);
   const shownRows = useRef(rows);
@@ -582,8 +179,8 @@ export function Campaigns() {
     setDeleting(id);
     setDelFailed(null);
     const r = await call(`/api/campaigns/${encodeURIComponent(id)}`, "DELETE");
-    setDeleting(null);
-    setAsking(null);
+    setDeleting((d) => (d === id ? null : d));
+    setAsking((a) => (a === id ? null : a));
     if (r?.status === 200 || r?.status === 404) {
       setRows((all) => all.filter((x) => x.id !== id));
       void refresh();
@@ -592,11 +189,12 @@ export function Campaigns() {
       setDelFailed({ id, text: c.delStarted });
       void readRow(id);
       void refresh();
-    } else setDelFailed({ id, text: r && c.why[String(r.data.result)] ? c.why[String(r.data.result)] : r ? c.delFail : c.why.offline });
+    } else setDelFailed({ id, text: r && c.why[String(r.data.result)] ? c.why[String(r.data.result)] : whyRefused(lang, r) || c.delFail });
   };
 
   /* a campaign's texts, for the form (a draft) or its details */
   const open = async (x: Row) => {
+    const n = ++asked.current;
     setOpenFail("");
     if (!live) {
       const full: Full = { ...x, heading: "", body: x.preview, buttonLabel: "", buttonUrl: "" };
@@ -604,44 +202,32 @@ export function Campaigns() {
     }
     setOpening(x.id);
     const r = await call(`/api/campaigns/${encodeURIComponent(x.id)}`, "GET");
+    if (n !== asked.current) return;
     setOpening(null);
-    if (r?.status !== 200 || !r.data.campaign) return setOpenFail(whyOf(c, r));
+    if (r?.status !== 200 || !r.data.campaign) return setOpenFail(whyOf(c, lang, r));
     const full = r.data.campaign as Full;
     if (full.status === "draft") setForm({ draft: full });
     else setViewing(full);
   };
 
+  const create = () => {
+    asked.current++;
+    setOpening(null);
+    setForm({ draft: null });
+  };
+
   const stats = info?.stats;
   const shown = live === false || (live && !loading && !failed);
 
-  /* The owner's entrance (cmPlay / cmWatch, Bastah-campaigns-prompt.md section 6): once the campaigns are in, the page
+  /* The owner's entrance (19 Dec 2026): once the campaigns are in, the page
      waits hidden (is-waiting) until it is on screen, then plays once (is-playing for 2.2 s): the totals rise in and draw
      their strips, the cards rise in one after another, each funnel flows in from "Sent to", the bars fill. The owner's
      script did it with classList; here the same classes are React state, so a render never wipes them. With less motion
      asked for, nothing moves. */
   const ready = !!shown && !!info;
   const cmRef = useRef<HTMLElement>(null);
-  const [phase, setPhase] = useState<"" | "is-waiting" | "is-playing">("");
-  const [go, setGo] = useState(0);
-  const pending = useRef(false);
+  const { phase, setPhase, play } = usePlay(cmRef, 2200);
   const watched = useRef(false);
-  const timer = useRef(0);
-  const play = useCallback(() => {
-    if (calm()) return;
-    pending.current = true;
-    setPhase("is-waiting");
-    setGo((n) => n + 1);
-  }, []);
-  /* cmPlay: from waiting to playing, with a layout read between, so the transitions start */
-  useLayoutEffect(() => {
-    if (!pending.current || phase !== "is-waiting") return;
-    pending.current = false;
-    void cmRef.current?.getBoundingClientRect();
-    setPhase("is-playing");
-    window.clearTimeout(timer.current);
-    timer.current = window.setTimeout(() => setPhase(""), 2200);
-  }, [phase, go]);
-  useEffect(() => () => window.clearTimeout(timer.current), []);
   /* cmWatch: the first time the campaigns are in, hidden until 5% of the page is on screen, then played once */
   useLayoutEffect(() => {
     const root = cmRef.current;
@@ -668,18 +254,18 @@ export function Campaigns() {
         setPhase("");
       }
     };
-  }, [ready, play]);
+  }, [ready, play, setPhase]);
 
   return (
     <div className="dash min-h-screen bg-page">
       <DashboardBar active="marketing" subtabs={[c.title]} activeSub={0} />
       <main data-lang-fade className="mx-auto max-w-[1720px] space-y-5 px-5 py-8 md:px-10">
         {/* The mock-up's head: the chip with the page's icon, the title with its purple words, the line, and the dark
-            «+ حملة جديدة» at its end. PARITY: use PageHead (the shared page head being built on build-shared-2026-12-13) */}
+            «+ حملة جديدة» at its end */}
         <header className="flex flex-wrap items-end justify-between gap-4 motion-safe:animate-[rise_.7s_cubic-bezier(.22,1,.36,1)_both]">
           <div className="min-w-0">
-            <span className="inline-flex items-center gap-2 rounded-full bg-dk-tint px-3.5 py-[7px] text-[12.5px] font-semibold leading-none text-dk-brand-ink">
-              {megaphoneIcon}
+            <span className={headChip}>
+              <DkIcon name="campaigns" size={15} />
               {c.eyebrow}
             </span>
             <h1 className="mt-2.5 text-[32px] font-bold leading-[1.2] tracking-[-0.01em] text-dk-ink">
@@ -689,14 +275,13 @@ export function Campaigns() {
             </h1>
             <p className="mt-1.5 max-w-[620px] text-muted">{c.head.sub}</p>
           </div>
-          {/* PARITY: use the shared dark pill button once build-shared-2026-12-13 is merged. With no campaign at all
-              it is in the empty card instead (as Discounts) */}
+          {/* with no campaign at all it is in the empty card instead (as Discounts) */}
           {!(live !== null && !(live && (loading || failed)) && rows.length === 0) && (
           <button
             type="button"
-            onClick={() => setForm({ draft: null })}
+            onClick={create}
             disabled={!info}
-            className="inline-flex items-center gap-2 whitespace-nowrap rounded-full bg-btn-ink px-4 py-[9px] text-[13px] font-semibold text-white transition duration-200 ease-[cubic-bezier(.22,1,.36,1)] enabled:hover:-translate-y-px enabled:hover:bg-btn-ink-hover enabled:active:scale-[.97] disabled:cursor-not-allowed disabled:opacity-50 max-sm:w-full max-sm:justify-center"
+            className="inline-flex items-center gap-2 whitespace-nowrap rounded-full bg-btn-ink px-4 py-[9px] text-[13px] font-semibold text-white transition duration-200 ease-[cubic-bezier(.22,1,.36,1)] enabled:hover:-translate-y-px enabled:hover:bg-btn-ink-hover dk-press disabled:cursor-not-allowed disabled:opacity-50 max-sm:w-full max-sm:justify-center"
           >
             + {c.create}
           </button>
@@ -704,6 +289,10 @@ export function Campaigns() {
         </header>
 
         {live && info && !info.emailOn && <p role="status" className="rounded-xl bg-amber-500/10 px-4 py-3 text-sm font-medium text-amber-800">{c.noSender}</p>}
+        {/* not in his plan: his campaigns and drafts stay below, none can be sent (server/campaigns.ts startCampaign) */}
+        {plan && !plan.features.campaigns && (
+          <PlanLock lang={lang} feature="campaigns" plan={plan.from.campaigns} text={lang === "ar" ? "أرسل رسالة واحدة إلى كل عملائك بعرض أو منتجات جديدة. يمكنك كتابة مسودة الآن." : "Send one email to all your customers, with an offer or new products. You can write a draft now."} />
+        )}
         {openFail && <p role="alert" className="text-sm text-rose-600">{openFail}</p>}
 
         {/* The owner's page of 19 Dec 2026 (components/campaignsList.css): the three totals first, each with a strip of its
@@ -731,16 +320,16 @@ export function Campaigns() {
             </p>
           )}
 
-          {/* his numbers with today's sending limit */}
+          {/* his numbers, and when he may send the next */}
           <div className="cm-totals" aria-live="polite">
             {([
-              { k: "campaigns", label: c.cards.total, v: stats?.total, sub: info ? c.today(info.today.used, info.today.max) : "" },
+              { k: "campaigns", label: c.cards.total, v: stats?.total, sub: info ? c.next(info.gapDays, info.nextAt ? dateOf(info.nextAt, lang) : "") : "" },
               { k: "sent", label: c.cards.sent, v: stats?.sent, sub: stats ? (stats.lastAt ? c.last(dateOf(stats.lastAt, lang)) : c.never) : "" },
               { k: "drafts", label: c.cards.drafts, v: stats?.drafts, sub: "" },
             ] as const).map((s, i) => (
               <div key={s.k} className={`cm-total cm-total-${s.k}`} style={{ "--i": i } as CSSProperties}>
                 <span className="cm-total-label">{s.label}</span>
-                <b className="cm-total-num">{shown && s.v !== undefined ? num(s.v, lang) : <span className="cm-ghost-num" />}</b>
+                <b className="cm-total-num">{shown && s.v !== undefined ? countNum(s.v) : <span className="cm-ghost-num" />}</b>
                 <span className="cm-total-sub">{s.sub}</span>
               </div>
             ))}
@@ -758,7 +347,7 @@ export function Campaigns() {
                 <button type="button" onClick={() => void read()} className={`${btn} mt-3 h-10 border border-fg/20 hover:bg-soft`}>{c.retry}</button>
               </div>
             ) : rows.length === 0 ? (
-              <EmptyState icon={megaphoneBig} hint={c.empty} action={{ label: <>+ {c.create}</>, onClick: () => setForm({ draft: null }), disabled: !info }} />
+              <EmptyState icon="campaigns" hint={c.empty} action={{ label: <>+ {c.create}</>, onClick: create, disabled: !info }} />
             ) : (
               <>
                 {rows.map((x, i) => (
@@ -792,10 +381,10 @@ export function Campaigns() {
             )}
           </section>
 
-          {/* who stopped his emails: alone on the lower row since the unsubscribe page's form was removed (owner, 19 Dec 2026) */}
+          {/* who stopped his emails: alone on the lower row (owner, 19 Dec 2026) */}
           {shown && stats && (!!stats.unsubscribed || !!stats.paused || UNSUB_REASONS.some((x) => stats.reasons?.[x])) && (
             <div className="cm-lower is-single">
-              <LeftCard stats={stats} c={c} lang={lang} />
+              <LeftCard stats={stats} c={c} />
             </div>
           )}
         </section>
@@ -828,13 +417,10 @@ export function Campaigns() {
 
 /* ---------------- who stopped his emails ---------------- */
 
-const calm = () => typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-const num = (n: number, lang: Lang) => n.toLocaleString(lang === "ar" ? "ar-EG-u-nu-latn" : "en");
-
 /* how many unsubscribed and paused now (unsubscribing is one click since 19 Dec 2026 and the pause is no longer offered,
    but people who paused before still count), and how many times each reason was given, as bars: counts only, never an
    address. Each bar is its count as a share of the largest. */
-function LeftCard({ stats, c, lang }: { stats: Stats; c: Copy; lang: Lang }) {
+function LeftCard({ stats, c }: { stats: Stats; c: Copy }) {
   const l = c.left;
   const counts = UNSUB_REASONS.map((x) => stats.reasons?.[x] ?? 0);
   const most = Math.max(0, ...counts);
@@ -843,8 +429,8 @@ function LeftCard({ stats, c, lang }: { stats: Stats; c: Copy; lang: Lang }) {
       <h3 id="cp-left">{l.title}</h3>
       <div className="cm-stopped-body">
         <div className="cm-pair">
-          <div><b>{num(stats.unsubscribed, lang)}</b><span>{l.unsubscribed}</span></div>
-          <div><b>{num(stats.paused ?? 0, lang)}</b><span>{l.paused}</span></div>
+          <div><b>{countNum(stats.unsubscribed)}</b><span>{l.unsubscribed}</span></div>
+          <div><b>{countNum(stats.paused ?? 0)}</b><span>{l.paused}</span></div>
         </div>
         {most > 0 && (
           <div className="cm-reasons-box">
@@ -854,7 +440,7 @@ function LeftCard({ stats, c, lang }: { stats: Stats; c: Copy; lang: Lang }) {
                 <li key={x} className="cm-reason" style={{ "--p": `${Math.round((counts[i] / most) * 100)}%` } as CSSProperties}>
                   <span className="cm-reason-name">{l.reason[x]}</span>
                   <span className="cm-reason-bar"><span /></span>
-                  <b>{num(counts[i], lang)}</b>
+                  <b>{countNum(counts[i])}</b>
                 </li>
               ))}
             </ul>
@@ -871,11 +457,11 @@ function LeftCard({ stats, c, lang }: { stats: Stats; c: Copy; lang: Lang }) {
 /* The status's words (and its pill's tones, for the details window): sent green, sending amber, a draft soft, failed or
    stopped red. On the list's cards only the words are used. */
 function statusOf(x: Row, c: Copy): { text: string; tone: string } {
-  const bad = "bg-[#fbe6e4] text-[#c0362c]";
+  const bad = "bg-dk-bad-tint text-dk-bad";
   if (x.status === "stopped") return { text: x.note === "dukkan" ? c.stoppedBastah : x.note === "suspended" ? c.stoppedSuspended : c.status.stopped, tone: bad };
   const tone: Record<Status, string> = {
     draft: "bg-dk-soft text-dk-muted",
-    sending: "bg-[#fff4d6] text-[#8a6100]",
+    sending: "bg-dk-warn-tint text-dk-warn",
     sent: "bg-dk-good-tint text-dk-good",
     failed: bad,
     stopped: bad,
@@ -911,13 +497,13 @@ function CampaignCard({ x, i, c, lang, tracking, busy, asking, deleting, delFail
   const counted = x.status !== "sending" && x.status !== "draft" && x.opened !== null && x.sent > 0;
   const opened = counted ? sharePct(x.opened ?? 0, x.sent) : null;
   const clicked = counted ? sharePct(x.clicked ?? 0, x.sent) : null;
-  const to = x.status === "draft" ? "—" : num(x.recipients, lang);
+  const to = x.status === "draft" ? "-" : countNum(x.recipients);
   const steps: [string, string][] = [
     [to, c.nums.to],
     ...(tracking && x.status !== "sending"
       ? ([
-          [opened === null ? "—" : `${opened}%`, c.nums.opened],
-          [clicked === null ? "—" : `${clicked}%`, c.nums.clicked],
+          [opened === null ? "-" : `${opened}%`, c.nums.opened],
+          [clicked === null ? "-" : `${clicked}%`, c.nums.clicked],
         ] as [string, string][])
       : []),
   ];
@@ -946,7 +532,7 @@ function CampaignCard({ x, i, c, lang, tracking, busy, asking, deleting, delFail
         {x.status === "sending" && (
           <>
             <div className="cm-progress" style={{ "--p": `${share.toFixed(1)}%` } as CSSProperties}><span /></div>
-            <p className="cm-progress-note">{c.progress(num(x.sent, lang), num(x.recipients, lang))}</p>
+            <p className="cm-progress-note">{c.progress(countNum(x.sent), countNum(x.recipients))}</p>
           </>
         )}
       </div>
@@ -974,406 +560,6 @@ function CampaignCard({ x, i, c, lang, tracking, busy, asking, deleting, delFail
     </article>
   );
 }
-/* ---------------- the head's pieces ---------------- */
-
-/* the purple script words at the end of the title (the mock-up's .accent): Aref Ruqaa in Arabic, Amiri italic in English.
-   PARITY: use PageHead, which carries this */
-const accent = (lang: Lang) =>
-  lang === "ar" ? "font-[family-name:var(--font-ruqaa)] text-[1.12em] font-bold text-primary" : "font-[family-name:var(--font-lp-calli)] font-bold italic text-primary";
-
-/* the menu's two-tone megaphone (--icon-line, its body in --icon-tint, no tile): small in the chip, big on the empty list */
-const MEGAPHONE_BODY = "M16 5.5C17.42 4.886 18.788 4.02 20 3.214C20.186 3.095 20.407 3.022 20.638 3.004C20.869 2.986 21.101 3.024 21.309 3.113C21.517 3.202 21.691 3.339 21.813 3.508C21.935 3.677 22 3.872 22 4.071V17.429C22 17.628 21.935 17.823 21.813 17.992C21.691 18.161 21.517 18.298 21.309 18.387C21.101 18.476 20.869 18.516 20.638 18.496C20.407 18.478 20.186 18.405 20 18.286C18.788 17.48 17.42 16.614 16 16C14.849 15.4 13.664 15 12.5 15H5C3.34315 15 2 13.6569 2 12V9.5C2 7.84315 3.34315 6.5 5 6.5H12.5C13.664 6.5 14.849 6.1 16 5.5Z";
-const megaphone = (size: number) => (
-  <svg viewBox="0 0 24 24" width={size} height={size} fill="none" stroke="var(--icon-line)" strokeWidth={1.5} strokeLinecap="round" strokeLinejoin="round" aria-hidden className="shrink-0">
-    <path d={MEGAPHONE_BODY} fill="var(--icon-tint)" stroke="none" />
-    <path d={`${MEGAPHONE_BODY}M10 15V19C10 20.1046 9.10457 21 8 21C6.2 21 5.5 18.5 5.5 15M16 5.5V16`} />
-  </svg>
-);
-const megaphoneIcon = megaphone(15);
-const megaphoneBig = megaphone(48);
-
-/* ---------------- the frame of the form and of the details ---------------- */
-
-function Fold({ open, onToggle, children, label: text, id }: { open: boolean; onToggle: () => void; children: React.ReactNode; label: string; id: string }) {
-  return (
-    <div>
-      <button type="button" aria-expanded={open} aria-controls={id} onClick={onToggle} className="inline-flex items-center gap-1.5 text-sm font-semibold text-primary hover:underline">
-        <span className={open ? "rotate-180" : ""}>{icons.chevron}</span>
-        {text}
-      </button>
-      {open && <div id={id} className="mt-3 space-y-4 rounded-xl bg-soft/60 p-4">{children}</div>}
-    </div>
-  );
-}
-
-/* ---------------- the form ---------------- */
-
-/* audience.who is the email choice, kept as it is while the type is SMS / WhatsApp (which reaches buyers only: the server
-   keeps it as buyers, cleanAudience), so going back to email gives back what was chosen instead of quietly leaving the
-   newsletter subscribers out. A mobile draft is kept as "buyers", which says nothing of an email choice: everyone. */
-type FormState = { channel: CampaignChannel; subject: string; heading: string; body: string; buttonLabel: string; buttonUrl: string; audience: CampaignAudience };
-const stateOf = (d: Full | null): FormState =>
-  d
-    ? { channel: d.channel, subject: d.subject, heading: d.heading, body: d.body, buttonLabel: d.buttonLabel, buttonUrl: d.buttonUrl, audience: d.channel === "mobile" ? { ...cleanAudience(d.audience), who: EVERYONE.who } : cleanAudience(d.audience) }
-    : { channel: "email", subject: "", heading: "", body: "", buttonLabel: "", buttonUrl: "", audience: EVERYONE };
-const newKey = () => (typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : `k${Date.now().toString(36)}${Math.random().toString(36).slice(2)}`);
-
-function CampaignForm({ c, lang, info, draft, tour, onClose, onDone, onSaved }: {
-  c: Copy; lang: Lang; info: Info; draft: Full | null; tour: boolean; onClose: () => void; onDone: (id?: string) => void; onSaved: (id: string) => void;
-}) {
-  const f = c.form;
-  const [s, setS] = useState<FormState>(() => stateOf(draft));
-  const opened = useRef(JSON.stringify(stateOf(draft)));
-  /* the draft this form saves into (null: not saved yet) and the key that makes its first save happen once */
-  const [id, setId] = useState<string | null>(draft?.id ?? null);
-  const key = useRef(newKey());
-  const saved = useRef(opened.current);
-  const [buttonOpen, setButtonOpen] = useState(!!(draft?.buttonLabel || draft?.buttonUrl));
-  const [filtersOpen, setFiltersOpen] = useState(!!draft && JSON.stringify(cleanAudience(draft.audience, draft.channel)) !== JSON.stringify(cleanAudience(EVERYONE, draft.channel)));
-  const [errors, setErrors] = useState<Partial<Record<CampaignField | "empty", string>>>({});
-  const [busy, setBusy] = useState<null | "save" | "send" | "test" | "start">(null);
-  /* "Save as draft" shows the draft reaching the server (StatefulButton.tsx); the editor closes once it says "Saved" */
-  const draftSave = useSaveState();
-  const alive = useRef(true);
-  useEffect(() => () => void (alive.current = false), []);
-  const [message, setMessage] = useState<{ tone: "bad" | "good"; text: string } | null>(null);
-  const [step, setStep] = useState<{ confirm: number } | null>(null);
-  const [leaving, setLeaving] = useState(false);
-  /* tooSoon: customers the filters match but the anti-spam gap leaves out (one of the store's campaigns reached them
-     within Diwan's gap days) */
-  const [count, setCount] = useState<{ n: number | null; state: "counting" | "ok" | "failed"; tooSoon?: number }>({ n: null, state: "counting" });
-  const home = storeHome(info.slug || "your-store");
-  const content = useMemo(() => cleanContent({ ...s }), [s]);
-  const dirty = JSON.stringify(s) !== saved.current;
-
-  const set = <K extends keyof FormState>(k: K, v: FormState[K]) => {
-    setS((x) => ({ ...x, [k]: v }));
-    setMessage(null);
-    if (k in errors || errors.empty) setErrors((e) => ({ ...e, [k]: undefined, empty: undefined }));
-  };
-  /* the "who" stays as chosen for email (see stateOf); the audience as it goes is this channel's */
-  const setAudience = (a: Partial<CampaignAudience>) => set("audience", cleanAudience({ ...s.audience, ...a }));
-  const aud = cleanAudience(s.audience, s.channel);
-
-  /* the customers it would reach now, counted by the server a moment after the last change; a count still on its way
-     when the filters change again is dropped */
-  const audKey = `${s.channel}|${aud.who}|${aud.days}|${aud.minOrders}`;
-  useEffect(() => {
-    let gone = false;
-    const stop = new AbortController();
-    setCount((x) => ({ n: x.n, state: "counting" }));
-    const t = setTimeout(async () => {
-      if (tour) {
-        const base = s.channel === "mobile" ? 186 : 248;
-        const n = Math.round(base * (aud.who === "subscribers" ? 0.35 : aud.who === "buyers" ? 0.8 : 1) * (aud.days ? Math.min(1, aud.days / 400 + 0.2) : 1) / aud.minOrders);
-        /* a sample: a few got the tour's last campaign within the gap */
-        return !gone && setCount({ n, state: "ok", tooSoon: Math.round(n * 0.08) });
-      }
-      const r = await countOf(s.channel, aud, stop.signal);
-      if (gone) return;
-      if (r?.status === 200 && typeof r.data.count === "number") setCount({ n: r.data.count, state: "ok", tooSoon: Number(r.data.tooSoon) || 0 });
-      else setCount((x) => ({ n: x.n, state: "failed" }));
-    }, 350);
-    return () => {
-      gone = true;
-      clearTimeout(t);
-      stop.abort();
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [audKey, tour]);
-
-  /* leaving with unsaved changes asks first (the page too) */
-  const tryClose = () => (busy ? undefined : dirty && !tour ? setLeaving(true) : onClose());
-  useEffect(() => {
-    if (!dirty || tour) return;
-    const onUnload = (e: BeforeUnloadEvent) => {
-      if (leaveUnasked()) return;
-      e.preventDefault();
-      e.returnValue = "";
-    };
-    window.addEventListener("beforeunload", onUnload);
-    return () => window.removeEventListener("beforeunload", onUnload);
-  }, [dirty, tour]);
-
-  const fieldIds: Record<CampaignField, string> = { subject: "cp-subject", heading: "cp-heading", body: "cp-body", buttonLabel: "cp-blabel", buttonUrl: "cp-burl" };
-  /* the server's or the page's problems, under their fields; the first one comes into view */
-  const show = (problems: CampaignProblem[]) => {
-    const next: Partial<Record<CampaignField | "empty", string>> = {};
-    for (const p of problems) {
-      const words = c.problems[p.field] as Record<string, string>;
-      if (!next[p.field]) next[p.field] = words[p.why] ?? c.why.error;
-      if (p.field === "buttonLabel" || p.field === "buttonUrl") setButtonOpen(true);
-    }
-    setErrors(next);
-    const first = (Object.keys(fieldIds) as CampaignField[]).find((k) => next[k]);
-    if (first) {
-      setTimeout(() => {
-        const el = document.getElementById(fieldIds[first]);
-        el?.scrollIntoView({ behavior: "smooth", block: "center" });
-        el?.focus({ preventScroll: true });
-      }, 0);
-    }
-    return problems.length > 0;
-  };
-
-  /* saves the form as a draft (new, or the one it is); its id, or null when it was refused */
-  const save = async (): Promise<string | null> => {
-    const body = { ...s, key: key.current };
-    const r = id ? await call(`/api/campaigns/${encodeURIComponent(id)}`, "PUT", body) : await call("/api/campaigns", "POST", body);
-    if (r?.status === 200 && r.data.campaign?.id) {
-      const nid = String(r.data.campaign.id);
-      setId(nid);
-      key.current = newKey();
-      saved.current = JSON.stringify(s);
-      onSaved(nid);
-      return nid;
-    }
-    if (r?.status === 400 && Array.isArray(r.data.problems)) show(r.data.problems as CampaignProblem[]);
-    else if (id && r?.data.result === "not-draft") {
-      /* it started meanwhile (another tab): its row in the list is read again so it shows that */
-      setMessage({ tone: "bad", text: f.started });
-      onSaved(id);
-    } else setMessage({ tone: "bad", text: whyOf(c, r) });
-    return null;
-  };
-
-  const onSave = async () => {
-    if (tour || busy || draftSave.state === "success") return;
-    /* an empty draft is not kept */
-    if (!content.subject && !content.body) return setErrors({ empty: c.problems.empty });
-    if (show(campaignProblems(content, info.slug, false))) return;
-    setBusy("save");
-    draftSave.start();
-    const ok = await save();
-    setBusy(null);
-    draftSave.finish(!!ok);
-    if (ok) setTimeout(() => alive.current && onDone(ok), SAVED_CLOSE_MS);
-  };
-
-  const onSend = async () => {
-    if (tour || busy || s.channel !== "email") return;
-    if (show(campaignProblems(content, info.slug, true))) return;
-    setBusy("send");
-    setMessage(null);
-    const nid = await save();
-    if (!nid) return setBusy(null);
-    const r = await countOf(s.channel, aud);
-    setBusy(null);
-    if (r?.status !== 200 || typeof r.data.count !== "number") return setMessage({ tone: "bad", text: whyOf(c, r) });
-    if (r.data.count === 0) return setMessage({ tone: "bad", text: Number(r.data.tooSoon) > 0 ? c.tooSoon(Number(r.data.gapDays) || 0) : c.why["no-recipients"] });
-    setCount({ n: r.data.count, state: "ok", tooSoon: Number(r.data.tooSoon) || 0 });
-    setStep({ confirm: r.data.count });
-  };
-
-  const onStart = async () => {
-    if (!id || busy) return;
-    setBusy("start");
-    const r = await call(`/api/campaigns/${encodeURIComponent(id)}/send`, "POST", {});
-    setBusy(null);
-    if (r?.status === 200) return onDone(id);
-    setStep(null);
-    /* it started already (a second tab, a lost answer): the list shows it */
-    if (r?.data.result === "not-draft") return onDone(id);
-    if (r?.status === 400 && Array.isArray(r.data.problems)) show(r.data.problems as CampaignProblem[]);
-    else setMessage({ tone: "bad", text: whyOf(c, r) });
-  };
-
-  const onTest = async () => {
-    if (tour || busy || s.channel !== "email") return;
-    if (show(campaignProblems(content, info.slug, true))) return;
-    setBusy("test");
-    setMessage(null);
-    const r = await call("/api/campaigns/test", "POST", s);
-    setBusy(null);
-    if (r?.status === 200) setMessage({ tone: "good", text: f.testDone(String(r.data.to ?? "")) });
-    else if (r?.status === 400 && Array.isArray(r.data.problems)) show(r.data.problems as CampaignProblem[]);
-    else setMessage({ tone: "bad", text: whyOf(c, r) });
-  };
-
-  const err = (k: CampaignField) => (errors[k] ? <p className="mt-1.5 text-xs text-rose-600">{errors[k]}</p> : null);
-  const bodyMax = s.channel === "mobile" ? CAMPAIGN_MAX.mobileBody : CAMPAIGN_MAX.body;
-  const bodyLen = cleanLines(s.body, 100_000).length;
-  const sms = smsParts(mobileText({ body: cleanLines(s.body, 100_000), buttonUrl: s.buttonUrl.trim() }));
-  const off = tour ? demoOffText(lang) : undefined;
-  const labelId = "campaign-form-title";
-  const dir = s.subject || s.body ? (campaignLang(content) === "ar" ? "rtl" : "ltr") : undefined;
-
-  const footer = step ? (
-    <>
-      <button type="button" data-autofocus onClick={() => void onStart()} disabled={busy === "start"} className={`${btn} bg-ink text-onink hover:bg-deep`}>
-        {busy === "start" ? f.starting : f.confirmSend(step.confirm)}
-      </button>
-      <button type="button" onClick={() => setStep(null)} disabled={busy === "start"} className={`${btn} border border-fg/20 hover:bg-soft`}>{f.back}</button>
-    </>
-  ) : leaving ? (
-    <>
-      <span className="me-auto text-sm font-semibold">{f.discard}</span>
-      <button type="button" data-autofocus onClick={() => setLeaving(false)} className={`${btn} border border-fg/20 hover:bg-soft`}>{f.keepEditing}</button>
-      <button type="button" onClick={onClose} className={`${btn} bg-rose-600 text-white hover:bg-rose-700`}>{f.discardYes}</button>
-    </>
-  ) : (
-    <>
-      <button type="button" onClick={() => void onSend()} disabled={tour || !!busy || s.channel !== "email" || !info.emailOn} title={off} className={`${btn} bg-ink text-onink hover:bg-deep ${demoOff}`}>
-        {busy === "send" ? f.saving : f.send}
-      </button>
-      <StatefulButton type="button" onClick={() => void onSave()} state={draftSave.state} disabled={tour || (!!busy && busy !== "save")} title={off} className={`${btn} border border-fg/20 hover:bg-soft ${demoOff}`}>
-        {f.save}
-      </StatefulButton>
-      <button type="button" onClick={tryClose} disabled={!!busy} className={`${btn} border border-fg/20 hover:bg-soft`}>{f.cancel}</button>
-      {s.channel === "email" && (
-        <button type="button" onClick={() => void onTest()} disabled={tour || !!busy || !info.emailOn} title={off} className={`${btn} ms-auto px-2 text-primary hover:underline ${demoOff} max-sm:ms-0`}>
-          {busy === "test" ? f.testing : f.test}
-        </button>
-      )}
-    </>
-  );
-
-  return (
-    <Modal title={draft ? f.editTitle : f.newTitle} onClose={step ? () => setStep(null) : tryClose} footer={footer} labelId={labelId} closeLabel={c.details.close}>
-      {step ? (
-        <div className="space-y-3" role="alert">
-          <p className="text-base font-bold">{f.confirmTitle}</p>
-          <p className="text-sm leading-relaxed text-muted">{f.confirmBody(step.confirm)}</p>
-          <p className="rounded-xl bg-soft px-4 py-3 text-sm font-semibold" dir="auto">{s.subject}</p>
-          <p className="text-xs text-muted">{f.limit(info.today.used, info.today.max, info.gapDays)}</p>
-        </div>
-      ) : (
-        <form noValidate onSubmit={(e) => e.preventDefault()} className="space-y-5">
-          <fieldset>
-            <legend className={label}>{f.type}</legend>
-            <div className="grid grid-cols-2 gap-3">
-              {(["email", "mobile"] as const).map((ch) => (
-                <button
-                  key={ch}
-                  type="button"
-                  aria-pressed={s.channel === ch}
-                  data-autofocus={s.channel === ch ? true : undefined}
-                  onClick={() => {
-                    /* only the type changes: the email "who" is kept for coming back (stateOf) */
-                    setS((x) => ({ ...x, channel: ch }));
-                    setErrors({});
-                    setMessage(null);
-                  }}
-                  className={`relative flex flex-col items-center gap-1.5 rounded-2xl border-2 px-3 py-4 text-sm font-semibold transition ${s.channel === ch ? "border-primary bg-primary/[0.07] text-primary" : "border-fg/10 hover:border-fg/25"}`}
-                >
-                  {icons[ch]}
-                  {c.channel[ch]}
-                  {ch === "mobile" && !info.mobileOn && <span className="rounded-full bg-dk-tint px-2 py-0.5 text-[11px] font-bold text-dk-brand-ink">{f.soon}</span>}
-                </button>
-              ))}
-            </div>
-            {s.channel === "mobile" && !info.mobileOn && <p className="mt-3 rounded-xl bg-amber-500/10 px-4 py-3 text-sm text-amber-800">{f.mobileNote}</p>}
-          </fieldset>
-
-          {s.channel === "email" && (
-            <>
-              <div>
-                <label className={label} htmlFor="cp-subject">{f.subject}</label>
-                <input id="cp-subject" dir="auto" value={s.subject} onChange={(e) => set("subject", e.target.value)} placeholder={f.subjectPh} maxLength={CAMPAIGN_MAX.subject * 2} aria-invalid={!!errors.subject} className={`${field} ${errors.subject ? bad : ""}`} />
-                {err("subject")}
-                <LengthCounter value={s.subject} max={CAMPAIGN_MAX.subject} lang={lang} hideMessage />
-              </div>
-              <div>
-                <label className={label} htmlFor="cp-heading">{f.heading} <span className="font-normal text-muted">{f.optional}</span></label>
-                <input id="cp-heading" dir="auto" value={s.heading} onChange={(e) => set("heading", e.target.value)} placeholder={f.headingPh} maxLength={CAMPAIGN_MAX.heading * 2} aria-invalid={!!errors.heading} className={`${field} ${errors.heading ? bad : ""}`} />
-                {err("heading")}
-                <LengthCounter value={s.heading} max={CAMPAIGN_MAX.heading} lang={lang} hideMessage />
-              </div>
-            </>
-          )}
-
-          <div>
-            <label className={label} htmlFor="cp-body">{f.body}</label>
-            <textarea id="cp-body" dir={dir ?? "auto"} value={s.body} onChange={(e) => set("body", e.target.value)} placeholder={s.channel === "mobile" ? f.mobileBodyPh : f.bodyPh} rows={s.channel === "mobile" ? 4 : 7} maxLength={bodyMax * 2} aria-invalid={!!errors.body} aria-describedby="cp-body-count" className={`${field} h-auto resize-y py-3 leading-relaxed ${errors.body ? bad : ""}`} />
-            {err("body")}
-            <div id="cp-body-count" className="mt-1.5 flex flex-wrap items-center justify-between gap-2 text-xs text-muted">
-              <span>{s.channel === "mobile" ? f.sms(sms.chars, sms.parts) : f.bodyHint}</span>
-              <span dir="ltr" className={`tabular-nums ${bodyLen > bodyMax ? "font-semibold text-rose-600" : ""}`}>{bodyLen}/{bodyMax}</span>
-            </div>
-          </div>
-
-          <Fold open={buttonOpen} onToggle={() => setButtonOpen((o) => !o)} label={s.channel === "mobile" ? f.addLink : f.addButton} id="cp-button">
-            {s.channel === "email" && (
-              <div>
-                <label className={label} htmlFor="cp-blabel">{f.buttonLabel}</label>
-                <input id="cp-blabel" dir="auto" value={s.buttonLabel} onChange={(e) => set("buttonLabel", e.target.value)} placeholder={f.buttonLabelPh} maxLength={CAMPAIGN_MAX.buttonLabel * 2} aria-invalid={!!errors.buttonLabel} className={`${field} ${errors.buttonLabel ? bad : ""}`} />
-                {err("buttonLabel")}
-                <LengthCounter value={s.buttonLabel} max={CAMPAIGN_MAX.buttonLabel} lang={lang} hideMessage />
-              </div>
-            )}
-            <div>
-              <label className={label} htmlFor="cp-burl">{f.buttonUrl}</label>
-              <input id="cp-burl" dir="ltr" inputMode="url" value={s.buttonUrl} onChange={(e) => set("buttonUrl", e.target.value)} placeholder={home} maxLength={CAMPAIGN_MAX.buttonUrl} aria-invalid={!!errors.buttonUrl} className={`${field} text-start ${errors.buttonUrl ? bad : ""}`} />
-              {err("buttonUrl")}
-              <p className="mt-1.5 text-xs text-muted">{s.channel === "mobile" ? f.linkHint : f.urlHint(home)}</p>
-              <div className="mt-2 flex flex-wrap gap-3">
-                {s.buttonUrl !== home && (
-                  <button type="button" onClick={() => set("buttonUrl", home)} className="text-xs font-semibold text-primary hover:underline">{f.useHome}</button>
-                )}
-                {(s.buttonUrl || s.buttonLabel) && (
-                  <button type="button" onClick={() => { setS((x) => ({ ...x, buttonLabel: "", buttonUrl: "" })); setErrors((e) => ({ ...e, buttonLabel: undefined, buttonUrl: undefined })); }} className="text-xs font-semibold text-rose-600 hover:underline">{f.removeButton}</button>
-                )}
-              </div>
-            </div>
-          </Fold>
-
-          <Fold open={filtersOpen} onToggle={() => setFiltersOpen((o) => !o)} label={f.filters} id="cp-filters">
-            {s.channel === "email" ? (
-              <fieldset>
-                <legend className={label}>{f.who}</legend>
-                <div className="space-y-2">
-                  {([["all", f.whoAll], ["subscribers", f.whoSubs], ["buyers", f.whoBuyers]] as [CampaignWho, string][]).map(([w, text]) => (
-                    <label key={w} className="flex cursor-pointer items-center gap-2.5 text-sm">
-                      <input type="radio" name="cp-who" checked={s.audience.who === w} onChange={() => setAudience({ who: w })} className="h-4 w-4 accent-[rgb(var(--primary))]" />
-                      {text}
-                    </label>
-                  ))}
-                </div>
-              </fieldset>
-            ) : (
-              <p className="text-sm text-muted">{f.mobileWho}</p>
-            )}
-            <div className="grid gap-4 sm:grid-cols-2">
-              <div>
-                <label className={label} htmlFor="cp-days">{f.days}</label>
-                <select id="cp-days" value={s.audience.days} onChange={(e) => setAudience({ days: Number(e.target.value) })} className={`${field} pe-8`}>
-                  {AUDIENCE_DAYS.map((d) => <option key={d} value={d}>{d ? f.dayN(d) : f.anyTime}</option>)}
-                </select>
-              </div>
-              <div>
-                <label className={label} htmlFor="cp-min">{f.minOrders}</label>
-                <select id="cp-min" value={s.audience.minOrders} onChange={(e) => setAudience({ minOrders: Number(e.target.value) })} className={`${field} pe-8`}>
-                  {AUDIENCE_MIN_ORDERS.map((n) => <option key={n} value={n}>{f.orders(n)}</option>)}
-                </select>
-              </div>
-            </div>
-            {ordersFiltered(aud) && <p className="text-xs text-muted">{f.ordersNote}</p>}
-          </Fold>
-
-          <div className="flex items-start gap-3 rounded-xl bg-dk-tint px-4 py-3 text-sm text-dk-brand-ink" aria-live="polite">
-            <span className="mt-0.5 shrink-0">{icons.people}</span>
-            <div>
-              <p className="font-semibold">
-                {count.state === "failed" ? f.countFail : count.state === "counting" && count.n === null ? f.counting : (s.channel === "mobile" ? f.willMobile : f.willEmail)(count.n ?? 0)}
-              </p>
-              {count.state === "ok" && !!count.tooSoon && info.gapDays > 0 && <p className="mt-0.5 text-xs opacity-80">{f.tooSoon(count.tooSoon, info.gapDays)}</p>}
-              <p className="mt-0.5 text-xs opacity-80">{f.unsubNote}</p>
-            </div>
-          </div>
-
-          {errors.empty && <p role="alert" className="text-sm text-rose-600">{errors.empty}</p>}
-          {s.channel === "email" && <p className="text-xs text-muted">{f.limit(info.today.used, info.today.max, info.gapDays)}</p>}
-          {message && (
-            <p role={message.tone === "bad" ? "alert" : "status"} className={`rounded-xl px-4 py-3 text-sm ${message.tone === "bad" ? "bg-rose-500/10 text-rose-700" : "bg-success-tint text-success"}`}>
-              {message.text}
-            </p>
-          )}
-        </form>
-      )}
-    </Modal>
-  );
-}
-
 /* ---------------- a campaign that started: what it said and how it went ---------------- */
 
 function CampaignDetails({ x, c, lang, tracking, onClose }: { x: Full; c: Copy; lang: Lang; tracking: boolean; onClose: () => void }) {
@@ -1405,10 +591,8 @@ function CampaignDetails({ x, c, lang, tracking, onClose }: { x: Full; c: Copy; 
             [d.sent, x.sent],
             [d.failed, x.failed],
             [d.skipped, x.skipped],
-            /* left out by the anti-spam gap when it started: shown only when some were */
-            ...(x.tooSoon > 0 ? [[d.tooSoon, x.tooSoon]] : []),
             /* opened and clicked, as on its card, while Diwan counts them and this campaign carries the counting */
-            ...(tracking && x.opened !== null ? [[c.nums.opened, x.sent && x.status !== "sending" ? pctOf(x.opened, x.sent) : "—"], [c.nums.clicked, x.sent && x.status !== "sending" ? pctOf(x.clicked ?? 0, x.sent) : "—"]] : []),
+            ...(tracking && x.opened !== null ? [[c.nums.opened, x.sent && x.status !== "sending" ? pctOf(x.opened, x.sent) : "-"], [c.nums.clicked, x.sent && x.status !== "sending" ? pctOf(x.clicked ?? 0, x.sent) : "-"]] : []),
           ].map(([k, v]) => (
             <div key={k as string} className="rounded-xl bg-soft/70 px-3 py-2.5">
               <dt className="text-xs text-muted">{k}</dt>
@@ -1417,7 +601,6 @@ function CampaignDetails({ x, c, lang, tracking, onClose }: { x: Full; c: Copy; 
           ))}
         </dl>
         {x.skipped > 0 && <p className="-mt-3 text-xs text-muted">{d.skippedHint}</p>}
-        {x.tooSoon > 0 && <p className="-mt-3 text-xs text-muted">{d.tooSoonHint}</p>}
         <dl className="space-y-1 text-sm">
           {x.startedAt && <div className="flex flex-wrap gap-2"><dt className="text-muted">{d.started}:</dt><dd>{dateOf(x.startedAt, lang)}</dd></div>}
           {x.finishedAt && <div className="flex flex-wrap gap-2"><dt className="text-muted">{d.finished}:</dt><dd>{dateOf(x.finishedAt, lang)}</dd></div>}

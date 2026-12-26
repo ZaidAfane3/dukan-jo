@@ -13,6 +13,7 @@ import { FAQ_ITEMS, FAQ_META, FAQ_WORDS } from "./faqContent";
 import { INDUSTRIES, INDUSTRIES_PAGE, INDUSTRY_ORDER, INDUSTRY_PAGE } from "./industriesContent";
 import { MARKETING, MARKETING_META } from "./marketingContent";
 import { PAYMENTS } from "./paymentsContent";
+import { PricingSky } from "./pricing";
 import { SHIPPING } from "./shippingContent";
 import { STORE_DESIGN, STORE_DESIGN_META } from "./storeDesignContent";
 import { THEMES_META, THEMES_PAGE } from "./themesContent";
@@ -354,7 +355,7 @@ const PAGES: Record<string, { hero: Hero; part: React.ReactNode }> = {
 
 /** The frame of a website loading screen: the header and `children` in the page's own frame (SitePage.tsx), held back
     from readers and the keyboard; `lang="en"` for the English twins under /en, drawn in English from the server on */
-export function SkeletonFrame({ lang, children }: { lang?: "en"; children: React.ReactNode }) {
+function SkeletonFrame({ lang, children }: { lang?: "en"; children: React.ReactNode }) {
   const screen = (
     <div role="status" aria-label="Loading" data-site-skeleton className="lp lp--page">
       <div aria-hidden inert>
@@ -368,6 +369,8 @@ export function SkeletonFrame({ lang, children }: { lang?: "en"; children: React
 
 /** The loading screen of a website page, by its Arabic address ("/solutions/payments"); `lang="en"` for its /en twin */
 export function SiteSkeleton({ page, lang }: { page: string; lang?: "en" }) {
+  /* /pricing has a top of its own (pricing.tsx): the same sky and cards, as bars */
+  if (page === "/pricing") return <SkeletonFrame lang={lang}><PricingSky /></SkeletonFrame>;
   const p = PAGES[page];
   if (!p) return <SkeletonFrame lang={lang}>{null}</SkeletonFrame>;
   return (

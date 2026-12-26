@@ -5,18 +5,17 @@
    - each order line keeps what its product cost him, its sales tax rate (VAT) and its SKU as they were when the line
      was made (lineFacts), so a later change of the product never changes an old order;
    - the stock of every product, size and colour, flattened into "leaves" (stockLeaves), so any change between two saved
-     copies of the products is a list of moves (stockMoves) the stock history keeps;
-   - the status changes of the orders he keeps himself (handOrderMoves), found by comparing his saved list with the one he
-     sends.
+     copies of the products is a list of moves (stockMoves) the stock history keeps.
 
    Money is JOD to the fils. Prices are tax-included (owner, 19 Dec 2026): a line's VAT is worked out backwards from its
    price by whoever reads it, never added on top. */
 
 import type { SalesTax } from "./diwan/platformSettings";
 import { latin } from "./digits";
-import { colourIdOf, isUnlimited, productColours, productSizes, sizeName } from "./safeOrder";
+import { colourIdOf, inBin, isUnlimited, productColours, productSizes, sizeName } from "./safeOrder";
+import { roundFils } from "./moneyText";
+import { isObj } from "./isObj";
 
-const isObj = (x: unknown): x is Record<string, unknown> => !!x && typeof x === "object" && !Array.isArray(x);
 
 /* ---------------- SKU ---------------- */
 
@@ -41,6 +40,9 @@ export const typedSku = (v: string): string => skuChars(v).slice(0, SKU_MAX);
 export const sizeSkuKey = (size: string) => `s:${size}`;
 export const colourSkuKey = (colourId: string) => `c:${colourId}`;
 
+/* a code's key as it is kept: a size's under its cleaned name (safeOrder sizeName), one saved before names were cleaned too */
+const skuKey = (k: string) => (k.startsWith("s:") ? sizeSkuKey(sizeName(k.slice(2))) : k);
+
 /** A product's SKUs for its sizes and colours as they are kept: only keys of a size or a colour it has, each cleaned;
     none: undefined */
 export function cleanSkus(v: unknown, p: { kind?: unknown; sizes?: unknown; colours?: unknown }): Record<string, string> | undefined {
@@ -49,7 +51,8 @@ export function cleanSkus(v: unknown, p: { kind?: unknown; sizes?: unknown; colo
   const out: Record<string, string> = {};
   for (const [k, raw] of Object.entries(v)) {
     const sku = cleanSku(raw);
-    if (sku && keys.has(k)) out[k] = sku;
+    /* the key exactly as kept wins over one that became it */
+    if (sku && keys.has(skuKey(k)) && (k === skuKey(k) || !out[skuKey(k)])) out[skuKey(k)] = sku;
   }
   return Object.keys(out).length ? out : undefined;
 }
@@ -59,7 +62,8 @@ export function lineSku(p: Record<string, unknown>, line: { size?: unknown; colo
   const skus = isObj(p.skus) ? p.skus : {};
   const colour = colourIdOf(line.colour);
   const size = sizeName(line.size);
-  return cleanSku(colour ? skus[colourSkuKey(colour)] : "") || cleanSku(size ? skus[sizeSkuKey(size)] : "") || cleanSku(p.sku);
+  const ofSize = size ? skus[sizeSkuKey(size)] ?? skus[Object.keys(skus).find((k) => skuKey(k) === sizeSkuKey(size)) ?? ""] : "";
+  return cleanSku(colour ? skus[colourSkuKey(colour)] : "") || cleanSku(ofSize) || cleanSku(p.sku);
 }
 
 /* ---------------- sales tax (VAT) ---------------- */
@@ -74,15 +78,6 @@ export const taxRegistered = (inv: { taxOn?: unknown; taxNumber?: unknown } | nu
     while it is not. Its invoice prints this one for good, never a number typed later (components/sheetVat.ts invoiceTax). */
 export const taxNumberAtSale = (inv: { taxOn?: unknown; taxNumber?: unknown } | null | undefined): string =>
   taxRegistered(inv) ? (inv?.taxNumber as string) : "";
-
-/** The sales tax rates the lines of an order he adds by hand keep (R33, finding 14): Diwan's list only once this page has
-    heard it from the server (components/platformPublic.ts useSettingsHeard). Before that the page has only the starting
-    values or an old copy kept in this browser, which may offer a rate Diwan no longer gives: then the lines keep no rate
-    (`tax` null) and `unheard` says so, for the panel to tell him. A store not registered for sales tax keeps none. */
-export function handOrderTax(registered: boolean, heard: boolean, tax: SalesTax): { tax: SalesTax | null; unheard: boolean } {
-  if (!registered) return { tax: null, unheard: false };
-  return heard ? { tax, unheard: false } : { tax: null, unheard: true };
-}
 
 /** A product's VAT rate in hundredths of a percent (1600 = 16%): the one he chose when it is one of Diwan's rates now,
     else Diwan's standard rate (a product with none chosen, or one Bastah took off the list) */
@@ -103,7 +98,7 @@ export type LineFacts = { cost?: number; vatBp?: number; sku?: string; off?: num
     product as saved. */
 export function lineFacts(p: Record<string, unknown> | null | undefined, line: { size?: unknown; colour?: unknown }, tax: SalesTax | null): LineFacts {
   if (!p) return {};
-  const cost = typeof p.cost === "number" && Number.isFinite(p.cost) && p.cost >= 0 ? Math.round(p.cost * 1000) / 1000 : null;
+  const cost = typeof p.cost === "number" && Number.isFinite(p.cost) && p.cost >= 0 ? roundFils(p.cost) : null;
   const sku = lineSku(p, line);
   return { ...(cost !== null ? { cost } : {}), ...(tax ? { vatBp: productVat(p, tax) } : {}), ...(sku ? { sku } : {}) };
 }
@@ -114,7 +109,7 @@ export function lineFactsOf(it: Record<string, unknown>): LineFacts {
   const vat = cleanVatBp(it.vatBp);
   const sku = cleanSku(it.sku);
   /* what its product discounts took off it at checkout (none: nothing, or an older order) */
-  const off = typeof it.off === "number" && Number.isFinite(it.off) && it.off > 0 ? Math.round(it.off * 1000) / 1000 : null;
+  const off = typeof it.off === "number" && Number.isFinite(it.off) && it.off > 0 ? roundFils(it.off) : null;
   return { ...(cost !== null ? { cost } : {}), ...(vat !== undefined ? { vatBp: vat } : {}), ...(sku ? { sku } : {}), ...(off !== null ? { off } : {}) };
 }
 
@@ -125,7 +120,7 @@ export function lineFactsOf(it: Record<string, unknown>): LineFacts {
     own delivery cost). null when nothing was waived: nothing delivered, pickup, not free, or no fee to waive (his own
     courier with no fee set: unknown). */
 export function waivedFee(o: { ships: boolean; fulfil: string; free: boolean; fee: number | null }): number | null {
-  return o.ships && o.fulfil === "delivery" && o.free && o.fee !== null && o.fee > 0 ? Math.round(o.fee * 1000) / 1000 : null;
+  return o.ships && o.fulfil === "delivery" && o.free && o.fee !== null && o.fee > 0 ? roundFils(o.fee) : null;
 }
 
 /* ---------------- stock ---------------- */
@@ -146,7 +141,7 @@ const productIdOf = (v: unknown): number | null => (typeof v === "number" && Num
 export function stockLeaves(products: unknown, only?: ReadonlySet<number>): Map<string, StockLeaf> {
   const out = new Map<string, StockLeaf>();
   for (const p of Array.isArray(products) ? products : []) {
-    if (!isObj(p) || p.deletedAt) continue;
+    if (!isObj(p) || inBin(p)) continue;
     const productId = productIdOf(p.id);
     if (productId === null || (only && !only.has(productId))) continue;
     const add = (size: string, colour: string, stock: number | null) => {
@@ -188,36 +183,5 @@ export function stockMoves(before: unknown, after: unknown, only?: ReadonlySet<n
   for (const [k, was] of a)
     if (!b.has(k) && was.stock !== 0)
       out.push({ productId: was.productId, size: was.size, colour: was.colour, change: was.stock === null ? 0 : -was.stock, after: 0, added: false, ...(was.stock === null ? { fromUnlimited: true as const } : {}) });
-  return out;
-}
-
-/* ---------------- his own orders ---------------- */
-
-/** One status change of an order he keeps himself (added by hand, or from his store preview): `from` null when the order
-    is new in this save; `total` its total now (a refund keeps it) */
-export type HandMove = { orderNo: number; from: string | null; to: string; total: number };
-
-const orderNoOf = (x: Record<string, unknown>): number | null => (typeof x.id === "number" && Number.isSafeInteger(x.id) && x.id > 0 && x.id < 1e9 ? x.id : null);
-
-/** The status changes between his saved list of orders and the one he sends (`statuses`: the statuses an order can have;
-    anything else is not read). An order taken out of the list (deleted) is not a status change. */
-export function handOrderMoves(stored: unknown, incoming: unknown, statuses: readonly string[]): HandMove[] {
-  const was = new Map<number, string>();
-  for (const x of Array.isArray(stored) ? stored : []) {
-    const n = isObj(x) ? orderNoOf(x) : null;
-    if (n !== null && isObj(x) && typeof x.status === "string" && statuses.includes(x.status) && !was.has(n)) was.set(n, x.status);
-  }
-  const seen = new Set<number>();
-  const out: HandMove[] = [];
-  for (const x of Array.isArray(incoming) ? incoming : []) {
-    if (!isObj(x)) continue;
-    const n = orderNoOf(x);
-    if (n === null || seen.has(n) || typeof x.status !== "string" || !statuses.includes(x.status)) continue;
-    seen.add(n);
-    const from = was.has(n) ? (was.get(n) as string) : null;
-    if (from === x.status) continue;
-    const total = typeof x.total === "number" && Number.isFinite(x.total) && x.total >= 0 ? Math.round(x.total * 1000) / 1000 : 0;
-    out.push({ orderNo: n, from, to: x.status, total });
-  }
   return out;
 }

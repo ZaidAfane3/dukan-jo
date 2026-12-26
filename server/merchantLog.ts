@@ -63,7 +63,7 @@ export function logMerchant(accountId: string | number | null | undefined, actio
 }
 
 /** Adds a line to the merchant log (with a client: inside its transaction) */
-export async function logMerchantNow(accountId: string | number, action: MerchantAction, meta?: MerchantMeta, q?: { query: (sql: string, v: unknown[]) => Promise<unknown> }): Promise<void> {
+async function logMerchantNow(accountId: string | number, action: MerchantAction, meta?: MerchantMeta, q?: { query: (sql: string, v: unknown[]) => Promise<unknown> }): Promise<void> {
   const c = q ?? (await db());
   await c.query(`INSERT INTO merchant_log (account_id, action, meta) VALUES ($1, $2, $3)`, [accountId, action, meta && Object.keys(meta).length ? seal(JSON.stringify(meta)) : null]);
 }

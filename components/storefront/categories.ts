@@ -1,6 +1,7 @@
 import type { Lang } from "../content";
-import { cleanCategory } from "../records";
+import { CATEGORY_LIST_MAX, cleanCategory } from "../records";
 import { cleanLine } from "../safe";
+import { textIn } from "../langs";
 
 /* A store's categories as its visitors see them: the names, the "Other" group and how an address or a link names one.
    No React and no browser APIs here, so the store's page on the server (app/[slug]/page.tsx: its first drawing, title
@@ -8,7 +9,7 @@ import { cleanLine } from "../safe";
 
 /** The group of products that have no category. A category the merchant named "Other" or "أخرى" himself is the
     same group, so the store never shows two of them. */
-export const OTHER_CATEGORY: Record<Lang, string> = { en: "Other", ar: "أخرى" };
+const OTHER_CATEGORY: Record<Lang, string> = { en: "Other", ar: "أخرى" };
 /** The "Other" group (no category), in either language: «أخرى» and "Other" are the same group */
 export const isOther = (c: string) => {
   const v = c.trim().toLowerCase();
@@ -18,7 +19,7 @@ export const isOther = (c: string) => {
 /** How the designer names the products with no category (owner, 17 Dec 2026, decision #59): never «أخرى», which reads
     like a category he made. The store's menus and its side menu leave that group out (menuCategories); its product grid
     filters still offer it as «أخرى» / "Other". */
-export const NO_CATEGORY: Record<Lang, string> = { en: "No category", ar: "بلا تصنيف" };
+const NO_CATEGORY: Record<Lang, string> = { en: "No category", ar: "بلا تصنيف" };
 /** A category as the designer names it: the group with no category is «بلا تصنيف» / "No category" */
 export const designerCategoryName = (c: string, lang: Lang) => (isOther(c) ? NO_CATEGORY[lang] : c);
 /** The categories a menu lists (the header's dropdown, the side menu, a link's choices): all but the "Other" group */
@@ -97,7 +98,7 @@ export function storeCategories(products: { category: string; categories?: strin
 }
 
 /* ---------------- his categories list (the Products page) ----------------
-   Kept in his saved data as "seen-categories" (a list merged item by item: listMerge.ts), read by the public store too
+   Kept in his saved data as "seen-categories" (store/categories.ts), read by the public store too
    (server/publicStore.ts). A product still names its categories by their words (records.ts productCategories), so
    products saved before the list, an Instagram import and an older page all keep working: a name of the list is that
    category, a name not in it is a category of its own, as before. An older list was only names: each becomes a
@@ -107,8 +108,8 @@ export function storeCategories(products: { category: string; categories?: strin
     category it sits under (`main`: that one's id; owner, 17 Dec 2026, decision #18). One level only: a main category
     is never under another. `made`: he made it on purpose in the Products page's categories window (madeCategory). */
 export type CategoryItem = { id: string; ar: string; en: string; main?: string; made?: true };
-/** The most categories his list keeps */
-export const CATEGORY_LIST_MAX = 100;
+/** The most categories his list keeps (records.ts: a discount can be for all of them) */
+export { CATEGORY_LIST_MAX };
 const ARABIC = /[\u0600-\u06FF]/;
 const fold = (s: string) => s.trim().toLowerCase();
 
@@ -121,7 +122,7 @@ export const categoryKey = (c: CategoryItem) => c.ar || c.en;
     only a product had ("n:<name>") is not: the store lists it only while a product on show is in it (storeCategories). */
 export const madeCategory = (c: CategoryItem) => c.made === true;
 /** Whether a category of the list has to be kept in the saved list: he made it (in the window, or in the box under a
-    product's categories: an id of its own, productFields.tsx newCategoryId, so the next product can pick it too), or it
+    product's categories: an id of its own, store/item.ts tempId, so the next product can pick it too), or it
     holds more than one product name could (its second name, a main category, categories under it). Any other is read
     again from the products. */
 export const keptInList = (c: CategoryItem, list: CategoryItem[]) => madeCategory(c) || !c.id.startsWith("n:") || (!!c.ar && !!c.en) || !!c.main || list.some((o) => o.main === c.id);
@@ -145,15 +146,16 @@ export function anyCategoryOf(names: string[], picked: string[] | undefined, lis
 /* ---------------- renaming and deleting categories ----------------
    A category is kept by its words in many places (a product's categories, a discount's, the design's links "cat:<name>",
    a product block's and its tabs' categories, the names a dropdown or the side menu leaves out). When his categories
-   window renames or deletes one, every such place changes the same way (ProductCategories.tsx applyCategoryChanges). */
+   window renames or deletes one, every such place changes the same way (store/categories.ts; in the design: categoryLinks.ts designWithCategoryRenames). */
 
 /** What became of each name of the categories of `before` once the list is `after` (by its folded words): its new name
     (renamed), or null (deleted). Names that stay as they are are not in it. */
 export type CategoryRenames = Map<string, string | null>;
 export function categoryRenames(before: CategoryItem[], after: CategoryItem[]): CategoryRenames {
   const out: CategoryRenames = new Map();
+  const left = new Map(after.map((c) => [c.id, c]));
   for (const was of before) {
-    const now = after.find((c) => c.id === was.id) ?? null;
+    const now = left.get(was.id) ?? null;
     for (const lang of ["ar", "en"] as const) {
       const old = was[lang];
       if (!old) continue;
@@ -235,7 +237,7 @@ export function publicCategoryList(list: CategoryItem[], shown: { category?: unk
 }
 
 /** The main category of a category of his list, or null */
-export const mainCategoryOf = (c: CategoryItem, list: CategoryItem[]) => (c.main ? list.find((x) => x.id === c.main) ?? null : null);
+const mainCategoryOf = (c: CategoryItem, list: CategoryItem[]) => (c.main ? list.find((x) => x.id === c.main) ?? null : null);
 
 /** The categories (as the store names them) in groups: each main category with its sub-categories under it, in the
     order given (decision #18: the menus, the side menu and the filters nest them); a category under none, or whose main
@@ -268,8 +270,13 @@ export function categoryItemOf(name: string, list: CategoryItem[]): CategoryItem
   return list.find((c) => fold(c.ar) === k || fold(c.en) === k) ?? null;
 }
 
+/** The words a product's categories are searched by: each as saved, with both names of its category in his list (a product
+    keeps one name; the page may show the other) */
+export const categorySearchNames = (names: string[], list: CategoryItem[]): string[] =>
+  Array.from(new Set(names.flatMap((n) => { const c = categoryItemOf(n, list); return c ? [n, c.ar, c.en] : [n]; }).filter(Boolean)));
+
 /** A category's name in a language: its own name there, else the one name he wrote */
-export const categoryLabel = (c: CategoryItem, lang: Lang) => c[lang] || c[lang === "ar" ? "en" : "ar"];
+export const categoryLabel = (c: CategoryItem, lang: Lang) => textIn(c, lang);
 
 /** What a category a product names is called in a language: its list name there (owner, 17 Dec 2026, decision #19: a
     shopper reads the categories in his language, and the one name he wrote only when he wrote just one), else as written */

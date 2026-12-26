@@ -3,7 +3,7 @@
 /* How much of a product there is: two choices, "Limited quantity" (then the number of pieces is asked) or "Unlimited".
    A set number goes up to LIMITED_STOCK_MAX (999): more than that means "I don't run out" (owner, 14 Dec 2026), so the
    moment he types a bigger number the choice turns to Unlimited by itself, with a short note saying why. The server does
-   the same with a save (server/storeOrders.ts bigStockUnlimited). Used in the product form and in the setup's first
+   the same with a save (store/products.ts). Used in the product form and in the setup's first
    product. */
 
 import { useState } from "react";
@@ -82,7 +82,6 @@ export function StockChoice({
   /* the choice turned to Unlimited by itself: the note under the cards says why, until he picks a choice himself */
   const [turned, setTurned] = useState(false);
   /* the mock-up's choice cards: the picked one tinted Lavender with a purple edge, no marks */
-  // PARITY: use Pill (the gliding pill motion between the two choices)
   const choice = (on: boolean, title: string, hint: string) => (
     <button
       type="button"

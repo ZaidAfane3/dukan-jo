@@ -2,7 +2,8 @@
    huge numbers, codes typed oddly (lower case, spaces, Arabic digits), dates and hours in Jordan time, who the customer
    is, categories named in either language, and empty / one / very many cart lines. */
 import { describe, expect, it } from "vitest";
-import { ALL_FEATURES, countDiscountUses, freeDeliveryShown, legacyFreeDelivery, priceDiscounts, runningNextCoupon, type DiscountInput } from "./discounts";
+import { ALL_FEATURES, countDiscountUses, freeDeliveryShown, priceDiscounts, runningNextCoupon, sentDiscounts, type DiscountInput } from "./discounts";
+import { publicDiscounts } from "@/server/storeOrders";
 import type { Coupon } from "./records";
 import { anyCategoryOf, type CategoryItem } from "./storefront/categories";
 
@@ -252,11 +253,24 @@ describe("anyCategoryOf", () => {
   });
 });
 
-describe("the old free delivery offer and the uses count", () => {
-  it("legacyFreeDelivery reads only a real saved offer", () => {
-    for (const raw of [null, undefined, 0, "on", [], [{ on: true }], { on: false }, { on: true, moved: true }]) expect(legacyFreeDelivery(raw)).toBeNull();
-    expect(legacyFreeDelivery({ on: true, min: 12.3456 })?.minOrder).toBe(12.346);
-    for (const min of [-5, 0, NaN, Infinity, "30"]) expect(legacyFreeDelivery({ on: true, min })?.minOrder).toBe(25);
+describe("the automatic discounts sent to the cart, and the uses count", () => {
+  it("sentDiscounts: the cart gives free delivery exactly as the server does", () => {
+    const low = coupon({ id: "free", type: 1, method: "auto", name: "Free delivery", code: "", kind: "shipping", dtype: "ship", value: 0, minOrder: 30, comb: { prod: true, order: true } });
+    const named: Coupon = { ...low, id: "b", name: "Ship", minOrder: 50 };
+    const server = publicDiscounts([low, named], ALL_FEATURES);
+    const cart = sentDiscounts(JSON.parse(JSON.stringify(server)));
+    expect(cart.map((c) => c.id)).toEqual(["free", "b"]);
+    for (const price of [29.999, 30, 40, 60]) {
+      const input: DiscountInput = { list: [low, named], lines: [{ id: 1, qty: 1, price, cats: [] }], delivery: true, city: "Amman", fee: 3, customer: null };
+      const mine = priceDiscounts({ ...input, list: cart });
+      expect(mine.freeDelivery).toBe(price >= 30);
+      expect(mine.freeDelivery).toBe(priceDiscounts(input).freeDelivery);
+      expect(mine.discount).toBe(priceDiscounts(input).discount);
+    }
+  });
+
+  it("sentDiscounts: anything broken is left out", () => {
+    for (const x of [null, undefined, "x", {}, [null, 3, [], {}, { id: "a", method: "auto", name: "" }]]) expect(sentDiscounts(x)).toEqual([]);
   });
 
   it("countDiscountUses: +1 and back, never below 0, other entries untouched", () => {
@@ -265,7 +279,6 @@ describe("the old free delivery offer and the uses count", () => {
     expect(countDiscountUses(list, ["b"])[3]).toEqual({ id: "b", used: 6 });
     expect(countDiscountUses(list, ["a2"])[4]).toEqual({ id: "a2", used: 1 });
     expect(countDiscountUses(list, [])).toEqual(list);
-    expect(countDiscountUses(list, ["b"], { online: true })[3]).toEqual({ id: "b", used: 6, usedOnline: 1 });
   });
 
   it("freeDeliveryShown: the lowest running offer for everyone, or off", () => {

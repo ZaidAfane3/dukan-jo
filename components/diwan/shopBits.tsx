@@ -6,11 +6,15 @@ import { useCallback } from "react";
 import { can } from "./perms";
 import { Badge, type Tone, useStaff, useT } from "./ui";
 import { storeAddress, storeUrl } from "../siteAddress";
+import { Select as Dropdown } from "../dash/Select";
+import { PaymentMark } from "../PaymentMethodIcon";
 import { THEME_CATALOG } from "./themeCatalog";
+import { PAY_WORDS, PAY_UNKNOWN } from "../orderWords";
+import { inLang, KNOWN_CITIES } from "../safeOrder";
 
 /* Small pieces the shop pages share (Overview, Shops, a shop, Payments). */
 
-/* server/shops.ts STATUS_SQL: Bastah has no plans and no free trial, so a store is open, ready (its setup left it
+/* server/shops.ts STATUS_SQL: a store is open, ready (its setup left it
    closed and its merchant has not opened it yet, owner 15 Dec 2026), paused by its merchant, or suspended by Bastah */
 export type ShopStatus = "open" | "ready" | "paused" | "suspended";
 
@@ -96,59 +100,38 @@ export const statusOptions = (t: (en: string, ar: string) => string) =>
   (Object.keys(STATUS) as ShopStatus[]).map((k) => ({ value: k, label: t(STATUS[k].en, STATUS[k].ar) }));
 
 /* The ways staff can mark a payment received (app/api/diwan/shops/[id]/payments accepts only these) */
-export const MARK_METHODS = ["bank", "cliq", "cash", "card"] as const;
-/* Every way a store pays Bastah, for the Payments page (the theme checkout takes card and CliQ, both among these) */
-export const METHODS = MARK_METHODS;
+const MARK_METHODS = ["bank", "cliq", "cash", "card"] as const;
 /* A theme bought before the checkout recorded the way to pay has no method, so it reads "Not recorded" */
 export const methodText = (t: (en: string, ar: string) => string, m: string | null) =>
   !m
-    ? t("Not recorded", "غير مسجّلة")
-    : ({ bank: t("Bank transfer", "حوالة بنكية"), cliq: t("CliQ", "كليك"), cash: t("Cash", "نقدًا"), card: t("Card", "بطاقة") })[m] ?? m;
+    ? t(PAY_UNKNOWN.en, PAY_UNKNOWN.ar)
+    : ({ bank: t("Bank transfer", "حوالة بنكية"), cliq: t(PAY_WORDS.cliq.en, PAY_WORDS.cliq.ar), cash: t("Cash", "نقدًا"), cod: t(PAY_WORDS.cash.en, PAY_WORDS.cash.ar), card: t(PAY_WORDS.card.en, PAY_WORDS.card.ar) })[m] ?? m;
 
-/* Each way to pay shown by its logo, the same everywhere in Diwan: a store's payments to Bastah (bank, cliq, cash, card)
-   and the checkouts' methods in Platform settings (cod, cliq, card). Cash and bank transfer have no brand, so
-   they get a drawn note and a drawn bank. */
-const PAY_LOGO: Record<string, { src: string; h: string } | "cash" | "bank"> = {
-  cliq: { src: "/logos/cliq-tight.png", h: "h-[70%]" },
-  card: { src: "/logos/visa.png", h: "h-[45%]" },
-  cash: "cash",
-  cod: "cash",
-  bank: "bank",
-};
-
-/** A way to pay's logo on a small tile: white in the light; in the dark a dark tile with the logo drawn in white (the
-    logos are dark letters on clear ground, which a white tile glared around and a dark one would hide) */
-export function PayLogo({ method, className = "h-7 w-11", dim = false }: { method: string | null; className?: string; dim?: boolean }) {
-  const l = method ? PAY_LOGO[method] : undefined;
+/** How a payment was made, everywhere in Diwan: its logo (PaymentMethodIcon.tsx); cash and a bank transfer, which have
+    none, by their drawing and words; words alone when it wasn't recorded */
+export function MethodBadge({ method, size = 20, className = "text-xs" }: { method: string | null; size?: number; className?: string }) {
+  const t = useT();
+  const name = methodText(t, method);
+  const known = method === "bank" || method === "cliq" || method === "cash" || method === "cod" || method === "card";
   return (
-    <span aria-hidden className={`grid shrink-0 place-items-center overflow-hidden rounded-md bg-white ring-1 ring-black/[0.07] ${dim ? "opacity-50 grayscale" : ""} ${className}`}>
-      {typeof l === "object" ? (
-        // eslint-disable-next-line @next/next/no-img-element
-        <img src={l.src} alt="" className={`${l.h} w-auto max-w-[80%] object-contain`} />
-      ) : l === "cash" ? (
-        <svg viewBox="0 0 24 24" className="h-[62%] w-auto text-success" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-          <rect x="2.5" y="6" width="19" height="12" rx="2" /><circle cx="12" cy="12" r="2.6" /><path d="M6 9.5v5M18 9.5v5" />
-        </svg>
-      ) : l === "bank" ? (
-        <svg viewBox="0 0 24 24" className="h-[62%] w-auto" fill="none" stroke="var(--icon-line)" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-          <path d="M3 9.5 12 4l9 5.5Z" fill="var(--icon-tint)" stroke="none" />
-          <path d="M3 9.5 12 4l9 5.5M5 10v7M9.5 10v7M14.5 10v7M19 10v7M3 20h18" />
-        </svg>
-      ) : (
-        <span className="text-[10px] font-bold text-neutral-500">?</span>
-      )}
+    <span className={`whitespace-nowrap font-semibold ${className}`}>
+      {known ? <PaymentMark method={method} name={name} size={size} /> : name}
     </span>
   );
 }
 
-/** How a payment was made: its logo and its name */
-export function MethodBadge({ method }: { method: string | null }) {
+/** Picking a way to pay: each by its logo, so it is the app's own drop-down (a browser's list shows words only). `all`:
+    a first row for every way. */
+export function MethodSelect({ value, onChange, all }: { value: string; onChange: (v: string) => void; all?: string }) {
   const t = useT();
   return (
-    <span className="inline-flex items-center gap-2 whitespace-nowrap text-xs font-semibold">
-      <PayLogo method={method} />
-      {methodText(t, method)}
-    </span>
+    <Dropdown
+      aria-label={t("Method", "الطريقة")}
+      value={value}
+      onChange={onChange}
+      className="w-full"
+      options={[...(all ? [{ value: "", label: all }] : []), ...MARK_METHODS.map((m) => ({ value: m, label: <MethodBadge method={m} className="" /> }))]}
+    />
   );
 }
 
@@ -157,8 +140,6 @@ export const storeLink = (slug: string | null | undefined) => (slug ? storeAddre
 /** The link that opens a shop's store for its visitors (app/[slug]); "" when it has no store link yet */
 export const storeLinkHref = (slug: string | null | undefined) => (slug ? storeUrl(slug) : "");
 
-/** Today in Jordan, yyyy-mm-dd */
-export const todayJo = () => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Amman" }).format(new Date());
 
 /** A select box styled like the other fields */
 export function Select({
@@ -194,10 +175,10 @@ export function Select({
     plain text for the others (the Marketing role), whose role would only be refused there. */
 export function ShopLink({ id, children, className = "font-semibold text-primary hover:underline" }: { id: string | number | null | undefined; children: React.ReactNode; className?: string }) {
   const staff = useStaff();
-  if (!id || !staff || !can(staff, "shops.read")) return <span className="font-semibold">{children}</span>;
+  if (!id || !staff || !can(staff, "shops.read")) return <bdi className="font-semibold">{children}</bdi>;
   return (
     <Link href={`/diwan/shops/${id}`} className={className} onClick={(e) => e.stopPropagation()}>
-      {children}
+      <bdi>{children}</bdi>
     </Link>
   );
 }
@@ -310,10 +291,13 @@ export function ShopAndOwner({ id, shop, owner, number, className = "", truncate
   );
 }
 
-/** A theme's name in the page's language (the Stores list's «الثيم» column, the mock-up html:1312): Bastah's built-in
+/** A saved city in the page's language: it is kept in the language the merchant or his customer had open */
+export const cityName = (t: (en: string, ar: string) => string, city: string | null | undefined): string => inLang(city ?? "", KNOWN_CITIES, t("en", "ar") as "en" | "ar");
+
+/** A theme's name in the page's language (the Stores list's «الثيم» column, the mock-up): Bastah's built-in
     themes by their own names, a theme made in Diwan by its theme-store name, else its code name */
 export function themeNameOf(t: (en: string, ar: string) => string, id: string | null | undefined, catalogName?: { en?: string; ar?: string } | null): string {
-  if (!id) return "—";
+  if (!id) return "-";
   const built = THEME_CATALOG.find((x) => x.id === id);
   if (built) return t(built.name.en, built.name.ar);
   if (catalogName && (catalogName.en || catalogName.ar)) return t(catalogName.en || catalogName.ar || id, catalogName.ar || catalogName.en || id);

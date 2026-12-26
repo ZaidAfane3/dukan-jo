@@ -7,11 +7,13 @@ import { demoOffText, useDemo } from "./demoSandbox";
 import { usePrefs } from "./Prefs";
 import { isPlatformPage, isSlug, slugDropped, slugDroppedText, slugProblem, type SlugProblem } from "./safe";
 import { reservedSlugError } from "./safeAccount";
-import { loadSetup, saveSetup, SETUP_KEY, type SavedSetup } from "./setup";
-import { SETUP_STEPS } from "./safeOrder";
+import { kindNow, sendOnLast, undone, useKind } from "./store/memory";
+import { linkOp, STEP, type LinkOp } from "./store/setup";
+import { KindFailed, notKept } from "./store/words";
 import { pushNotification } from "./notifications";
-import { SAVE_REFUSED, saveNow, sendNow } from "./serverSync";
-import { StatefulButton, useSaveState } from "./StatefulButton";
+import { useLeaveGuard } from "./leaveGuard";
+import { StatefulButton } from "./StatefulButton";
+import { useSending } from "./useSending";
 import { merchantCall, onServer } from "./merchantApi";
 import { STORE_PREFIX } from "./siteAddress";
 import { dropUndos, offerUndo } from "./undo";
@@ -22,15 +24,13 @@ import { storeIsLive } from "./storefront/storage";
 import { usePublicSettings } from "./platformPublic";
 import { StoreQrCard } from "./StoreQrCard";
 import { CustomDomainCard } from "./CustomDomainCard";
-
-/* the setup's link step (Onboarding LinkStep, the 3rd task): a link saved here counts as that step done */
-const LINK_STEP = 2;
+import { headChip } from "./dash/looks";
 
 /* the undo note at the bottom (UndoToast.tsx) */
 const undoLink: Record<Lang, (s: string) => string> = { en: (s) => `Store link changed to ${s}`, ar: (s) => `تغيّر رابط المتجر إلى ${s}` };
 
 /* The store link: every store lives at Bastah's address followed by its own link name (components/siteAddress.ts, e.g.
-   bastah.co/olive), as the mock-up draws it (work-in-progress-dashboard-diwan.html V.link, 6 Dec 2026):
+   bastah.co/olive), as the mock-up draws it (6 Dec 2026):
    the link card, always open for typing, says at each key whether the link can be his, and Save shows inside the box
    once it changed; the QR code card beside it (StoreQrCard.tsx) is the store's printable code.
    Under the free address, «اربط نطاقك الخاص» / "Connect your own domain" (owner, 16 Dec 2026; CustomDomainCard.tsx):
@@ -65,7 +65,6 @@ const copy = {
     failed: "Couldn't save your store link. Check your connection and try again.",
     qrNote: "Changing the link changes your QR code; print the new one.",
     empty: "Type the link you want for your store, then press “Save”.",
-    lost: "Your store has no link right now, so visitors can't reach it. Choose a new one.",
     pageNow: "This link is now one of Bastah's own pages, so visitors can't reach your store at it. Choose another link.",
     warnTitle: "Change your store link?",
     warn: (from: string, to: string) =>
@@ -96,7 +95,6 @@ const copy = {
     failed: "تعذّر حفظ رابط متجرك. تحقق من اتصالك وحاول مرة أخرى.",
     qrNote: "تغيير الرابط يغيّر رمز QR، اطبع الرمز الجديد",
     empty: "اكتب الرابط الذي تريده لمتجرك، ثم اضغط «حفظ».",
-    lost: "ليس لمتجرك رابط الآن، لذلك لا يستطيع الزوار الوصول إليه. اختر رابطًا جديدًا.",
     pageNow: "أصبح هذا الرابط صفحة من صفحات بسطة، لذلك لا يصل الزوار إلى متجرك من خلاله. اختر رابطًا آخر.",
     warnTitle: "هل تريد تغيير رابط متجرك؟",
     warn: (from: string, to: string) =>
@@ -126,9 +124,10 @@ export function StoreLink() {
   const c = copy[lang];
   const qrOn = usePublicSettings().store_qr.on;
 
+  const kind = useKind("setup");
+  const { name, logo } = kind.value;
+  /* the link as he sees it here (his new one is chosen in its place), once his setup is known */
   const [slug, setSlug] = useState("");
-  const [name, setName] = useState("");
-  const [logo, setLogo] = useState<string | null>(null);
   const [ready, setReady] = useState(false);
   const tour = useDemo();
   const [draft, setDraft] = useState("");
@@ -139,22 +138,19 @@ export function StoreLink() {
   const [dropped, setDropped] = useState(false);
   /* the new link he asked for, waiting for him to confirm it (a live store's old links stop working: testing S-2) */
   const [confirming, setConfirming] = useState("");
-  /* his setup's link step is done but the store has no link (another store took the same link at the same moment:
-     server/shops.ts syncShop took it out of his setup): he chooses a new one here, not in the setup again */
-  const [lost, setLost] = useState(false);
   const [check, setCheck] = useState<Check>({ slug: "", result: "checking" });
 
   usePageTitle(`${brandName(lang)} | ${c.title}`);
 
+  /* read, or changed elsewhere since: shown, unless he is typing another here */
+  const typing = useRef(false);
+  typing.current = ready && draft !== slug;
   useEffect(() => {
-    const s = loadSetup();
-    setSlug(s?.slug ?? "");
-    setDraft(s?.slug ?? "");
-    setName(s?.name ?? "");
-    setLogo(s?.logo || null);
-    setLost(!!s && !s.slug && s.done[2] === true);
+    if (kind.state !== "ready" || typing.current) return;
+    setSlug(kind.value.slug);
+    setDraft(kind.value.slug);
     setReady(true);
-  }, []);
+  }, [kind]);
 
   /* only this page shows the link: its undo goes when it closes */
   useEffect(() => () => dropUndos("store-link"), []);
@@ -209,91 +205,58 @@ export function StoreLink() {
                   : { ok: false, text: c.failed };
   const canSave = changed && status.ok === true && !tour;
 
-  /* a save on its way: a second press (Enter, then Save) waits for it */
-  const busy = useRef(false);
   /* Save (and "change it" after the warning) show the link reaching the server (StatefulButton.tsx) */
-  const saving = useSaveState();
+  const saving = useSending();
+  useLeaveGuard(ready && !tour && changed);
   const saveSlug = async (confirmed = false) => {
-    if (busy.current || saving.state === "success" || !canSave) return;
-    busy.current = true;
-    try {
-      await trySaveSlug(confirmed);
-    } finally {
-      busy.current = false;
-    }
-  };
-  const trySaveSlug = async (confirmed = false) => {
+    if (saving.state === "loading" || !canSave) return;
     const v = draft;
-    const was = slug;
-    const server = onServer();
-    /* a live store's link people already have: he is told what changing it does, and confirms first */
-    if (server && slug && storeIsLive() && !(confirmed && confirming === v)) {
+    /* a live store's link people already have: he is told what changing it does, and confirms first (also while it is not
+       known whether the store is live) */
+    if (onServer() && slug && (storeIsLive() || !kindNow("design")) && !(confirmed && confirming === v)) {
       setConfirming(v);
       return;
     }
-    saving.start();
+    await saving.send(() => keepSlug(v), Boolean);
+  };
+  /* true once the link is kept */
+  const keepSlug = async (v: string): Promise<boolean> => {
+    const was = slug;
     setConfirming("");
-    /* no setup kept yet (he came here before opening the setup): an empty one, as the setup page starts it (its colour is
-       a saved store colour, the default offered to a new store: Lavender, Onboarding EMPTY_STORE) */
-    const s: SavedSetup = loadSetup() ?? { name: "", description: "", color: "#ae72ff", phone: "", slug: "", done: Array.from({ length: SETUP_STEPS }, () => false), product: null, shipping: null, pays: [] };
     /* a link saved here is the setup's link step done too (owner, 16 Dec 2026: he can choose it before the other steps) */
-    const stepWas = s.done[LINK_STEP] === true;
-    let before: string | null = null;
-    try {
-      before = localStorage.getItem(SETUP_KEY) ?? JSON.stringify(s);
-    } catch {
-      before = null;
+    const stepWas = kindNow("setup")?.done[STEP.link] === true;
+    const r = await sendOnLast("setup", "link", (did: readonly LinkOp[]) => linkOp(did.at(-1)?.slug ?? was, v));
+    if (r.result !== "ok") {
+      const code = r.result === "refused" ? r.code : "";
+      /* changed elsewhere: the link it has now is his current one, and what he typed stays */
+      if (r.result === "changed") setSlug(kindNow("setup")?.slug ?? was);
+      setSaveError(code === "slug-taken" ? `${c.taken} ${c.cant}` : code === "slug-reserved" ? `${r.result === "refused" && r.said?.held ? c.held : reservedSlugError[lang]} ${c.cant}` : notKept[lang][r.result]);
+      return false;
     }
-    saveSetup({ ...s, slug: v, done: s.done.map((d, i) => (i === LINK_STEP ? true : d)) });
-    /* on Bastah's server: sent at once, and "updated" only once the server kept it. Not kept (another store took it
-       meanwhile, a reserved name, no connection): this browser has the server's setup back (saveNow), the page keeps
-       the link it had and says why, so no refused link is left in his saved setup to refuse his later saves (testing S-3) */
-    if (server && before !== null) {
-      let refusedWhy = "";
-      const hear = (e: Event) => (refusedWhy = String((e as CustomEvent<unknown>).detail ?? ""));
-      window.addEventListener(SAVE_REFUSED, hear);
-      const kept = await saveNow(SETUP_KEY, before).finally(() => window.removeEventListener(SAVE_REFUSED, hear));
-      if (!kept) {
-        saving.finish(false);
-        const back = loadSetup();
-        setSlug(back?.slug ?? was);
-        setLost(!!back && !back.slug && back.done[LINK_STEP] === true);
-        setSaveError(refusedWhy === "slug-taken" ? `${c.taken} ${c.cant}` : refusedWhy === "slug-reserved" ? `${reservedSlugError[lang]} ${c.cant}` : c.failed);
-        return;
-      }
-    } else if ((await sendNow()) !== "ok") {
-      /* kept in this browser, not on the server yet (it goes on its own: SaveNotice.tsx says so) */
-      saving.finish(false);
-      return;
-    }
-    saving.finish(true);
     setSlug(v);
-    setLost(false);
     setSaveError("");
     setDropped(false);
     /* the step newly done: the same "you completed" note the setup page leaves (Onboarding finish) */
-    if (!stepWas) pushNotification("taskDone", { task: String(LINK_STEP) });
-    /* PARITY: use <Toast> — the mock-up says «تم الحفظ» / "Saved" with the new address in a toast (html:1571); until the
-       shared toasts land, the undo note below is the page's sign that it was saved */
+    if (!stepWas) pushNotification("taskDone", { task: String(STEP.link) });
+    /* the undo note below is the page's sign that it was saved */
     /* an Undo gives the store its link before back, unless the link changed again since or another store took the old one */
-    if (!was || was === v) return;
+    if (!was || was === v) return true;
     offerUndo({
       scope: "store-link",
       label: (l) => undoLink[l](v),
       undo: async () => {
-        const now = loadSetup();
-        if (!now || now.slug !== v) return false;
-        if (onServer()) {
-          const r = await merchantCall(`/api/shop/slug?slug=${encodeURIComponent(was)}`, "GET");
-          if (!r || r.status !== 200 || r.data.result !== "available") return false;
+        /* (known until it is answered, as a Save is: a link typed after it goes on from what it did) */
+        const back = await sendOnLast("setup", "link", (did: readonly LinkOp[]) => linkOp(did.at(-1)?.slug ?? v, was));
+        if (back.result === "refused" && (back.code === "slug-taken" || back.code === "slug-reserved")) return false;
+        if (back.result === "ok") {
+          setSlug(was);
+          setDraft(was);
+          setSaveError("");
         }
-        saveSetup({ ...now, slug: was });
-        setSlug(was);
-        setDraft(was);
-        setSaveError("");
-        return true;
+        return undone(back);
       },
     });
+    return true;
   };
 
   return (
@@ -301,9 +264,9 @@ export function StoreLink() {
       <DashboardBar active="store" subtabs={[c.title]} activeSub={0} />
 
       <main data-lang-fade className="mx-auto max-w-[1280px] px-5 pb-[60px] pt-[26px] md:px-7">
-        {/* PARITY: use <PageHead> — the eyebrow chip with the page's icon, the title with its last words in the purple
-            script, and the line under it (mock-up html:1293) */}
-        <span className="inline-flex items-center gap-2 rounded-full bg-dk-tint px-3.5 py-[7px] text-[12.5px] font-semibold leading-none text-dk-brand-ink">
+        {/* the eyebrow chip with the page's icon, the title with its last words in the purple
+            script, and the line under it */}
+        <span className={headChip}>
           {linkIcon}
           {c.title}
         </span>
@@ -315,17 +278,18 @@ export function StoreLink() {
           <p className="mt-1.5 max-w-[620px] text-muted">{c.headLine}</p>
         </div>
 
-        <div className="grid gap-[18px] lg:grid-cols-12">
+        <div className="grid grid-cols-1 gap-[18px] lg:grid-cols-12">
           {/* the link card and the own-domain card under it: 7 of 12 columns, the QR code card the other 5 (one under the
               other on narrow screens) */}
-          <div className={`grid content-start gap-[18px] ${qrOn && slug ? "lg:col-span-7" : "lg:col-span-12"}`}>
+          <div className={`grid grid-cols-1 content-start gap-[18px] ${qrOn && slug ? "lg:col-span-7" : "lg:col-span-12"}`}>
             <section className="rounded-[18px] border border-dk-line bg-card p-5 animate-[sp-up_.7s_cubic-bezier(.22,1,.36,1)_both]">
               <h2 className="mb-3 text-base font-semibold">{c.current}</h2>
               {/* a link taken before it became a page of the platform (safe.ts PAGES_ADDED_LATER): kept, but it can't be reached */}
               {!tour && ready && slug && !changed && isPlatformPage(slug) && <p className="mb-3 rounded-xl bg-amber-500/10 px-4 py-3 text-sm font-semibold text-amber-700">{c.pageNow}</p>}
-              {!tour && lost && !changed && <p className="mb-3 rounded-xl bg-amber-500/10 px-4 py-3 text-sm font-semibold text-amber-700">{c.lost}</p>}
-              {!ready ? (
-                /* the link is read from this browser in a moment: its box's shape meanwhile, not a blank card */
+              {!ready && kind.state === "failed" ? (
+                <KindFailed lang={lang} />
+              ) : !ready ? (
+                /* the link is on its way: its box's shape meanwhile, not a blank card */
                 <Skeleton className="h-12 w-full rounded-[14px]" />
               ) : (
                 <>
@@ -338,12 +302,14 @@ export function StoreLink() {
                       void saveSlug(!!confirming);
                     }}
                     dir="ltr"
-                    className={`flex items-center overflow-hidden rounded-[14px] border transition ${tour ? "bg-dk-soft" : "bg-card"} focus-within:shadow-[0_0_0_3px_rgb(var(--primary)/.15)] ${status.ok === false && changed ? "border-[#c0362c]/60" : "border-control focus-within:border-primary"}`}
+                    className={`flex items-center overflow-hidden rounded-[14px] border transition ${tour ? "bg-dk-soft" : "bg-card"} focus-within:shadow-[0_0_0_3px_rgb(var(--primary)/.15)] ${status.ok === false && changed ? "border-dk-bad/60" : "border-control focus-within:border-primary"}`}
                   >
                     <span className="flex-none bg-dk-soft px-3.5 py-3 text-sm text-muted">{PREFIX}</span>
                     <input
                       value={draft}
                       disabled={tour}
+                      /* an answer about this link never lands on another typed meanwhile */
+                      readOnly={saving.state === "loading"}
                       title={tour ? demoOffText(lang) : undefined}
                       onChange={(e) => {
                         setDraft(typed(e.target.value));
@@ -366,14 +332,13 @@ export function StoreLink() {
                     {(changed || slug) && (
                       <span
                         aria-hidden="true"
-                        className={`me-2.5 ms-3 inline-block flex-none rounded-full px-[9px] py-0.5 text-[11px] font-semibold ${status.ok === null ? "bg-dk-soft text-muted" : status.ok ? "bg-dk-good-tint text-dk-good" : "bg-[#fbe6e4] text-[#c0362c]"}`}
+                        className={`me-2.5 ms-3 inline-block flex-none rounded-full px-[9px] py-0.5 text-[11px] font-semibold ${status.ok === null ? "bg-dk-soft text-muted" : status.ok ? "bg-dk-good-tint text-dk-good" : "bg-dk-bad-tint text-dk-bad"}`}
                       >
                         {status.ok === null ? "…" : status.ok ? "✓" : "✕"}
                       </span>
                     )}
                     {/* «حفظ» shows only once the link is changed, and works only when the new link is acceptable (owner, 8 Dec) */}
                     {(changed || tour) && !confirming && (
-                      /* PARITY: use <Button variant="ink" size="sm"> (the dark pill) */
                       <StatefulButton
                         type="submit"
                         state={saving.state}
@@ -385,7 +350,7 @@ export function StoreLink() {
                       </StatefulButton>
                     )}
                   </form>
-                  <p id="slug-msg" role="status" className={changed && !saveError ? (status.ok === true ? "mt-2 text-[13.5px] font-bold text-dk-good" : status.ok === false ? "mt-2 text-[13.5px] font-bold text-[#c0362c]" : "mt-2 text-[12.5px] text-muted") : saveError ? "mt-2 text-[13.5px] font-bold text-[#c0362c]" : "mt-2 text-[12.5px] text-muted"}>
+                  <p id="slug-msg" role="status" className={changed && !saveError ? (status.ok === true ? "mt-2 text-[13.5px] font-bold text-dk-good" : status.ok === false ? "mt-2 text-[13.5px] font-bold text-dk-bad" : "mt-2 text-[12.5px] text-muted") : saveError ? "mt-2 text-[13.5px] font-bold text-dk-bad" : "mt-2 text-[12.5px] text-muted"}>
                     {saveError || status.text}
                   </p>
                   {tour && <p className="mt-1 text-[12.5px] text-muted">{demoOffText(lang)}</p>}
@@ -399,9 +364,7 @@ export function StoreLink() {
                         {c.warn(`${PREFIX}${slug}`, `${PREFIX}${confirming}`)}
                       </p>
                       <div className="mt-4 flex flex-wrap gap-3">
-                        {/* PARITY: use <Button variant="ink"> */}
                         <StatefulButton type="button" autoFocus state={saving.state} onClick={() => saveSlug(true)} className="h-10 rounded-full bg-btn-ink px-5 text-[13px] font-semibold text-white transition enabled:hover:bg-btn-ink-hover">{c.warnYes}</StatefulButton>
-                        {/* PARITY: use <Button variant="ghost"> */}
                         <button type="button" onClick={() => setConfirming("")} className="h-10 rounded-full border border-dk-line bg-white px-5 text-[13px] font-semibold transition hover:bg-dk-soft">{c.cancel}</button>
                       </div>
                     </div>
@@ -416,7 +379,7 @@ export function StoreLink() {
           {/* the store's QR code: Diwan can switch the card off (platform setting store_qr). It is the saved link's code:
               a link typed but not saved yet is not his, so no code for it is offered to print */}
           {qrOn && ready && slug && isSlug(slug) && (
-            <StoreQrCard slug={slug} name={name} logo={logo} lang={lang} className="lg:col-span-5" />
+            <StoreQrCard slug={slug} name={name} logo={logo || null} lang={lang} className="lg:col-span-5" />
           )}
         </div>
       </main>

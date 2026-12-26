@@ -11,7 +11,7 @@ const COLS = `id, source, status, name, tagline, about, features, tags, price::f
 /** The listings, with the design of the design themes when `withDesign`. `q`: a transaction's client, to read inside it. */
 export async function readListings(where: string, params: unknown[] = [], withDesign = false, q?: PoolClient): Promise<ListingRow[]> {
   const { rows } = await (q ?? (await db())).query(
-    `SELECT ${COLS}${withDesign ? ", CASE WHEN source = 'design' THEN design END AS design" : ""} FROM catalog_themes ${where} ORDER BY sort, created_at`,
+    `SELECT ${COLS}${withDesign ? ", CASE WHEN source = 'design' THEN design END AS design" : ""} FROM catalog_themes ${where} ORDER BY sort, created_at, id`,
     params,
   );
   return rows as ListingRow[];

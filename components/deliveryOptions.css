@@ -1,9 +1,8 @@
-/* Delivery options form («خيارات التوصيل», components/Delivery.tsx): owner's final art, 16 Dec 2026
-   (Downloads/Bastah-delivery-options-prompt.md and its working demo Bastah-delivery-options-demo.html).
+/* Delivery options form («خيارات التوصيل», components/Delivery.tsx): owner's final art, 16 Dec 2026.
    The rules below are the owner's, byte for byte, with one change: the font, "Readex Pro" in the demo, is the app's
    own Readex Pro from next/font (app/layout.tsx --font-sans). The hex colours are the owner's art and stay as they are
    (CLAUDE.md: a hard-coded hex needs a comment; this is it). Everything is under .do, so nothing reaches another page.
-   `.do input` hides the real radios and the checkbox (still focusable, drawn by .do-radio and .do-box): the page keeps
+   `.do input` hides the real radios (still focusable, drawn by .do-radio): the page keeps
    every other field (city, address, his courier's details, the note for the courier) outside the .do blocks. */
 
 .do { container: do / inline-size; box-sizing: border-box; display: flex; flex-direction: column; gap: 20px; font-family: var(--font-sans), system-ui, sans-serif; color: #1F0433; }
@@ -43,14 +42,10 @@
 
 /* pickup from the store */
 .do-pickup { position: relative; display: flex; align-items: center; gap: 16px; padding: 16px 20px; border-radius: 20px; border: 1.5px solid #E8E4EB; cursor: pointer; }
-.do-box { flex: none; box-sizing: border-box; width: 24px; height: 24px; border-radius: 8px; border: 2px solid #B9A9CC; background: #FFFFFF; display: flex; align-items: center; justify-content: center; }
-.do-box svg { width: 14px; height: 14px; fill: none; stroke: #FFFFFF; stroke-width: 3.2; stroke-linecap: round; stroke-linejoin: round; opacity: 0; }
 .do-pickup .do-text { flex: 1; }
 .do-pickup .do-text strong { line-height: 26px; }
 .do-stall { flex: none; width: 64px; height: auto; display: block; }
 .do-pickup.is-on { border: 2px solid #6D33D6; padding: 15.5px 19.5px; }
-.do-pickup.is-on .do-box { background: #6D33D6; border-color: #6D33D6; }
-.do-pickup.is-on .do-box svg { opacity: 1; }
 .do-save { align-self: flex-start; height: 52px; padding: 0 30px; border: 0; border-radius: 18px; background: #AE72FF; color: #1F0433; font: inherit; font-size: 16px; font-weight: 700; cursor: pointer; }
 .do-save:focus-visible { outline: 3px solid #6D33D6; outline-offset: 3px; }
 @container do (max-width: 520px) {

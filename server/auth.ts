@@ -1,5 +1,4 @@
-import { readCookie, setCookie } from "@/components/legacyNames";
-import { createHash, randomBytes, scrypt, timingSafeEqual } from "node:crypto";
+import { randomBytes, scrypt, timingSafeEqual } from "node:crypto";
 import { NextResponse, type NextRequest } from "next/server";
 import type { PoolClient } from "pg";
 import { SLUG_RULE } from "@/components/safe";
@@ -7,6 +6,7 @@ import { SITE_HOST } from "@/components/siteAddress";
 import { blind } from "./crypto";
 import { db } from "./db";
 import { cookieLang } from "./lang";
+import { tokenHash } from "./tokenHash";
 
 /* Passwords, sessions and the checks every account request goes through (docs/security-checklist.md, section 5). */
 
@@ -44,45 +44,54 @@ export async function checkPassword(password: string, saved: string): Promise<bo
    database can't be used to sign in. A session lasts 60 days and is renewed while it is used.
    ONE DEVICE AT A TIME: a merchant's account is signed in on one browser only, like a bank's site. A full sign-in
    (the password, and the 2-step code when it is on) takes the place of every other session of the account
-   (onlyThisSession): the newest sign-in wins, so a merchant is never locked out by a device he no longer has. The
+   (makeSession): the newest sign-in wins, so a merchant is never locked out by a device he no longer has. The
    other device is signed out at its next request, its saves are refused (401) so it can't write an older copy over
-   newer work, and it is told why (sessionReplaced, /api/auth/me "elsewhere"). The tabs of one browser share the
-   session; among them only one works at a time (components/oneTab.ts). */
+   newer work, and it is told why (signedOut: "other-device"). The tabs of one browser share the session; among them
+   only one works at a time (components/oneTab.ts). Sessions are made in one place (makeSession), which keeps to this:
+   server/oneDevice.test.ts fails for another one. */
 const COOKIE = "bastah-session";
 const DAYS = 60;
-const tokenHash = (t: string) => createHash("sha256").update(t).digest("hex");
 
 /** Whether the session cookies are sent only over https (Secure). Always on the live server (the production build): it
     is reached by https only (http is sent on to https), so a request header, which a client could set, never decides
     it. Locally (next dev) only when the page itself is on https, so signing in over http://localhost still works. */
 export const secureCookies = (req: NextRequest) => process.env.NODE_ENV === "production" || req.nextUrl.protocol === "https:";
-const cookieOptions = (req: NextRequest, maxAge: number) => ({ httpOnly: true, sameSite: "lax" as const, secure: secureCookies(req), path: "/", maxAge });
+/** A sign-in cookie's settings, a merchant's and a shopper's */
+export const cookieOptions = (req: NextRequest, maxAge: number) => ({ httpOnly: true, sameSite: "lax" as const, secure: secureCookies(req), path: "/", maxAge });
 
 /* opts.minutes: a shorter session (waiting for a 2-step code); opts.pendingTotp: the password was right, the code is
-   still to come */
+   still to come. opts.passwordHash: the hash the password was just checked against. The session is made only while the
+   account still has it: a password changed or reset during that check (which can wait seconds, signInTries slowDown)
+   never leaves a new session of the old password behind. Null then: nothing was made and no cookie set. */
 export async function startSession(
   res: NextResponse,
   req: NextRequest,
   accountId: string,
-  opts: { minutes?: number; pendingTotp?: boolean } = {},
-): Promise<string> {
+  opts: { minutes?: number; pendingTotp?: boolean; passwordHash: string },
+): Promise<string | null>;
+export async function startSession(res: NextResponse, req: NextRequest, accountId: string, opts?: { minutes?: number; pendingTotp?: boolean }): Promise<string>;
+export async function startSession(
+  res: NextResponse,
+  req: NextRequest,
+  accountId: string,
+  opts: { minutes?: number; pendingTotp?: boolean; passwordHash?: string } = {},
+): Promise<string | null> {
   const token = randomBytes(32).toString("base64url");
   const minutes = opts.minutes ?? DAYS * 1440;
   /* the session this browser held before (whatever account it was): its cookie is replaced now, so it ends too, and a
      token the browser brought never lives on beside the new one */
-  const brought = readCookie(req.cookies, COOKIE);
+  const brought = req.cookies.get(COOKIE)?.value;
+  let made = true;
   await underAccountLock(accountId, async (c) => {
+    if (opts.passwordHash !== undefined) {
+      const { rowCount } = await c.query(`SELECT 1 FROM accounts WHERE id = $1 AND password_hash = $2 FOR SHARE`, [accountId, opts.passwordHash]);
+      if (!rowCount) return void (made = false);
+    }
     if (brought && brought.length <= 100) await c.query(`DELETE FROM sessions WHERE token_hash = $1`, [tokenHash(brought)]);
-    await c.query(
-      `INSERT INTO sessions (token_hash, account_id, expires_at, pending_totp) VALUES ($1, $2, now() + make_interval(mins => $3), $4)`,
-      [tokenHash(token), accountId, minutes, !!opts.pendingTotp],
-    );
-    /* a full sign-in is the account's only session from now on (a session still waiting for its code replaces nothing) */
-    if (!opts.pendingTotp) await onlyThisSession(c, accountId, tokenHash(token));
+    await makeSession(c, accountId, token, minutes, !!opts.pendingTotp);
   });
-  /* now and then, clear out the sessions that have run out, and those replaced more than a day ago */
-  if (Math.random() < 0.05) (await db()).query(`DELETE FROM sessions WHERE expires_at < now() OR replaced_at < now() - interval '1 day'`).catch(() => {});
-  setCookie(req, res, COOKIE, token, cookieOptions(req, minutes * 60));
+  if (!made) return null;
+  res.cookies.set(COOKIE, token, cookieOptions(req, minutes * 60));
   /* what a code for this session is kept under (server/emailVerify.ts "l:" refs) */
   return `l:${tokenHash(token)}`;
 }
@@ -95,7 +104,7 @@ async function underAccountLock(accountId: string, work: (c: PoolClient) => Prom
   const c = await (await db()).connect();
   try {
     await c.query("BEGIN");
-    await c.query(`SELECT pg_advisory_xact_lock(71005, ($1::bigint % 2147483647)::int)`, [accountId]);
+    await lockSignIns(c, accountId);
     await work(c);
     await c.query("COMMIT");
   } catch (e) {
@@ -105,37 +114,46 @@ async function underAccountLock(accountId: string, work: (c: PoolClient) => Prom
     c.release();
   }
 }
-
-/* Every other session of the account ends: it is kept for a day, marked, so its browser can be told that the account
-   was opened on another device (sessionReplaced), and counts as no session at all (sessionRow). Only ever called
-   inside underAccountLock. */
-async function onlyThisSession(c: PoolClient, accountId: string, keepHash: string): Promise<void> {
-  await c.query(`UPDATE sessions SET replaced_at = now() WHERE account_id = $1 AND token_hash <> $2 AND replaced_at IS NULL`, [accountId, keepHash]);
+/** The same lock for a new password (a reset, or a change in Settings), taken first in its transaction: a sign-in then
+    either made its session before (and the new password ends it), or comes after and finds the new password. */
+export async function lockSignIns(c: PoolClient, accountId: string): Promise<void> {
+  await c.query(`SELECT pg_advisory_xact_lock(71005, ($1::bigint % 2147483647)::int)`, [accountId]);
 }
 
-/** True when this browser's session ended because the account was signed in on another device since */
-export async function sessionReplaced(req: NextRequest): Promise<boolean> {
-  const token = readCookie(req.cookies, COOKIE);
-  if (!token || token.length > 100) return false;
-  const { rows } = await (await db()).query(`SELECT 1 FROM sessions WHERE token_hash = $1 AND replaced_at IS NOT NULL`, [tokenHash(token)]);
-  return rows.length > 0;
+/* The only place a merchant's session is made. A full sign-in ends every other session of the account: each is kept for
+   a day, marked, so its browser can be told that the account was opened on another device (signedOut), and counts as no
+   session at all (sessionRow). A session still waiting for its 2-step code ends nobody's. Only ever called inside
+   underAccountLock. */
+async function makeSession(c: PoolClient, accountId: string, token: string, minutes: number, pendingTotp: boolean): Promise<void> {
+  await c.query(
+    `INSERT INTO sessions (token_hash, account_id, expires_at, pending_totp) VALUES ($1, $2, now() + make_interval(mins => $3), $4)`,
+    [tokenHash(token), accountId, minutes, pendingTotp],
+  );
+  if (!pendingTotp) await c.query(`UPDATE sessions SET replaced_at = now() WHERE account_id = $1 AND token_hash <> $2 AND replaced_at IS NULL`, [accountId, tokenHash(token)]);
+}
+
+/** The 401 of every merchant route when nobody is signed in: "other-device" when this browser was signed in and the
+    account was signed in on another device since (for a day), otherwise "none". Only the ended session's own token gets
+    "other-device": no cookie, a made-up one and one that only waited for its 2-step code are all "none". */
+export async function signedOut(req: NextRequest): Promise<NextResponse> {
+  const token = req.cookies.get(COOKIE)?.value;
+  if (!token || token.length > 100) return answer({ result: "none" }, 401);
+  const { rows } = await (await db()).query(`SELECT 1 FROM sessions WHERE token_hash = $1 AND NOT pending_totp AND replaced_at > now() - interval '1 day'`, [tokenHash(token)]);
+  return answer({ result: rows.length ? "other-device" : "none" }, 401);
 }
 
 export async function endSession(res: NextResponse, req: NextRequest): Promise<void> {
-  const token = readCookie(req.cookies, COOKIE);
+  const token = req.cookies.get(COOKIE)?.value;
   if (token) await (await db()).query(`DELETE FROM sessions WHERE token_hash = $1`, [tokenHash(token)]);
-  setCookie(req, res, COOKIE, "", cookieOptions(req, 0));
+  res.cookies.set(COOKIE, "", cookieOptions(req, 0));
 }
 
-/* suspended: never true any more, since a merchant's own session of a suspended shop counts as none (it was only true in
-   a staff member's "log in as merchant" session, removed on 2026-11-16). */
+/* suspended: never true, since the session of a suspended shop counts as none (sessionRow) */
 export type SessionAccount = PublicAccount & { id: string; totpOn: boolean; suspended: boolean };
 
-/* The session behind the cookie, whatever its state. A merchant session of a suspended shop counts as none, and so does
-   a session left from a staff member's "log in as merchant" (removed on 2026-11-16), so one of those can never act as
-   the merchant's own. */
+/* The session behind the cookie, whatever its state. The session of a suspended shop counts as none. */
 async function sessionRow(req: NextRequest) {
-  const token = readCookie(req.cookies, COOKIE);
+  const token = req.cookies.get(COOKIE)?.value;
   if (!token || token.length > 100) return null;
   const pool = await db();
   const { rows } = await pool.query(
@@ -189,7 +207,7 @@ export const suspendedReply = (reason: string | null, at: Date | string | null) 
     still be told why; reactivating deletes them, so the merchant signs in again. Never a session still waiting for its
     2-step code. */
 export async function sessionSuspension(req: NextRequest): Promise<ReturnType<typeof suspendedReply> | null> {
-  const token = readCookie(req.cookies, COOKIE);
+  const token = req.cookies.get(COOKIE)?.value;
   if (!token || token.length > 100) return null;
   const { rows } = await (await db()).query(
     `SELECT sh.suspend_reason, sh.suspended_at
@@ -214,7 +232,7 @@ export async function pendingAccount(req: NextRequest): Promise<{ id: string; em
     `spend`: what the sign-in uses up (a recovery code), done in the same transaction once the waiting session is found:
     false from it, or no waiting session, and nothing changes (the code stays unused). */
 export async function finishPendingSession(res: NextResponse, req: NextRequest, spend?: (c: PoolClient) => Promise<boolean>): Promise<boolean> {
-  const old = readCookie(req.cookies, COOKIE);
+  const old = req.cookies.get(COOKIE)?.value;
   if (!old) return false;
   /* whose session it is, to take that account's sign-in lock (see underAccountLock) */
   const { rows: owner } = await (await db()).query(`SELECT account_id FROM sessions WHERE token_hash = $1`, [tokenHash(old)]);
@@ -231,20 +249,15 @@ export async function finishPendingSession(res: NextResponse, req: NextRequest, 
       if (!rows[0]) return;
       /* rolled back: the waiting session stays as it was */
       if (spend && !(await spend(c))) throw refused;
-      const accountId = String(rows[0].account_id);
-      await c.query(
-        `INSERT INTO sessions (token_hash, account_id, expires_at, pending_totp) VALUES ($1, $2, now() + make_interval(days => $3), false)`,
-        [tokenHash(token), accountId, DAYS],
-      );
       /* the sign-in is complete now: it is the account's only session (see ONE DEVICE AT A TIME) */
-      await onlyThisSession(c, accountId, tokenHash(token));
+      await makeSession(c, String(rows[0].account_id), token, DAYS * 1440, false);
       made = true;
     });
   } catch (e) {
     if (e !== refused) throw e;
     return false;
   }
-  if (made) setCookie(req, res, COOKIE, token, cookieOptions(req, DAYS * 86400));
+  if (made) res.cookies.set(COOKIE, token, cookieOptions(req, DAYS * 86400));
   return made;
 }
 
@@ -258,28 +271,22 @@ export async function noteLogin(accountId: string, req: NextRequest): Promise<vo
 
 /** Gives the session cookie another 60 days, to match the database */
 export function renewCookie(res: NextResponse, req: NextRequest) {
-  const token = readCookie(req.cookies, COOKIE);
-  if (token) setCookie(req, res, COOKIE, token, cookieOptions(req, DAYS * 86400));
+  const token = req.cookies.get(COOKIE)?.value;
+  if (token) res.cookies.set(COOKIE, token, cookieOptions(req, DAYS * 86400));
 }
 
 /* ---------------- request checks ---------------- */
 
 /** The header the dashboard sends with what it saves or loads for the store, naming the account it was signed in as
-    (its email, URI-encoded; components/serverSync.ts ACCOUNT_HEADER). The cookie is the browser's, shared by its tabs,
+    (its email, URI-encoded). The cookie is the browser's, shared by its tabs,
     so a tab still open on the account signed in before could otherwise save that account's data under the new one. */
-export const ACCOUNT_HEADER = "x-dukkan-account";
+const ACCOUNT_HEADER = "x-dukkan-account";
 
-/** The header every save of the dashboard sends since 2026-11-19 (components/serverSync.ts CLIENT_HEADER). Such a page
-    always names its account as well, so a request with this one and without the account is refused like another
-    account's: it can only be a save left over from an account that is no longer signed in there. */
-export const CLIENT_HEADER = "x-dukkan-client";
-
-/** True when the request names another account than the session's (answer 409 { result: "other-account" }), or names
-    none although it comes from a page that always names one (CLIENT_HEADER). Without either header (a tab opened before
-    they existed) it is not refused, so a tab left open from before keeps saving. */
+/** True when the request names another account than the session's (answer 409 { result: "other-account" }). One that names
+    none is not refused: every change of a page names its account (components/merchantApi.ts, components/media.ts). */
 export function otherAccount(req: NextRequest, a: { id: string; email: string }): boolean {
   const h = req.headers.get(ACCOUNT_HEADER);
-  if (h === null) return req.headers.get(CLIENT_HEADER) !== null;
+  if (h === null) return false;
   let named: string;
   try {
     named = decodeURIComponent(h).trim().toLowerCase();
@@ -443,6 +450,18 @@ export function tooManyFor(key: string, max: number, minutes: number): boolean {
   w.n++;
   return used(w, now) > max;
 }
+
+/** Whether this call changes something, or only reads */
+export const isChange = (req: Pick<NextRequest, "method">) => req.method !== "GET" && req.method !== "HEAD";
+
+/** The ceilings per account over the merchant's routes together, far above what the pages ask for: this call counts, and
+    true when it is over (answer 429 "slow-down"). Reads and changes are counted apart: opening a page reads up to ten
+    things, so two people working in several tabs read thousands of times in 10 minutes, and that must neither shut his
+    pages nor hold back his next change. Not for /api/auth/me: a page that can't learn who is signed in takes it for signed
+    out, and the session is read before the ceiling anyway. */
+export const MERCHANT_CALLS = { reads: 3000, changes: 600, minutes: 10 };
+export const accountBusy = (accountId: string, req: Pick<NextRequest, "method">): boolean =>
+  isChange(req) ? tooManyFor(`merchant:${accountId}`, MERCHANT_CALLS.changes, MERCHANT_CALLS.minutes) : tooManyFor(`merchant-read:${accountId}`, MERCHANT_CALLS.reads, MERCHANT_CALLS.minutes);
 
 /** Whether `max` tries for this key in `minutes` are already used, without counting one: for limits that count only
     what went through (countTry), such as orders a store really got, so failed tries by a stranger can't use them up */
@@ -673,6 +692,32 @@ export async function readJsonOr(req: NextRequest, max: number): Promise<{ body:
   }
 }
 
+/** Reads a file sent as the body, or null when it is longer than max: read piece by piece like readJsonOr */
+export async function readBytes(req: NextRequest, max: number): Promise<Uint8Array | null> {
+  if (Number(req.headers.get("content-length") ?? 0) > max) return null;
+  const reader = req.body?.getReader();
+  if (!reader) return new Uint8Array();
+  const parts: Uint8Array[] = [];
+  let size = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    size += value.byteLength;
+    if (size > max) {
+      await reader.cancel().catch(() => {});
+      return null;
+    }
+    parts.push(value);
+  }
+  const out = new Uint8Array(size);
+  let at = 0;
+  for (const p of parts) {
+    out.set(p, at);
+    at += p.byteLength;
+  }
+  return out;
+}
+
 /** The answer for a body readJsonOr could not take: 413 "too-big" or 400 "invalid" */
 export const unreadable = (why: "too-big" | "invalid") => answer({ result: why }, why === "too-big" ? 413 : 400);
 
@@ -688,7 +733,9 @@ export function guarded(fn: (req: NextRequest) => Promise<NextResponse>) {
       /* text the database can't keep (a null character, broken Unicode) or an address that can't be read: the
          request is wrong, the server is fine */
       const code = (e as { code?: string })?.code;
-      if (code === "22021" || code === "22P05" || e instanceof URIError) return answer({ result: "invalid" }, 400);
+      /* (22P02 is also a wrong number, the server's own mistake: only a JSON value with half a character is the sender's) */
+      const badJson = code === "22P02" && /\bjsonb?\b/.test(String((e as { message?: unknown }).message));
+      if (code === "22021" || code === "22P05" || badJson || e instanceof URIError) return answer({ result: "invalid" }, 400);
       console.error("[api]", req.method, req.nextUrl.pathname, e);
       return answer({ result: "error" }, 503);
     } finally {

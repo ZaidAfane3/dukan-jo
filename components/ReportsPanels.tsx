@@ -1,28 +1,39 @@
 "use client";
 
-/* «إدارة التقارير» and «إنشاء تقرير» on the Reports page (components/Reports.tsx), from the mock-up's
-   wip/home-products-reports.js section 14: two side panels over the page, and the toasts they leave.
+/* «إدارة التقارير» and «إنشاء تقرير» on the Reports page (components/Reports.tsx), from the owner's
+   mock-up: two side panels over the page, and the toasts they leave.
 
-   Creating a report keeps it in his list (reportFiles.ts, "seen-reports", on his other devices too) and makes its file
+   Creating a report keeps it in his list (store/reports.ts, on his other devices too) and makes its file
    at once: a real CSV download, or the print window on a clean report page where "Save as PDF" makes the PDF; then
    «إدارة التقارير» opens with it at the top of the list. «تنزيل» in
    the list makes the file again from the numbers as they are now; «حذف» takes it out of the list. Both panels are there
    only while Diwan has report files on (platform setting reports_features.files); the server keeps no list when off. */
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { usePlan } from "./planClient";
 import { cleanLine } from "./safe";
-import { dateLocale } from "./content";
+import { leaveFirst, useChanged, useLeaveGuard } from "./leaveGuard";
 import { reportsCopy } from "./reportsContent";
-import { downloadCsv, OFFERED_RANGES, PICKED_RANGE, printReport, readReports, reportFileName, reportPeriod, reportTable, REPORTS_KEY, writeReports, type ReportInputs, type SavedReport } from "./reportFiles";
+import { downloadCsv, OFFERED_RANGES, PICKED_RANGE, printReport, reportFileName, reportPeriod, reportTable, type ReportInputs, type SavedReport } from "./reportFiles";
 import { columnsOf, pickedColumns, TYPE_ORDER } from "./reportColumns";
 import { ColumnPicker, ColumnSummary } from "./ReportColumnPicker";
-import { inTypeOrder, pickedOnly, quickColumns } from "./reportPicker";
-import { JORDAN_TZ, jordanParts } from "./jordanTime";
+import { hiddenColumns, inTypeOrder, pickedOnly, quickColumns, shownColumns } from "./reportPicker";
+import { jordanParts, dateText } from "./jordanTime";
 import type { Period } from "./storeNumbers";
 import { EmptyState } from "./dash/EmptyState";
+import { Select } from "./dash/Select";
+import { Skeleton } from "./Skeleton";
 import { ToastHost, toast as showToast } from "./dash/Toast";
-import { storageEventIs } from "./demoSandbox";
+import type { Outcome } from "./store/backend";
+import { tempId } from "./store/item";
+import { addItem, removeItem, setItem, useKind } from "./store/memory";
+import { KindFailed, notKept } from "./store/words";
+import { StatefulButton } from "./StatefulButton";
+import { useSaid, useSending } from "./useSending";
 import "./reportPanel.css";
+
+/* the longest name a saved report may have */
+const REPORT_NAME_MAX = 60;
 
 /* The panels' icons, drawn like every Bastah icon: a Dark outline over one pale Lavender tint shape (reports.css .rp-tt) */
 const FILE_D = "M14 2H8C5.79086 2 4 3.79086 4 6V18C4 20.2091 5.79086 22 8 22H16C18.2091 22 20 20.2091 20 18V8L14 2ZM14 2V5C14 6.65685 15.3431 8 17 8H20M8 13H12M8 17H16";
@@ -42,7 +53,7 @@ export function TwoTone({ d, tint, size = 20 }: { d: string; tint?: string; size
     </svg>
   );
 }
-export const FileIcon = ({ size = 20 }: { size?: number }) => <TwoTone d={FILE_D} tint={FILE_TINT} size={size} />;
+const FileIcon = ({ size = 20 }: { size?: number }) => <TwoTone d={FILE_D} tint={FILE_TINT} size={size} />;
 
 export type PanelKind = "manage" | "create" | null;
 
@@ -57,7 +68,10 @@ function firstOrderAt(input: ReportInputs | null): number | null {
 /** inputs: what a file is made from, now; null while the store's numbers are still loading (a file then would be empty) */
 export function ReportsPanels({ open, setOpen, lang, inputs }: { open: PanelKind; setOpen: (v: PanelKind) => void; lang: "ar" | "en"; inputs: () => ReportInputs | null }) {
   const w = reportsCopy[lang].files;
-  const [list, setList] = useState<SavedReport[]>([]);
+  /* his plan has no costs and profit: their columns are in no file, picker or count here (reportColumns.ts PROFIT_COLUMNS) */
+  const plan = usePlan();
+  const noProfit = !!plan && !plan.features.reportProfit;
+  const { state, shown: list } = useKind("reports");
   /* the reports whose files are being made (their download buttons wait; one each, so another's press frees none) */
   const [making, setMaking] = useState<ReadonlySet<number>>(() => new Set());
   const startMaking = (id: number) => setMaking((m) => new Set(m).add(id));
@@ -70,14 +84,6 @@ export function ReportsPanels({ open, setOpen, lang, inputs }: { open: PanelKind
   /* the report «تعديل» opened in the create panel (its type, period, format and columns), null for a new one */
   const [editing, setEditing] = useState<SavedReport | null>(null);
 
-  /* the list as kept now: read when a panel opens and when another tab (or the server's copy) changes it */
-  useEffect(() => {
-    setList(readReports());
-    const onStorage = (e: StorageEvent) => storageEventIs(e, REPORTS_KEY) && setList(readReports());
-    window.addEventListener("storage", onStorage);
-    return () => window.removeEventListener("storage", onStorage);
-  }, [open]);
-
   /* the toasts they leave, in the shared stack (components/dash/Toast.tsx), for 3.6s */
   const toast = useCallback((title: string, line: string, bad?: boolean) => {
     showToast({ title, sub: <span dir="auto">{line}</span>, tone: bad ? "bad" : "good", duration: 3600 });
@@ -88,27 +94,41 @@ export function ReportsPanels({ open, setOpen, lang, inputs }: { open: PanelKind
   const makeFile = async (r: SavedReport): Promise<boolean> => {
     const input = inputs();
     if (!input) return false;
-    const table = await reportTable(r, input);
+    const table = await reportTable(r, { ...input, noProfit });
     if (!table) return false;
     if (r.format === 1) printReport(table, w.types[r.section], lang);
     else downloadCsv(table, reportFileName(r.name, "csv", lang, input.now));
     return true;
   };
 
-  const create = async (v: ReportChoice) => {
-    /* an edit keeps the report's id (its place in the list); no file is made, he downloads it when he wants */
+  /* `id`: the form's own. The outcome when it was not kept: the form says why and stays. */
+  const create = async (v: ReportChoice, id: string): Promise<Outcome> => {
+    /* an edit keeps the report's id (its place in the list); no file is made, he downloads it when he wants. One deleted
+       meanwhile comes back at the top, so the edit is never lost. */
     if (editing) {
-      const r: SavedReport = { ...editing, ...v };
-      writeReports(readReports().map((x) => (x.id === r.id ? r : x)));
-      setList(readReports());
+      const was = await setItem("reports", editing, { ...editing, period: undefined, ...v });
+      const gone = was.result === "changed" && was.items?.reports?.some((x) => !x.value);
+      const kept = gone ? await addItem("reports", id, v) : was;
+      if (kept.result !== "ok") {
+        /* changed elsewhere meanwhile: what he has here stays, and his next save is made from the newest */
+        const now = kept.result === "changed" ? kept.items?.reports?.find((x) => x.value)?.value : null;
+        if (now) setEditing(now);
+        return kept;
+      }
       setEditing(null);
       setOpen("manage");
-      return toast(w.updated, r.name);
+      toast(w.updated, v.name);
+      return kept;
     }
-    const r: SavedReport = { id: Date.now(), ...v };
-    const next = [r, ...readReports()];
-    writeReports(next);
-    setList(readReports());
+    const kept = await addItem("reports", id, v);
+    if (kept.result !== "ok") return kept;
+    /* as it is kept: its id is the time it was made */
+    const r = kept.items?.reports?.find((x) => x.value)?.value;
+    if (r) void made(r);
+    else setOpen("manage");
+    return kept;
+  };
+  const made = async (r: SavedReport) => {
     /* he lands in «إدارة التقارير» with the new report at the top of his list (owner, 20 Dec 2026) */
     setOpen("manage");
     /* its row in the list waits while the file is made, like «تنزيل» (no second file from a press meanwhile) */
@@ -134,10 +154,9 @@ export function ReportsPanels({ open, setOpen, lang, inputs }: { open: PanelKind
     }
   };
 
-  const remove = (r: SavedReport) => {
-    writeReports(readReports().filter((x) => x.id !== r.id));
-    setList(readReports());
-    toast(w.deleted, r.name);
+  const remove = async (r: SavedReport) => {
+    const out = await removeItem("reports", r.id);
+    toast(out.result === "ok" ? w.deleted : notKept[lang][out.result], r.name, out.result !== "ok");
   };
 
   return (
@@ -145,14 +164,18 @@ export function ReportsPanels({ open, setOpen, lang, inputs }: { open: PanelKind
       {open && (
         <Drawer
           label={open === "manage" ? w.manageTitle : editing ? w.editTitle : w.createTitle}
-          onClose={() => {
-            setEditing(null);
-            setOpen(null);
-          }} closeLabel={open === "manage" ? w.close : w.cancel} bare={open === "create"}>
+          onClose={() =>
+            leaveFirst(() => {
+              setEditing(null);
+              setOpen(null);
+            })
+          } closeLabel={open === "manage" ? w.close : w.cancel} bare={open === "create"}>
           {open === "manage" ? (
             <Manage
               list={list}
+              state={state}
               lang={lang}
+              noProfit={noProfit}
               making={making}
               onDownload={download}
               onDelete={remove}
@@ -169,13 +192,16 @@ export function ReportsPanels({ open, setOpen, lang, inputs }: { open: PanelKind
             <CreateForm
               key={editing?.id ?? "new"}
               lang={lang}
+              noProfit={noProfit}
               initial={editing}
               firstAt={firstOrderAt(inputs())}
-              onCancel={() => {
-                const back = !!editing;
-                setEditing(null);
-                setOpen(back ? "manage" : null);
-              }}
+              onCancel={() =>
+                leaveFirst(() => {
+                  const back = !!editing;
+                  setEditing(null);
+                  setOpen(back ? "manage" : null);
+                })
+              }
               onCreate={create}
             />
           )}
@@ -197,7 +223,8 @@ function Drawer({ label, onClose, closeLabel, bare, children }: { label: string;
   useEffect(() => {
     const opener = document.activeElement as HTMLElement | null;
     const keys = (e: KeyboardEvent) => {
-      if (e.key === "Escape") return close.current();
+      /* (one a dropdown's list inside already used closes only that list) */
+      if (e.key === "Escape") return e.defaultPrevented ? undefined : close.current();
       /* the focus stays inside the panel */
       if (e.key !== "Tab" || !box.current) return;
       const all = Array.from(box.current.querySelectorAll<HTMLElement>("button:not(:disabled), input, select, [tabindex='0']"));
@@ -241,28 +268,32 @@ function Drawer({ label, onClose, closeLabel, bare, children }: { label: string;
 /** The day a saved report was made, as the Manage list shows it: the Jordan day (the file's own "Created" line), whatever
     time zone the browser is set to */
 export const savedReportDay = (t: number, lang: "ar" | "en") =>
-  new Date(t).toLocaleDateString(dateLocale(lang), { day: "numeric", month: "short", year: "numeric", timeZone: JORDAN_TZ });
+  dateText(t, lang, "dayShort");
 
-function Manage({ list, lang, making, onDownload, onDelete, onEdit, onCreate }: { list: SavedReport[]; lang: "ar" | "en"; making: ReadonlySet<number>; onDownload: (r: SavedReport) => void; onDelete: (r: SavedReport) => void; onEdit: (r: SavedReport) => void; onCreate: () => void }) {
+function Manage({ list, state, lang, noProfit, making, onDownload, onDelete, onEdit, onCreate }: { list: SavedReport[]; state: "loading" | "ready" | "failed"; lang: "ar" | "en"; noProfit: boolean; making: ReadonlySet<number>; onDownload: (r: SavedReport) => void; onDelete: (r: SavedReport) => void; onEdit: (r: SavedReport) => void; onCreate: () => void }) {
   const w = reportsCopy[lang].files;
   const day = (t: number) => savedReportDay(t, lang);
   /* how many of the columns offered now the report has (a hidden step-1 column it keeps is not counted), as the create
      panel's bar counts them: a day file's «اليوم» is not one he picks (reportPicker.ts pickedOnly) */
   const columnsLine = (r: SavedReport) => {
-    const offered = pickedOnly(r.section, columnsOf(r.section).map((c) => c.id));
-    const picked = pickedColumns(r.section, r.columns);
+    const offered = pickedOnly(r.section, columnsOf(r.section, noProfit).map((c) => c.id));
+    const picked = shownColumns(r.section, pickedColumns(r.section, r.columns), noProfit);
     return w.columnsLine(offered.filter((id) => picked.includes(id)).length, offered.length);
   };
   return (
     <>
       <div className="body">
-        {list.length ? (
+        {state === "failed" ? (
+          <KindFailed lang={lang} kinds={["reports"]} />
+        ) : state === "loading" ? (
+          <Skeleton className="h-16 w-full" />
+        ) : list.length ? (
           <ul className="rp-rl">
             {list.map((r) => (
               <li key={r.id}>
                 <span className="rp-fi">{r.format ? "PDF" : "CSV"}</span>
                 <span className="rp-rlm">
-                  <b dir="auto">{r.name}</b>
+                  <b><bdi className="cut-end">{r.name}</bdi></b>
                   <small>
                     {w.types[r.section]} · {r.range < PICKED_RANGE ? w.ranges[r.range] : reportsCopy[lang].periodName(reportPeriod(r))} · {columnsLine(r)} · {day(r.id)}
                   </small>
@@ -292,7 +323,7 @@ function Manage({ list, lang, making, onDownload, onDelete, onEdit, onCreate }: 
   );
 }
 
-/* «إنشاء تقرير»: the owner's spec of 18 Dec 2026 (Downloads/Bastah-create-report-prompt.md; styles in reportPanel.css).
+/* «إنشاء تقرير»: the owner's spec of 18 Dec 2026 (styles in reportPanel.css).
    Solid file icons on the two format cards, and a live preview under the form: a spreadsheet for CSV, a printed page
    for PDF, showing the name, the type and the period as he fills them in. The drawings' hex colours are the spec's own
    (it fixes them), as are the grey placeholder bars: decoration, never figures. */
@@ -333,10 +364,10 @@ const PDF = 1;
     the columns he ticked */
 type ReportChoice = { name: string; section: number; range: number; format: number; period?: Period; columns: string[] };
 
-function CreateForm({ lang, initial, onCancel, onCreate, firstAt }: { lang: "ar" | "en"; initial: SavedReport | null; onCancel: () => void; onCreate: (v: ReportChoice) => void; firstAt: number | null }) {
+function CreateForm({ lang, noProfit, initial, onCancel, onCreate, firstAt }: { lang: "ar" | "en"; noProfit: boolean; initial: SavedReport | null; onCancel: () => void; onCreate: (v: ReportChoice, id: string) => Promise<Outcome>; firstAt: number | null }) {
   const w = reportsCopy[lang].files;
-  /* the starting values: the first type, this month, a CSV; editing: the report's own (readReports reads a period no
-     longer offered as this month) */
+  /* the starting values: the first type, this month, a CSV; editing: the report's own (a period no longer offered is
+     read as this month) */
   const [name, setName] = useState(initial?.name ?? "");
   const [section, setSection] = useState(initial?.section ?? 0);
   const [range, setRange] = useState(initial && OFFERED_RANGES.includes(initial.range) ? initial.range : OFFERED_RANGES[0]);
@@ -363,8 +394,17 @@ function CreateForm({ lang, initial, onCancel, onCreate, firstAt }: { lang: "ar"
   const [format, setFormat] = useState(initial?.format ?? 0);
   /* the columns in the file: a new report starts on the type's «نظرة سريعة» / Quick look columns, an edited one on its
      own (an older report with none saved: the columns its file had), a day file's day always in (reportPicker.ts) */
-  const [columns, setColumns] = useState<string[]>(() => (initial ? inTypeOrder(initial.section, pickedColumns(initial.section, initial.columns)) : quickColumns(0)));
+  const [columns, setColumns] = useState<string[]>(() => (initial ? inTypeOrder(initial.section, pickedColumns(initial.section, initial.columns)) : quickColumns(0, noProfit)));
+  /* what the picker and the file have (`shown`), and the ones he had ticked that his plan hides: kept with the report */
+  const shown = shownColumns(section, columns, noProfit);
+  const hidden = hiddenColumns(section, columns, noProfit);
+  /* the columns he had ticked for each type he left, so going back to it finds them as they were (owner, 22 Dec 2026) */
+  const left = useRef<Record<number, string[]>>({});
   const [bad, setBad] = useState(false);
+  const form = useSending();
+  const [id] = useState(tempId);
+  const [why, setWhy] = useSaid([name, section, picked ?? range, format, columns]);
+  useLeaveGuard(useChanged([name, section, picked ?? range, format, columns]) && !form.saved, form.busy);
   const input = useRef<HTMLInputElement>(null);
   const root = useRef<HTMLElement>(null);
   const playTimer = useRef<number | undefined>(undefined);
@@ -385,19 +425,22 @@ function CreateForm({ lang, initial, onCancel, onCreate, firstAt }: { lang: "ar"
     playTimer.current = window.setTimeout(() => el.classList.remove("is-playing"), 1300);
   }, [format]);
   useEffect(() => () => window.clearTimeout(playTimer.current), []);
-  const submit = (e?: React.FormEvent) => {
+  const submit = async (e?: React.FormEvent) => {
     e?.preventDefault();
-    const clean = cleanLine(name.replace(/\s+/g, " "), 60);
+    const clean = cleanLine(name.replace(/\s+/g, " "), REPORT_NAME_MAX);
     if (clean.length < 2) {
       setBad(true);
       input.current?.focus();
       return;
     }
     /* the picker never leaves the file with none (reportPicker.ts); its columns as the type offers them now */
-    const ticked = inTypeOrder(section, columns);
+    /* (a report of hidden columns only, left as it was: his own choice, not the Quick look ones standing in for it) */
+    const mine = columns.length > hidden.length && pickedOnly(section, columns).length > hidden.length;
+    const ticked = inTypeOrder(section, initial && !mine ? columns : [...shown, ...(initial ? hidden : [])]);
     if (!pickedOnly(section, ticked).length) return showToast({ title: w.picker.needOne, tone: "bad", duration: 2400 });
     /* a fixed period keeps no `period` (an edit from a picked one to a fixed one drops it) */
-    onCreate({ name: clean, section, range, format, period: range >= PICKED_RANGE && picked ? picked : undefined, columns: ticked });
+    const r = await form.send(() => onCreate({ name: clean, section, range, format, ...(range >= PICKED_RANGE && picked ? { period: picked } : {}), columns: ticked }, id), (x) => x.result === "ok");
+    if (r && r.result !== "ok") setWhy(notKept[lang][r.result]);
   };
   const typed = name.trim();
   const meta = `${w.types[section]} · ${range >= PICKED_RANGE && picked ? reportsCopy[lang].periodName(picked) : w.ranges[range]}`;
@@ -432,7 +475,7 @@ function CreateForm({ lang, initial, onCancel, onCreate, firstAt }: { lang: "ar"
                 className={`rp-input${bad ? " bad" : ""}`}
                 type="text"
                 value={name}
-                maxLength={60}
+                maxLength={REPORT_NAME_MAX}
                 placeholder={w.placeholder}
                 aria-invalid={bad}
                 aria-describedby={bad ? "rp-name-err" : undefined}
@@ -448,35 +491,28 @@ function CreateForm({ lang, initial, onCancel, onCreate, firstAt }: { lang: "ar"
               )}
             </div>
             <div className="rp-row">
-              <label className="rp-field">
-                <span className="rp-label">{w.type}</span>
-                {/* PARITY: use Gooey (the dark gooey menu) */}
-                <select
+              <div className="rp-field">
+                <span className="rp-label" id="rp-type-l">{w.type}</span>
+                <Select
                   id="rp-type"
-                  className="rp-select"
-                  data-rp="type"
-                  value={section}
-                  onChange={(e) => {
-                    const next = Number(e.target.value);
+                  className="w-full"
+                  aria-labelledby="rp-type-l"
+                  value={String(section)}
+                  onChange={(v) => {
+                    const next = Number(v);
+                    if (next === section) return;
+                    left.current[section] = columns;
                     setSection(next);
-                    /* another type has other columns: its Quick look afresh */
-                    setColumns(quickColumns(next));
+                    /* another type has other columns: the ones he left it with, else its Quick look */
+                    setColumns(left.current[next] ?? quickColumns(next, noProfit));
                   }}
-                >
-                  {TYPE_ORDER.map((i) => (
-                    <option key={i} value={i}>{w.types[i]}</option>
-                  ))}
-                </select>
-              </label>
-              <label className="rp-field">
-                <span className="rp-label">{w.period}</span>
-                {/* PARITY: use Gooey (the dark gooey menu) */}
-                <select id="rp-range" className="rp-select" data-rp="period" value={range} onChange={(e) => setRange(Number(e.target.value))}>
-                  {OFFERED_RANGES.map((i) => (
-                    <option key={i} value={i}>{w.ranges[i]}</option>
-                  ))}
-                </select>
-              </label>
+                  options={TYPE_ORDER.map((i) => ({ value: String(i), label: w.types[i] }))}
+                />
+              </div>
+              <div className="rp-field">
+                <span className="rp-label" id="rp-range-l">{w.period}</span>
+                <Select id="rp-range" className="w-full" aria-labelledby="rp-range-l" value={String(range)} onChange={(v) => setRange(Number(v))} options={OFFERED_RANGES.map((i) => ({ value: String(i), label: w.ranges[i] }))} />
+              </div>
             </div>
             {/* the month, quarter or year of a picked period (Jordan time) */}
             {range === PICKED_RANGE && (
@@ -565,13 +601,14 @@ function CreateForm({ lang, initial, onCancel, onCreate, firstAt }: { lang: "ar"
                 </div>
             </fieldset>
             {/* the file's columns: sections with switches, a new report on its Quick look columns (owner, 20 Dec 2026: IDEA 2, no ready-made sets) */}
-            <ColumnPicker key={section} lang={lang} section={section} columns={columns} onChange={setColumns} />
+            <ColumnPicker key={section} lang={lang} section={section} columns={shown} noProfit={noProfit} onChange={(next) => setColumns([...next, ...hidden])} />
           </div>
           {/* what the file will hold: always in view, just above «إنشاء تقرير» (owner, 20 Dec 2026) */}
-          <ColumnSummary key={section} lang={lang} section={section} columns={columns} />
+          <ColumnSummary key={section} lang={lang} section={section} columns={shown} />
+          {why && <p className="rp-err" role="alert">{why}</p>}
         </div>
         <footer className="rp-foot">
-          <button className="rp-create" type="submit">{initial ? w.saveEdit : w.createTitle}</button>
+          <StatefulButton className="rp-create" type="submit" state={form.state}>{initial ? w.saveEdit : w.createTitle}</StatefulButton>
           <button className="rp-cancel" type="button" onClick={onCancel}>{w.cancel}</button>
         </footer>
       </form>

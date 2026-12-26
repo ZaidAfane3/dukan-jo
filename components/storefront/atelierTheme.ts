@@ -66,7 +66,7 @@ export function atelierConfig(lang: Lang, o: { samples: boolean; storeName?: str
     settings: {
       /* a title in both languages, never a copy of the store name (that would stay behind when he renames the store) */
       title: o.samples ? bi("Noir Blanc", "Noir Blanc") : bi("Made to last", "صُنع ليدوم"),
-      subtitle: o.samples ? bi("A soft, sweet scent for every hour", "عطرٌ حلوٌ ناعم لكل الأوقات") : bi("A short line about your best product", "سطر قصير عن أفضل منتج لديك"),
+      subtitle: o.samples ? bi("A soft, sweet scent for every hour", "عطرٌ حلوٌ ناعم لكل الأوقات") : bi("One of our favorites", "من القطع المفضلة لدينا"),
       button: bi("Shop now", "تسوّق الآن"),
       backgrounds: [{ kind: "color", color: "#f8f6f2", image: "" }],
       autoplay: false,

@@ -21,10 +21,6 @@ import type { Bi } from "./siteContent";
    - ways to pay at a store: CliQ, cash on delivery, and "card" which asks for no card details (components/safeOrder.ts
      PAYMENTS, components/storefront/Cart.tsx)
 
-   - commission (owner, 12 Dec 2026): customers pay the merchant directly, the merchant pays Bastah its commission within
-     72 h after the store's return period ends, or of delivery when the store has no return period (owner, 12 Dec), then a 7-day grace period (SAMPLE, owner to decide), then the store
-     may be paused and the debt claimed in court. Written ahead of the feature: the app does not charge or track it yet
-     (see the PR's notes), and the rate itself is not decided (docs/open-questions.md).
    - payment methods and the Bastah Card: cash on delivery from the start, CliQ at 5 delivered orders (owner, 16 Dec 2026; a Diwan setting); card and Apple Pay
      are "coming soon", not tied to the levels (owner, 12 Dec 2026; the Wallet mock-up, not in the app yet)
 
@@ -32,8 +28,8 @@ import type { Bi } from "./siteContent";
    registration number in siteContent.ts legal), {privacy} and {terms} (links to the other page). */
 
 /** A paragraph, or a list of points */
-export type LegalBlock = Bi | { list: Bi[] };
-export type LegalSection = { title: Bi; body: LegalBlock[] };
+type LegalBlock = Bi | { list: Bi[] };
+type LegalSection = { title: Bi; body: LegalBlock[] };
 export type LegalDoc = {
   /* the date of the version on the page, YYYY-MM-DD */
   updated: string;
@@ -66,7 +62,7 @@ export const LEGAL_WORDS = {
 
 export const LEGAL_DOCS: Record<LegalKind, LegalDoc> = {
   privacy: {
-    updated: "2026-12-12",
+    updated: "2026-12-23",
     title: bi("Privacy policy", "سياسة الخصوصية"),
     description: bi(
       "What personal data Bastah collects from merchants and their customers, why, how it is protected, and what you can ask of us.",
@@ -144,6 +140,10 @@ export const LEGAL_DOCS: Record<LegalKind, LegalDoc> = {
               "بريدك الإلكتروني، إن اشتركت في النشرة البريدية لمتجر أو طلبت إشعارك عند توفّر منتج. لا يرى التاجر إلا عدد المشتركين دون عناوينهم، وتستخدمها بسطة فقط لإرسال رسائل المتجر، وفي كل رسالة رابط لإيقافها.",
             ),
             bi(
+              "When you ask to return products: which products, the reason you choose, and any note and photos you add. The store's merchant sees them to answer you. Bastah's staff see only the order's number and where the request stands.",
+              "عند طلب إرجاع: المنتجات التي تريد إرجاعها، والسبب الذي تختاره، وأي ملاحظة وصور تضيفها. يراها تاجر المتجر ليرد عليك، ولا يرى فريق بسطة إلا رقم الطلب وحالة طلب الإرجاع.",
+            ),
+            bi(
               "A report you send us about a store, with your contact details if you give them.",
               "البلاغ الذي ترسله إلينا عن متجر، مع بيانات التواصل إن أدخلتها.",
             ),
@@ -172,10 +172,6 @@ export const LEGAL_DOCS: Record<LegalKind, LegalDoc> = {
               "للحفاظ على أمان بسطة: الحدّ من محاولات الدخول المتكررة، وكشف إساءة الاستخدام، والتحقق من المتاجر التي يبلّغ عنها العملاء.",
             ),
             bi("To answer your support tickets.", "للردّ على تذاكر الدعم."),
-            bi(
-              "To work out the commission a merchant owes Bastah, send reminders about it, and, if it stays unpaid, claim it through the courts using the merchant's account details and order records.",
-              "لاحتساب العمولة المستحقة على التاجر لبسطة، وإرسال التذكير بها، والمطالبة بها أمام المحاكم إذا بقيت غير مدفوعة، باستخدام بيانات حساب التاجر وسجلات طلباته.",
-            ),
             bi(
               "To send merchants news from Bastah's team. You can pause or stop these from the link in any of them; emails about your account, such as codes and new orders, still come.",
               "لإرسال أخبار فريق بسطة إلى التجّار. يمكنك إيقافها مؤقتًا أو نهائيًا من الرابط الموجود في أيٍّ منها، وتبقى رسائل حسابك، مثل الرموز والطلبات الجديدة، تصلك.",
@@ -312,11 +308,11 @@ export const LEGAL_DOCS: Record<LegalKind, LegalDoc> = {
   },
 
   terms: {
-    updated: "2026-12-12",
+    updated: "2026-12-23",
     title: bi("Terms and conditions", "الشروط والأحكام"),
     description: bi(
-      "The terms for using Bastah to create an account and run an online store: accounts, what merchants sell, payments, Bastah's commission, delivery, suspension and the law that applies.",
-      "شروط استخدام بسطة لإنشاء حساب وإدارة متجر إلكتروني: الحسابات، وما يبيعه التجّار، والدفع، وعمولة بسطة، والتوصيل، والإيقاف، والقانون المعمول به.",
+      "The terms for using Bastah to create an account and run an online store: accounts, what merchants sell, payments, delivery, suspension and the law that applies.",
+      "شروط استخدام بسطة لإنشاء حساب وإدارة متجر إلكتروني: الحسابات، وما يبيعه التجّار، والدفع، والتوصيل، والإيقاف، والقانون المعمول به.",
     ),
     intro: bi(
       "These terms apply when you use Bastah to create an account and run an online store. Bastah is run by Bastah, a company registered in Jordan (commercial registration {number}) and based in Amman. By creating an account you agree to these terms and to our {privacy}.",
@@ -389,58 +385,8 @@ export const LEGAL_DOCS: Record<LegalKind, LegalDoc> = {
             "يدفع العملاء للتاجر مباشرة بالطرق التي يوفّرها المتجر: الدفع عند الاستلام، أو التحويل عبر كليك (CliQ) إلى حساب التاجر نفسه، ولاحقًا البطاقة أو Apple Pay عبر حساب الدفع الخاص بالتاجر. لا تستلم بسطة أموال العملاء ولا تحتفظ بها. يؤكّد التاجر وصول الدفعة، والاسترداد يتم بين التاجر والعميل. لا تطلب بسطة بيانات بطاقات العملاء ولا تحتفظ بها.",
           ),
           bi(
-            "Your store starts with cash on delivery, and CliQ opens with your store's Bastah Card once your store has delivered enough orders; your dashboard shows your card and how many delivered orders are left. Card (Visa and Mastercard) and Apple Pay are coming later, and will also need approval from your own payment provider. The Bastah Card is your store's level on Bastah, not a payment card. We may change these numbers; we tell you first, and a way to pay you already have stays open.",
-            "يبدأ متجرك بالدفع عند الاستلام، ويُفتح كليك مع «بطاقة بسطة» الخاصة بمتجرك عندما يسلّم متجرك عددًا كافيًا من الطلبات، وتعرض لوحة تحكمك بطاقتك وعدد الطلبات المُسلَّمة المتبقية. أما البطاقة (Visa وMastercard) وApple Pay فستتوفّر لاحقًا، وستحتاج أيضًا إلى موافقة مزوّد الدفع الخاص بك. و«بطاقة بسطة» هي مستوى متجرك على بسطة، وليست بطاقة دفع. قد نغيّر هذه الأعداد، ونُبلغك قبل ذلك، وتبقى طريقة الدفع التي فُتحت لك مفتوحة.",
-          ),
-        ],
-      },
-      {
-        title: bi("Bastah's commission", "عمولة بسطة"),
-        body: [
-          list(
-            bi(
-              "Bastah charges a commission on each order your store delivers, at the rate shown in your dashboard when the order is placed. An order cancelled before delivery has no commission.",
-              "تتقاضى بسطة عمولة عن كل طلب يسلّمه متجرك، بالنسبة الظاهرة في لوحة تحكمك وقت تقديم الطلب. ولا عمولة على طلب أُلغي قبل تسليمه.",
-            ),
-            bi(
-              "Because customers pay you directly, you pay Bastah its commission yourself, within 72 hours, in the ways shown in your dashboard. The 72 hours start when your store's return period for the order ends; if your store has no return period, they start when the order is delivered. If the customer returns the order within the return period, no commission is due on it. The dashboard shows what you owe and the time left to pay.",
-              "لأن العملاء يدفعون لك مباشرة، تدفع أنت عمولة بسطة خلال 72 ساعة، بالطرق الظاهرة في لوحة تحكمك. وتبدأ الـ72 ساعة عند انتهاء فترة الإرجاع في متجرك لهذا الطلب، فإن لم تكن لمتجرك فترة إرجاع تبدأ عند تسليم الطلب. وإذا أعاد العميل الطلب خلال فترة الإرجاع فلا عمولة عليه. وتعرض لوحة التحكم ما عليك والوقت المتبقي للدفع.",
-            ),
-            bi(
-              "Commission is subject to sales tax as Jordanian law requires, and Bastah gives you a tax invoice for every payment. If the law requires you to withhold income tax from a commission, send us the withholding certificate; without it, the full amount stays due.",
-              "تخضع العمولة لضريبة المبيعات وفق القانون الأردني، وتصدر لك بسطة فاتورة ضريبية عن كل دفعة. وإذا أوجب القانون عليك اقتطاع ضريبة دخل من العمولة، أرسل إلينا شهادة الاقتطاع، وإلا يبقى المبلغ كاملًا مستحقًّا.",
-            ),
-            bi(
-              "If you think a commission is wrong, for example for an order that was returned, write to us at {email} within 14 days of the order being delivered, before it falls due if you can. We check it against the order and correct it if it is wrong.",
-              "إذا رأيت أن عمولة ما غير صحيحة، مثلًا عن طلب أُرجع، راسلنا على {email} خلال 14 يومًا من تسليم الطلب، وقبل موعد استحقاقها إن أمكن. نراجعها مع الطلب ونصحّحها إن كانت خاطئة.",
-            ),
-            bi(
-              "The orders your store marks as delivered, and the records Bastah keeps of them, are the basis of the commission you owe.",
-              "الطلبات التي يحدّدها متجرك على أنها مُسلَّمة، والسجلات التي تحتفظ بها بسطة عنها، هي أساس العمولة المستحقة عليك.",
-            ),
-          ),
-        ],
-      },
-      {
-        title: bi("When a commission is not paid", "عند عدم دفع العمولة"),
-        body: [
-          list(
-            bi(
-              "When the 72 hours pass, the commission is overdue without any further notice being needed. We still remind you, and give you a grace period of 7 days to pay.",
-              "عند انتهاء الـ72 ساعة تصبح العمولة متأخرة دون حاجة إلى إنذار أو إخطار آخر. ومع ذلك نذكّرك، ونمنحك مهلة سماح مدتها 7 أيام للدفع.",
-            ),
-            bi(
-              "If the commission is still unpaid after the grace period, Bastah may stop new ways to pay from opening, then pause your store until it is paid. We tell you before your store is paused. Your orders, products and customers' details stay safe: you can still sign in to your dashboard to see and download them, and the store opens again once you pay.",
-              "إذا بقيت العمولة غير مدفوعة بعد مهلة السماح، يحق لبسطة إيقاف فتح طرق دفع جديدة، ثم إيقاف متجرك مؤقتًا حتى الدفع. ونُبلغك قبل إيقاف متجرك. تبقى طلباتك ومنتجاتك وبيانات عملائك محفوظة: يمكنك الدخول إلى لوحة تحكمك لعرضها وتنزيلها، ويعود متجرك عند الدفع.",
-            ),
-            bi(
-              "Bastah may also claim the unpaid amount through the competent Jordanian courts, and enforce the judgment through the Execution Department, together with the costs and fees the court awards. To do so, Bastah may use your account details and the records of your orders and payments.",
-              "ويحق لبسطة أيضًا المطالبة بالمبلغ غير المدفوع أمام المحاكم الأردنية المختصة، وتنفيذ الحكم عبر دائرة التنفيذ، مع الرسوم والمصاريف التي تحكم بها المحكمة. ولهذا الغرض يحق لبسطة استخدام بيانات حسابك وسجلات طلباتك ودفعاتك.",
-            ),
-            bi(
-              "Closing your account or your store does not cancel a commission you already owe.",
-              "إغلاق حسابك أو متجرك لا يُسقط عمولة مستحقة عليك.",
-            ),
+            "Cash on delivery and CliQ are open to every store from its first day, and you choose which of them your store offers. Card (Visa and Mastercard) and Apple Pay are coming later, and will also need approval from your own payment provider. The Bastah Card is your store's level on Bastah, which rises with your delivered orders. It is not a payment card, and it does not decide the ways to pay.",
+            "الدفع عند الاستلام وكليك متاحان لكل متجر من يومه الأول، وأنت تختار ما يقدّمه متجرك منهما. أما البطاقة (Visa وMastercard) وApple Pay فستتوفّر لاحقًا، وستحتاج أيضًا إلى موافقة مزوّد الدفع الخاص بك. و«بطاقة بسطة» هي مستوى متجرك على بسطة، ويرتفع مع طلباتك المُسلَّمة. وهي ليست بطاقة دفع، ولا تحدّد طرق الدفع.",
           ),
         ],
       },
@@ -486,8 +432,8 @@ export const LEGAL_DOCS: Record<LegalKind, LegalDoc> = {
         title: bi("Suspension", "الإيقاف"),
         body: [
           bi(
-            "Bastah may suspend a store or an account that breaks these terms or the law, including after checking reports from customers, or that leaves a commission unpaid after the grace period. A suspended store can't be visited, and you can contact us at {email} about it. You can pause your own store at any time, and you can ask us to close your account.",
-            "يحق لبسطة إيقاف متجر أو حساب يخالف هذه الشروط أو القانون، بما في ذلك بعد التحقق من بلاغات العملاء، أو يترك عمولة غير مدفوعة بعد مهلة السماح. لا يمكن زيارة المتجر الموقوف، ويمكنك التواصل معنا بشأنه على {email}. ويمكنك إيقاف متجرك مؤقتًا في أي وقت، وأن تطلب منّا إغلاق حسابك.",
+            "Bastah may suspend a store or an account that breaks these terms or the law, including after checking reports from customers. A suspended store can't be visited, and you can contact us at {email} about it. You can pause your own store at any time, and you can ask us to close your account.",
+            "يحق لبسطة إيقاف متجر أو حساب يخالف هذه الشروط أو القانون، بما في ذلك بعد التحقق من بلاغات العملاء. لا يمكن زيارة المتجر الموقوف، ويمكنك التواصل معنا بشأنه على {email}. ويمكنك إيقاف متجرك مؤقتًا في أي وقت، وأن تطلب منّا إغلاق حسابك.",
           ),
         ],
       },
@@ -504,8 +450,8 @@ export const LEGAL_DOCS: Record<LegalKind, LegalDoc> = {
         title: bi("Changes to these terms", "التغييرات على هذه الشروط"),
         body: [
           bi(
-            "When we change these terms, we update this page and the date at the top, and tell merchants about important changes by email or in their dashboard. A change to the commission rate or to the time to pay applies only to orders placed at least 30 days after we tell you; if you don't accept it, you can close your store before then and pay only what was already due. Using Bastah after a change means you accept the new terms.",
-            "عندما نغيّر هذه الشروط، نحدّث هذه الصفحة والتاريخ في أعلاها، ونُبلغ التجّار بالتغييرات المهمة عبر البريد أو في لوحة التحكم. ولا يسري تغيير نسبة العمولة أو مدة الدفع إلا على الطلبات المقدَّمة بعد 30 يومًا على الأقل من إبلاغك، وإن لم تقبله يمكنك إغلاق متجرك قبل ذلك ودفع ما كان مستحقًّا فقط. استمرارك في استخدام بسطة بعد التغيير يعني قبولك للشروط الجديدة.",
+            "When we change these terms, we update this page and the date at the top, and tell merchants about important changes by email or in their dashboard. Using Bastah after a change means you accept the new terms.",
+            "عندما نغيّر هذه الشروط، نحدّث هذه الصفحة والتاريخ في أعلاها، ونُبلغ التجّار بالتغييرات المهمة عبر البريد أو في لوحة التحكم. استمرارك في استخدام بسطة بعد التغيير يعني قبولك للشروط الجديدة.",
           ),
         ],
       },

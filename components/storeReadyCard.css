@@ -1,0 +1,123 @@
+/* The "your store is ready" card at the end of the setup (components/StoreReadyCard.tsx): white, with the two ends of a cut
+   satin ribbon at its sides (openRibbon.ts) and the words in the gap. Owner's design, 22 Dec 2026.
+   The card reacts to its own width, not the window's. */
+.rb {
+  --rb-dark: rgb(var(--dark));
+  /* the plum and the outline are this card's own colours (owner's art) */
+  --rb-ink: #53337A;
+  --rb-lavender: rgb(var(--lavender));
+  --rb-line: #BFAFD2;
+  --rb-emerald: rgb(var(--emerald));
+  container-type: inline-size;
+  position: relative;
+  display: grid;
+  place-items: center;
+  box-sizing: border-box;
+  min-height: 390px;
+  overflow: hidden;
+  border: 1.5px solid rgb(var(--silver));
+  border-radius: 22px;
+  background: #FFFFFF;
+  color: var(--rb-ink);
+  font-family: var(--font-alexandria), var(--font-sans), system-ui, sans-serif;
+}
+/* The ribbon is drawn here, behind the words. --rb-room is the width it must leave free in the middle. */
+.rb-ribbon {
+  --rb-room: 470;
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  filter: drop-shadow(0 18px 14px rgba(31, 4, 51, 0.20));
+}
+.rb-words {
+  position: relative;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: min(100%, 430px);
+  padding: 34px 0;
+  text-align: center;
+}
+/* .rb .rb-words: stronger than the dashboard's own heading face (globals.css). The title is Dark (owner, 22 Dec 2026) */
+.rb .rb-words .rb-title { font-family: inherit; }
+.rb-title { margin: 0; color: var(--rb-dark); font-size: 42px; line-height: 1.45; font-weight: 700; }
+.rb .rb-sub { margin: 6px 0 0; font-size: 16px; line-height: 28px; }
+.rb .rb-url { max-width: 100%; margin: 2px 0 0; font-size: 22px; line-height: 32px; font-weight: 700; overflow-wrap: anywhere; }
+
+/* a store still closed has a longer main button: the copy button then goes under it */
+.rb-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; margin-top: 24px; }
+.rb-btn {
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  height: 52px;
+  padding: 0 26px;
+  border: 1.5px solid var(--rb-line);
+  border-radius: 14px;
+  background: #FFFFFF;
+  color: var(--rb-ink);
+  font: inherit;
+  font-size: 16px;
+  font-weight: 700;
+  white-space: nowrap;
+  text-decoration: none;
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+.rb-btn-main { border-color: var(--rb-lavender); background: var(--rb-lavender); color: var(--rb-dark); }
+.rb-ico { flex: none; width: 19px; height: 19px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+.rb-ico-done { display: none; stroke-width: 3; }
+.rb-copy.is-done { border-color: var(--rb-emerald); background: var(--rb-emerald); color: var(--rb-dark); }
+.rb-copy.is-done .rb-ico-copy { display: none; }
+.rb-copy.is-done .rb-ico-done { display: block; }
+
+.rb-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 16px;
+  padding: 4px 6px;
+  border-radius: 8px;
+  color: var(--rb-ink);
+  font-size: 16px;
+  line-height: 24px;
+  font-weight: 700;
+  text-decoration: none;
+}
+.rb-arrow { stroke-width: 2.2; transition: transform 0.2s cubic-bezier(0.2, 0.7, 0.2, 1); }
+[dir="ltr"] .rb-arrow { transform: scaleX(-1); }
+
+@media (hover: hover) {
+  .rb-btn:hover { border-color: var(--rb-ink); }
+  .rb-btn-main:hover { border-color: #9A5AF2; background: #9A5AF2; }
+  .rb-copy.is-done:hover { border-color: var(--rb-emerald); }
+  .rb-link:hover { text-decoration: underline; text-underline-offset: 5px; }
+  .rb-link:hover .rb-arrow { transform: translateX(-4px); }
+  [dir="ltr"] .rb-link:hover .rb-arrow { transform: translateX(4px) scaleX(-1); }
+}
+.rb-btn:focus-visible, .rb-link:focus-visible { outline: 3px solid var(--rb-ink); outline-offset: 3px; }
+
+/* Not enough room on both sides: the ribbon goes on top, the words under it. */
+@container (max-width: 859px) {
+  .rb-ribbon { --rb-room: 40; position: relative; inset: auto; height: clamp(150px, 36cqw, 270px); }
+  .rb-words { width: min(100%, 520px); padding: 4px 20px 26px; }
+}
+@container (max-width: 480px) {
+  .rb-words { padding: 4px 16px 22px; }
+  .rb-title { font-size: clamp(27px, 8.8cqw, 36px); }
+  .rb .rb-sub { font-size: 15px; line-height: 26px; }
+  .rb .rb-url { font-size: 20px; line-height: 30px; }
+  .rb-actions { width: 100%; margin-top: 20px; }
+  .rb-btn { flex: 1 1 0; gap: 8px; padding: 0 8px; font-size: 15px; }
+}
+
+/* Entrance. The classes are added by the script only; without it the words are simply there. */
+.rb.is-waiting .rb-words { opacity: 0; transform: scale(0.96); }
+.rb.is-playing .rb-words { transition: opacity 0.4s ease 0.68s, transform 0.6s cubic-bezier(0.2, 0.8, 0.2, 1) 0.68s; }
+@media (prefers-reduced-motion: reduce) {
+  .rb *, .rb.is-playing .rb-words { transition: none !important; }
+}

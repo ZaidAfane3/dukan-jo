@@ -1,7 +1,7 @@
 import type { NextRequest } from "next/server";
 import { THEME_PAYS, type ThemePay } from "@/components/diwan/platformSettings";
 import { FREE_THEME_IDS } from "@/components/platformDefaults";
-import { answer, currentAccount, guarded, otherAccount, readJson, sameOrigin, tooMany } from "@/server/auth";
+import { answer, currentAccount, guarded, otherAccount, readJson, sameOrigin, signedOut, tooMany } from "@/server/auth";
 import { livePrice } from "@/server/catalog";
 import { db } from "@/server/db";
 import { readSettings } from "@/server/settings";
@@ -20,14 +20,14 @@ export const dynamic = "force-dynamic";
    in Diwan meanwhile (or the page still had the list from before, kept up to a minute), nothing is recorded and the answer
    is 409 "price-changed" with the price now, so the checkout shows it and he decides again. (A page from before this check
    sends no price and is not checked.)
-   The page names the account it is for (components/serverSync.ts accountHeader): when the browser's session is now another
+   The page names the account it is for (server/auth.ts ACCOUNT_HEADER): when the browser's session is now another
    account's (signed in from another tab), the purchase is refused with 409 "other-account" rather than recorded on it.
    Answers "ok", "invalid" (not a theme in the store), "price-changed", "method-off" (that way to pay is not open). */
 export const POST = guarded(async (req: NextRequest) => {
   if (!sameOrigin(req)) return answer({ result: "forbidden" }, 403);
   if (tooMany(req, "theme-purchase", 60, 60)) return answer({ result: "slow-down" }, 429);
   const a = await currentAccount(req);
-  if (!a) return answer({ result: "none" }, 401);
+  if (!a) return signedOut(req);
   if (otherAccount(req, a)) return answer({ result: "other-account" }, 409);
   const body = await readJson(req, 1_000);
   const themeId = body?.themeId;

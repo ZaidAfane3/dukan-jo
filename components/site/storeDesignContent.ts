@@ -1,3 +1,4 @@
+import { COST_Q, TECHNICAL_Q, TRY_Q } from "./questions";
 import { bi } from "./words";
 
 /* The words of the store design page (/solutions/store-design and /en/solutions/store-design), in both languages.
@@ -40,26 +41,8 @@ export const STORE_DESIGN = {
     alt: bi("The Misk theme", "ثيم مِسك"),
   },
   faq: [
-    {
-      q: bi("Do I need technical experience?", "هل أحتاج إلى خبرة تقنية؟"),
-      a: bi(
-        "No. Setup is guided step by step: store identity, customer service number, store link, first product, shipping method and store design. In the store designer you click any element and edit it live.",
-        "لا. الإعداد موجَّه خطوة بخطوة: هوية المتجر، ورقم خدمة العملاء، ورابط المتجر، وأول منتج، وطريقة الشحن، وتصميم المتجر. وفي مصمّم المتجر تضغط على أي عنصر وتعدّله مباشرة.",
-      ),
-    },
-    {
-      q: bi("Can I try Bastah before signing up?", "هل أستطيع تجربة بسطة قبل التسجيل؟"),
-      a: bi(
-        "Yes. Open the demo and choose “Continue without an account” to explore a sample dashboard and store with demo data.",
-        "نعم. افتح تجربة المنصة واختر «المتابعة بدون حساب» لتتجول في لوحة تحكم ومتجر تجريبيين ببيانات وهمية.",
-      ),
-    },
-    {
-      q: bi("How much does it cost to create a store on Bastah?", "كم تكلفة إنشاء متجر على بسطة؟"),
-      a: bi(
-        "You can start free, and your first 5 orders are free. Some ready made themes in the theme store are paid; for example the Misk theme is 19.99 JOD.",
-        "يمكنك أن تبدأ مجانًا، وأول 5 طلبات مجانية. بعض الثيمات الجاهزة في متجر الثيمات مدفوعة، فمثلًا ثيم «مِسك» سعره 19.99 د.أ.",
-      ),
-    },
+    TECHNICAL_Q,
+    TRY_Q,
+    COST_Q,
   ],
 };

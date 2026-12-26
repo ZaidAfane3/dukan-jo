@@ -1,27 +1,29 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import { spanText } from "./arCount";
 import { brandName, content, type Lang } from "./content";
-import { dropUndos, listUndo, offerUndo } from "./undo";
+import { dropUndos, offerUndo } from "./undo";
 import { DashboardBar } from "./DashboardBar";
 import { usePrefs } from "./Prefs";
-import { latin } from "./digits";
-import { REMINDER_MAX, cleanReminder, parseList, type Reminder } from "./records";
+import { searchMatches } from "./foldText";
+import { REMINDER_MAX, typedCount, type Reminder } from "./records";
 import { cleanLine, visibleLength } from "./safe";
 import { hasErrors, RequiredMark, RequiredNote, requiredNote } from "./Required";
 import { usePageTitle } from "./pageTitle";
 import { EmptyState } from "./dash/EmptyState";
-import { storageEventIs } from "./demoSandbox";
 import { InfoNote, marketingNotes } from "./dash/InfoNote";
+import { Skeleton } from "./Skeleton";
+import { toast } from "./dash/Toast";
+import type { Outcome } from "./store/backend";
+import { addItem, removeItem, restoreItem, setItem, undone, useKind } from "./store/memory";
+import { tempId } from "./store/ops";
+import { KindFailed, notKept } from "./store/words";
+import { field, headChip } from "./dash/looks";
 
+const LISTS = { abandoned: "reminders", repurchase: "repurchase" } as const;
 
-const KEYS = { abandoned: "seen-reminders", repurchase: "seen-repurchase" };
-const field =
-  "w-full rounded-xl border border-control bg-card px-4 text-sm outline-none transition placeholder:text-muted/70 focus:border-primary focus:ring-2 focus:ring-primary/25";
-
-/* The mock-up's colours for this page (redesign/work-in-progress-dashboard-diwan.html :root): the line, the soft fill, the
-   muted text and the brand's tints. Kept in one place so the shared espresso tokens can replace them in one go.
-   PARITY: use the shared espresso colour tokens once build-shared lands. */
+/* This page's colours: the line, the soft fill, the muted text and the brand's tints, kept in one place */
 const tone = {
   line: "border-dk-line",
   soft: "bg-dk-soft",
@@ -30,7 +32,7 @@ const tone = {
 };
 
 /* The page's icons, drawn like every Bastah icon: a Dark outline over one pale Lavender tint shape (the mock-up's two-tone
-   icons, wip/marketing-pages-support.js P + TT). `tint` is that pale shape; an icon with none is a plain outline. */
+   icons). `tint` is that pale shape; an icon with none is a plain outline. */
 const ICONS = {
   /* the repurchase page's own menu icon (an alarm clock), shown in the heading's eyebrow */
   alarm: { tint: <circle cx="12" cy="13" r="8" />, d: "M12 5C16.4183 5 20 8.5817 20 13C20 17.4183 16.4183 21 12 21C7.5817 21 4 17.4183 4 13C4 8.5817 7.5817 5 12 5ZM12 9L12 13L16 13M3 5.0627C4.1606 3.7467 5.5957 2.7013 7.2042 2M21 5.0627C19.8394 3.7467 18.4043 2.7013 16.7958 2M8 19.9282L6.8038 22M16 19.9282L17.1962 22" },
@@ -77,8 +79,6 @@ const copy = {
     searchPh: "Search for a reminder",
     cols: ["Reminder name", "Cart left for", "Channel", "Discount", "Actions"],
     units: ["hours", "days"],
-    /* one hour, one day: "1 hour", never "1 hours" */
-    unitsOne: ["hour", "day"],
     channels: ["Email", "SMS"],
     none: "No discount",
     emptyTitle: "No reminders yet",
@@ -121,7 +121,6 @@ const copy = {
     searchPh: "ابحث عن تذكير",
     cols: ["اسم التذكير", "مدة ترك السلة", "قناة الإرسال", "الخصم", "إجراءات"],
     units: ["ساعة", "يوم"],
-    unitsOne: ["ساعة", "يوم"],
     channels: ["البريد الإلكتروني", "رسالة نصية"],
     none: "بدون خصم",
     emptyTitle: "لا توجد تذكيرات بعد",
@@ -175,23 +174,17 @@ const repurchase = {
   },
 };
 
-/* What is saved is checked again when it is read: storage can hold old, broken or hand-changed reminders */
-function load(key: string): Reminder[] {
-  try {
-    return parseList(localStorage.getItem(key), cleanReminder);
-  } catch {
-    return [];
-  }
-}
+/* how long a reminder waits: "1 hour", "3 days"; «ساعة واحدة», «يومان», «3 أيام», «30 يومًا» */
+export const waitText = (n: number, unit: number, ar: boolean): string =>
+  spanText(n, unit === 0 ? "hour" : "day", ar ? "ar" : "en", { subject: true, alone: true });
 
 export function Reminders({ kind = "abandoned" }: { kind?: "abandoned" | "repurchase" }) {
   const { lang } = usePrefs();
-  const KEY = KEYS[kind];
+  const which = LISTS[kind];
   const c = kind === "repurchase" ? { ...copy[lang], ...repurchase[lang] } : copy[lang];
   const m = content[lang].marketing;
 
-  const [list, setList] = useState<Reminder[]>([]);
-  const [ready, setReady] = useState(false);
+  const { state, shown: list } = useKind(which);
   const [query, setQuery] = useState("");
   const [creating, setCreating] = useState(false);
   const [confirm, setConfirm] = useState<number | null>(null);
@@ -203,70 +196,31 @@ export function Reminders({ kind = "abandoned" }: { kind?: "abandoned" | "repurc
   const [discount, setDiscount] = useState("0");
   const [errors, setErrors] = useState<{ name?: string; amount?: string; discount?: string }>({});
   const nameRef = useRef<HTMLInputElement>(null);
-  /* the row just added or switched on/off: it flashes orange for 2.4 s so his eye finds it (the mock-up's mp-flash).
+  /* the row just added or switched on/off: it flashes Lavender for 2.4 s so his eye finds it.
      `n` changes on every flash, so the same row flashes again when he switches it twice. */
   const [flash, setFlash] = useState<{ id: number; n: number } | null>(null);
   const tbodyRef = useRef<HTMLTableSectionElement>(null);
   /* the delete question's "Cancel": it takes the focus when the question opens, as in the mock-up, so Enter never deletes */
   const askNoRef = useRef<HTMLButtonElement>(null);
-  /* the list as it is now, for an undo (it checks nothing changed since) */
-  const listNow = useRef<Reminder[]>([]);
-  /* the list as read from storage: not saved back (only a change he makes is), so opening the page on a device with an
-     older copy never sends that copy over a newer one */
-  const loadedList = useRef<Reminder[] | null>(null);
+  /* the form's own mark: pressed again it adds the same one */
+  const [formId, setFormId] = useState(tempId);
+  /* its undos go when the page closes */
+  const here = useRef(true);
   useEffect(() => {
-    listNow.current = list;
-  }, [list]);
-  /* only this page can put its list back: its undos go when it closes */
-  useEffect(() => () => dropUndos(KEY), [KEY]);
-  /** A change to the reminders, saved like any edit (below), with an Undo at the bottom that puts back exactly the
-      reminders it changed, unless one of them changed again since */
-  const change = (next: Reminder[], label: (l: Lang) => string) => {
-    const before = listNow.current;
-    listNow.current = next;
-    setList(next);
-    offerUndo({
-      scope: KEY,
-      label,
-      undo: listUndo({
-        before,
-        after: next,
-        key: (x) => x.id,
-        now: () => listNow.current,
-        put: (l) => {
-          listNow.current = l;
-          setList(l);
-          setConfirm(null);
-        },
-      }),
-    });
+    here.current = true;
+    return () => {
+      here.current = false;
+      dropUndos(which);
+    };
+  }, [which]);
+
+  /** What became of a change: not kept, he is told why; kept, an Undo at the bottom that sends the other way */
+  const said = (o: Outcome, label: (l: Lang) => string, undo: () => Promise<Outcome>) => {
+    if (o.result !== "ok") toast({ key: which, title: notKept[lang][o.result], tone: "bad" });
+    else if (here.current) offerUndo({ scope: which, label, undo: () => (setConfirm(null), undo().then((x) => undone(x))) });
   };
 
   usePageTitle(`${brandName(lang)} | ${c.title}`);
-
-  useEffect(() => {
-    const read = () => {
-      const l = load(KEY);
-      loadedList.current = l;
-      setList(l);
-    };
-    read();
-    setReady(true);
-    /* His save was merged with another device's reminders (serverSync.ts mergeStale), or another tab changed them: take
-       that list, so this page never writes its older one back over it */
-    const onStorage = (e: StorageEvent) => storageEventIs(e, KEY) && read();
-    window.addEventListener("storage", onStorage);
-    return () => window.removeEventListener("storage", onStorage);
-  }, [KEY]);
-
-  useEffect(() => {
-    if (!ready || list === loadedList.current) return;
-    try {
-      localStorage.setItem(KEY, JSON.stringify(list));
-    } catch {
-      /* storage unavailable */
-    }
-  }, [list, ready, KEY]);
 
   useEffect(() => {
     if (!creating) return;
@@ -303,11 +257,12 @@ export function Reminders({ kind = "abandoned" }: { kind?: "abandoned" | "repurc
   };
 
   const shown = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    return list.filter((r) => !q || r.name.toLowerCase().includes(q));
+    return list.filter((r) => searchMatches([r.name], query));
   }, [list, query]);
 
-  const submit = (e: React.FormEvent) => {
+  /* typing in a box clears its own mistake, as in Settings */
+  const fixed = (k: keyof typeof errors) => setErrors((x) => (x[k] ? { ...x, [k]: undefined } : x));
+  const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     const next: typeof errors = {};
     const amt = Number(amount);
@@ -318,10 +273,12 @@ export function Reminders({ kind = "abandoned" }: { kind?: "abandoned" | "repurc
     setErrors(next);
     if (Object.keys(next).length) return;
 
-    const l = listNow.current;
-    const id = l.reduce((mx, r) => Math.max(mx, r.id), 0) + 1;
     const made = cleanLine(name, REMINDER_MAX.name);
-    change([...l, { id, name: made, amount: Math.floor(amt), unit, channel, discount: Math.floor(disc), active: true }], (x) => copy[x].undoAdded(made));
+    const r = await addItem(which, formId, { name: made, amount: Math.floor(amt), unit, channel, discount: Math.floor(disc), active: true }, { last: true });
+    const item = r.result === "ok" ? r.items?.[which]?.[0]?.value : null;
+    said(r, (x) => copy[x].undoAdded(made), () => (item ? removeItem(which, item.id, item) : Promise.resolve({ result: "changed" })));
+    if (r.result !== "ok") return;
+    setFormId(tempId());
     setName("");
     setAmount("1");
     setUnit(0);
@@ -329,16 +286,19 @@ export function Reminders({ kind = "abandoned" }: { kind?: "abandoned" | "repurc
     setDiscount("0");
     setCreating(false);
     setQuery("");
-    flashRow(id, true);
+    if (item) flashRow(item.id, true);
   };
-  const toggle = (r: Reminder) => {
-    change(listNow.current.map((x) => (x.id === r.id ? { ...x, active: !x.active } : x)), (x) => (r.active ? copy[x].undoPaused : copy[x].undoResumed)(r.name));
+  /* shown at once, before the answer */
+  const putActive = (was: Reminder, next: Reminder) => setItem(which, was, next, { show: (l) => l.map((x) => (x.id === next.id ? { ...x, active: next.active } : x)) });
+  const toggle = async (r: Reminder) => {
+    const next = { ...r, active: !r.active };
     setConfirm(null);
     flashRow(r.id);
+    said(await putActive(r, next), (x) => (r.active ? copy[x].undoPaused : copy[x].undoResumed)(r.name), () => putActive(next, r));
   };
-  const remove = (r: Reminder) => {
-    change(listNow.current.filter((x) => x.id !== r.id), (x) => copy[x].undoDeleted(r.name));
+  const remove = async (r: Reminder) => {
     setConfirm(null);
+    said(await removeItem(which, r.id), (x) => copy[x].undoDeleted(r.name), () => restoreItem(which, r.id));
   };
 
   /* Nothing sends these reminders yet (owner's decision, 23 Nov 2026): the "New reminder" button stays greyed with a
@@ -360,19 +320,17 @@ export function Reminders({ kind = "abandoned" }: { kind?: "abandoned" | "repurc
   return (
     <div className="dash min-h-screen bg-page">
       {/* The repurchase page has no tab row in the mock-up (it is in the side menu). The automatic reminders page keeps its
-          two tabs (carts, reminders) in the bar for now. PARITY: use Pill (the gliding pill tabs above the heading). */}
+          two tabs (carts, reminders) in the bar for now. */}
       <DashboardBar
         active="marketing"
         subtabs={kind === "repurchase" ? [] : m.tabs}
-        subHrefs={kind === "repurchase" ? undefined : ["/marketing/abandoned-carts", "/marketing/reminders"]}
         activeSub={kind === "repurchase" ? 0 : 1}
       />
 
       <main data-lang-fade className="mx-auto max-w-[1720px] px-5 py-8 md:px-10">
         {/* The heading sits on the page, above the card: the eyebrow with the page's menu icon, the title with its last
-            words in the accent colour, the line under it, and the "New reminder" button on the other side.
-            PARITY: use PageHead */}
-        <span className="inline-flex items-center gap-2 rounded-full bg-dk-tint px-3.5 py-[7px] text-[12.5px] font-semibold leading-none text-dk-brand-ink">
+            words in the accent colour, the line under it, and the "New reminder" button on the other side. */}
+        <span className={headChip}>
           <Icon2 name={kind === "repurchase" ? "alarm" : "link"} size={15} />
           {c.eyebrow}
         </span>
@@ -411,7 +369,11 @@ export function Reminders({ kind = "abandoned" }: { kind?: "abandoned" | "repurc
           </label>
           )}
 
-          {list.length === 0 ? (
+          {state === "loading" ? (
+            <Skeleton className="h-[260px] !rounded-[18px]" />
+          ) : state === "failed" ? (
+            <KindFailed lang={lang} kinds={[which]} />
+          ) : list.length === 0 ? (
             /* nothing saved yet: the page's icon, a line on what reminders do, and the (coming soon) button */
             <EmptyState icon={<Icon2 name={kind === "repurchase" ? "back" : "bell"} size={48} />} title={c.emptyTitle} hint={c.emptyHint} action={newButton} />
           ) : shown.length === 0 ? (
@@ -435,7 +397,7 @@ export function Reminders({ kind = "abandoned" }: { kind?: "abandoned" | "repurc
                       <td className={td}>
                         <span className={`inline-flex items-center gap-2 whitespace-nowrap ${tone.ink2} ${fade(r.active)}`}>
                           <Icon2 name="clock" />
-                          <span><span dir="ltr">{r.amount}</span> {(r.amount === 1 ? c.unitsOne : c.units)[r.unit]}</span>
+                          <span>{waitText(r.amount, r.unit, lang === "ar")}</span>
                         </span>
                       </td>
                       <td className={td}>
@@ -455,19 +417,19 @@ export function Reminders({ kind = "abandoned" }: { kind?: "abandoned" | "repurc
                       </td>
                       <td className={td}>
                         {confirm === r.id ? (
-                          <div className="flex flex-wrap items-center gap-2 text-[12.5px] text-[#c0362c]">
+                          <div className="flex flex-wrap items-center gap-2 text-[12.5px] text-dk-bad">
                             <span>{c.deleteAsk}</span>
-                            <button type="button" onClick={() => remove(r)} className="h-8 rounded-full bg-[#c0362c] px-3 text-xs font-semibold text-white">{c.deleteYes}</button>
+                            <button type="button" onClick={() => remove(r)} className="h-8 rounded-full bg-dk-bad px-3 text-xs font-semibold text-white">{c.deleteYes}</button>
                             <button type="button" ref={askNoRef} onClick={() => setConfirm(null)} className={`h-8 rounded-full border ${tone.line} px-3 text-xs font-semibold text-fg`}>{c.cancel}</button>
                           </div>
                         ) : (
                           <div className="flex items-center gap-1.5">
-                            {/* a round orange-outlined pause/turn-on button with its glyph, and a round trash button */}
-                            <button type="button" onClick={() => toggle(r)} className="inline-flex h-[34px] items-center gap-1.5 whitespace-nowrap rounded-full border border-primary/55 px-3 text-[12.5px] font-semibold text-primary transition duration-200 hover:bg-ink hover:text-onink active:scale-[.96]">
+                            {/* a round purple-outlined pause/turn-on button with its glyph, and a round trash button */}
+                            <button type="button" onClick={() => toggle(r)} className="inline-flex h-[34px] items-center gap-1.5 whitespace-nowrap rounded-full border border-primary/55 px-3 text-[12.5px] font-semibold text-primary transition duration-200 hover:bg-ink hover:text-onink dk-press">
                               <Glyph d={r.active ? GLYPH.pause : GLYPH.play} size={14} width={2} />
                               {r.active ? c.pause : c.resume}
                             </button>
-                            <button type="button" onClick={() => setConfirm(r.id)} aria-label={c.delete} title={c.delete} className={`grid h-[34px] w-[34px] place-items-center rounded-full border ${tone.line} bg-white text-[#c0362c] transition duration-200 hover:border-transparent hover:bg-[#fbe6e4] hover:text-[#c0362c]`}>
+                            <button type="button" onClick={() => setConfirm(r.id)} aria-label={c.delete} title={c.delete} className={`grid h-[34px] w-[34px] place-items-center rounded-full border ${tone.line} bg-white text-dk-bad transition duration-200 hover:border-transparent hover:bg-dk-bad-tint hover:text-dk-bad`}>
                               <Glyph d={GLYPH.trash} size={16} />
                             </button>
                           </div>
@@ -490,13 +452,13 @@ export function Reminders({ kind = "abandoned" }: { kind?: "abandoned" | "repurc
             <div className="mt-5 space-y-5">
               <div>
                 <label htmlFor="r-name" className="mb-2 block text-sm font-semibold">{c.name}<RequiredMark /></label>
-                <input id="r-name" ref={nameRef} value={name} onChange={(e) => setName(e.target.value)} placeholder={c.namePh} maxLength={50} aria-required aria-invalid={!!errors.name} className={`${field} h-11`} />
+                <input id="r-name" ref={nameRef} value={name} onChange={(e) => (setName(e.target.value), fixed("name"))} placeholder={c.namePh} maxLength={REMINDER_MAX.name} aria-required aria-invalid={!!errors.name} className={`${field} h-11`} />
                 {errors.name && <p className="mt-1.5 text-xs text-rose-600">{errors.name}</p>}
               </div>
               <div>
                 <label htmlFor="r-amount" className="mb-2 block text-sm font-semibold">{c.after}<RequiredMark /></label>
                 <div className="flex gap-3">
-                  <input id="r-amount" dir="ltr" inputMode="numeric" value={amount} onChange={(e) => setAmount(latin(e.target.value).replace(/\D/g, ""))} maxLength={3} aria-required aria-invalid={!!errors.amount} className={`${field} h-11 w-28 text-start`} />
+                  <input id="r-amount" dir="ltr" inputMode="numeric" value={amount} onChange={(e) => (setAmount(typedCount(e.target.value).slice(0, 3)), fixed("amount"))} aria-required aria-invalid={!!errors.amount} className={`${field} h-11 w-28 text-start`} />
                   <select value={unit} onChange={(e) => setUnit(Number(e.target.value) as 0 | 1)} aria-label={c.after} className={`${field} h-11 flex-1`}>
                     {c.units.map((u, i) => <option key={u} value={i}>{u}</option>)}
                   </select>
@@ -511,7 +473,7 @@ export function Reminders({ kind = "abandoned" }: { kind?: "abandoned" | "repurc
               </div>
               <div>
                 <label htmlFor="r-discount" className="mb-2 block text-sm font-semibold">{c.discount}</label>
-                <input id="r-discount" dir="ltr" inputMode="numeric" value={discount} onChange={(e) => setDiscount(latin(e.target.value).replace(/\D/g, ""))} maxLength={2} className={`${field} h-11 text-start`} />
+                <input id="r-discount" dir="ltr" inputMode="numeric" value={discount} onChange={(e) => (setDiscount(typedCount(e.target.value).slice(0, 2)), fixed("discount"))} className={`${field} h-11 text-start`} />
                 <p className="mt-1.5 text-xs text-muted">{c.discountHint}</p>
                 {errors.discount && <p className="mt-1.5 text-xs text-rose-600">{errors.discount}</p>}
               </div>

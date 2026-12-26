@@ -1,21 +1,25 @@
 import type { Metadata } from "next";
 import { cache, Suspense } from "react";
 import { cookies, headers } from "next/headers";
-import { publicStore, storeLoadingLook, storeRows } from "@/server/publicStore";
-import type { PublicStore as Store } from "@/components/publicStore";
+import { publicStore, returnsWhilePaused, storeLoadingLook, storeRows } from "@/server/publicStore";
+import { storeClock, type PublicStore as Store } from "@/components/publicStore";
 import { MissingPage, MovedPage } from "@/components/StoreNotice";
 import { movedStore } from "@/server/slugHolds";
 import { PublicStore } from "./PublicStore";
 import { StoreBootScript } from "./StoreBootScript";
+import { HEADER_FIT_SCRIPT } from "@/components/storefront/headerFit";
 import { categoryJsonLd, JsonLd, productJsonLd } from "@/components/jsonLd";
 import { productCategories } from "@/components/records";
+import { productInLang } from "@/components/productWords";
 import { productId } from "@/components/safeOrder";
 import { cleanCategoryList, matchCategory, storeCategories, withCategoryNames, withOtherCategory } from "@/components/storefront/categories";
+import { fontFiles } from "@/server/fontFiles";
 import { LANG_COOKIE } from "@/server/lang";
 import { pagesOpenIn } from "@/components/storefront/pageLanguage";
 import { shareMeta } from "@/components/shareMeta";
 import { safeStoredImage } from "@/components/safe";
 import { pageIdOfParam, pageParam } from "@/components/pageAddress";
+import { langOr } from "@/components/langs";
 
 /* Every store lives at Bastah's address followed by its link name (components/siteAddress.ts): this page is that
    address. The platform's own pages are folders next to this one and always win over it, and no store may take one of
@@ -57,6 +61,12 @@ function storeCategory(products: Record<string, unknown>[], name: unknown, lang:
   return matchCategory(name, storeCategories(withOtherCategory(withCategoryNames(shown, list, lang), lang), lang, list), list);
 }
 
+/** A product's main category as the page names it in this language ("" for none) */
+function shownCategoryOf(p: Record<string, unknown>, lang: "en" | "ar", saved?: unknown[]): string {
+  const own = productCategories(p)[0];
+  return own ? withOtherCategory(withCategoryNames([{ category: own }], cleanCategoryList(saved), lang), lang)[0].category : "";
+}
+
 /* The canonical address of a store's page: a product (?p=<id>), an info page (?page=<id>, or its readable address when
    it has one: pageAddress.ts, the number leading to the same canonical) or a category
    (?category=<name>) the store really shows is its own address; anything else (a search, a cart link, made-up or old
@@ -83,6 +93,14 @@ function shownPage(pages: unknown[] | null, v: string): { id: number; address?: 
   return list.find((p) => p.id === id) ?? null;
 }
 
+/* The store's own font, asked for early (Bastah's own on a page that is not an open store: "not found", closed). Its saved
+   design's, else the starter's it began from, as the store itself takes it (storefront/storage.ts visitorDesign) */
+async function StoreFont({ store }: { store: Store | null }) {
+  const from = store?.status === "open" ? (store.design ?? store.template) : null;
+  const theme = from && typeof from === "object" ? (from as { theme?: { font?: unknown } }).theme : undefined;
+  return (await fontFiles(theme?.font)).map((f) => <link key={f} rel="preload" href={f} as="font" type="font/woff2" crossOrigin="" />);
+}
+
 /* What the address opens, for the store's first drawing on the server (StorefrontTheme checks it again in the browser) */
 function firstView(store: { products: Record<string, unknown>[]; categories?: unknown[]; pages: unknown[] | null }, q: Record<string, string | string[] | undefined>, lang: "en" | "ar") {
   const id = (v: unknown) => (typeof v === "string" && /^[1-9]\d{0,14}$/.test(v) ? Number(v) : null);
@@ -106,7 +124,7 @@ function firstView(store: { products: Record<string, unknown>[]; categories?: un
 async function visitorLang(q: Record<string, string | string[] | undefined>): Promise<"en" | "ar"> {
   const asked = Array.isArray(q.lang) ? q.lang[0] : q.lang;
   if (asked === "en" || asked === "ar") return asked;
-  return (await cookies()).get(LANG_COOKIE)?.value === "en" ? "en" : "ar";
+  return langOr((await cookies()).get(LANG_COOKIE)?.value);
 }
 
 /* app/layout.tsx hides the page of a visitor who reads English until the page's code has put English on it (so the
@@ -131,13 +149,15 @@ export async function generateMetadata(props: { params: Promise<{ slug: string }
   const params = await props.params;
   /* a link name no shop has: the page below says so (middleware.ts gives it the 404) */
   const store = await load(params.slug);
-  /* the first drawing is Arabic (the site's first language); the page then puts the visitor's language in the tab */
-  if (!store) return { title: (await moved(params.slug)) ? "انتقل هذا المتجر · بسطة" : "المتجر غير موجود · بسطة", robots: { index: false, follow: false } };
+  /* in the visitor's language from the start: a not-found page's title is put in the tab again after the page's own
+     (StoreNotice.tsx), so an Arabic one stayed over an English page */
+  const said = async (en: string, ar: string) => ((await visitorLang(await props.searchParams)) === "en" ? `${en} · Bastah` : `${ar} · بسطة`);
+  if (!store) return { title: (await moved(params.slug)) ? await said("This store has moved", "انتقل هذا المتجر") : await said("This store doesn't exist", "المتجر غير موجود"), robots: { index: false, follow: false } };
   if (store.status !== "open") {
     const name = store.status === "unavailable" ? "" : store.name;
     /* a store that can't be visited now is kept out of search engines; a suspended one gives no name, so its tab says
-       what happened (in Arabic first, then the visitor's language: components/StoreNotice.tsx Notice) */
-    return { title: name || (store.status === "unavailable" ? "هذا المتجر غير متاح · بسطة" : "بسطة"), robots: { index: false, follow: false } };
+       what happened (components/StoreNotice.tsx Notice) */
+    return { title: name || (store.status === "unavailable" ? await said("This store is unavailable", "هذا المتجر غير متاح") : "بسطة"), robots: { index: false, follow: false } };
   }
   /* the category's name as the page draws it: the "Other" group is named in the visitor's language */
   const lang = store.onlyLang ?? (await visitorLang(await props.searchParams));
@@ -146,7 +166,9 @@ export async function generateMetadata(props: { params: Promise<{ slug: string }
   const lost = !!firstView(store, await props.searchParams, lang).lost;
   /* a shared link shows the store's own card, or its product's (app/[slug]/og.png): the product's name as the title */
   const pid = canonical.match(/\?p=([^&]+)/)?.[1];
-  const product = pid ? store.products.find((x) => encodeURIComponent(String(x.id)) === pid) : undefined;
+  const saved = pid ? store.products.find((x) => encodeURIComponent(String(x.id)) === pid) : undefined;
+  /* in the visitor's language, as the page shows it (components/productWords.ts) */
+  const product = saved && productInLang(saved, lang);
   /* a category's address: its name in the title, the description and the shared card's title */
   const cat = canonical.includes("?category=") ? storeCategory(store.products, (await props.searchParams).category, lang, store.categories) : null;
   const storeName = store.setup.name || "Bastah";
@@ -154,7 +176,9 @@ export async function generateMetadata(props: { params: Promise<{ slug: string }
   const storeDesc = (lang === "en" ? store.setup.descriptionEn : store.setup.description) ?? "";
   const title = product && typeof product.name === "string" && product.name ? `${product.name} | ${storeName}` : cat ? `${cat} | ${storeName}` : storeName;
   const description = (product && typeof product.description === "string" && product.description ? product.description : cat ? [cat, storeDesc].filter(Boolean).join(" · ") : storeDesc).slice(0, 160);
-  const image = { url: `/${encodeURIComponent(store.setup.slug)}/og.png${pid ? `?p=${pid}` : ""}`, width: 1200, height: 630, alt: title };
+  /* (always in this page's language: the card has words of its own, the currency's too) */
+  const card = [pid ? `p=${pid}` : "", store.onlyLang ? "" : `lang=${lang}`].filter(Boolean).join("&");
+  const image = { url: `/${encodeURIComponent(store.setup.slug)}/og.png${card ? `?${card}` : ""}`, width: 1200, height: 630, alt: title };
   /* the merchant's own tab icon (Store identity in the designer), from his saved design (else the starter he began
      from): when he has one it is the only one the page names, so no browser shows Bastah's instead */
   const tabIcon = (v: unknown) => (v && typeof v === "object" ? (v as { identity?: { favicon?: unknown } }).identity?.favicon : undefined);
@@ -179,13 +203,21 @@ export default async function StorePage(props: { params: Promise<{ slug: string 
      once publicStore has asked the rest, the store, in its place. Anything else (no such store, not open) waits for
      publicStore and is drawn as it always was. */
   const early = await look(params.slug);
-  if (early?.status !== "open") return <StoreBody slug={params.slug} searchParams={props.searchParams} />;
+  if (early?.status !== "open")
+    return (
+      <>
+        <StoreFont store={early} />
+        <StoreBody slug={params.slug} searchParams={props.searchParams} />
+      </>
+    );
   const q = await props.searchParams;
   /* the language and the view the store itself will be drawn with (StoreBody works them out the same way) */
   const lang = early.onlyLang ?? (await visitorLang(q));
   return (
     <>
+      <StoreFont store={early} />
       {showScript(lang, !!early.onlyLang) && <StoreBootScript code={showScript(lang, !!early.onlyLang)!} />}
+      <StoreBootScript code={HEADER_FIT_SCRIPT} />
       <Suspense fallback={<PublicStore store={withoutLongWords(early, q)} view={firstView(early, q, lang)} phone={await onPhone()} lang={lang} skeleton />}>
         <StoreBody slug={params.slug} searchParams={props.searchParams} early />
       </Suspense>
@@ -197,7 +229,7 @@ export default async function StorePage(props: { params: Promise<{ slug: string 
    description on its own page. Left out of every other product, so the page's first part stays small. */
 function withoutLongWords(store: Extract<Store, { status: "open" }>, q: Record<string, string | string[] | undefined>): Store {
   const open = typeof q.p === "string" ? q.p : "";
-  return { ...store, products: store.products.map((p) => (String(p.id) === open || !("description" in p) ? p : { ...p, description: undefined })) };
+  return { ...store, products: store.products.map((p) => (String(p.id) === open || !("description" in p) ? p : { ...p, description: undefined, descriptionAr: undefined, descriptionEn: undefined })) };
 }
 
 /** The store as visitors see it, once publicStore has answered. `early`: its loading screen was sent already, with the
@@ -216,15 +248,19 @@ async function StoreBody({ slug, searchParams, early = false }: { slug: string; 
      whatever the visitor's language or the address (?lang=) asks */
   const lang = store.status === "open" ? (store.onlyLang ?? (await visitorLang(q))) : "ar";
   const view = store.status === "open" ? firstView(store, q, lang) : undefined;
+  /* a paused store still opens its return page (?account=returns), alone */
+  const read = store.status === "paused" && q.account === "returns" ? await rows(slug) : null;
+  const returns = read && (await returnsWhilePaused(read));
   const product = store.status === "open" && view?.product != null ? store.products.find((x) => Number(x.id) === view.product) : undefined;
-  const ld = store.status !== "open" ? null : product ? productJsonLd({ slug: store.setup.slug, name: store.setup.name }, product) : view?.cat ? categoryJsonLd({ slug: store.setup.slug, name: store.setup.name }, view.cat) : null;
+  const ld = store.status !== "open" ? null : product ? productJsonLd({ slug: store.setup.slug, name: store.setup.name }, productInLang(product, lang), shownCategoryOf(product, lang, store.categories)) : view?.cat ? categoryJsonLd({ slug: store.setup.slug, name: store.setup.name }, view.cat) : null;
   /* the store is drawn on the server with its products (PublicStore), on the product, page or category of the address,
      in the visitor's language */
   return (
     <>
       {ld && <JsonLd data={ld} />}
       {!early && store.status === "open" && showScript(lang, !!store.onlyLang) && <StoreBootScript code={showScript(lang, !!store.onlyLang)!} />}
-      <PublicStore store={store} view={view} phone={store.status === "open" ? await onPhone() : false} lang={lang} />
+      {!early && store.status === "open" && <StoreBootScript code={HEADER_FIT_SCRIPT} />}
+      <PublicStore store={store} view={view} phone={store.status === "open" ? await onPhone() : false} lang={lang} returns={returns} clock={storeClock()} />
     </>
   );
 }

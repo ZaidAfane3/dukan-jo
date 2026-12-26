@@ -2,11 +2,13 @@
 
 import { useEffect, useRef, useState } from "react";
 import { content } from "./content";
-import { merchantCall, onServer } from "./merchantApi";
+import { FILE_TIMEOUT, merchantCall, onServer, type Said } from "./merchantApi";
+import { whyRefused } from "./whyRefused";
 import { checkImage, cleanFileName, imageRules, uploadProblemText } from "./safe";
 import { arCount, dropUndos, hideUndo, offerUndo, undoShowing } from "./undo";
 import { jordanMobile } from "./phone";
-import { refreshProofs } from "./proofStatus";
+import { HOLD_MAX_MINUTES } from "./proofHold";
+import { askDocuments, documentsChanged, refreshProofs } from "./proofStatus";
 
 /* Proof for the merchant's own delivery partner (the setup's shipping step and the Delivery page). For a signed-in
    merchant every file is sent to Bastah's server as soon as it is picked (app/api/documents), lands in Diwan's Documents
@@ -31,7 +33,10 @@ const undoWords = {
   },
 };
 
-export type ProofStatus = "waiting" | "approved" | "rejected";
+/* the same file picked again while the list has it */
+const alreadyHere = { en: "This file is already in your list.", ar: "هذا الملف موجود في قائمتك." };
+
+type ProofStatus = "waiting" | "approved" | "rejected";
 /* url: a picture to show (the server's file route, or a picture still only in this browser); null for a PDF.
    approvedPhone: an approved proof's courier, by phone (server/courierProof.ts); null for an approval from before that
    was kept, which counts for any courier */
@@ -42,7 +47,7 @@ type ServerDoc = { id: string; kind: string; name: string; status: ProofStatus; 
 
 /* A file's size in the units its limit is said in: "5 MB" is 5,000,000 bytes (components/safe.ts MB), so a 4.9 MB
    file never shows as "4.7 MB" next to a limit it nearly reaches, nor a refused one as "4.8 MB" */
-export function formatSize(bytes: number): string {
+function formatSize(bytes: number): string {
   return bytes >= 1_000_000 ? `${(bytes / 1_000_000).toFixed(1)} MB` : `${Math.max(1, Math.round(bytes / 1000))} KB`;
 }
 
@@ -78,7 +83,7 @@ export const hasUsableProof = (list: ProofFile[], phone?: string): boolean =>
 const serverId = (f: ProofFile) => (f.id.startsWith("doc-") ? f.id.slice(4) : null);
 
 /** how often a page whose Undo toast still shows tells the server to keep its new proofs back: well inside the server's
-    hold (server/courierProof.ts HOLD_MINUTES), even in a background tab, which the browser lets run a timer about once a
+    hold (proofHold.ts HOLD_MINUTES), even in a background tab, which the browser lets run a timer about once a
     minute */
 const HOLD_EVERY_MS = 30_000;
 
@@ -86,26 +91,32 @@ const HOLD_EVERY_MS = 30_000;
    so it can last longer than the server's hold), the server is asked to keep them back a while longer
    (app/api/documents/send "hold"), so a proof that can still be undone never reaches Diwan first. Asked again as soon as
    the tab shows again. When the server says one already went (the page could not ask in time, or the longest hold is
-   over), the toast closes: Undo is not offered for a proof staff may be checking. Stops once the toast is gone; the
-   proofs are sent then (onSettle), or by the server once the last hold is over if the page closed. */
-function keepHeld(toastId: number, ids: string[]) {
+   over), the toast closes: Undo is not offered for a proof staff may be checking. It closes by the page's own clock too
+   once the longest hold is over (`since`: when the first of them started to go up), as the server can't always be asked.
+   Stops once the toast is gone; the proofs are sent then (onSettle), or by the server once the last hold is over if the
+   page closed. */
+export function keepHeld(toastId: number, ids: string[], since: number) {
+  const until = since + HOLD_MAX_MINUTES * 60_000;
   let timer = 0;
+  let end = 0;
   /* asks again when the server said the first of them reaches its longest hold (its `left`) */
   let atCap = 0;
   const stop = () => {
     window.clearInterval(timer);
     window.clearTimeout(atCap);
+    window.clearTimeout(end);
     document.removeEventListener("visibilitychange", onShow);
+  };
+  const close = () => {
+    stop();
+    hideUndo(toastId);
   };
   const ask = async () => {
     if (!undoShowing(toastId)) return stop();
-    const r = await merchantCall("/api/documents/send", "POST", { ids, hold: true });
+    if (Date.now() >= until) return close();
+    const r = await merchantCall("/api/documents/send", "POST", { ids, hold: true }, { fresh: true });
     if (!undoShowing(toastId)) return stop();
-    if (r && r.status === 200 && Array.isArray(r.data.held) && r.data.held.length < ids.length) {
-      stop();
-      hideUndo(toastId);
-      return;
-    }
+    if (r && r.status === 200 && Array.isArray(r.data.held) && r.data.held.length < ids.length) return close();
     const left = r && r.status === 200 ? Number(r.data.left) : NaN;
     if (Number.isFinite(left) && left >= 0 && left * 1000 < HOLD_EVERY_MS) {
       window.clearTimeout(atCap);
@@ -116,6 +127,7 @@ function keepHeld(toastId: number, ids: string[]) {
     if (!document.hidden) void ask();
   };
   timer = window.setInterval(() => void ask(), HOLD_EVERY_MS);
+  end = window.setTimeout(close, Math.max(0, until - Date.now()));
   document.addEventListener("visibilitychange", onShow);
 }
 
@@ -131,8 +143,13 @@ const toBase64 = (file: Blob) =>
     r.readAsDataURL(file);
   });
 
+/* an Undo the server did not answer, or not now (its own trouble, too many calls): nothing changed, it can be tried again */
+const notNow = (r: { status: number }) => r.status >= 500 || r.status === 429;
+
 /** What a refused upload or removal tells the merchant */
-function refusal(status: number, result: unknown, s: Words): string {
+function refusal(r: Said, s: Words, lang: "en" | "ar"): string {
+  const status = r?.status ?? 0;
+  const result = r?.data.result;
   if (result === "too-many") return s.proofMax;
   if (result === "too-big" && status === 409) return s.proofFull;
   if (status === 413) return s.proofTooBig;
@@ -140,7 +157,42 @@ function refusal(status: number, result: unknown, s: Words): string {
   /* too many tries is not a connection problem: saying "check your connection" would send the merchant the wrong way */
   if (status === 429) return s.proofSlow;
   if (result === "storage-full") return s.proofBusy;
-  return s.proofFailed;
+  return whyRefused(lang, r) || s.proofFailed;
+}
+
+/** Asks until it is answered once (`ask` gives null when it was not): again by itself, less often each time, only while
+    the tab is in view, as soon as he comes back to it, and on `retry`. `failed` is told each time, `got` once. */
+export function askUntilRead<T>(ask: () => Promise<T | null>, got: (v: T) => void, failed: () => void) {
+  let over = false;
+  let asking = false;
+  let timer = 0;
+  let wait = 5_000;
+  const stop = () => {
+    over = true;
+    window.clearTimeout(timer);
+    document.removeEventListener("visibilitychange", onShow);
+  };
+  const retry = async () => {
+    if (over || asking) return;
+    asking = true;
+    window.clearTimeout(timer);
+    const v = await ask().catch(() => null);
+    asking = false;
+    if (over) return;
+    if (v !== null) {
+      stop();
+      return got(v);
+    }
+    failed();
+    timer = window.setTimeout(onShow, wait);
+    wait = Math.min(wait * 2, 60_000);
+  };
+  const onShow = () => {
+    if (!document.hidden) void retry();
+  };
+  document.addEventListener("visibilitychange", onShow);
+  void retry();
+  return { retry: () => void retry(), stop };
 }
 
 /** The partner's proofs: the list, what went wrong last, whether a file is on its way, and whether files go to the
@@ -151,6 +203,9 @@ export function usePartnerProofs(initial: ProofFile[], s: Words, lang: "en" | "a
   const [busy, setBusy] = useState(false);
   /* signed in, files can be added only once the server's list is here: it replaces the whole list when it comes */
   const [ready, setReady] = useState(true);
+  /* the server's list could not be read: said, and asked again, never taken for an empty one */
+  const [unread, setUnread] = useState(false);
+  const again = useRef<() => void>(() => {});
   /* the list as it is now, for counting while files are being added (the state seen by add() would be stale) */
   const current = useRef(proofs);
   current.current = proofs;
@@ -158,6 +213,8 @@ export function usePartnerProofs(initial: ProofFile[], s: Words, lang: "en" | "a
   const [sends, setSends] = useState(false);
   /* pictures kept only in this browser: let go of them when the page closes, unless the page kept them (keep()) */
   const created = useRef<string[]>([]);
+  /* the list as the server gave it: the rest of the page has it already */
+  const asRead = useRef<ProofFile[] | null>(null);
   const kept = useRef<Set<string>>(new Set(initial.flatMap((f) => (f.url?.startsWith("blob:") ? [f.url] : []))));
 
   useEffect(() => {
@@ -165,6 +222,8 @@ export function usePartnerProofs(initial: ProofFile[], s: Words, lang: "en" | "a
     return () => {
       /* its undos need its list and its pictures: they go first */
       dropUndos("proofs");
+      /* the next page asks for them again, whatever was changed here */
+      documentsChanged();
       urls.forEach((u) => !kept.current.has(u) && URL.revokeObjectURL(u));
     };
   }, []);
@@ -178,16 +237,17 @@ export function usePartnerProofs(initial: ProofFile[], s: Words, lang: "en" | "a
     if (!onServer()) return;
     setSends(true);
     setReady(false);
-    let live = true;
-    merchantCall("/api/documents", "GET").then((r) => {
-      if (!live) return;
-      setReady(true);
-      if (!r || r.status !== 200 || !Array.isArray(r.data.documents)) return;
-      setProofs((r.data.documents as ServerDoc[]).filter((d) => d.kind === "courier_proof").map(fromServer));
-    });
-    return () => {
-      live = false;
-    };
+    const list = askUntilRead(
+      async () => (await askDocuments()) as ServerDoc[] | null,
+      (docs) => {
+        putList((asRead.current = docs.filter((d) => d.kind === "courier_proof").map(fromServer)));
+        setUnread(false);
+        setReady(true);
+      },
+      () => setUnread(true),
+    );
+    again.current = list.retry;
+    return list.stop;
   }, []);
 
   /** Checks and adds the picked files: images or PDF only (read from their bytes), 5 MB each, 5 in play (rejected ones
@@ -197,6 +257,8 @@ export function usePartnerProofs(initial: ProofFile[], s: Words, lang: "en" | "a
     let message = "";
     setBusy(true);
     const added: ProofFile[] = [];
+    /* when the first of them started to go up: the server's hold counts from its upload */
+    let since = 0;
     for (const file of picked) {
       if (proofsInPlay(current.current) >= MAX_PROOFS) {
         message = s.proofMax;
@@ -216,16 +278,23 @@ export function usePartnerProofs(initial: ProofFile[], s: Words, lang: "en" | "a
           message = uploadProblemText.broken[lang];
           continue;
         }
+        since ||= Date.now();
         /* the type its bytes are, not the one its name gives (a PNG named .jpg is still a good PNG) */
-        const r = await merchantCall("/api/documents", "POST", { kind: "courier_proof", data, type: PROOF_MIME[check.kind] ?? "", name: file.name, partner: partner.name, partnerKind: partner.kind, partnerPhone: partner.phone ?? "" });
+        const r = await merchantCall("/api/documents", "POST", { kind: "courier_proof", data, type: PROOF_MIME[check.kind] ?? "", name: file.name, partner: partner.name, partnerKind: partner.kind, partnerPhone: partner.phone ?? "" }, { wait: FILE_TIMEOUT });
         if (!r || r.status !== 200 || !r.data.document) {
-          message = r ? refusal(r.status, r.data.result, s) : s.proofFailed;
+          message = refusal(r, s, lang);
           /* a full list, too many tries or a full Bastah won't change on the next file */
           if (r && (r.data.result === "too-many" || r.status === 429 || r.status === 503)) break;
           continue;
         }
         const one = fromServer(r.data.document as ServerDoc);
-        added.push(one);
+        /* the server already had this file and gave it back (an upload whose answer was lost, then sent again) */
+        if (current.current.some((x) => x.id === one.id)) {
+          message = alreadyHere[lang];
+          continue;
+        }
+        /* one that already went to Bastah is listed with no Undo */
+        if (!r.data.sent) added.push(one);
         /* added to the list as it is now, so a file removed meanwhile stays removed */
         current.current = [...current.current, one];
         setProofs((now) => [...now, one]);
@@ -247,26 +316,30 @@ export function usePartnerProofs(initial: ProofFile[], s: Words, lang: "en" | "a
     /* an Undo takes the files just added out again (from the server too), unless one of them is already gone. Until its
        countdown ends they are held back; then they go to Bastah (app/api/documents/send) */
     const sendIds = added.map(serverId).filter((x): x is string => !!x);
+    /* the ones still to take out: an Undo cut short goes on from there */
+    let left = added;
     const toastId = offerUndo({
       scope: "proofs",
       onSettle: sendIds.length ? () => void merchantCall("/api/documents/send", "POST", { ids: sendIds }) : undefined,
       label: (l) => undoWords[l].added(added.length, added[0].name),
       undo: async () => {
-        if (!added.every((f) => current.current.some((x) => x.id === f.id))) return false;
-        for (const f of added) {
+        if (!left.every((f) => current.current.some((x) => x.id === f.id))) return false;
+        for (const f of left) {
           const id = serverId(f);
           if (!id) continue;
           const r = await merchantCall(`/api/documents/${id}`, "DELETE");
-          if (!r || (r.status !== 200 && r.status !== 404)) return false;
+          if (!r || notNow(r)) return "offline";
+          if (r.status !== 200 && r.status !== 404) return false;
+          left = left.filter((x) => x.id !== f.id);
           putList(current.current.filter((x) => x.id !== f.id));
         }
-        const ids = new Set(added.map((f) => f.id));
+        const ids = new Set(left.map((f) => f.id));
         putList(current.current.filter((x) => !ids.has(x.id)));
         setError("");
         return true;
       },
     });
-    if (sendIds.length) keepHeld(toastId, sendIds);
+    if (sendIds.length) keepHeld(toastId, sendIds, since);
   };
 
   /** Removes one file (from the server too, when it is there) */
@@ -277,10 +350,12 @@ export function usePartnerProofs(initial: ProofFile[], s: Words, lang: "en" | "a
       const r = await merchantCall(`/api/documents/${id}`, "DELETE");
       /* already gone from the server counts as removed */
       if (!r || (r.status !== 200 && r.status !== 404)) {
-        setError(r ? refusal(r.status, r.data.result, s) : s.proofFailed);
+        setError(refusal(r, s, lang));
         return;
       }
     }
+    /* pressed twice: the first press took it out and offered the Undo */
+    if (!current.current.some((x) => x.id === f.id)) return;
     setError("");
     current.current = current.current.filter((x) => x.id !== f.id);
     setProofs((list) => list.filter((x) => x.id !== f.id));
@@ -293,7 +368,8 @@ export function usePartnerProofs(initial: ProofFile[], s: Words, lang: "en" | "a
         let back = f;
         if (id) {
           const r = await merchantCall(`/api/documents/${id}/restore`, "POST", {});
-          if (!r || r.status !== 200 || !r.data.document) return false;
+          if (!r || notNow(r)) return "offline";
+          if (r.status !== 200 || !r.data.document) return false;
           back = fromServer(r.data.document as ServerDoc);
         }
         const list = current.current.filter((x) => x.id !== back.id);
@@ -307,7 +383,9 @@ export function usePartnerProofs(initial: ProofFile[], s: Words, lang: "en" | "a
 
   /* a file sent, removed or put back: the rest of the page (the top bar's proof mark, the live switch) reads them again */
   useEffect(() => {
-    if (sends && ready) void refreshProofs();
+    if (!sends || !ready || proofs === asRead.current) return;
+    documentsChanged();
+    void refreshProofs();
   }, [proofs, sends, ready]);
 
   /** The page saved the list it holds: its in-browser pictures must outlive this step */
@@ -315,7 +393,22 @@ export function usePartnerProofs(initial: ProofFile[], s: Words, lang: "en" | "a
     kept.current = new Set(proofs.flatMap((f) => (f.url?.startsWith("blob:") ? [f.url] : [])));
   };
 
-  return { proofs, error, busy, ready, sends, add, remove, keep };
+  return { proofs, error, busy, ready, unread, retry: () => again.current(), sends, add, remove, keep };
+}
+
+/** What the page says while his files could not be read, and when he saves meanwhile */
+export const unreadWords = {
+  en: { line: "We couldn't load the files you sent before.", again: "Try again", save: "Your files must load before you can save. Press «Try again» below." },
+  ar: { line: "تعذّر تحميل الملفات التي أرسلتها من قبل.", again: "حاول مجددًا", save: "يجب أن تُحمَّل ملفاتك قبل الحفظ. اضغط «حاول مجددًا» بالأسفل." },
+};
+/** The line under the upload box while his files could not be read, with a way to ask again */
+export function ProofsUnread({ lang, onRetry }: { lang: "en" | "ar"; onRetry: () => void }) {
+  return (
+    <p role="alert" className="mt-2 text-xs text-rose-600">
+      {unreadWords[lang].line}{" "}
+      <button type="button" onClick={onRetry} className="font-semibold underline underline-offset-2">{unreadWords[lang].again}</button>
+    </p>
+  );
 }
 
 /** Tells the server who the partner is now (after the merchant saved a new name or kind), so the proofs still waiting
@@ -327,7 +420,7 @@ export function syncProofPartner(name: string, kind: number) {
 
 /** The team's answer on one file, under its name. `phone`: the courier on the page now; an approval for another one
     says so */
-export function ProofStatusLine({ f, s, phone }: { f: ProofFile; s: Words; phone?: string }) {
+function ProofStatusLine({ f, s, phone }: { f: ProofFile; s: Words; phone?: string }) {
   if (!f.status) return null;
   const other = f.status === "approved" && !approvedForPhone(f, phone);
   const text = other ? s.proofApprovedOther : f.status === "approved" ? s.proofApproved : f.status === "rejected" ? s.proofRejected : s.proofWaiting;

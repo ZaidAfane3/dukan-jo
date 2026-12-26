@@ -3,21 +3,15 @@
 import { useEffect, useId, useRef } from "react";
 import { MERCHANT_MONEY, moneyDecimals } from "./moneyText";
 import { percentChange } from "./storeNumbers";
+import { Jod } from "./Jod";
+import { countNum } from "./arCount";
 
 /* Small pieces the home page (Dashboard.tsx), Abandoned carts and Reports share. They live here, not in Reports.tsx, so
    the pages that only need a counting number or a refresh button don't load the whole Reports page with them. */
 
-/** Small seeded random generator, so a given seed always gives the same numbers. */
-export function mulberry32(seed: number) {
-  let a = seed >>> 0;
-  return () => {
-    a = (a + 0x6d2b79f5) >>> 0;
-    let t = a;
-    t = Math.imul(t ^ (t >>> 15), t | 1);
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
+/** The bar or point of a chart that is pointed at, only while the chart still has it. A tap keeps its place on a phone, so
+    a shorter period (a year, then this month) can come with a place past its last day: nothing is pointed at then. */
+export const pointed = (at: number | null, points: number): number | null => (at !== null && at >= 0 && at < points ? at : null);
 
 /** Decimals for a percentage: one when it has a tenth, none when it is whole (0%, 25%, never 0.0% or 25.0%) */
 export const pctDecimals = (v: number) => (Number.isInteger(Math.round(v * 10) / 10) ? 0 : 1);
@@ -31,7 +25,7 @@ export function AnimatedNumber({ value, decimals = 0 }: { value: number; decimal
   const ref = useRef<HTMLSpanElement>(null);
   /* the number on screen now, so a new value counts on from there */
   const shown = useRef(0);
-  const show = (n: number) => n.toLocaleString("en-US", { minimumFractionDigits: decimals, maximumFractionDigits: decimals });
+  const show = (n: number) => countNum(n, decimals);
   useEffect(() => {
     const from = shown.current;
     let raf = 0;
@@ -52,13 +46,8 @@ export function AnimatedNumber({ value, decimals = 0 }: { value: number; decimal
   return <span ref={ref}>{show(0)}</span>;
 }
 
-export function Money({ value, currency }: { value: number; currency: string }) {
-  return (
-    <span dir="ltr" className="inline-flex items-baseline gap-1.5">
-      <AnimatedNumber value={value} decimals={moneyDecimals(value, MERCHANT_MONEY)} />
-      <small className="text-[0.45em] font-bold opacity-70">{currency}</small>
-    </span>
-  );
+export function Money({ value, lang }: { value: number; lang: "ar" | "en" }) {
+  return <Jod num={<AnimatedNumber value={value} decimals={moneyDecimals(value, MERCHANT_MONEY)} />} lang={lang} className="inline-flex items-baseline gap-1.5" curClass="text-[0.45em] font-bold opacity-70" />;
 }
 
 /** Refresh icon: spins while the widget reloads. `title`: its tooltip when it says more than its name (the home page's
@@ -129,7 +118,7 @@ export function InfoTip({ info: h, align = "start" }: { info: HelpInfo; align?: 
 }
 
 /** Whether a change is good news, bad news or none: a rise is good, a fall bad, except on a figure where lower is better
-    (`lowerIsBetter`: discounts, costs, commission, refund or cancellation rate, orders with no courier), where a rise is
+    (`lowerIsBetter`: discounts, costs, refund or cancellation rate, orders with no courier), where a rise is
     bad and a fall good. The one rule every change badge on the Reports pages is coloured by. */
 export const changeTone = (value: number, lowerIsBetter = false): "good" | "bad" | "flat" =>
   value === 0 ? "flat" : value > 0 !== lowerIsBetter ? "good" : "bad";

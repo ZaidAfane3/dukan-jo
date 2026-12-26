@@ -1,9 +1,9 @@
 import { isUnlimited, money, salePrice, sellableStock } from "./safeOrder";
-import { productCategories } from "./records";
 import { SITE_DEFAULTS } from "./siteContent";
 import { SITE_HOST } from "./siteAddress";
 import { blogShare, BLOG_META, type BlogPost } from "./site/blogContent";
 import { enPath } from "./site/sitePages";
+import { keptMoney } from "./moneyText";
 
 /* Structured data (schema.org JSON-LD) that search engines and AI tools read from a page's server HTML:
    - the landing page: Bastah as an Organization, the app as a SoftwareApplication, and the FAQ section as an FAQPage
@@ -15,7 +15,7 @@ import { enPath } from "./site/sitePages";
    No React hooks and no browser APIs: drawn by server components (app/page.tsx, app/[slug]/page.tsx). Addresses are
    absolute, on the site's address (components/siteAddress.ts). Bastah's own prices are never given (it shows none). */
 
-export const SITE_URL = `https://${SITE_HOST}`;
+const SITE_URL = `https://${SITE_HOST}`;
 
 type Json = Record<string, unknown>;
 
@@ -124,8 +124,9 @@ export function categoryJsonLd(store: { slug: string; name: string }, category: 
   };
 }
 
-/** One product of an open store, as its own address shows it (null when it has no name or no real price) */
-export function productJsonLd(store: { slug: string; name: string }, p: Record<string, unknown>): Json | null {
+/** One product of an open store, as its own address shows it (null when it has no name or no real price). `category`: its
+    main category's name as the page shows it, "" for none */
+export function productJsonLd(store: { slug: string; name: string }, p: Record<string, unknown>, category: string): Json | null {
   const name = typeof p.name === "string" ? p.name.trim() : "";
   const price = money(p.price);
   if (!name || price === null || price <= 0) return null;
@@ -133,7 +134,6 @@ export function productJsonLd(store: { slug: string; name: string }, p: Record<s
   const storeUrl = `${SITE_URL}/${encodeURIComponent(store.slug)}`;
   const url = `${storeUrl}?p=${encodeURIComponent(String(p.id))}`;
   const images = Array.isArray(p.images) ? p.images.filter((x): x is string => typeof x === "string" && !!x).map(abs) : [];
-  const category = productCategories(p)[0] ?? "";
   const inStock = isUnlimited(p) || sellableStock(p) > 0;
   const crumbs = [
     { name: store.name || store.slug, item: storeUrl },
@@ -155,7 +155,7 @@ export function productJsonLd(store: { slug: string; name: string }, p: Record<s
         offers: {
           "@type": "Offer",
           url,
-          price: pays.toFixed(3),
+          price: keptMoney(pays),
           priceCurrency: "JOD",
           availability: inStock ? "https://schema.org/InStock" : "https://schema.org/OutOfStock",
           seller: { "@type": "Organization", name: store.name || store.slug, url: storeUrl },

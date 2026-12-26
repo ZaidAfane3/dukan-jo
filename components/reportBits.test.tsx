@@ -4,10 +4,21 @@
 import { describe, expect, it } from "vitest";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { Change, changeOf } from "./reportBits";
+import { Change, changeOf, pointed } from "./reportBits";
 
 const shown = (now: number | null, before: number | null) =>
   renderToStaticMarkup(createElement(Change, { value: changeOf(now, before), none: "none" })).replace(/<[^>]+>/g, "");
+
+/* review of PR #52, 23 Dec 2026: on a phone a tap keeps its place; a year's day 300 kept into this month's 23 days wrote an
+   invalid date and the page fell to the error screen */
+it("a chart's pointed place is kept only while the chart has it", () => {
+  expect(pointed(300, 365)).toBe(300);
+  expect(pointed(300, 23)).toBeNull();
+  expect(pointed(23, 23)).toBeNull();
+  expect(pointed(22, 23)).toBe(22);
+  expect(pointed(0, 0)).toBeNull();
+  expect(pointed(null, 23)).toBeNull();
+});
 
 describe("change badge: rounded once, half away from zero", () => {
   it("102.45 vs 100 is +2%; 97.5 vs 100 is −3%; 102.5 vs 100 is +3%", () => {

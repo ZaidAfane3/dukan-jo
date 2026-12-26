@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { sendChange } from "../sendChange";
 import { Badge } from "../Badge";
 import { timeoutSignal } from "../timeoutSignal";
 import type { BadgeTab, NavItem } from "./nav";
@@ -43,21 +44,11 @@ export function useBadges(path: string, items: NavItem[]) {
   const seen = useCallback(async (tab: BadgeTab) => {
     const n = ++asked.current;
     setCounts((c) => ({ ...c, [tab]: 0 }));
-    try {
-      const r = await fetch(URL, {
-        method: "POST",
-        credentials: "same-origin",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ tab }),
-        signal: timeoutSignal(15_000),
-      });
-      /* signed in again (in another tab): the numbers start asking again */
-      if (r.ok) stopped.current = false;
-      const j = r.ok ? await r.json().catch(() => null) : null;
-      if (n === asked.current && j?.counts) setCounts(j.counts);
-    } catch {
-      /* not saved: the number comes back at the next ask, and goes when the page is opened again */
-    }
+    /* (not saved: the number comes back at the next ask, and goes when the page is opened again) */
+    const r = await sendChange(URL, "POST", { tab }, { fresh: true, wait: 15_000 });
+    /* signed in again (in another tab): the numbers start asking again */
+    if (r.ok) stopped.current = false;
+    if (r.ok && n === asked.current && r.data?.counts) setCounts(r.data.counts);
   }, []);
 
   /* every 45 seconds, when the window comes back to the front, and a moment after a change made in Diwan (several

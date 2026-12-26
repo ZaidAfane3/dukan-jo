@@ -1,8 +1,9 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useRef } from "react";
 import type { Lang } from "./content";
 import { menuEntries, menuFoot } from "./dashMenu";
+import { useEntrance } from "./useEntrance";
 
 /* The landing page's dashboard row (components/Sections.tsx Experience): instead of a screenshot, the dashboard's side menu
    drawn large, with three of its items lifted out as tilted tiles (owner's brief Bastah-dashboard-section-prompt.md, 19 Dec
@@ -55,34 +56,7 @@ export function DashMenuPicture({ lang }: { lang: Lang }) {
   /* The entrance plays once, the first time the picture is on screen (about two seconds): the card rises in, the rows appear
      one after another, the open row's Lavender wash fades in (the real menu's open row, not the brief's Dark one), then the tiles fly out of their rows. With reduced motion,
      or no IntersectionObserver, nothing is hidden and the picture is simply shown. */
-  useEffect(() => {
-    const stage = stageRef.current;
-    if (!stage || !("IntersectionObserver" in window) || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-    let timer = 0;
-    const show = () => stage.classList.remove("is-waiting", "is-playing");
-    stage.classList.add("is-waiting");
-    const io = new IntersectionObserver(
-      (entries) => {
-        if (!entries.some((x) => x.isIntersecting)) return;
-        io.disconnect();
-        measure(stage);
-        void stage.offsetWidth;
-        stage.classList.remove("is-waiting");
-        stage.classList.add("is-playing");
-        timer = window.setTimeout(() => stage.classList.remove("is-playing"), 2600);
-      },
-      { threshold: 0.35 },
-    );
-    io.observe(stage);
-    /* printed before it was reached: shown as it ends */
-    window.addEventListener("beforeprint", show);
-    return () => {
-      io.disconnect();
-      window.clearTimeout(timer);
-      window.removeEventListener("beforeprint", show);
-      show();
-    };
-  }, []);
+  useEntrance(stageRef, 2600, measure);
 
   return (
     <div className="dm" aria-hidden="true">

@@ -13,14 +13,17 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import type { Lang } from "../content";
 import { pushNotification, serverMode } from "../notifications";
+import { pageTab } from "../pageStorage";
 import { cleanLine, cleanLines, imageRules, uploadProblemFor, visibleLength } from "../safe";
 import { ACCOUNT_LIMITS, cleanTickets, TICKET_MIN, TICKET_PICTURES, type Ticket } from "../safeAccount";
 import { createTicket, sendable } from "../ticketsApi";
+import { whyRefused } from "../whyRefused";
 import { pickPicture } from "./image";
 
 /* what a picture may be: signed in, only what Bastah's server takes (safe.ts imageRules.ticket: JPEG, PNG, WebP, a moving
    one only as big as the server takes), so the picker never keeps a picture that would be refused later */
 const picRule = (server: boolean) => (server ? imageRules.ticket : imageRules.photo);
+import { useLeaveGuard } from "../leaveGuard";
 import { dropDraft, HeldSendBar, heldWords, keepDraft, takeDraft, useHeldSend } from "../heldSend";
 
 const KEY = "seen-tickets";
@@ -151,7 +154,7 @@ async function snapScreen(): Promise<string | null> {
 /** The button in the corner of the designer and the tab it opens. `where` says what he was editing (sent with the report).
     `lift`: on a phone or a tablet the settings fill the screen down to the strip that says what saving does, so the button is a small
     icon at the end of that strip (the strip leaves it room). */
-export function BugReport({ lang, where, lift }: { lang: Lang; where: string; lift?: boolean }) {
+export function BugReport({ lang, where, lift, over }: { lang: Lang; where: string; lift?: boolean; /* a phone showing the preview: above the preview's own buttons (Canvas), which it covered */ over?: boolean }) {
   const w = words[lang];
   const [open, setOpen] = useState(false);
   const [kind, setKind] = useState<Kind>("bug");
@@ -278,7 +281,7 @@ export function BugReport({ lang, where, lift }: { lang: Lang; where: string; li
                 : "You've sent a lot of pictures to support this month. Send this without pictures, or with fewer."
               : r.field === "pictures"
                 ? w.badPics
-                : w.failed,
+                : (r.said && whyRefused(lang, r.said)) || w.failed,
         );
       }
       dropDraft(DRAFT_KEY, owner);
@@ -286,7 +289,7 @@ export function BugReport({ lang, where, lift }: { lang: Lang; where: string; li
     }
     let tickets: Ticket[] = [];
     try {
-      const raw = sessionStorage.getItem(KEY);
+      const raw = pageTab.getItem(KEY);
       tickets = raw ? cleanTickets(JSON.parse(raw)) : [];
     } catch {
       /* storage unavailable: the report still gets its number */
@@ -296,11 +299,11 @@ export function BugReport({ lang, where, lift }: { lang: Lang; where: string; li
     const message = cleanLines(`${text.trim()}\n\n${w.where}: ${where}`, ACCOUNT_LIMITS.message);
     const ticket: Ticket = { id, subject: cleanLine(w.subject[kind], ACCOUNT_LIMITS.subject), category: DESIGN_CATEGORY, message, status: 0, created: Date.now(), pictures: pics, kind };
     try {
-      sessionStorage.setItem(KEY, JSON.stringify([ticket, ...tickets]));
+      pageTab.setItem(KEY, JSON.stringify([ticket, ...tickets]));
     } catch {
       /* too big for this browser's storage: kept without its pictures */
       try {
-        sessionStorage.setItem(KEY, JSON.stringify([{ ...ticket, pictures: [] }, ...tickets]));
+        pageTab.setItem(KEY, JSON.stringify([{ ...ticket, pictures: [] }, ...tickets]));
       } catch {
         /* storage unavailable */
       }
@@ -308,6 +311,8 @@ export function BugReport({ lang, where, lift }: { lang: Lang; where: string; li
     done(id);
   };
   const held = useHeldSend(deliver);
+  /* closing the tab keeps the report; leaving the designer would not (one on its way is kept by heldSend.tsx) */
+  useLeaveGuard(!held.holding && !busy && !sentId && (!!text.trim() || pics.length > 0));
 
   return (
     <>
@@ -317,10 +322,10 @@ export function BugReport({ lang, where, lift }: { lang: Lang; where: string; li
         disabled={held.holding}
         aria-label={w.open}
         title={w.open}
-        className={`fixed end-4 z-40 flex items-center gap-2 rounded-full bg-card text-xs font-bold text-fg shadow-lg ring-1 ring-fg/10 transition hover:-translate-y-0.5 hover:text-primary ${lift ? "bottom-3 p-2.5" : "bottom-4 px-3.5 py-2"} ${open || hidden ? "invisible" : ""}`}
+        className={`fixed end-4 z-40 flex items-center gap-2 rounded-full bg-card text-xs font-bold text-fg shadow-lg ring-1 ring-fg/10 transition hover:-translate-y-0.5 hover:text-primary ${lift ? "bottom-3 p-2.5 lg:bottom-1 lg:p-2" : over ? "bottom-20 p-2.5" : "bottom-14 px-3.5 py-2 lg:bottom-1 lg:bg-transparent lg:shadow-none lg:ring-0 lg:hover:translate-y-0"} ${open || hidden ? "invisible" : ""}`}
       >
         <span className="text-primary">{feedbackIcon}</span>
-        {!lift && w.open}
+        {!lift && !over && w.open}
       </button>
 
       {open && (
@@ -357,8 +362,9 @@ export function BugReport({ lang, where, lift }: { lang: Lang; where: string; li
                             type="button"
                             role="radio"
                             aria-checked={on}
+                            disabled={busy}
                             onClick={() => { setKind(k); setError(false); textRef.current?.focus(); }}
-                            className={`flex items-start gap-2.5 rounded-xl border p-3 text-start transition ${on ? "border-primary bg-primary/10 ring-1 ring-primary" : "border-fg/15 hover:bg-soft"}`}
+                            className={`flex items-start gap-2.5 rounded-xl border p-3 text-start transition disabled:cursor-not-allowed ${on ? "border-primary bg-primary/10 ring-1 ring-primary" : "border-fg/15 hover:bg-soft"}`}
                           >
                             <span className={`mt-0.5 grid h-7 w-7 shrink-0 place-items-center rounded-full ${k === "bug" ? "bg-rose-500/10 text-rose-600" : "bg-lavender-wash text-primary"}`}>{k === "bug" ? bugIcon : ideaIcon}</span>
                             <span className="min-w-0">
@@ -373,7 +379,8 @@ export function BugReport({ lang, where, lift }: { lang: Lang; where: string; li
                   <p className="text-xs leading-relaxed text-muted">{w.intro[kind]}</p>
                   <div>
                     <label htmlFor="bug-what" className="mb-2 block text-sm font-semibold">{w.what[kind]}<span className="ms-1 text-rose-600">*</span></label>
-                    <textarea id="bug-what" ref={textRef} value={text} onChange={(e) => { setText(e.target.value); if (error) setError(false); }} placeholder={w.whatPh[kind]} rows={5} maxLength={1000} aria-required aria-invalid={error} className={`w-full resize-none rounded-xl border bg-card px-4 py-3 text-sm outline-none transition placeholder:text-muted/70 focus:border-primary focus:ring-2 focus:ring-primary/25 ${error ? "border-rose-500" : "border-control"}`} />
+                    {/* locked while it is on its way: words written then would be neither sent nor kept */}
+                    <textarea id="bug-what" ref={textRef} readOnly={busy} value={text} onChange={(e) => { setText(e.target.value); if (error) setError(false); setSendError(""); }} placeholder={w.whatPh[kind]} rows={5} maxLength={ACCOUNT_LIMITS.message} aria-required aria-invalid={error} className={`w-full resize-none rounded-xl border bg-card px-4 py-3 text-sm outline-none transition placeholder:text-muted/70 focus:border-primary focus:ring-2 focus:ring-primary/25 ${error ? "border-rose-500" : "border-control"}`} />
                     {error && <p className="mt-1.5 text-xs text-rose-600">{w.tooShort[kind]}</p>}
                   </div>
                   <div>
@@ -384,11 +391,11 @@ export function BugReport({ lang, where, lift }: { lang: Lang; where: string; li
                     </p>
                     <p className="mb-3 text-xs text-muted">{w.picsHint[kind]}</p>
                     <div className="grid grid-cols-2 gap-2">
-                      <button type="button" onClick={() => void snap()} disabled={room <= 0 || hidden} className="flex h-11 items-center justify-center gap-2 rounded-xl bg-ink text-sm font-semibold text-onink transition hover:bg-deep disabled:opacity-40">
+                      <button type="button" onClick={() => void snap()} disabled={room <= 0 || hidden || busy} className="flex h-11 items-center justify-center gap-2 rounded-xl bg-ink text-sm font-semibold text-onink transition hover:bg-deep disabled:opacity-40">
                         <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M4 8h3l2-3h6l2 3h3v11H4z" /><circle cx="12" cy="13" r="3.5" /></svg>
                         {hidden ? w.snapping : w.snap}
                       </button>
-                      <button type="button" onClick={() => fileRef.current?.click()} disabled={room <= 0} className="flex h-11 items-center justify-center gap-2 rounded-xl border border-fg/20 text-sm font-semibold transition hover:bg-soft disabled:opacity-40">
+                      <button type="button" onClick={() => fileRef.current?.click()} disabled={room <= 0 || busy} className="flex h-11 items-center justify-center gap-2 rounded-xl border border-fg/20 text-sm font-semibold transition hover:bg-soft disabled:opacity-40">
                         <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M12 16V4M7 9l5-5 5 5" /><path d="M4 16v4h16v-4" /></svg>
                         {w.upload}
                       </button>
@@ -401,7 +408,7 @@ export function BugReport({ lang, where, lift }: { lang: Lang; where: string; li
                           <span key={i} className="relative aspect-[4/3] overflow-hidden rounded-xl ring-1 ring-fg/15">
                             {/* eslint-disable-next-line @next/next/no-img-element */}
                             <img src={p} alt="" className="h-full w-full object-cover" />
-                            <button type="button" onClick={() => setPics((list) => list.filter((_, j) => j !== i))} aria-label={w.remove} title={w.remove} className="absolute end-1 top-1 grid h-6 w-6 place-items-center rounded-full bg-black/60 text-white transition hover:bg-rose-600">
+                            <button type="button" disabled={busy} onClick={() => setPics((list) => list.filter((_, j) => j !== i))} aria-label={w.remove} title={w.remove} className="absolute end-1 top-1 grid h-6 w-6 place-items-center rounded-full bg-black/60 text-white transition enabled:hover:bg-rose-600 disabled:opacity-40">
                               <svg viewBox="0 0 24 24" className="h-3 w-3" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" aria-hidden><path d="M6 6l12 12M18 6 6 18" /></svg>
                             </button>
                           </span>

@@ -1,7 +1,7 @@
 /* The gliding pill (components/dash/PillGroup.tsx): one pill glides to the chosen option on a spring, options shrink to .96
-   while pressed, labels brighten on hover. Mock-up wip/pill-nav.js, based on easyui Pill Navigation (MIT, Copyright (c)
+   while pressed, labels brighten on hover. From the mock-up, based on easyui Pill Navigation (MIT, Copyright (c)
    2026 Suraj Maurya, licenses/pill-navigation-LICENSE.txt). The looks are the mock-up's own groups: .tabs (soft track,
-   white pill, html:130-132), .mp-chip (soft chips, Dark pill, mps.js:624-626) and .chip (outlined chips, html:133-136).
+   white pill), .mp-chip (soft chips, Dark pill) and .chip (outlined chips).
    Light only. */
 .dk-pill { position: relative; isolation: isolate; align-items: center; -webkit-user-select: none; user-select: none; }
 .dk-pill-it { position: relative; display: inline-flex; align-items: center; justify-content: center; gap: 6px; border: 0; background: none; cursor: pointer; white-space: nowrap; transition: color 150ms cubic-bezier(.4, 0, .2, 1); }
@@ -25,7 +25,7 @@
 .dk-pill--tabs .dk-pill-ind, .dk-pill--segment .dk-pill-ind { background: #fff; box-shadow: 0 1px 2px rgb(var(--dark) / .1); }
 
 /* chips: each chip keeps its own face on a layer under the pill; the chosen one's face fades as the Dark pill
-   arrives (pill-nav.js "pn-chips") */
+   arrives */
 .dk-pill--chips { display: flex; flex-wrap: wrap; gap: 8px; }
 .dk-pill--chips .dk-pill-it { padding: 7px 14px; border-radius: 999px; font: 600 12.5px/1.3 var(--font-sans), system-ui, sans-serif; color: rgb(var(--dk-ink-2)); transition: color 320ms cubic-bezier(.22, 1, .36, 1); }
 .dk-pill--chips .dk-pill-it::before { content: ""; position: absolute; inset: 0; z-index: -2; border-radius: inherit; pointer-events: none; background: rgb(var(--dk-soft)); transition: opacity 320ms cubic-bezier(.22, 1, .36, 1), background-color .2s, border-color .2s; }

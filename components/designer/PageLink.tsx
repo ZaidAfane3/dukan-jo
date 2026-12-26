@@ -1,15 +1,21 @@
 "use client";
 
-import { createContext, useContext, useEffect, useRef, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { useLeaveGuard } from "../leaveGuard";
 import type { Lang } from "../content";
 import { editLocked } from "../demoSandbox";
 import { picFill } from "../storefront/parts";
-import { load as loadPages, loadSaved as loadSavedPages, newPageId, pageTemplates, SAME_NAME_WORDS, sameNamePage, savePages } from "../InfoPages";
+import { newPageId, pageTemplates, SAME_NAME_WORDS, sameNamePage } from "../InfoPages";
+import { load as loadPages, loadSaved as loadSavedPages, savePages } from "../infoPagesStore";
 import { input } from "./controls";
+import { cleanLine, visibleLength } from "../safe";
+import { staffStorePage } from "../staffStore";
+import { returnsBoth } from "../returnsPromise";
+import { returnDaysNow } from "../storeReturnsNow";
 import { safeDesignLink } from "../safeDesign";
 import { usePublicSettings } from "../platformPublic";
 import { categoryLink, categoryOfLink, isPhoneLink, productLink, productOfLink } from "../storefront/categoryLinks";
-import { matchCategory, readCategoryList, readProducts, storeCategoriesNow } from "../storefront/useStoreData";
+import { matchCategory, readCategoryList, readProducts, storeCategoriesNow, useStoreLists } from "../storefront/useStoreData";
 import { nameOpensCategory } from "../storefront/sections";
 import { designerCategoryName, menuCategories, type CategoryItem } from "../storefront/categories";
 import { samplePageId } from "../storefront/config";
@@ -43,7 +49,6 @@ const words = {
     title: "New page",
     start: "Start from",
     pageTitle: "Page title",
-    content: "Page text",
     create: "Create the page",
     cancel: "Cancel",
     errTitle: "Write the page title",
@@ -82,7 +87,6 @@ const words = {
     title: "صفحة جديدة",
     start: "ابدأ من",
     pageTitle: "عنوان الصفحة",
-    content: "نص الصفحة",
     create: "إنشاء الصفحة",
     cancel: "إلغاء",
     errTitle: "اكتب عنوان الصفحة",
@@ -128,32 +132,22 @@ export const pageLinksNote = (lang: Lang, names: string[]) =>
 
 /** The store's categories, as its visitors see them (read again when the products change in another tab) */
 export function useStoreCategories(lang: Lang) {
-  const [list, setList] = useState<string[]>([]);
-  useEffect(() => {
-    /* the categories the store shows: a category whose products are all hidden isn't one (publicStore lists shown ones) */
-    const read = () => setList(storeCategoriesNow(lang));
-    read();
-    window.addEventListener("storage", read);
-    return () => window.removeEventListener("storage", read);
-  }, [lang]);
-  return list;
+  const lists = useStoreLists();
+  /* the categories the store shows: a category whose products are all hidden isn't one (publicStore lists shown ones) */
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- `lists`: what it reads
+  return useMemo(() => storeCategoriesNow(lang), [lang, lists]);
 }
 
 /** His categories list (the Products page), read again when it changes in another tab: a category a link or a block
     names in the other language is still that category (categories.ts sameCategory) */
 export function useCategoryList() {
-  const [list, setList] = useState<CategoryItem[]>([]);
-  useEffect(() => {
-    const read = () => setList(readCategoryList());
-    read();
-    window.addEventListener("storage", read);
-    return () => window.removeEventListener("storage", read);
-  }, []);
-  return list;
+  const lists = useStoreLists();
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- `lists`: what it reads
+  return useMemo((): CategoryItem[] => readCategoryList(), [lists]);
 }
 
 /** Under a link whose words name one of the store's categories (a tile called "Women" sent to the product grid): the live
-    store opens that category's page instead (sections.tsx nameOpensCategory), so it is said here, with a press that sets
+    store opens that category's page instead (sectionBase.tsx nameOpensCategory), so it is said here, with a press that sets
     the link to the category itself so the setting says what happens */
 export function NameOpensCategory({ lang, labels, link, onLink }: { lang: Lang; labels: (string | undefined)[]; link: string | undefined; onLink: (to: string) => void }) {
   const cats = useStoreCategories(lang);
@@ -173,14 +167,9 @@ export function NameOpensCategory({ lang, labels, link, onLink }: { lang: Lang; 
 /** The store's products customers see (not deleted, not hidden), by name: to pick one a link leads to (read again when
     the products change in another tab) */
 export function useStoreProducts() {
-  const [list, setList] = useState<{ id: number; name: string }[]>([]);
-  useEffect(() => {
-    const read = () => setList(readProducts(true).filter((p) => p.name.trim()).map((p) => ({ id: p.id, name: p.name.trim() })));
-    read();
-    window.addEventListener("storage", read);
-    return () => window.removeEventListener("storage", read);
-  }, []);
-  return list;
+  const lists = useStoreLists();
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- `lists`: what it reads
+  return useMemo(() => readProducts(true).filter((p) => p.name.trim()).map((p) => ({ id: p.id, name: p.name.trim() })), [lists]);
 }
 
 /** Where a link to one of his pages stands for customers */
@@ -190,7 +179,7 @@ export type PageLinkState = "gone" | "hidden" | "untitled-ar" | "untitled-en";
     (not published) or "untitled-ar"/"untitled-en" (published, but with no title in that language of the store: customers
     reading it can't open the page, by the store's own rule, storefront/pageLanguage.ts pageOpensIn), so the store leaves
     the link or button out (config.ts hideDeadPageLinks); null for any other link, a page customers see, or a theme's
-    sample page. `langs`: the store's languages (useStoreLangs). Said on a folded link card (panels.tsx NavigationForm)
+    sample page. `langs`: the store's languages (useStoreLangs). Said on a folded link card (headerForms.tsx NavigationForm)
     with pageLinkNote, the same words the picker shows. */
 export function pageLinkState(link: string | undefined, langs: readonly Lang[]): PageLinkState | null {
   const m = /^page:(\d+)$/.exec((link ?? "").trim());
@@ -250,6 +239,8 @@ export function LinkPicker({ lang, value, onChange, label, web = true, none, lab
      opens on Enter (or a click) only (designer notes: the keyboard got stuck on it, and "A web address" was out of reach) */
   const byKeys = useRef(false);
   const [atNew, setAtNew] = useState(false);
+  /* the starter template or a Diwan theme has no pages of its own to lead to, or to make */
+  const noPages = staffStorePage();
 
   return (
     <div className="space-y-2">
@@ -304,21 +295,21 @@ export function LinkPicker({ lang, value, onChange, label, web = true, none, lab
             {productGone && <option value="__productgone">{w.productGone}</option>}
           </optgroup>
         )}
-        <optgroup label={w.pages}>
+        {(!noPages || isPage) && <optgroup label={w.pages}>
           {pages.map((p) => (
             <option key={p.id} value={`page:${p.id}`}>{p.title}</option>
           ))}
           {hiddenPage && <option value={value}>{`${hiddenPage.title[textLang] || hiddenPage.title[textLang === "ar" ? "en" : "ar"]} (${w.hiddenPart})`}</option>}
           {pageGone && <option value="__pagegone">{w.pageGone}</option>}
-          <option value="__new">{w.newPage}</option>
-        </optgroup>
+          {!noPages && <option value="__new">{w.newPage}</option>}
+        </optgroup>}
         {(web || kind === "web") && (
           <optgroup label={w.outside}>
             <option value="web">{w.web}</option>
           </optgroup>
         )}
       </select>
-      {isPage && !pageGone && openPage && (
+      {isPage && !pageGone && !noPages && openPage && (
         <button type="button" onClick={() => openPage(Number(value.slice(5)))} className="text-xs font-semibold text-primary hover:underline">{w.open}</button>
       )}
       {kind === "web" && <input dir="ltr" value={value} onChange={(e) => onChange(e.target.value)} placeholder={w.webPh} aria-label={w.web} aria-invalid={webBad} maxLength={160} className={`${input} h-10 text-start`} />}
@@ -351,13 +342,16 @@ export function LinkPicker({ lang, value, onChange, label, web = true, none, lab
 
 /** Makes a page of the store: he picks a ready page to start from, then writes its title and text. `textLang`: the language
     his words are written in (translations.ts TextLang): the title box starts in it, is saved in it and checked in it. */
-export function NewPageDialog({ lang, textLang = lang, onClose, onCreated }: { lang: Lang; textLang?: Lang; onClose: () => void; onCreated: (id: number) => void }) {
+export function NewPageDialog({ lang, textLang = lang, onClose: closed, onCreated }: { lang: Lang; textLang?: Lang; onClose: () => void; onCreated: (id: number) => void }) {
   const w = words[lang];
   const tl = textLang;
   const other = tl === "ar" ? "en" : "ar";
   const [tpl, setTpl] = useState(pageTemplates[0]);
   const [title, setTitle] = useState(pageTemplates[0].title[tl]);
   const [error, setError] = useState("");
+  /* a title he typed is not lost by a press outside, Escape or leaving (leaveGuard.ts) */
+  const leave = useLeaveGuard(title !== tpl.title[tl]);
+  const onClose = useCallback(() => leave(closed), [leave, closed]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
@@ -367,7 +361,7 @@ export function NewPageDialog({ lang, textLang = lang, onClose, onCreated }: { l
 
   const create = () => {
     if (editLocked()) return setError(w.demo);
-    if (!title.trim()) return setError(w.errTitle);
+    if (!visibleLength(title)) return setError(w.errTitle);
     const list = loadPages();
     /* never the number of a page deleted before: a link that still names it must not lead to this new page */
     const id = newPageId(list, loadSavedPages());
@@ -379,8 +373,8 @@ export function NewPageDialog({ lang, textLang = lang, onClose, onCreated }: { l
       type: 0 as const,
       published: false,
       footer: true,
-      title: same ? tpl.title : ({ [tl]: title.trim(), [other]: "" } as { en: string; ar: string }),
-      content: tpl.content,
+      title: same ? tpl.title : ({ [tl]: cleanLine(title), [other]: "" } as { en: string; ar: string }),
+      content: returnsBoth(tpl.content, returnDaysNow()),
       created: Date.now(),
     };
     if (!savePages([page, ...list])) return setError(w.full);
@@ -459,7 +453,9 @@ export function PictureMover({ lang, image, value, onChange, ratio, radius, fill
           const g = grab.current;
           if (!g) return;
           const r = e.currentTarget.getBoundingClientRect();
-          onChange({ ...v, x: clamp(g.x + ((e.clientX - g.px) / r.width) * 100), y: clamp(g.y + ((e.clientY - g.py) / r.height) * 100) });
+          const x = clamp(g.x + ((e.clientX - g.px) / r.width) * 100), y = clamp(g.y + ((e.clientY - g.py) / r.height) * 100);
+          /* a press that has not moved it is no change */
+          if (x !== v.x || y !== v.y) onChange({ ...v, x, y });
         }}
         onPointerUp={() => (grab.current = null)}
         onPointerCancel={() => (grab.current = null)}

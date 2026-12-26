@@ -6,6 +6,7 @@ import { LIMITS } from "@/components/diwan/platformSettings";
 import { IgError, importPosts, readLink } from "@/server/instagram";
 import { cleanImportEdit, type ImportEdit } from "@/components/instagramEdits";
 import { igCall } from "../guard";
+import { langOr } from "@/components/langs";
 
 export const dynamic = "force-dynamic";
 
@@ -36,7 +37,7 @@ export const POST = guarded(async (req: NextRequest) => {
   const b = read.body;
   const ids = Array.isArray(b.ids) ? b.ids : [];
   if (!ids.length || ids.length > IMPORT_BATCH || ids.some((x) => typeof x !== "string" || !INSTAGRAM_ID.test(x)) || new Set(ids).size !== ids.length) return answer({ result: "invalid" }, 400);
-  const lang = b.lang === "en" ? "en" : "ar";
+  const lang = langOr(b.lang);
   const edits = new Map<string, ImportEdit>();
   if (b.edits !== undefined) {
     if (!b.edits || typeof b.edits !== "object" || Array.isArray(b.edits)) return answer({ result: "invalid" }, 400);

@@ -1,7 +1,7 @@
 import type { NextRequest } from "next/server";
 import { answer, currentAccount, guarded, readJson, sameOrigin, tooMany } from "@/server/auth";
 import { db } from "@/server/db";
-import { langOf } from "@/server/lang";
+import { langOf } from "@/components/langs";
 import { currentStaff } from "@/server/staff";
 
 export const dynamic = "force-dynamic";

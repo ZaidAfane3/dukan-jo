@@ -4,16 +4,22 @@
    before.
 
    - uploadImage: shrinks a picture in the browser first (see planShrink), then sends it and gives its address.
-   - keepPicture: for a picture a page has just made (a cut from the cropper): sent when the store is on the server,
-     kept as it is otherwise or when it could not be sent (the save sends it later, see picturesOutOf).
-   - picturesOutOf: used by serverSync.ts before a save, so picture data that is still inside a saved key (from any page,
-     or saved before files existed) is sent on its own first and the key goes to the server small. */
+   - keepNewPicture, sendNewPicture: for a picture a page has just made (a cut from the cropper), once each.
+   - sendBackground: for the page background, whose file waits in this browser while it is cut (storefront/mediaStore.ts). */
 
+import { onAccountChange } from "./accountChange";
+import { sendChange } from "./sendChange";
 import { checkImage, type FileKind, type UploadProblem } from "./safe";
-import { isMovablePicture, MEDIA_SIDE, mediaRule, PICTURE_KEYS, swapInSaved, type MediaKind } from "./mediaRules";
+import { MEDIA_SIDE, mediaRule, type MediaKind, type PictureLimit } from "./mediaRules";
 import { onServer } from "./merchantApi";
-import { accountHeader, lostSession, SAVE_REFUSED } from "./serverSync";
+import { accountHeader, lostSession, tellNote } from "./session";
 import { decode } from "./designer/image";
+import { staffStorePage } from "./staffStore";
+
+/** Whether this page's pictures go to Bastah's server: a signed-in store outside the tour, or staff working on Bastah's
+    own designs (the starter template, a theme made in Diwan), whose pictures are the platform's, never the store's this
+    browser may also be signed in to (app/api/diwan/media) */
+export const canSendPictures = () => staffStorePage() || onServer();
 
 /* ---------------- how much to shrink (no page needed: tested on its own) ---------------- */
 
@@ -51,7 +57,7 @@ export function planShrink(p: { kind: FileKind | "svg"; animated: boolean; w: nu
 
 /* ---------------- drawing and sending ---------------- */
 
-export type MediaProblem = UploadProblem | "full" | "refused" | "offline";
+export type MediaProblem = UploadProblem | "full" | "day" | "refused" | "offline";
 export type Uploaded = { url: string } | { problem: MediaProblem };
 
 /** Picture data as a file, or null when it is not picture data */
@@ -103,22 +109,31 @@ async function encode(c: HTMLCanvasElement, type: "image/webp" | "image/png", qu
 }
 
 /** Sends a file as it is. "offline" means it may work later (no connection, the server busy or restarting). */
-async function send(file: Blob, kind: MediaKind): Promise<Uploaded> {
-  let r: Response;
-  try {
-    r = await fetch(`/api/media?kind=${kind}`, { method: "POST", body: file, credentials: "same-origin", headers: { "Content-Type": file.type || "application/octet-stream", ...accountHeader() } });
-  } catch {
-    return { problem: "offline" };
-  }
-  const reply = (await r.json().catch(() => null)) as { result?: string; url?: string } | null;
+async function send(file: Blob, kind: MediaKind, quiet = false): Promise<Uploaded> {
+  const staff = staffStorePage();
+  /* (a video on a slow connection takes minutes) */
+  const r = await sendChange(`${staff ? "/api/diwan/media" : "/api/media"}?kind=${kind}`, "POST", file, { wait: 10 * 60_000, headers: { "Content-Type": file.type || "application/octet-stream", ...(staff ? {} : accountHeader()) } });
+  if (!r.status) return { problem: "offline" };
+  const reply = r.data as { result?: string; url?: string } | null;
   if (r.ok && typeof reply?.url === "string") return { url: reply.url };
-  /* signed out, or the browser's session is now another account's: the tab stops saving and leaves (serverSync.ts) */
+  /* the staff session ended: the merchant's tab messages below are not about it, and Save says it was not kept */
+  if (staff && (r.status === 401 || r.status === 403)) return { problem: "refused" };
+  /* signed out, or the browser's session is now another account's: the tab stops saving and leaves (session.ts) */
   if (r.status === 401 || (r.status === 409 && reply?.result === "other-account")) {
     lostSession();
     return { problem: "refused" };
   }
+  if (r.status === 403 && reply?.result === "plan") {
+    tellNote("plan-video");
+    return { problem: "refused" };
+  }
+  /* what a store may send in one day is used up: its space is not full, tomorrow it can go on */
+  if (r.status === 409 && reply?.result === "day") {
+    if (!quiet) tellNote("media-day");
+    return { problem: "day" };
+  }
   if (r.status === 409) {
-    window.dispatchEvent(new CustomEvent(SAVE_REFUSED, { detail: "media-full" }));
+    if (!quiet) tellNote("media-full");
     return { problem: "full" };
   }
   if (r.status === 413) return { problem: "size" };
@@ -128,10 +143,11 @@ async function send(file: Blob, kind: MediaKind): Promise<Uploaded> {
 }
 
 /** Shrinks a picture (see planShrink) and keeps it on Bastah's server; gives its address. `input`: a file chosen on the
-    device, or picture data a page made. A video (page background only) or a moving GIF is sent as it is. Only for a
-    signed-in store outside the tour: otherwise { problem: "refused" } and nothing is sent. */
-export async function uploadImage(input: Blob | string, kind: MediaKind, o: { redraw?: boolean } = {}): Promise<Uploaded> {
-  if (!onServer()) return { problem: "refused" };
+    device, or picture data a page made. A video (page background only) or a moving GIF is sent as it is. Only where
+    pictures are sent (canSendPictures): otherwise { problem: "refused" } and nothing is sent. `quiet`: a limit reached is
+    not said here, the caller says it. */
+export async function uploadImage(input: Blob | string, kind: MediaKind, o: { redraw?: boolean; quiet?: boolean } = {}): Promise<Uploaded> {
+  if (!canSendPictures()) return { problem: "refused" };
   const blob = typeof input === "string" ? dataUrlBlob(input) : input;
   if (!blob) return { problem: "broken" };
   /* a file from the device: drawn again; picture data made by Bastah's pages: already drawn */
@@ -141,7 +157,7 @@ export async function uploadImage(input: Blob | string, kind: MediaKind, o: { re
   const rule = { ...mediaRule(kind), svg: redraw, shrink: redraw };
   const check = await checkImage(blob, rule);
   if ("problem" in check) return check;
-  if (check.kind === "mp4" || check.kind === "webm" || check.animated) return send(blob, kind);
+  if (check.kind === "mp4" || check.kind === "webm" || check.animated) return send(blob, kind, o.quiet);
   const side = MEDIA_SIDE[kind];
   const img = await decode(blob, check.kind === "svg");
   if (!img) return { problem: "broken" };
@@ -157,81 +173,75 @@ export async function uploadImage(input: Blob | string, kind: MediaKind, o: { re
   ctx.drawImage(img, 0, 0, fit.w, fit.h);
   const alpha = check.kind !== "jpeg" && hasAlpha(c);
   const plan = planShrink({ kind: check.kind, animated: check.animated, w: w0, h: h0, bytes: blob.size, alpha, redraw }, side);
-  if (plan.mode === "keep") return send(blob, kind);
+  if (plan.mode === "keep") return send(blob, kind, o.quiet);
   const out = await encode(c, plan.type, plan.quality, alpha);
-  return out ? send(out, kind) : { problem: "broken" };
+  return out ? send(out, kind, o.quiet) : { problem: "broken" };
 }
 
-/** Picture data a page just made, kept on the server when the store is there: its address, or the picture data itself
-    (signed out, in the tour, or when it could not be sent now; the next save sends it, see picturesOutOf). Anything that
-    is not picture data is given back as it is. */
-export async function keepPicture(url: string, kind: MediaKind): Promise<string> {
-  if (!url.startsWith("data:image/") || !onServer()) return url;
-  return (await once(await fingerprint(url), async () => {
-    const r = await uploadImage(url, kind, { redraw: false });
-    return "url" in r ? r.url : null;
-  })) ?? url;
-}
+/* What was already sent in this tab, by a fingerprint of the picture: the same one met again (the page still has it, and
+   saves it again) is not sent again. One that could not go is forgotten, so the next save tries again. */
+const sent = new Map<string, Promise<Uploaded>>();
+/* another account keeps its own file of the same picture: the address of the one before's would go with that store */
+onAccountChange(() => sent.clear());
 
-/* ---------------- before a save: picture data still inside the saved data ---------------- */
-
-/* What was already sent in this tab: the same picture met again (the page still has it, and saves it again) is not
-   sent again. Keyed by a fingerprint of the picture data. A failure is forgotten, so the next save tries again. */
-const sent = new Map<string, Promise<string | null>>();
-
-async function fingerprint(text: string): Promise<string> {
-  try {
-    const d = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
-    return Array.from(new Uint8Array(d), (b) => b.toString(16).padStart(2, "0")).join("");
-  } catch {
-    /* no crypto.subtle (a page not served over https): the text itself */
-    return text;
-  }
-}
-
-function once(key: string, make: () => Promise<string | null>): Promise<string | null> {
-  let p = sent.get(key);
-  if (!p) {
-    p = make().catch(() => null);
-    sent.set(key, p);
-    void p.then((url) => url || sent.delete(key));
-  }
+function once(picture: string, make: () => Promise<Uploaded>): Promise<Uploaded> {
+  /* a store's own file of a picture is never given to a platform design, or the other way round */
+  const key = staffStorePage() ? `staff:${picture}` : picture;
+  const had = sent.get(key);
+  if (had) return had;
+  const p = make().catch((): Uploaded => ({ problem: "offline" }));
+  sent.set(key, p);
+  void p.then((r) => "problem" in r && sent.get(key) === p && sent.delete(key));
   return p;
 }
 
-/* The page background was kept in this browser's own file store (storefront/mediaStore.ts) before it went to the
-   server: the design names it "bg-..." */
-const OLD_BACKGROUND = /^bg-[a-z0-9]+$/i;
-const HAS_OLD_BACKGROUND = /"media":"bg-[a-z0-9]+"/i;
+/** These files are gone from the server: the same picture chosen again is sent again */
+export async function forgetSent(ids: string[]) {
+  for (const [k, p] of [...sent]) {
+    const r = await p;
+    if ("url" in r && ids.some((id) => r.url.includes(id)) && sent.get(k) === p) sent.delete(k);
+  }
+}
 
-/** Whether a saved key still holds pictures that belong on the server */
-export const holdsPictures = (key: string, value: string) => !!PICTURE_KEYS[key] && (value.includes("data:image/") || HAS_OLD_BACKGROUND.test(value));
+async function fingerprint(bytes: BufferSource): Promise<string | null> {
+  try {
+    const d = await crypto.subtle.digest("SHA-256", bytes);
+    return Array.from(new Uint8Array(d), (b) => b.toString(16).padStart(2, "0")).join("");
+  } catch {
+    /* no crypto.subtle (a page not served over https) */
+    return null;
+  }
+}
 
-/** A saved key's value with the pictures still inside it sent as files and replaced by their addresses (the value as it
-    was when there are none, or when none could be sent now) */
-export async function picturesOutOf(key: string, value: string): Promise<string> {
-  const kind = PICTURE_KEYS[key];
-  if (!kind || !holdsPictures(key, value) || !onServer()) return value;
-  let stop = false;
-  const next = await swapInSaved(value, async (text, field) => {
-    if (stop) return null;
-    let url: string | null = null;
-    if (isMovablePicture(text)) {
-      url = await once(await fingerprint(text), async () => {
-        const r = await uploadImage(text, kind, { redraw: false });
-        if ("problem" in r && (r.problem === "full" || r.problem === "refused")) stop = true;
-        return "url" in r ? r.url : null;
-      });
-    } else if (field === "media" && OLD_BACKGROUND.test(text)) {
-      url = await once(`idb:${text}`, async () => {
-        const { getMedia } = await import("./storefront/mediaStore");
-        const blob = await getMedia(text);
-        if (!blob) return null;
-        const r = await uploadImage(blob, "background", { redraw: false });
-        return "url" in r ? r.url : null;
-      });
-    }
-    return url;
-  });
-  return next ?? value;
+/** A picture he just put in a form (picture data): its address, or itself when it could not be sent now (signed out, in the
+    tour, no connection: his next save sends it), but the store's room for pictures or the day's limit being used up is
+    told, for the form to say: it is then never kept inside the saved data. */
+export async function keepNewPicture(url: string, kind: MediaKind): Promise<{ url: string } | { problem: PictureLimit }> {
+  const r = await sendNewPicture(url, kind);
+  if ("problem" in r) return r.problem === "full" || r.problem === "day" ? { problem: r.problem } : { url };
+  return r;
+}
+
+/** The same where only an address can be kept (a change: store/backend.ts): whatever stopped it is told. Anything that is
+    not picture data is given back as it is. */
+export async function sendNewPicture(url: string, kind: MediaKind): Promise<Uploaded> {
+  if (!url.startsWith("data:image/") || !canSendPictures()) return { url };
+  return once((await fingerprint(new TextEncoder().encode(url))) ?? url, () => uploadImage(url, kind, { redraw: false, quiet: true }));
+}
+
+/** Why a page background kept in this browser could not be sent now; "gone": it never can be (its file is not here any
+    more, or the server refused it) */
+export type BackgroundWait = PictureLimit | "later" | "gone";
+
+/** The page background whose file is in this browser under `id`, sent: its address, or why not */
+export async function sendBackground(id: string): Promise<{ url: string } | { waits: BackgroundWait }> {
+  const { getMedia, mediaGone } = await import("./storefront/mediaStore");
+  const file = await getMedia(id);
+  if (!file) return { waits: (await mediaGone(id)) ? "gone" : "later" };
+  /* its name stays while it is cut again (designer/pageBackground.tsx): its bytes tell the cuts apart */
+  const print = (await fingerprint(await file.arrayBuffer())) ?? `${file.size}:${Math.random()}`;
+  const r = await once(`${id}:${print}`, () => uploadImage(file, "background", { redraw: false, quiet: true }));
+  if ("url" in r) return r;
+  if (r.problem === "day" || r.problem === "full") return { waits: r.problem };
+  return { waits: r.problem === "size" || r.problem === "type" || r.problem === "broken" ? "gone" : "later" };
 }

@@ -6,9 +6,9 @@ Features we want but have not finished. Each one needs a talk with merchants bef
 
 Status: first version only, not finished. We want it, but it needs studying.
 
-What exists: a switch and one amount (JOD) in `components/FreeDelivery.tsx`, saved in the browser
-(`seen-freedelivery`). The storefront shows "free delivery above X" and how much is left to add.
-There is no checkout yet, so nothing actually removes a delivery fee.
+What exists: a free delivery discount with a minimum amount (JOD), on the Discounts page
+(`components/DiscountsPage.tsx`). The storefront shows "free delivery above X" and how much is left to add,
+and the checkout takes the delivery fee off an order that reaches it.
 
 Questions for merchants:
 - Is one amount for the whole store enough, or do they want it per city or per delivery company (Amman, Irbid, Salt)?
@@ -21,7 +21,7 @@ Questions for merchants:
 Decision on Bastah Ship (from the owner): when a store offers free delivery as a promotion and delivers with
 Bastah Ship, the store pays for it. The delivery fee (3 JOD per order) is deducted from the order amount that is
 paid out to the merchant, and the customer pays no delivery. The owner also said a percentage is "added"; we still
-need to confirm what that percentage is (Bastah's commission on the order, or on the delivery fee).
+need to confirm what that percentage is (it is not a commission: merchants pay Bastah a fixed subscription, owner, 22 Dec 2026).
 
 ## Confirming before deleting an order (C8)
 

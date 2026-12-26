@@ -13,7 +13,8 @@ import type { Order, Product } from "./records";
 import type { StatusKey } from "./ordersContent";
 import { roundFils } from "./moneyText";
 import { dayNumberOfKey, dayNumberStart, jordanDayNumber, jordanDayStart, jordanDays, jordanParts } from "./jordanTime";
-import { deliveryWaived, isHandOrder, lineCostAtSale, lineDiscount, lineVatBp, refundsOf, saleDate, saleMovesOf, sentDate, stepsOf } from "./orderFacts";
+import { deliveryWaived, isHandOrder, lineCostAtSale, lineDiscount, lineVatBp, partsOf, refundsOf, saleDate, saleMovesOf, sentDate, stepsOf, type PartBack } from "./orderFacts";
+import { atOnce, mapSteps, STEP_ROWS, type Steps } from "./steps";
 
 
 /* A cancelled or refunded order was not bought: it is not a sale, a customer's purchase or a unit sold */
@@ -32,9 +33,12 @@ export type CountedOrder = Order & { payment?: "test" | "unpaid" | "paid" };
     - "sale": a store order delivered (or picked up): the money is in; a card or CliQ store order he marked "Payment
       received" (whatever its status); an order he added himself as soon as the Orders page calls it "Paid" (any status
       after pending), so the two pages agree
-    - "expected": a store order still on its way (pending, in review, being prepared, out for delivery: cash on
+    - "expected": a store order still on its way (pending, being prepared, out for delivery: cash on
       delivery), or an order he added himself that is still pending */
 export type SaleState = "sale" | "expected" | "none";
+/** Whether a store page order is paid: cash once it is delivered, card or CliQ once the merchant marked it received */
+export const isPaid = (pay: unknown, status: unknown, payment: unknown): boolean => (pay === "cash" ? status === "delivered" : payment === "paid");
+
 /** A test order: placed on the store (or its preview) and paid by card or CliQ, which no payment takes yet, so nothing
     was charged, and he has not marked its payment received. Never a sale, never "expected", never in a money total;
     counted apart only ("test orders not counted"). */
@@ -50,12 +54,12 @@ export function saleState(o: Pick<CountedOrder, "status" | "channel" | "pay" | "
   return o.status === "delivered" ? "sale" : "expected";
 }
 const countsAsSale = (o: CountedOrder) => saleState(o) === "sale";
-/** Money still to collect on an order: it is on its way (saleState "expected": pending, in review, being prepared, out
+/** Money still to collect on an order: it is on its way (saleState "expected": pending, being prepared, out
     for delivery; one he added himself still pending), never a refunded or cancelled one. The one rule the Payments card
     and file («ما زال للتحصيل») and the Wallet («يُحصّل عند التسليم») share. */
-export const stillToCollect = (o: Pick<CountedOrder, "status" | "channel" | "pay" | "payment">): boolean => saleState(o) === "expected";
+const stillToCollect = (o: Pick<CountedOrder, "status" | "channel" | "pay" | "payment">): boolean => saleState(o) === "expected";
 /** The one rule for money "still to collect" in a period (owner, 20 Dec 2026, R17/R24), shared by Reports' Payments
-    (paymentsReport) and the Wallet's «يُحصّل عند التسليم» (server/commission.ts walletOf): the order was placed in the
+    (paymentsReport) and the Wallet's «يُحصّل عند التسليم» (server/wallet.ts walletOf): the order was placed in the
     period, it was still to collect as it stood at the period's end (`atEnd`: orderAt(o, end)), and it did NOT become a
     sale in the period (a sale moved back is already in the period's sales; its move back is a refund on its day), so
     the same money is never counted both as received and as still to collect. */
@@ -87,14 +91,32 @@ export const ratePercent = (part: number, whole: number): number => {
   const v = divFils(Math.round(part) * 1000, Math.round(whole));
   return v === 0 ? 0 : v / 10;
 };
+/** `part` of `whole` as a whole percent (5 of 11 is 45), rounded ONCE from the exact pair: never a ratePercent rounded
+    again (45.5 would read 46). 0 when `whole` is 0. */
+export const wholePercent = (part: number, whole: number): number => divFils(Math.round(part) * 100, Math.round(whole)) || 0;
+/** How far `part` is on the way to `whole`, a whole percent from 0 to 100: 100 only once it is all there (995 of 1,000
+    is 99, never a goal "100%" reached 5 JOD early) */
+export const reachedPercent = (part: number, whole: number): number =>
+  whole > 0 && part > 0 ? (part >= whole ? 100 : Math.min(99, wholePercent(part, whole))) : 0;
+/** What a sale takes off a price, the badge's whole percent (40 to 17 is 57.5: 58), from whole fils. 100 only when it is
+    free; 0 (no badge) with no sale, or when it takes off under half a percent. */
+export const salePercent = (price: number | null, sale: number | null): number =>
+  price === null || sale === null ? 0 : reachedPercent(toFils(price) - toFils(sale), toFils(price));
+/** Each part's share of all of them in percent, for a list that is one whole (ways to pay, channels), to `decimals`
+    decimals (none by default): the shares add up to exactly 100 (1 and 7 are 13 and 87, never 13 and 88), the left over
+    given as splitFils does. `parts`: counts, or amounts in whole fils. All 0 when there is nothing. */
+export const sharesOf = (parts: readonly number[], decimals: 0 | 1 = 0): number[] => {
+  const scale = decimals === 1 ? 10 : 1;
+  return parts.some((x) => Math.round(x) > 0) ? splitFils(100 * scale, parts).map((x) => x / scale) : parts.map(() => 0);
+};
 
 /* ============================== periods (Jordan time) ============================== */
 
 /** A span of time in milliseconds: `from` is in it, `to` is not. */
 export type Span = { from: number; to: number };
 
-/* An order with no saved date (0) is in no span */
-const inSpan = (o: Pick<Order, "created">, s: Span) => o.created > 0 && o.created >= s.from && o.created < s.to;
+/** Whether an order was placed in the span; one with no saved date (0) is in none */
+export const inSpan = (o: Pick<Order, "created">, s: Span) => o.created > 0 && o.created >= s.from && o.created < s.to;
 
 /** An order's moves in and out of a sale, oldest first (owner, 19 Dec 2026: "last week's data never changes"): the
     first `+1` is the day it became a sale, which it stays forever (its sales, costs and units count on that day,
@@ -102,7 +124,10 @@ const inSpan = (o: Pick<Order, "created">, s: Span) => o.created > 0 && o.create
     `+1` a sale again (an undone refund), each on its own day (refundsIn). Read from its status history (orderFacts.ts
     soldAt, moves); an order whose history is not known goes by what it is now: a sale on the day it was placed, or
     nothing. So every period counts only what happened in it, a closed one never changes, and periods add up. */
-export function saleEntries(o: Order): { at: number; d: 1 | -1 }[] {
+export function saleEntries(o: Order): readonly SaleEntry[] {
+  const known = ENTRIES.get(o);
+  if (known) return known;
+  const keep = (es: SaleEntry[]) => (ENTRIES.set(o, es), es);
   const moves = saleMovesOf(o);
   if (moves === null) {
     /* its later moves not known (no history, or facts with only the day it was sold): its kept refunds of a sale are
@@ -110,29 +135,33 @@ export function saleEntries(o: Order): { at: number; d: 1 | -1 }[] {
     const back = refundsOf(o).filter((r) => r.sold && r.at > 0);
     if (back.length) {
       const first = saleDate(o) ?? o.created;
-      const out: { at: number; d: 1 | -1 }[] = [];
+      const out: SaleEntry[] = [];
       for (const r of back) {
         out.push({ at: r.at, d: -1 });
         if (r.undoneAt !== null && r.undoneAt > 0) out.push({ at: r.undoneAt, d: 1 });
       }
-      return first > 0 ? [{ at: first, d: 1 }, ...out.sort((a, b) => a.at - b.at)] : [];
+      return keep(first > 0 ? [{ at: first, d: 1 }, ...out.sort((a, b) => a.at - b.at)] : []);
     }
     const at = countsAsSale(o as CountedOrder) ? (saleDate(o) ?? o.created) : 0;
-    return at > 0 ? [{ at, d: 1 }] : [];
+    return keep(at > 0 ? [{ at, d: 1 }] : []);
   }
   const first = saleDate(o);
-  const out: { at: number; d: 1 | -1 }[] = first === null ? [] : [{ at: first, d: 1 }, ...moves.map((m) => ({ at: m.at, d: (m.on ? 1 : -1) as 1 | -1 }))];
+  const out: SaleEntry[] = first === null ? [] : [{ at: first, d: 1 }, ...moves.map((m) => ({ at: m.at, d: (m.on ? 1 : -1) as 1 | -1 }))];
   /* the facts behind what the order is now (an order he added himself is saved to the server a moment after he changes
      it, and its facts read again after that): what it is now counts at once, as a move on the moment it was seen, until
      the facts catch up (useStoreOrders reads them again after each confirmed save) */
   const factsSale = out.length > 0 && out[out.length - 1].d === 1;
   const nowSale = countsAsSale(o as CountedOrder);
-  if (factsSale !== nowSale) {
-    const known = Math.max(o.created, ...out.map((e) => e.at), ...(stepsOf(o) ?? []).map((x) => x.at));
-    out.push({ at: Math.max(known, Date.now()), d: nowSale ? 1 : -1 });
-  }
-  return out;
+  if (factsSale === nowSale) return keep(out);
+  const last = Math.max(o.created, ...out.map((e) => e.at), ...(stepsOf(o) ?? []).map((x) => x.at));
+  return [...out, { at: Math.max(last, Date.now()), d: nowSale ? 1 : -1 }];
 }
+export type SaleEntry = { at: number; d: 1 | -1 };
+/* An order's entries and what came back of it (backEntries), kept as long as the order itself is in memory: every figure,
+   file and day of a report asks for them again. An order is never changed in place (a change is a new one), and one whose
+   facts are behind it is never kept: its last entry is "now". */
+const ENTRIES = new WeakMap<Order, readonly SaleEntry[]>();
+const BACK = new WeakMap<Order, readonly BackEntry[]>();
 
 /** The day an order became a sale (its first, kept forever: saleEntries), or null when it never was one. Every sales
     figure, cost and unit of a period uses it, so they always add up. */
@@ -226,6 +255,10 @@ export function cleanPeriod(x: unknown): Period | null {
   }
 }
 
+/** The start of a range of the abandoned carts (0: the last 7 days, 1: the last 30 days, 2: this month), the same whole
+    Jordan days as the server's (server/storeCarts.ts cartsSince) */
+export const cartRangeStart = (range: number, now: number): number => periodSpans({ kind: range === 0 ? "last7" : range === 1 ? "last30" : "thisMonth" }, now).span.from;
+
 /** A period's span, and the one just before it to compare with:
     - the last N days: the N days before them
     - a month, quarter or year: the one before it; while it is the current one (it ends today), only as many of its first
@@ -294,12 +327,18 @@ export function percentChange(current: number, previous: number, decimals: 0 | 1
   return v === 0 ? 0 : decimals === 1 ? v / 10 : v;
 }
 
+/** The change of a rate (`part` of `whole`) from the one before, a whole percent (or one decimal) rounded once from the
+    four numbers: the shown rates are rounded already (1 of 700 then 2 of 700 is +100%, never 0.1 to 0.3 = +200%). An
+    average is one too: its net sales and its orders, never the two averages cut to the fils. null: nothing before. */
+export const rateChange = (part: number, whole: number, partBefore: number, wholeBefore: number, decimals: 0 | 1 = 0): number | null =>
+  percentChange(part * (wholeBefore || 1), partBefore * (whole || 1), decimals);
+
 /* ============================== one order's money ============================== */
 
 /** One order's money, split the one way every screen and file shows it (owner, 19 Dec 2026), in whole fils:
       gross      its products before discounts (each line's price × quantity)
     − discounts  what its discounts took off the products (a free delivery is never in it: it saves the fee, not this)
-    = net        its products after discounts (what Bastah's commission is worked out on)
+    = net        its products after discounts
     + delivery   what the customer paid for delivery (0 when it was free)
     = total      what the customer was charged (the order's total)
     An order added by hand with only a total (no product lines): the total is its gross sales, with no discount and no
@@ -319,9 +358,6 @@ export function orderSplit(o: Pick<Order, "total" | "items" | "delivery" | "disc
   const discounts = gross - net;
   return { gross, discounts, net, delivery, total, totalOnly: false, balanced: discounts === toFils(o.discount ?? o.coupon?.discount ?? 0) };
 }
-
-/** One order's net sales in JOD (its products after discounts, without delivery) */
-export const orderNet = (o: Pick<Order, "total" | "items" | "delivery" | "discount" | "coupon">): number => fromFils(orderSplit(o).net);
 
 /** `amount` whole fils split over `weights` (whole, not below 0) so the parts add up to `amount` EXACTLY: each part its
     share rounded down, and the fils left over given one each to the largest remainders (the first line on a tie). All
@@ -400,10 +436,11 @@ export function lineShares(o: Pick<Order, "total" | "items" | "delivery" | "disc
     half a fils away from 0, so no rounding happens on the way. `base`: the shares at that rate (tax included). The
     delivery fee has no sales tax (owner, 19 Dec 2026; the accountant may change this later, here and only here). The
     one function the reports, the files and the A4 invoice read. */
-export function orderVatByRate(o: Pick<Order, "total" | "items" | "delivery" | "discount" | "coupon">): { bp: number; base: number; vat: number }[] | null {
+export function orderVatByRate(o: Pick<Order, "total" | "items" | "delivery" | "discount" | "coupon">, given?: readonly number[]): { bp: number; base: number; vat: number }[] | null {
   /* no line kept a rate: no tax to split for */
   if (!(o.items ?? []).some((line) => lineVatBp(line) !== null)) return null;
-  const shares = lineShares(o);
+  /* `given`: the lines' net sales as they are after a return (backEntries), else as sold */
+  const shares = given ?? lineShares(o);
   if (!shares) return null;
   const byRate = new Map<number, number>();
   (o.items ?? []).forEach((line, i) => {
@@ -464,40 +501,124 @@ export function freeDeliveryEntries(o: Order): { at: number; fils: number; exact
   return out;
 }
 
+/** What is left of an order as its returns come off it: the pieces still the customer's and the net sales of each line
+    (whole fils), and what was charged less what was given back */
+export type OrderLeft = { q: number[]; net: number[]; total: number };
+export const orderLeft = (o: Pick<Order, "total" | "items" | "delivery" | "discount" | "coupon">): OrderLeft => ({ q: (o.items ?? []).map((l) => l.qty), net: lineShares(o) ?? [], total: orderSplit(o).total });
+/** Takes one return off `left` and gives the net sales it took: what its pieces gave back, and whatever was given back
+    above them and the delivery fee, off the lines that still have pieces (then any other), by what is left of each
+    (splitFils): never below 0, and the net sales left are never more than the money left. */
+export function takeReturn(left: OrderLeft, p: PartBack): number {
+  const sum = () => left.net.reduce((a, b) => a + b, 0);
+  const was = sum();
+  for (const x of p.lines) {
+    if (left.q[x.i] === undefined) continue;
+    left.q[x.i] -= Math.min(x.q, left.q[x.i]);
+    left.net[x.i] -= Math.min(x.n, left.net[x.i]);
+  }
+  left.total -= Math.min(toFils(p.amount), left.total);
+  for (const some of [left.net.map((n, i) => (left.q[i] > 0 ? n : 0)), left.net]) {
+    const off = Math.min(sum() - left.total, some.reduce((a, b) => a + b, 0));
+    if (off > 0) splitFils(off, some).forEach((n, i) => (left.net[i] -= n));
+  }
+  return was - sum();
+}
+
+/** What came back of an order after it was sold, each on its own day, in whole fils (refundsIn, sectionNumbers.ts
+    profitIn): `k` 1 taken off, -1 put back (an undone refund); `count` how many refunds it is (0 or 1); `total` what was
+    given back to the customer, `net` its part of the net sales, `cogs` the cost of the goods back in the stock (lines whose cost
+    is known), `vat` the sales tax inside it.
+    - A return (orderFacts.ts partsOf: some of its products came back and their money was given back) takes off only
+      those products: their net sales given back, the tax inside them, and the cost of the pieces that went back to the
+      stock (a piece he did not put back stays a cost). Money given back above them and the delivery fee comes off the
+      net sales of the lines left (takeReturn), with its tax; no other piece or cost comes back.
+    - A move of the whole order out of a sale (a refund, a cancel, a move back) takes off what is left of it after its
+      returns, never the same piece twice; back into a sale puts the same back. An order whose every piece came back
+      through returns has nothing left: its own move to refunded takes off nothing more, so what he kept (the delivery
+      fee) stays as it was.
+    The tax is worked out on what is left after each return, so the parts always add up to the whole order's, exactly. */
+export type BackEntry = { at: number; k: 1 | -1; count: number; total: number; net: number; cogs: number; vat: number };
+export function backEntries(o: Order): readonly BackEntry[] {
+  let out = BACK.get(o);
+  if (!out) {
+    out = backOf(o);
+    if (ENTRIES.has(o)) BACK.set(o, out);
+  }
+  return out;
+}
+function backOf(o: Order): BackEntry[] {
+  const es = saleEntries(o);
+  const moves = es.slice(1);
+  const parts = partsOf(o);
+  if (!moves.length && !parts.length) return [];
+  const split = orderSplit(o);
+  const shares = parts.length ? lineShares(o) : null;
+  if (!es.length || !shares) {
+    if (!moves.length) return [];
+    const cogs = orderCogs(o).fils;
+    const vat = orderVat(o) ?? 0;
+    return moves.map((m) => ({ at: m.at, k: m.d === -1 ? 1 : -1, count: 1, total: split.total, net: split.net, cogs, vat }));
+  }
+  const lines = o.items ?? [];
+  const rest = orderLeft(o);
+  const taxOf = () => (orderVatByRate(o, rest.net) ?? []).reduce((n, x) => n + x.vat, 0);
+  let vat = taxOf();
+  let sold = true;
+  const out: BackEntry[] = [];
+  /* oldest first; a return before the order's own move of the same moment (the last return makes it refunded) */
+  const all = [...parts.map((p) => ({ at: Math.max(p.at, es[0].at), p, m: null })), ...moves.map((m) => ({ at: m.at, p: null, m }))].sort((a, b) => a.at - b.at || (a.p ? 0 : 1) - (b.p ? 0 : 1));
+  for (const { at, p, m } of all) {
+    if (p) {
+      const cogs = p.lines.reduce((n, x) => n + (lines[x.i] ? toFils(lineCostAtSale(lines[x.i]) ?? 0) * Math.min(x.b, rest.q[x.i]) : 0), 0);
+      const had = rest.total;
+      const taken = takeReturn(rest, p);
+      const after = taxOf();
+      if (sold) out.push({ at, k: 1, count: 1, total: had - rest.total, net: taken, cogs, vat: vat - after });
+      vat = after;
+    } else if (m) {
+      sold = m.d === 1;
+      if (!rest.q.some((q) => q > 0)) continue;
+      const cogs = lines.reduce((n, l, i) => n + toFils(lineCostAtSale(l) ?? 0) * rest.q[i], 0);
+      out.push({ at, k: m.d === -1 ? 1 : -1, count: 1, total: rest.total, net: rest.net.reduce((a, b) => a + b, 0), cogs, vat });
+    }
+  }
+  return out;
+}
+
 /** The refunds of a period, in whole fils (owner, 19 Dec 2026): a sale stays a sale on the day it became one, and each
     later move out of it (a refund, or a cancel or move back after it was sold) is its own entry on its own day, taken
-    off; a move back into a sale (an undone refund) is put back on its day (saleEntries). `count` is the moves out less
+    off; a move back into a sale (an undone refund) is put back on its day (saleEntries). A return of some of an order's
+    products takes off only those (backEntries). `count` is the moves out less
     the moves back in; `net` their net sales (what «صافي المبيعات بعد المرتجعات» takes off net sales); `amount` and
     `byPay` what customers were charged on them (delivery included), by the way they paid. Any period is the sum of its
     days, and a closed one never changes. `cogs`: the cost of goods (kept at sale, the lines whose cost is known) of the
     orders coming back, and `vat` the sales tax given back with them, each on the same day. */
-export function refundsIn(orders: CountedOrder[], span: Span): { count: number; amount: number; net: number; cogs: number; vat: number; byPay: Record<"cash" | "cliq" | "card" | "none", number> } {
+export function* refundsInSteps(orders: CountedOrder[], span: Span): Steps<{ count: number; amount: number; net: number; cogs: number; vat: number; byPay: Record<"cash" | "cliq" | "card" | "none", number> }> {
   let count = 0;
   let amount = 0;
   let net = 0;
   let cogs = 0;
   let vat = 0;
   const byPay = { cash: 0, cliq: 0, card: 0, none: 0 };
+  let n = 0;
   for (const o of orders) {
-    const moves = saleEntries(o).slice(1);
-    if (!moves.length) continue;
-    let split: OrderSplit | null = null;
-    for (const m of moves) {
+    if (++n % STEP_ROWS === 0) yield;
+    for (const m of backEntries(o)) {
       if (m.at < span.from || m.at >= span.to) continue;
-      split ??= orderSplit(o);
       /* out of a sale: taken off (+1 refund); back into one: put back */
-      const k = -m.d;
-      count += k;
-      amount += k * split.total;
-      net += k * split.net;
+      count += m.k * m.count;
+      amount += m.k * m.total;
+      net += m.k * m.net;
       /* the goods coming back, and the sales tax given back with the money (an undone refund: put back) */
-      cogs += k * orderCogs(o).fils;
-      vat += k * (orderVat(o) ?? 0);
-      byPay[o.pay ?? "none"] += k * split.total;
+      cogs += m.k * m.cogs;
+      vat += m.k * m.vat;
+      byPay[o.pay ?? "none"] += m.k * m.total;
     }
   }
   return { count, amount: fromFils(amount), net: fromFils(net), cogs: fromFils(cogs), vat: fromFils(vat), byPay: { cash: fromFils(byPay.cash), cliq: fromFils(byPay.cliq), card: fromFils(byPay.card), none: fromFils(byPay.none) } };
 }
+/** The same, all at once */
+export const refundsIn = (orders: CountedOrder[], span: Span): { count: number; amount: number; net: number; cogs: number; vat: number; byPay: Record<"cash" | "cliq" | "card" | "none", number> } => atOnce(refundsInSteps(orders, span));
 
 /* ============================== sales ============================== */
 
@@ -559,6 +680,12 @@ function productOf(line: { id?: number; name: string }, byId: Map<number, Produc
   return line.id !== undefined ? byId.get(line.id) : byName.get(line.name);
 }
 
+/** The one rule for which product a line was (productOf), for every report made from a product list */
+export function productFinder(products: Product[]): (line: { id?: number; name: string }) => Product | undefined {
+  const { byId, byName } = productView(products);
+  return (line) => productOf(line, byId, byName);
+}
+
 /* What a product list gives every report, worked out once per list (R12 + finding 19 of 20 Dec 2026: a file asks for it
    on every day row, so a year file with many products would build it hundreds of times): its live products by id and
    by name, and the stock figures of the Inventory report. A list is never changed in place (React state, the files'
@@ -594,9 +721,9 @@ function productView(products: Product[]) {
     `asOf`: the moment the orders placed in `span` are read at for what is still on its way and the test orders (R22:
     a file's day row reads its orders as they stood at the end of the file's whole period, so the rows add up to the
     Total); the end of `span` when left out. */
-export function salesFigures(orders: CountedOrder[], products: Product[], span: Span, asOf: number = span.to): SalesFigures {
-  const { byId, byName } = productView(products);
-  const list = orders.filter((o) => soldIn(o, span));
+export function* salesFiguresSteps(orders: CountedOrder[], products: Product[], span: Span, asOf: number = span.to): Steps<SalesFigures> {
+  const find = productFinder(products);
+  const list = yield* mapSteps(orders, (o) => (soldIn(o, span) ? o : undefined));
   let gross = 0;
   let discounts = 0;
   let net = 0;
@@ -616,7 +743,9 @@ export function salesFigures(orders: CountedOrder[], products: Product[], span: 
   /* the products sold, and those of them with a saved cost: by the product's id, else the line's name */
   const sold = new Set<string>();
   const costed = new Set<string>();
+  let n = 0;
   for (const o of list) {
+    if (++n % STEP_ROWS === 0) yield;
     const s = orderSplit(o);
     gross += s.gross;
     discounts += s.discounts;
@@ -636,7 +765,7 @@ export function salesFigures(orders: CountedOrder[], products: Product[], span: 
     /* an order with any line whose cost is not known is left out of the profit whole (its net sales said apart) */
     let unknown = false;
     for (const line of o.items ?? []) {
-      const p = productOf(line, byId, byName);
+      const p = find(line);
       const key = p ? `p:${p.id}` : `n:${line.name}`;
       sold.add(key);
       const cost = lineCostAtSale(line);
@@ -657,6 +786,7 @@ export function salesFigures(orders: CountedOrder[], products: Product[], span: 
   let expectedSales = 0;
   let notCharged = 0;
   for (const o of orders) {
+    if (++n % STEP_ROWS === 0) yield;
     /* the free delivery he paid for: its entries in the period (a sale's day; taken back on the day a sale that never
        went out was cancelled or refunded: freeDeliveryEntries) */
     for (const e of freeDeliveryEntries(o)) {
@@ -702,6 +832,8 @@ export function salesFigures(orders: CountedOrder[], products: Product[], span: 
     fils: { gross, discounts, net, delivery, charged, cogs, costUnknownSales: costUnknown, freeDelivery: free },
   };
 }
+/** The same, all at once */
+export const salesFigures = (orders: CountedOrder[], products: Product[], span: Span, asOf: number = span.to): SalesFigures => atOnce(salesFiguresSteps(orders, products, span, asOf));
 
 /* ============================== home page ============================== */
 
@@ -744,6 +876,18 @@ export function latestOrders(orders: Order[], n = 3): Order[] {
 
 /* ============================== orders ============================== */
 
+/** How an order reaches the customer: picked up, Bastah Ship, his own courier, nothing to deliver, or no courier chosen
+    yet (the order panel's «الطريقة», OrderBoard.tsx: a store order Bastah Ship has taken carries `ship`). "nothing": a
+    store order with nothing in it to deliver (only codes, services...), which the server keeps as ship_by 'none'
+    (server/storeOrders.ts placeStoreOrder): no courier is ever needed, so it is never "none" (no courier chosen yet) */
+export type Way = "pickup" | "dukkan" | "own" | "nothing" | "none";
+export function wayOf(o: Pick<CountedOrder, "fulfil" | "shipBy"> & { ship?: unknown }): Way {
+  if (o.shipBy === "none") return "nothing";
+  if (o.fulfil === "pickup" || o.shipBy === "pickup") return "pickup";
+  if (o.shipBy === "dukkan" || o.shipBy === "own") return o.shipBy;
+  return o.ship ? "dukkan" : "none";
+}
+
 export type OrdersReport = {
   /** Every order placed in the period, whatever its status, except card or CliQ test orders (counted apart in `test`).
       Every count below leaves them out too. Each order as it stood at the period's end (orderAt). */
@@ -751,8 +895,11 @@ export type OrdersReport = {
   byStatus: Record<StatusKey, number>;
   /** One entry per Jordan day of the period, oldest first: its start, the orders placed on it, and its net sales */
   byDay: { day: number; orders: number; sales: number }[];
+  /** By how it reaches its customer (wayOf), each order in one of the three: `nothing` has nothing to deliver (a month
+      closed before it was counted apart has none) */
   delivery: number;
   pickup: number;
+  nothing: number;
   /** channel 1 is the online store, 0 an order he added by hand */
   online: number;
   manual: number;
@@ -765,45 +912,57 @@ export type OrdersReport = {
 /** The orders placed in `span` that count (not a test order), each as it stood at `asOf` (orderAt; the end of `span`
     when left out): the one list every count of placed orders reads (ordersReport, the Orders file's ways of delivery,
     the Visitors file's orders, the Reports KPI), so a closed period never changes (R21) */
-export const placedOrders = <T extends CountedOrder>(orders: T[], span: Span, asOf: number = span.to): T[] =>
-  orders.filter((o) => inSpan(o, span)).map((o) => orderAt(o, asOf)).filter((o) => !isTestOrder(o));
+export function* placedOrders<T extends CountedOrder>(orders: T[], span: Span, asOf: number = span.to): Steps<T[]> {
+  return yield* mapSteps(orders, (o) => {
+    const a = inSpan(o, span) ? orderAt(o, asOf) : null;
+    return a && !isTestOrder(a) ? a : undefined;
+  });
+}
 
 /** The orders placed in `span` and their counts, each as it stood at `asOf` (orderAt; the end of `span` when left out),
     so a closed period never changes. A file's day row passes the end of the file's whole period (R22), so its rows add
     up to its Total. */
-export function ordersReport(orders: CountedOrder[], span: Span, asOf: number = span.to): OrdersReport {
+export function* ordersReportSteps(orders: CountedOrder[], span: Span, asOf: number = span.to): Steps<OrdersReport> {
   /* the orders placed in the period, as they stood at its end (orderAt): a closed period never changes */
-  const placed = orders.filter((o) => inSpan(o, span)).map((o) => orderAt(o, asOf));
+  const placed = yield* mapSteps(orders, (o) => (inSpan(o, span) ? orderAt(o, asOf) : undefined));
   const list = placed.filter((o) => !isTestOrder(o));
-  const byStatus = { pending: 0, review: 0, processing: 0, shipping: 0, delivered: 0, cancelled: 0, refunded: 0 } as Record<StatusKey, number>;
+  const byStatus = { pending: 0, processing: 0, shipping: 0, delivered: 0, cancelled: 0, refunded: 0 } as Record<StatusKey, number>;
   for (const o of list) byStatus[o.status] += 1;
   /* the Jordan days of the period: each day's orders by the day placed, its net sales by salesDay */
   const days = jordanDays(span, Infinity);
   const at = new Map(days.map((d, i) => [d.day, i]));
   const byDay: OrdersReport["byDay"] = days.map((d) => ({ day: d.from, orders: 0, sales: 0 }));
+  let n = 0;
   for (const o of list) {
+    if (++n % STEP_ROWS === 0) yield;
     const i = at.get(jordanDayNumber(o.created));
     if (i !== undefined) byDay[i].orders += 1;
   }
   for (const o of orders) {
+    if (++n % STEP_ROWS === 0) yield;
     if (!soldIn(o, span)) continue;
     const i = at.get(jordanDayNumber(salesDay(o)));
     if (i !== undefined) byDay[i].sales += orderSplit(o).net;
   }
   for (const d of byDay) d.sales = fromFils(d.sales);
+  const pickup = list.filter((o) => wayOf(o) === "pickup").length;
+  const nothing = list.filter((o) => wayOf(o) === "nothing").length;
   return {
     all: list.length,
     byStatus,
     byDay,
-    pickup: list.filter((o) => o.fulfil === "pickup").length,
+    pickup,
+    nothing,
     /* an order with no way saved was delivered: pickup is always saved */
-    delivery: list.filter((o) => o.fulfil !== "pickup").length,
+    delivery: list.length - pickup - nothing,
     online: list.filter((o) => o.channel === 1).length,
     manual: list.filter((o) => o.channel !== 1).length,
     cancelRate: ratePercent(byStatus.cancelled, list.length),
     test: placed.length - list.length,
   };
 }
+/** The same, all at once */
+export const ordersReport = (orders: CountedOrder[], span: Span, asOf: number = span.to): OrdersReport => atOnce(ordersReportSteps(orders, span, asOf));
 
 /* ============================== customers ============================== */
 
@@ -836,9 +995,11 @@ export type CustomersReport = {
     sales, in whole fils, the name and city on their newest order, and their first purchase ever and last one up to the
     period's end (`since`: the first purchase as the periods count it, which makes a new customer; `first` and `last` as
     the files show them: an order counted from a later save shows its own time, storeOrderRows.ts savedLate, C6) */
-export function customerTotals(orders: CountedOrder[], span: Span): { people: Map<string, { name: string; city: string; orders: number; spent: number; net: number; at: number; first: number; last: number; since: number }>; unknown: number } {
+export function* customerTotalsSteps(orders: CountedOrder[], span: Span): Steps<{ people: Map<string, { name: string; city: string; orders: number; spent: number; net: number; at: number; first: number; last: number; since: number }>; unknown: number }> {
   const ever = new Map<string, { first: number; last: number; since: number }>();
+  let n = 0;
   for (const o of orders) {
+    if (++n % STEP_ROWS === 0) yield;
     const t = firstSale(o);
     const k = t === null ? "" : customerKey(o);
     /* their purchases up to the period's end only: a closed period never shows a later one */
@@ -857,6 +1018,7 @@ export function customerTotals(orders: CountedOrder[], span: Span): { people: Ma
   const people = new Map<string, { name: string; city: string; orders: number; spent: number; net: number; at: number; first: number; last: number; since: number }>();
   let unknown = 0;
   for (const o of orders) {
+    if (++n % STEP_ROWS === 0) yield;
     if (!soldIn(o, span)) continue;
     const k = customerKey(o);
     if (!k) {
@@ -880,6 +1042,8 @@ export function customerTotals(orders: CountedOrder[], span: Span): { people: Ma
   }
   return { people, unknown };
 }
+/** The same, all at once */
+const customerTotals = (orders: CountedOrder[], span: Span): { people: Map<string, { name: string; city: string; orders: number; spent: number; net: number; at: number; first: number; last: number; since: number }>; unknown: number } => atOnce(customerTotalsSteps(orders, span));
 
 export function customersReport(orders: CountedOrder[], span: Span): CustomersReport {
   const { people, unknown } = customerTotals(orders, span);
@@ -907,10 +1071,12 @@ export const PAY_KEYS: readonly PayKey[] = ["card", "cliq", "cash", "none"];
     up to salesFigures' total charged), `toCollect` the orders placed in it still on their way (by the day placed),
     `count` both kinds of orders (`collect` of them the ones still to collect), `sum` both amounts, and `test` its card or
     CliQ test orders placed in it (nothing charged: never counted). In JOD, added up in whole fils. */
-export function paymentsReport(orders: CountedOrder[], span: Span): Record<PayKey, { count: number; collect: number; sum: number; received: number; toCollect: number; test: number }> {
+export function* paymentsReportSteps(orders: CountedOrder[], span: Span): Steps<Record<PayKey, { count: number; collect: number; sum: number; received: number; toCollect: number; test: number }>> {
   const zero = () => ({ count: 0, collect: 0, sum: 0, received: 0, toCollect: 0, test: 0 });
   const out = { card: zero(), cliq: zero(), cash: zero(), none: zero() };
+  let n = 0;
   for (const o of orders) {
+    if (++n % STEP_ROWS === 0) yield;
     const row = out[o.pay ?? "none"];
     const sold = soldIn(o, span);
     if (sold) {
@@ -936,6 +1102,8 @@ export function paymentsReport(orders: CountedOrder[], span: Span): Record<PayKe
   }
   return out;
 }
+/** The same, all at once */
+export const paymentsReport = (orders: CountedOrder[], span: Span): Record<PayKey, { count: number; collect: number; sum: number; received: number; toCollect: number; test: number }> => atOnce(paymentsReportSteps(orders, span));
 
 /* ============================== inventory ============================== */
 
@@ -961,15 +1129,18 @@ export type InventoryReport = {
   lowList: { name: string; quantity: number; lowAt: number }[];
 };
 
-export function inventoryReport(products: Product[], orders: CountedOrder[], span: Span): InventoryReport {
-  const { byId, byName, live, counted, low, out, lowList, stock } = productView(products);
+export function* inventoryReportSteps(products: Product[], orders: CountedOrder[], span: Span): Steps<InventoryReport> {
+  const { live, counted, low, out, lowList, stock } = productView(products);
+  const find = productFinder(products);
   const sold = new Map<string, { id: number | null; name: string; qty: number }>();
   let units = 0;
+  let n = 0;
   for (const o of orders) {
+    if (++n % STEP_ROWS === 0) yield;
     if (!soldIn(o, span)) continue;
     for (const line of o.items ?? []) {
       /* a product still in the list goes by its name today (it may have been renamed since) */
-      const p = productOf(line, byId, byName);
+      const p = find(line);
       const key = p ? `p:${p.id}` : `n:${line.name}`;
       const r = sold.get(key) ?? { id: p ? p.id : null, name: p?.name ?? line.name, qty: 0 };
       r.qty += line.qty;
@@ -993,3 +1164,5 @@ export function inventoryReport(products: Product[], orders: CountedOrder[], spa
     lowList: lowList.map((x) => ({ ...x })),
   };
 }
+/** The same, all at once */
+export const inventoryReport = (products: Product[], orders: CountedOrder[], span: Span): InventoryReport => atOnce(inventoryReportSteps(products, orders, span));

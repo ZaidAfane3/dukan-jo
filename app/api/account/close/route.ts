@@ -7,7 +7,6 @@ import { seal } from "@/server/crypto";
 import { db } from "@/server/db";
 import { checkCodeFor, sendCodeEmail, verifyLang } from "@/server/emailVerify";
 import { logMerchant } from "@/server/merchantLog";
-import { onceByKey } from "@/server/onceKey";
 import { ticketChanged } from "@/server/ticketEvents";
 import { addMessage, inTransaction, merchantRoute } from "@/server/tickets";
 
@@ -19,7 +18,7 @@ export const dynamic = "force-dynamic";
    POST { send: true, lang? }: a 6-digit code to the account's email (ref "x:<account id>", purpose "close"; its own
    10 minutes, 5 tries, one use, locks and caps on sending: server/emailVerify.ts). Pressed again within a minute it
    sends nothing new: the code just sent still works.
-   POST { reason, note?, code, lang?, requestKey? }: reason is one of components/closeReasons.ts (required), note
+   POST { reason, note?, code, lang? }: reason is one of components/closeReasons.ts (required), note
    optional; the code must be the emailed one. Only then the ticket is made, and only when no request is open already
    (also held by the unique index tickets_one_close_request, so two at once make one).
    Answers "ok" { number }, "already-open" { number }, "bad" (field: reason), "wrong-code", "expired", "too-many",
@@ -76,39 +75,36 @@ export const POST = merchantRoute(async (req, me) => {
   const typed = typeof body.code === "string" ? latin(body.code).replace(/\s+/g, "") : "";
   if (!/^\d{6}$/.test(typed)) return answer({ result: "wrong-code" }, 400);
 
-  /* sent twice (a double click, a retry after a lost answer) with the same key: one answer (server/onceKey.ts) */
-  return onceByKey(`close-account:${me.id}`, body.requestKey, async () => {
-    const c = await checkCodeFor(ref, typed);
-    if (c.result !== "ok") return answer({ result: c.result === "wrong" ? "wrong-code" : c.result }, 400);
-    const w = words[lang];
-    /* the store as Bastah keeps it, so the team knows which one without asking */
-    const { rows: shop } = await (await db()).query(`SELECT name, slug, store_number FROM shops WHERE account_id = $1`, [me.id]);
-    const s = shop[0] ?? {};
-    const message = w.message(
-      CLOSE_REASONS[lang][body.reason as number],
-      note,
-      String(s.name ?? "").trim(),
-      s.slug ? `https://${SITE_HOST}/${s.slug}` : "",
-      s.store_number ? String(s.store_number) : "",
-    );
-    let number: number;
-    try {
-      number = await inTransaction(async (q) => {
-        const { rows } = await q.query(
-          `INSERT INTO tickets (account_id, kind, category, subject, where_text, close_request) VALUES ($1, 'support', $2, $3, $4, true) RETURNING id, number`,
-          [me.id, OTHER_CATEGORY, seal(w.subject), seal(w.where)],
-        );
-        await addMessage(q, String(rows[0].id), { author: "merchant", body: message });
-        return Number(rows[0].number);
-      });
-    } catch (e) {
-      /* another request was made at the same moment (tickets_one_close_request): that one stands */
-      if ((e as { code?: string })?.code === "23505") return answer({ result: "already-open", number: await openRequest(me.id) }, 409);
-      throw e;
-    }
-    logMerchant(me.id, "ticket.opened", { number });
-    /* Diwan's red numbers count it at once (server/ticketEvents.ts) */
-    await ticketChanged(number, me.id, "merchant");
-    return answer({ result: "ok", number });
-  });
+  const c = await checkCodeFor(ref, typed);
+  if (c.result !== "ok") return answer({ result: c.result === "wrong" ? "wrong-code" : c.result }, 400);
+  const w = words[lang];
+  /* the store as Bastah keeps it, so the team knows which one without asking */
+  const { rows: shop } = await (await db()).query(`SELECT name, slug, store_number FROM shops WHERE account_id = $1`, [me.id]);
+  const s = shop[0] ?? {};
+  const message = w.message(
+    CLOSE_REASONS[lang][body.reason as number],
+    note,
+    String(s.name ?? "").trim(),
+    s.slug ? `https://${SITE_HOST}/${s.slug}` : "",
+    s.store_number ? String(s.store_number) : "",
+  );
+  let number: number;
+  try {
+    number = await inTransaction(async (q) => {
+      const { rows } = await q.query(
+        `INSERT INTO tickets (account_id, kind, category, subject, where_text, close_request) VALUES ($1, 'support', $2, $3, $4, true) RETURNING id, number`,
+        [me.id, OTHER_CATEGORY, seal(w.subject), seal(w.where)],
+      );
+      await addMessage(q, String(rows[0].id), { author: "merchant", body: message });
+      return Number(rows[0].number);
+    });
+  } catch (e) {
+    /* another request was made at the same moment (tickets_one_close_request): that one stands */
+    if ((e as { code?: string })?.code === "23505") return answer({ result: "already-open", number: await openRequest(me.id) }, 409);
+    throw e;
+  }
+  logMerchant(me.id, "ticket.opened", { number });
+  /* Diwan's red numbers count it at once (server/ticketEvents.ts) */
+  await ticketChanged(number, me.id, "merchant");
+  return answer({ result: "ok", number });
 });

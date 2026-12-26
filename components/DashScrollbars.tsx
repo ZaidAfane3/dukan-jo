@@ -8,8 +8,7 @@
    Scrolling stays native (wheel, keys, touch); the bar only follows it. Boxes that scroll sideways keep their native bar.
    A box covered by something else (a dialog, a drawer) has its bar hidden, and a bar is cut where its box is (under the
    sticky header, or a panel it scrolls inside). Mounted once by DashboardBar, so it lives only on dashboard pages.
-   Ported from the mock-up's gradient-scroll.js.
-   A box marked data-dsb-gap (the order board's columns, components/Orders.tsx; the mock-up's wip/board-scroll.js) gets
+   A box marked data-dsb-gap (the order board's columns, components/Orders.tsx) gets
    its bar OUTSIDE it instead: centred in the gap on its right side (the grid's gap), beside its cards only (under its
    sticky title, its first child), with 8px free at the top and bottom. */
 
@@ -190,6 +189,8 @@ export function DashScrollbars() {
           if (!rec.bar.hidden) rec.bar.hidden = true;
         };
         if (!r.width || !r.height || max <= 1 || travel <= MIN || seenBottom <= seenTop || r.right <= 0 || r.left >= vw) return hide();
+        /* a window over the page holds it still: the page has no bar then (owner, 22 Dec 2026: many bars at once) */
+        if (page && (getComputedStyle(document.body).overflowY === "hidden" || document.elementFromPoint(vw / 2, vh / 2)?.closest('[aria-modal="true"]'))) return hide();
         /* covered by a dialog, a drawer or the like: no bar (tested at the middle of the part on screen) */
         if (!page) {
           const x = Math.min(Math.max(r.left + r.width / 2, 0), vw - 1);
@@ -205,6 +206,17 @@ export function DashScrollbars() {
         const cutTop = Math.max(0, ct - top);
         const cutBottom = Math.max(0, top + thumb - cb);
         if (cutTop + cutBottom >= thumb) return hide();
+        /* a list, a calendar or the like open over its bar: the bar waits under it (owner, 23 Dec 2026: the bar of the
+           products behind was drawn over the days list) */
+        if (!page) {
+          const under = (y: number) => {
+            const on = document.elementsFromPoint(Math.min(Math.max(x, 0), vw - 1), y).find((n) => !n.closest(".dsb-layer"));
+            return !on || el.contains(on) || on.contains(el);
+          };
+          const from = top + cutTop + 1;
+          const to = top + thumb - cutBottom - 1;
+          if (![from, (from + to) / 2, to].every(under)) return hide();
+        }
         rec.max = max;
         rec.travel = travel;
         rec.thumb = thumb;
@@ -265,8 +277,7 @@ export function DashScrollbars() {
 /* Boxes that scroll sideways (and the few that scroll both ways) keep their native bar, but it stays see-through until it
    is needed (owner, 10 Dec: "by default hidden unless the cursor is close"): it shows while the pointer is within NEAR px
    of where the box draws it, while the box scrolls, and for HOLD ms after. A data attribute marks a shown box (not a class:
-   the watcher above rescans on every class change). The colours are in globals.css ([data-dsr]). Ported from the mock-up's
-   scroll-reveal.js. */
+   the watcher above rescans on every class change). The colours are in globals.css ([data-dsr]). */
 const NEAR = 48;
 const HOLD = 900;
 

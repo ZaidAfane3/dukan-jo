@@ -15,7 +15,8 @@
 
 import type { QueryResultRow } from "pg";
 import { cleanSetup } from "@/components/safeAccount";
-import { jordanMobile } from "@/components/phone";
+import { courierPhoneKey } from "@/components/phone";
+import { HOLD_MAX_MINUTES, HOLD_MINUTES } from "@/components/proofHold";
 import { seal } from "./crypto";
 import { db } from "./db";
 import { logMerchant } from "./merchantLog";
@@ -23,8 +24,6 @@ import { logMerchant } from "./merchantLog";
 type Query = { query: (sql: string, params?: unknown[]) => Promise<{ rows: QueryResultRow[]; rowCount?: number | null }> };
 
 /** A courier phone in the one form two numbers are compared in (the 9 digits of a Jordan mobile); "" for none */
-export const courierPhoneKey = (phone: string | null | undefined): string => (phone ? jordanMobile(phone) || phone.replace(/\D/g, "") : "");
-
 /** approved_phone of an old approval pinned while the store had no own courier saved: it is for no courier, so it never
     matches a phone (courierPhoneKey of it is "" and courierApprovals skips it rather than reading it as "any") */
 export const NO_COURIER = "none";
@@ -93,15 +92,8 @@ export async function pinLegacyApprovals(q: Query, accountId: string | number, p
   );
 }
 
-/** how long a just-uploaded proof waits for its page to send it (the Undo toast) before it goes to Diwan on its own,
-    for a merchant who closed the page during the countdown: its hold (documents.hold_until) is this long from the
-    upload, and the page keeps moving it on while its toast still counts (app/api/documents/send "hold"), since the
-    countdown stops while the mouse is on the toast or the tab is hidden. A closed page stops doing so, and the proof
-    goes at most this long after its page last said. */
-export const HOLD_MINUTES = 2;
-/** the longest a page can keep a proof back, from its upload: a toast left stopped (a tab left in the background for
-    hours) doesn't keep the proof from Diwan for good; past it the page is told so and closes its toast */
-export const HOLD_MAX_MINUTES = 2;
+/* how long a just-uploaded proof is kept back for its page's Undo: components/proofHold.ts, which the page reads too */
+export { HOLD_MAX_MINUTES, HOLD_MINUTES };
 let releasedAt = 0;
 
 /** Sends to Diwan every proof whose hold is over (its page never said: closed during the Undo countdown). Rows from

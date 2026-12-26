@@ -1,43 +1,42 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { kindNow, useKind } from "./store/memory";
+import { KindFailed } from "./store/words";
 import { createPortal } from "react-dom";
-import { dateLocale, type Lang } from "./content";
-import { defaultInvoice, INVOICE_KEY, invoiceCopy, invoiceWords, type InvoiceSettings, type Pos } from "./ordersContent";
-import { cleanInvoice, cleanProduct, parseList, type Order } from "./records";
+import { type Lang } from "./content";
+import { invoiceCopy, invoiceIn, invoiceWords, type Pos, type ShownInvoice } from "./ordersContent";
+import { feeIsOpen, feeOpenWords } from "./feeOpen";
+import { payWord } from "./orderWords";
+import { noticeWay } from "./orderNoticeRules";
+import type { Order } from "./records";
 import { colourName, KNOWN_CITIES, inLang } from "./safeOrder";
 import { initialOf } from "./safe";
 import { loadSetup } from "./setup";
 import { LogoMark, resolveLogo } from "./storefront/parts";
 import { loadConfig } from "./storefront/storage";
+import { useStoreLanguage, useStoreLanguageWaits } from "./storefront/storeLanguageNow";
 import type { LogoConfig } from "./storefront/config";
-import { merchantMoney } from "./moneyText";
-import { rateText } from "./commission";
+import { moneyText, rateText } from "./moneyText";
 import { invoiceTax, sheetVat } from "./sheetVat";
-import { JORDAN_TZ } from "./jordanTime";
+import { invoiceCarrier } from "./invoiceCarrier";
+import { dateText } from "./jordanTime";
 import { qrMatrix, qrPath } from "./qr";
 import { storeUrl } from "./siteAddress";
-import { load as loadPages } from "./InfoPages";
+import { PaymentMark } from "./PaymentMethodIcon";
+import { load as loadPages } from "./infoPagesStore";
 import { publicSettings, usePublicSettings } from "./platformPublic";
 import { pagesForShow } from "./diwan/platformSettings";
+import { returnsText } from "./returnsPromise";
+import { returnDaysNow, returnDaysSure, useReturnDaysSure } from "./storeReturnsNow";
+import { Jod } from "./Jod";
+import { langOr } from "./langs";
 
 /* The A4 invoice, the merchant's only invoice (owner, 13 Dec 2026: the printer receipt is gone). One sheet, drawn two
    ways: on «تخصيص الفواتير» (components/Invoices.tsx) with sample data, so every setting shows at once, and from an
    order (components/Orders.tsx, OrderInvoice below) with that order's own data, to print. Its look follows the owner's
-   mock-up (redesign/wip/store-settings.js, item 29): white paper in A4 shape, dashed rules, the logo in a circle. The
+   mock-up: white paper in A4 shape, dashed rules, the logo in a circle. The
    paper stays white with near-black text whatever the page around it, because it is what gets printed. */
-
-export { INVOICE_KEY };
-
-/** The invoice settings saved in this browser, each checked again (a broken one goes back to its default) */
-export function loadInvoice(): InvoiceSettings {
-  try {
-    const raw = localStorage.getItem(INVOICE_KEY);
-    return raw ? cleanInvoice(JSON.parse(raw)) : defaultInvoice;
-  } catch {
-    return defaultInvoice;
-  }
-}
 
 /** What one invoice prints. The sample fills every line; an order leaves out what it doesn't know (no receiver, no
     weight or delivery time is kept with an order). */
@@ -49,12 +48,19 @@ export type SheetData = {
   customerAddress?: string;
   receiver?: string;
   carrier?: string;
+  /* nothing in it is delivered (and no fee was taken): no shipping details and no delivery fee line. An older order with
+     no way saved keeps both */
+  noShip?: true;
   weight?: string;
   eta?: string;
   method?: string;
+  /* the way to pay itself, so the sheet shows its logo in place of its name */
+  pay?: "cliq" | "cash" | "card";
   items: { name: string; qty: number; price: number; image?: string; desc?: string }[];
   subtotal: number;
   delivery: number;
+  /* no fee in the total: the store confirms it (feeOpen.ts) */
+  feeOpen?: true;
   discount?: number;
   /* the discounts that took it off (a code, or the name customers saw) */
   discountNames?: string[];
@@ -75,21 +81,15 @@ export type SheetData = {
   storeAddress?: string;
 };
 
-/* the store's products, for the sample's product names and an order's product descriptions */
-function products() {
-  try {
-    return parseList(localStorage.getItem("seen-products"), cleanProduct).filter((p) => !p.deletedAt);
-  } catch {
-    return [];
-  }
-}
+/* the store's products, for the sample's product names and an order's product descriptions (none while they are not known) */
+const products = () => (kindNow("products") ?? []).filter((p) => !p.deletedAt);
 
 /* the store's own return policy (its published return page), in the invoice's language, without the title line the
    page's text starts with; "" when there is none */
 function returnPolicy(L: Lang): string {
   /* as the store shows it: with «استخدم السياسة التلقائية» on, Diwan's template as it is now (platformSettings.ts) */
   const ps = publicSettings();
-  const page = pagesForShow(loadPages(), ps.store_legal_templates, ps.info_pages).find((p) => p.type === 1 && p.published);
+  const page = pagesForShow(loadPages(), ps.store_legal_templates, ps.info_pages, returnDaysSure()).find((p) => p.type === 1 && p.published);
   if (!page) return "";
   const text = (page.content[L] || page.content[L === "ar" ? "en" : "ar"] || "").trim();
   const lines = text.split(/\n+/).map((x) => x.trim()).filter(Boolean);
@@ -121,6 +121,7 @@ export function sampleSheet(L: Lang): SheetData {
     weight: `0.4 ${w.kg}`,
     eta: w.etaVal,
     method: w.cliq,
+    pay: "cliq",
     items: [
       { name: p[0]?.name || w.product1, qty: 1, price: 38, image: p[0]?.images?.[0], desc: w.desc },
       { name: p[1]?.name || w.product2, qty: 1, price: 9.5, image: p[1]?.images?.[0], desc: w.desc },
@@ -129,7 +130,7 @@ export function sampleSheet(L: Lang): SheetData {
     delivery: 2.5,
     total: 50,
     note: w.orderNote,
-    policy: w.returnsText,
+    policy: returnsText(w.returnsText, L, returnDaysNow()) || undefined,
     phone: "+962 7X XXX XXXX",
     storeAddress: w.address,
     sample: true,
@@ -141,7 +142,7 @@ export function orderSheet(o: Order & { ship?: unknown }, L: Lang): SheetData {
   const w = invoiceWords[L];
   const list = products();
   const setup = loadSetup();
-  const pickup = o.fulfil === "pickup";
+  const pickup = noticeWay(o) === "pickup";
   const items = (o.items ?? []).map((it) => {
     const p = it.id ? list.find((x) => x.id === it.id) : undefined;
     const desc = p?.description ? p.description.split(/\n+/)[0].slice(0, 120) : "";
@@ -154,19 +155,22 @@ export function orderSheet(o: Order & { ship?: unknown }, L: Lang): SheetData {
   const subtotal = items.length ? items.reduce((n, it) => n + it.qty * it.price, 0) : Math.max(0, o.total - delivery + discount);
   const facts = storeFacts(L);
   const vat = sheetVat(o);
-  const carrier = pickup ? w.pickup : o.ship || setup?.shipping?.mode === "seen" ? w.carrier1 : setup?.shipping?.mode === "own" ? setup.shipping.name || w.ownCourier : undefined;
+  const carrier = invoiceCarrier({ pickup, shipBy: o.ship ? "dukkan" : o.shipBy, hand: o.channel !== 1 }, setup?.shipping, L);
   return {
     invoiceNo: String(o.id),
     orderNo: String(o.id),
     /* Jordan time, whatever the browser's time zone (R25), as the customer's invoice link and the reports date it */
-    date: new Date(o.created).toLocaleString(dateLocale(L), { day: "numeric", month: "long", year: "numeric", hour: "numeric", minute: "2-digit", timeZone: JORDAN_TZ }),
+    date: dateText(o.created, L, "dayTime"),
     customer: o.customer,
     customerAddress: pickup ? w.pickup : [o.address, o.city ? inLang(o.city, KNOWN_CITIES, L) : ""].filter(Boolean).join(L === "ar" ? "، " : ", ") || undefined,
     carrier,
-    method: o.pay ? w[o.pay] : undefined,
+    ...(o.shipBy === "none" && !delivery ? { noShip: true as const } : {}),
+    method: o.pay ? payWord(o.pay, o.shipBy === "none" ? "none" : pickup ? "pickup" : "delivery", L) : undefined,
+    pay: o.pay,
     items,
     subtotal,
     delivery,
+    ...(feeIsOpen({ feeOpen: o.feeOpen, delivery, ships: !pickup && o.shipBy !== "none" }) ? { feeOpen: true as const } : {}),
     ...(discount ? { discount, ...(o.discountNames?.length ? { discountNames: o.discountNames } : {}) } : {}),
     ...(vat ? { vat } : {}),
     /* the tax number as it was when it was placed (R33), never today's */
@@ -193,8 +197,8 @@ export type SheetStore = { name: string; logo: LogoConfig; color: string; url: s
 /** The A4 invoice. The watermark and the stamp are the pictures saved with the settings (`s`), drawn while each is on and
     Diwan lets invoices carry them (`marks`: platform setting invoice_marks). `store`: the store's face when the page
     has it from elsewhere (the invoice page a customer opens from his email); without it, it is read from this browser. */
-export function InvoiceSheet({ s, data, marks = true, store: given, className = "" }: { s: InvoiceSettings; data: SheetData; marks?: boolean; store?: SheetStore; className?: string }) {
-  const L: Lang = s.invoiceLang === "en" ? "en" : "ar";
+export function InvoiceSheet({ s, data, marks = true, store: given, className = "" }: { s: ShownInvoice; data: SheetData; marks?: boolean; store?: SheetStore; className?: string }) {
+  const L: Lang = langOr(s.invoiceLang);
   const w = invoiceWords[L];
   const rtl = L === "ar";
   /* the sales tax lines, the 0% line and the tax number, decided from the order (R33: sheetVat.ts invoiceTax), never
@@ -203,20 +207,25 @@ export function InvoiceSheet({ s, data, marks = true, store: given, className = 
   const title = s.customTitle.trim() || w.title;
   /* the store's name and logo, and its link for the QR code, read after the page loads (they are in this browser) */
   const [mine, setMine] = useState<SheetStore | null>(null);
+  const setup = useKind("setup", !given);
+  const design = useKind("design", !given).value.config;
+  /* his return policy, for its line */
+  useKind("pages", !given);
   useEffect(() => {
-    if (given) return;
-    const setup = loadSetup();
-    setMine({ name: setup?.name ?? "", logo: resolveLogo(loadConfig().identity.logo, setup?.logo ?? ""), color: setup?.color || "#ae72ff" /* a store with no colour yet: the brand's Lavender, as the store colour's hex */, url: setup?.slug ? storeUrl(setup.slug) : "" });
-  }, [given]);
+    if (given || setup.state !== "ready") return;
+    const { name, logo, color, slug } = setup.value;
+    setMine({ name, logo: resolveLogo(loadConfig().identity.logo, logo ?? ""), color, url: slug ? storeUrl(slug) : "" });
+  }, [given, setup, design]);
   const store = given ?? mine;
   const watermark = marks && s.watermarkOn ? s.watermarkImage : "";
   const stamp = marks && s.stampOn ? s.stampImage : "";
-  const shop = s.storeName.trim() || store?.name || "—";
+  const shop = s.storeName.trim() || store?.name || "-";
   const jc: Record<Pos, string> = { right: rtl ? "justify-start" : "justify-end", center: "justify-center", left: rtl ? "justify-end" : "justify-start" };
   const logo = Math.round((22 + s.logoSize * 0.5) * 1.3);
   const main = { color: s.primaryColor, fontWeight: s.primaryBold ? 700 : 400 };
   const sub = { color: s.secondaryColor, fontWeight: s.secondaryBold ? 700 : 400 };
-  const money = (n: number) => `${merchantMoney(n)} ${w.cur}`;
+  /* `sign`: written in the number's own piece, so it stays in front of it in Arabic too, as a minus does */
+  const money = (n: number, sign = "") => <Jod num={`${sign}${moneyText(n, { fixed: true })}`} lang={s.invoiceLang} curAs="span" />;
   const qr = s.qr && store?.url ? qrMatrix(store.url) : null;
   const thanks = s.thanksText.trim() || w.thanks;
   const h = "mb-[3px] underline decoration-1 underline-offset-[3px]";
@@ -245,7 +254,7 @@ export function InvoiceSheet({ s, data, marks = true, store: given, className = 
                   {initialOf(shop)}
                 </span>
               ))}
-            <p className="mt-[6px] text-[15px] leading-[1.3] tracking-[.02em] opacity-55" style={main}>{title}</p>
+            <p className="mt-[6px] text-[15px] leading-[1.3] tracking-[.02em] opacity-55" style={main}><bdi>{title}</bdi></p>
           </div>
         </div>
 
@@ -259,30 +268,32 @@ export function InvoiceSheet({ s, data, marks = true, store: given, className = 
         <div className="grid grid-cols-2 gap-4 max-[620px]:gap-2.5">
           <div>
             <p className={h} style={main}>{w.to}</p>
-            <p style={sub}>{data.customer}</p>
-            {s.address && data.customerAddress && <p style={sub}>{data.customerAddress}</p>}
-            {s.receiver && data.receiver && <p style={sub}>{w.receiver}: {data.receiver}</p>}
+            <p style={sub}><bdi>{data.customer}</bdi></p>
+            {s.address && data.customerAddress && <p style={sub}><bdi>{data.customerAddress}</bdi></p>}
+            {s.receiver && data.receiver && <p style={sub}>{w.receiver}: <bdi>{data.receiver}</bdi></p>}
           </div>
           <div>
             <p className={h} style={main}>{w.from}</p>
-            <p style={sub}>{shop}</p>
+            <p style={sub}><bdi>{shop}</bdi></p>
             {tax.number && <p style={sub}>{w.taxNo}: <span dir="ltr">{tax.number}</span></p>}
-            {s.address && data.storeAddress && <p style={sub}>{w.storeAddress}: {data.storeAddress}</p>}
+            {s.address && data.storeAddress && <p style={sub}>{w.storeAddress}: <bdi>{data.storeAddress}</bdi></p>}
           </div>
         </div>
         <hr className={`my-[14px] border-0 border-t-[1.5px] border-dashed border-silver`} />
 
         <div className="grid grid-cols-2 gap-4 max-[620px]:gap-2.5" style={sub}>
-          <div>
-            <p className={grey}>{w.shipping}</p>
-            {data.carrier && <p>{w.carrier}: {data.carrier}</p>}
-            {data.weight && <p>{w.weight}: <span dir="ltr">{data.weight}</span></p>}
-            {data.eta && <p>{w.eta}: {data.eta}</p>}
-          </div>
+          {!data.noShip && (
+            <div>
+              <p className={grey}>{w.shipping}</p>
+              {data.carrier && <p>{w.carrier}: <bdi>{data.carrier}</bdi></p>}
+              {data.weight && <p>{w.weight}: <bdi>{data.weight}</bdi></p>}
+              {data.eta && <p>{w.eta}: {data.eta}</p>}
+            </div>
+          )}
           <div>
             <p className={grey}>{w.payment}</p>
             <p>{w.amount}: <span dir="ltr">{money(data.total)}</span></p>
-            {data.method && <p>{w.method}: {data.method}</p>}
+            {data.method && <p>{w.method}: {data.pay ? <PaymentMark method={data.pay} name={data.method} size={18} /> : data.method}</p>}
           </div>
         </div>
 
@@ -303,20 +314,20 @@ export function InvoiceSheet({ s, data, marks = true, store: given, className = 
                   <span className="grid h-[34px] w-[34px] shrink-0 place-items-center rounded-[7px] bg-fg text-[13px] font-bold text-white">{initialOf(it.name)}</span>
                 ))}
               <div className="min-w-0">
-                <p style={main}>{it.name}</p>
-                {s.description && it.desc && <p>{it.desc}</p>}
+                <p style={main}><bdi>{it.name}</bdi></p>
+                {s.description && it.desc && <p><bdi>{it.desc}</bdi></p>}
               </div>
             </div>
             <span className="text-center">{it.qty}</span>
             <span className="text-center" dir="ltr">{money(it.price)}</span>
-            <span className="text-end" dir="ltr">{money(it.price * it.qty)}</span>
+            <span className="text-end">{money(it.price * it.qty)}</span>
           </div>
         ))}
 
         {s.summary && (
           <div className="mt-[10px] border-y border-divider [&>p+p]:border-t [&>p+p]:border-silver">
             <p className="flex justify-between bg-[rgb(var(--neutral))] px-[10px] py-[6px]" style={sub}><span>{w.sub}</span><span dir="ltr">{money(data.subtotal)}</span></p>
-            <p className="flex justify-between px-[10px] py-[6px]" style={sub}><span>{w.ship}</span><span dir="ltr">+ {money(data.delivery)}</span></p>
+            {!data.noShip && <p className="flex justify-between px-[10px] py-[6px]" style={sub}><span>{w.ship}</span>{data.feeOpen ? <span>{feeOpenWords[s.invoiceLang].byStore}</span> : <span dir="ltr">{money(data.delivery, "+")}</span>}</p>}
             {/* the order's discount, a typed code's or an automatic one's, with their names (an order only; the total is
                 already after it), so the lines add up to the total */}
             {!!data.discount && (
@@ -327,7 +338,7 @@ export function InvoiceSheet({ s, data, marks = true, store: given, className = 
                     <span key={i}>{i > 0 ? (rtl ? "، " : ", ") : " "}<bdi>{n}</bdi></span>
                   ))}
                 </span>
-                <span dir="ltr">− {money(data.discount)}</span>
+                <span>{money(-data.discount)}</span>
               </p>
             )}
             {/* the tax inside the prices at each rate its lines kept, the same amount the reports count; the 0% line only
@@ -336,7 +347,7 @@ export function InvoiceSheet({ s, data, marks = true, store: given, className = 
               <p key={v.bp} className="flex justify-between bg-[rgb(var(--neutral))] px-[10px] py-[6px]" style={sub}><span>{w.taxIn.replace("{rate}", rateText(v.bp))}</span><span dir="ltr">{money(v.amount)}</span></p>
             ))}
             {tax.zero && <p className="flex justify-between bg-[rgb(var(--neutral))] px-[10px] py-[6px]" style={sub}><span>{w.tax0}</span><span dir="ltr">{money(0)}</span></p>}
-            <p className="flex justify-between !border-t-[1.5px] !border-dashed !border-divider px-[10px] py-[6px] text-[13.5px]" style={main}><span>{w.grand}</span><span dir="ltr">{money(data.total)}</span></p>
+            <p className="flex justify-between !border-t-[1.5px] !border-dashed !border-divider px-[10px] py-[6px] text-[13.5px]" style={main}><span>{data.feeOpen ? feeOpenWords[s.invoiceLang].totalBefore : w.grand}</span><span dir="ltr">{money(data.total)}</span></p>
           </div>
         )}
 
@@ -345,7 +356,7 @@ export function InvoiceSheet({ s, data, marks = true, store: given, className = 
             {s.contact ? (
               <div>
                 <p className={h} style={main}>{w.contact}</p>
-                <p>{shop}</p>
+                <p><bdi>{shop}</bdi></p>
                 {data.phone && <p dir="ltr" className={rtl ? "text-end" : "text-start"}>{data.phone}</p>}
               </div>
             ) : (
@@ -356,13 +367,13 @@ export function InvoiceSheet({ s, data, marks = true, store: given, className = 
                 {data.note && (
                   <div>
                     <p className={h} style={main}>{w.notes}</p>
-                    <p className="whitespace-pre-line">{data.note}</p>
+                    <p className="whitespace-pre-line"><bdi>{data.note}</bdi></p>
                   </div>
                 )}
                 {data.deliveryNote && (
                   <div>
                     <p className={h} style={main}>{w.deliveryNotes}</p>
-                    <p className="whitespace-pre-line">{data.deliveryNote}</p>
+                    <p className="whitespace-pre-line"><bdi>{data.deliveryNote}</bdi></p>
                   </div>
                 )}
               </div>
@@ -373,13 +384,13 @@ export function InvoiceSheet({ s, data, marks = true, store: given, className = 
         {s.policy && data.policy && (
           <div className="mt-3" style={sub}>
             <p className={h} style={main}>{w.returns}</p>
-            <p>{data.policy}</p>
+            <p><bdi>{data.policy}</bdi></p>
           </div>
         )}
 
         {(s.thanks || qr) && (
           <div className={`mt-4 flex items-center justify-between gap-[14px] pt-3 ${DASH}`}>
-            {s.thanks ? <p className="text-[13px] font-semibold">{thanks}</p> : <span />}
+            {s.thanks ? <p className="text-[13px] font-semibold"><bdi>{thanks}</bdi></p> : <span />}
             {qr && (
               <div className="flex items-center gap-2">
                 <svg viewBox={`0 0 ${qr.length + 8} ${qr.length + 8}`} className="block h-[62px] w-[62px]" shapeRendering="crispEdges" role="img" aria-label={w.scan}>
@@ -422,12 +433,21 @@ const printIcon = (
 export function OrderInvoice({ order, lang, onClose }: { order: Order & { ship?: unknown }; lang: Lang; onClose: () => void }) {
   const c = invoiceCopy[lang];
   const platform = usePublicSettings();
+  /* its return policy says his days: drawn again once they are read (returnPolicy) */
+  useReturnDaysSure();
   const on = platform.invoice_printing.on;
-  const [s, setS] = useState<InvoiceSettings | null>(null);
+  const kind = useKind("invoice");
+  /* the store's phone and address are from its setup */
+  const setup = useKind("setup");
+  /* and the lines' descriptions from his products */
+  const his = useKind("products");
+  const ready = kind.state === "ready" && setup.state === "ready" && his.state !== "loading";
+  /* in the store's language while he chose none for it, so it waits for that one */
+  const s = invoiceIn(kind.value, useStoreLanguage());
+  const waits = useStoreLanguageWaits() && !kind.value.invoiceLang;
   const printBtn = useRef<HTMLButtonElement>(null);
   const opener = useRef<Element | null>(null);
   useEffect(() => {
-    setS(loadInvoice());
     opener.current = document.activeElement;
     return () => {
       document.documentElement.classList.remove("invoice-printing");
@@ -435,8 +455,8 @@ export function OrderInvoice({ order, lang, onClose }: { order: Order & { ship?:
     };
   }, []);
   useEffect(() => {
-    if (s) printBtn.current?.focus({ preventScroll: true });
-  }, [s]);
+    if (ready && !waits) printBtn.current?.focus({ preventScroll: true });
+  }, [ready, waits]);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
     document.addEventListener("keydown", onKey);
@@ -448,7 +468,7 @@ export function OrderInvoice({ order, lang, onClose }: { order: Order & { ship?:
   }, [on, onClose]);
 
   const print = () => {
-    if (!on) return;
+    if (!on || !ready) return;
     const root = document.documentElement;
     root.classList.add("invoice-printing");
     const done = () => {
@@ -459,7 +479,7 @@ export function OrderInvoice({ order, lang, onClose }: { order: Order & { ship?:
     window.print();
   };
 
-  if (!s || !on || typeof document === "undefined") return null;
+  if (kind.state === "loading" || setup.state === "loading" || waits || !on || typeof document === "undefined") return null;
   const label = `${c.orderInvoice}${order.id}`;
   return createPortal(
     <div
@@ -473,7 +493,7 @@ export function OrderInvoice({ order, lang, onClose }: { order: Order & { ship?:
       <div className="invoice-print-box grid max-h-[calc(100vh-40px)] w-[min(680px,100%)] grid-rows-[auto_1fr] overflow-hidden rounded-[28px] bg-card shadow-[0_2px_4px_rgb(var(--dark)/.06),0_40px_80px_-24px_rgb(var(--dark)/.28)]">
         <header className="invoice-print-chrome flex items-center gap-2.5 border-b border-fg/10 px-5 py-4">
           <b className="flex-1 text-base font-bold">{c.orderInvoice}<span dir="ltr">{order.id}</span></b>
-          <button ref={printBtn} type="button" onClick={print} aria-label={c.print} title={c.print} className="grid h-[38px] w-[38px] place-items-center rounded-full border border-fg/10 bg-card transition hover:bg-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
+          <button ref={printBtn} type="button" onClick={print} disabled={!ready} aria-label={c.print} title={c.print} className="grid h-[38px] w-[38px] place-items-center rounded-full border border-fg/10 bg-card transition hover:bg-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
             {printIcon}
           </button>
           <button type="button" onClick={onClose} aria-label={c.close} title={c.close} className="grid h-[38px] w-[38px] place-items-center rounded-full border border-fg/10 bg-card transition hover:bg-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
@@ -481,7 +501,7 @@ export function OrderInvoice({ order, lang, onClose }: { order: Order & { ship?:
           </button>
         </header>
         <div className="invoice-print-paper overflow-auto bg-[repeating-linear-gradient(135deg,transparent_0_10px,rgb(var(--fg)/0.05)_10px_11px)] p-4">
-          <InvoiceSheet s={s} data={orderSheet(order, s.invoiceLang)} marks={platform.invoice_marks.on} />
+          {ready ? <InvoiceSheet s={s} data={orderSheet(order, s.invoiceLang)} marks={platform.invoice_marks.on} /> : <KindFailed lang={lang} className="rounded-xl bg-card p-4" />}
         </div>
       </div>
     </div>,

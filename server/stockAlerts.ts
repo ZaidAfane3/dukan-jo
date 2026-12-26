@@ -1,6 +1,6 @@
 import type { PoolClient } from "pg";
 import { cleanProduct } from "@/components/records";
-import { productId } from "@/components/safeOrder";
+import { inBin, productId } from "@/components/safeOrder";
 import { notify } from "./notify";
 
 /* Telling the merchant when an order takes a product's stock down: "almost out" (lowStock) once it reaches the number
@@ -28,7 +28,7 @@ function stockById(list: readonly unknown[]): Map<number, { name: string; left: 
     if (!raw || typeof raw !== "object" || Array.isArray(raw)) continue;
     const p = cleanProduct(raw as Record<string, unknown>);
     /* a product with its notifications switched off never sends one */
-    if (!p || out.has(p.id) || p.unlimited || p.deletedAt !== undefined || p.alertsOff) continue;
+    if (!p || out.has(p.id) || p.unlimited || inBin(p) || p.alertsOff) continue;
     out.set(p.id, { name: p.name, left: p.quantity, lowAt: p.lowAt });
   }
   return out;

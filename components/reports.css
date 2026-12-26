@@ -1,5 +1,5 @@
-/* The merchant Reports page (components/Reports.tsx, ReportsActivity.tsx): the mock-up's reports page (redesign:
-   V.reports, wip/heatmap.js, wip/home-products-reports.js section 14) on the dashboard's own tokens (app/globals.css).
+/* The merchant Reports page (components/Reports.tsx, ReportsActivity.tsx): the mock-up's reports page,
+   on the dashboard's own tokens (app/globals.css).
    The colours the tokens don't have are --r-* here. Every rule stays inside .rp (the page) or .rp-layer (its side
    panels and toasts), so nothing else on the dashboard changes. Light only. */
 
@@ -17,8 +17,8 @@
   --r-brand-tint: rgb(var(--lavender-wash));
   --r-good: rgb(var(--success));
   --r-good-tint: rgb(var(--emerald-tint));
-  --r-bad: #c0362c;
-  --r-bad-tint: #fbe6e4;
+  --r-bad: rgb(var(--dk-bad));
+  --r-bad-tint: rgb(var(--dk-bad-tint));
   --r-ease: cubic-bezier(0.22, 1, 0.36, 1);
   /* two-tone icons (the icon rule): Dark line, one Lavender-tint shape */
   --r-stroke: rgb(var(--dark));
@@ -30,14 +30,11 @@
 .rp-tt .tn { fill: var(--r-tint); stroke: none; }
 .rp-tt { color: var(--r-stroke); flex: none; display: block; }
 
-/* ---------- entrance: the heading and every card rise in (14 px, 0.7 s); PARITY: use the shared entrance animation ---------- */
+/* ---------- entrance: the heading and every card rise in (14 px, 0.7 s) ---------- */
 @keyframes rpRise { from { opacity: 0; transform: translateY(14px); } }
 .rp-reveal { animation: rpRise 0.7s var(--r-ease) both; }
 
 /* ---------- the head ---------- */
-.rp-eyebrow { display: inline-flex; align-items: center; gap: 8px; background: var(--r-brand-tint); color: var(--r-brand-ink); border-radius: 999px; padding: 7px 14px; font: 600 12.5px/1 var(--font-sans); }
-.rp-eyebrow svg { width: 15px; height: 15px; }
-.rp-eyebrow .tn { fill: var(--r-tint); }
 .rp-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; margin: 10px 0 22px; flex-wrap: wrap; }
 .rp-head h1 { margin: 0; font-size: 32px; font-weight: 700; line-height: 1.2; }
 /* the accent word: Amiri slanted in English, Aref Ruqaa upright and a little larger in Arabic (the mock-up's .accent) */
@@ -60,26 +57,19 @@
 /* «+ إنشاء تقرير ▾»: one dark pill in two parts, a thin line between them */
 .rp-split { display: inline-flex; }
 .rp-split > .rp-btn:first-child { border-start-end-radius: 0; border-end-end-radius: 0; padding-inline-end: 14px; }
-.rp-split-more { border-start-start-radius: 0; border-end-start-radius: 0; padding-inline: 11px; border-inline-start: 1px solid rgb(255 255 255 / 0.18); }
+.rp-split > .rp-split-more { border-start-start-radius: 0; border-end-start-radius: 0; padding-inline: 11px; border-inline-start: 1px solid rgb(255 255 255 / 0.18); }
 .rp-split-more svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; transition: transform 0.25s; }
 .rp-split-more[aria-expanded="true"] svg { transform: rotate(180deg); }
 .rp-split .rp-btn--ink:hover { transform: none; }
+/* one button in two parts: neither shrinks alone when pressed (PressFeel.tsx leaves them too) */
+.rp-split > .rp-btn:active { scale: 1; }
 
-/* the period: PARITY: use Pill (the gliding pill) */
-.rp-tabs { display: inline-flex; background: var(--r-soft); border-radius: 999px; padding: 3px; gap: 2px; flex-wrap: wrap; }
-.rp-tabs button { padding: 5px 13px; border-radius: 999px; font-size: 12.5px; color: var(--r-muted); transition: background 0.25s, color 0.25s; }
-.rp-tabs button[aria-checked="true"] { background: var(--r-white); color: var(--r-ink); box-shadow: 0 1px 2px rgb(var(--dark) / 0.1); }
-.rp-tabs button:focus-visible { outline: 2px solid var(--r-brand-ink); outline-offset: 1px; }
-
-/* buttons: PARITY: the shared dark button style */
+/* buttons */
 .rp-btn { display: inline-flex; align-items: center; gap: 8px; padding: 9px 16px; border-radius: 999px; font: 600 13px/1.4 var(--font-sans); white-space: nowrap; transition: background 0.2s, border-color 0.2s, color 0.2s, transform 0.2s; }
 .rp-btn--ghost { background: var(--r-white); border: 1px solid var(--r-line); color: var(--r-ink); }
 .rp-btn--ghost:hover { border-color: var(--r-ink); }
 .rp-btn--ink { background: rgb(var(--dk-btn-ink)); color: #fff; }
 .rp-btn--ink:hover { background: rgb(var(--dk-btn-ink-hover)); transform: translateY(-1px); }
-/* «أقسام التقارير» while its sections are open: the Lavender wash with a Purple-text edge (pressed) */
-.rp-btn--on { background: var(--r-brand-tint); border-color: var(--r-brand-ink); color: var(--r-ink); }
-.rp-btn--on:hover { border-color: var(--r-brand-ink); }
 .rp-btn--sm { padding: 6px 12px; font-size: 12.5px; }
 .rp-btn:focus-visible { outline: 2px solid var(--r-brand-ink); outline-offset: 2px; }
 
@@ -119,9 +109,11 @@
 .rp-chartwrap { position: relative; }
 /* no sales yet: the shared empty card (components/dash/EmptyState.tsx) takes the chart's own height, so nothing jumps */
 .rp-chartempty { min-height: 220px; }
-.rp-chartwrap .rp-tip { position: absolute; top: 0; transform: translate(-50%, -100%); pointer-events: none; }
 .rp-cdot { position: absolute; width: 10px; height: 10px; border-radius: 50%; background: var(--r-brand); box-shadow: 0 0 0 3px var(--r-white); transform: translate(-50%, -50%); pointer-events: none; }
-.rp-legend { font-size: 12px; }
+.rp-legend { display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: 12px; }
+.rp-legend span { display: inline-flex; align-items: center; gap: 7px; }
+.rp-legend i { width: 18px; border-top: 2.5px solid var(--r-brand); border-radius: 2px; }
+.rp-legend .is-prev i { border-top: 2px dashed var(--r-muted); border-radius: 0; }
 /* the chart's tooltip: the day, this month's sales and last month's on the same day */
 .rp-ctip { position: absolute; top: 0; z-index: 5; pointer-events: none; padding: 8px 12px; border-radius: 12px; background: color-mix(in srgb, var(--r-white) 95%, transparent); backdrop-filter: blur(8px); box-shadow: 0 0 0 1px var(--r-line), 0 10px 28px -10px rgb(var(--dark) / 0.3); font-size: 12px; white-space: nowrap; transform: translate(-50%, calc(-100% - 12px)); transition: left 0.12s var(--r-ease), top 0.12s var(--r-ease); }
 .rp-ctip b { display: block; font: 600 12.5px/1.35 var(--font-sans); font-variant-numeric: tabular-nums; }
@@ -138,10 +130,6 @@
 .rp-paylist div { display: flex; gap: 8px; align-items: center; white-space: nowrap; }
 .rp-paylist i { width: 10px; height: 10px; border-radius: 3px; outline: 1px solid var(--r-line); flex: none; }
 .rp-paylist b { margin-inline-start: auto; }
-/* a way's logo in the legend (the Wallet's logo chip, small) */
-.rp-paylogo { display: inline-grid; place-items: center; width: 46px; height: 26px; border-radius: 7px; background: rgb(var(--neutral)); border: 1px solid var(--r-line); padding: 4px 6px; flex: none; }
-.rp-paylogo img { max-width: 100%; max-height: 100%; object-fit: contain; display: block; }
-.rp-paylogo svg { width: 17px; height: 17px; }
 
 /* best sellers */
 .rp-best { display: flex; gap: 10px; align-items: center; margin-bottom: 10px; }
@@ -154,12 +142,12 @@
 @keyframes rpFill { from { width: 0; } }
 .rp-none { display: grid; place-items: center; text-align: center; gap: 10px; padding: 30px 10px; color: var(--r-muted); font-size: 13.5px; }
 
-/* ---------- «نشاط متجرك» (wip/heatmap.js) ---------- */
+/* ---------- «نشاط متجرك» ---------- */
 .rp-hm-hd { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; }
 .rp-hm-hd h2 { margin: 0; font: 600 16px/1.3 var(--font-sans); }
 .rp-hm-hd p { margin: 3px 0 0; color: var(--r-muted); font-size: 12.5px; }
 .rp-hm-sw { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
-/* PARITY: use Pill (the heatmap's own segmented switches, a thumb sliding under the chosen one) */
+/* the heatmap's own segmented switches, a thumb sliding under the chosen one */
 .rp-seg { position: relative; display: inline-flex; padding: 3px; border-radius: 999px; background: var(--r-soft); isolation: isolate; }
 .rp-seg button { position: relative; z-index: 1; padding: 5px 12px; border-radius: 999px; font: 500 12.5px/1.2 var(--font-sans); color: var(--r-muted); transition: color 0.25s; white-space: nowrap; }
 .rp-seg button[aria-checked="true"] { color: var(--r-ink); }
@@ -177,9 +165,6 @@
 .rp[dir="ltr"] .rp-range { transform-origin: top right; }
 .rp-range > p { margin: 0; font: 600 13px/1.4 var(--font-sans); color: var(--r-ink); }
 .rp-range > small { font-size: 12px; line-height: 1.5; color: var(--r-muted); }
-/* the date picker's start / end pair, one above the other in the narrow popover */
-.rp-range .rp-dr { flex-direction: column; align-items: stretch; gap: 8px; }
-.rp-range .rp-dr > .dk-dp-field { flex: none; height: 38px; min-height: 38px; border-radius: 10px; padding: 0 12px; font-size: 13.5px; }
 /* «فترة أخرى»: the kind switch across the popover, then a month / quarter and a year side by side and «عرض» */
 .rp-range { width: 368px; max-width: calc(100vw - 32px); }
 /* a phone: the period sits mid-line in the one-line head, so the popover hangs from the whole head instead, edge to edge
@@ -246,15 +231,6 @@
 .rp-field:focus { border-color: var(--r-brand-ink); box-shadow: 0 0 0 3px rgb(var(--purple-text) / 0.2); }
 .rp-field.bad { border-color: var(--r-bad); }
 .rp-err { margin: 6px 0 0; color: var(--r-bad); font-size: 12.5px; font-weight: 600; }
-.rp-r2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 14px; }
-@media (max-width: 520px) { .rp-r2 { grid-template-columns: 1fr; } }
-.rp-fmt { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-.rp-fmt button { display: grid; grid-template-columns: auto 1fr; grid-template-rows: auto auto; column-gap: 10px; align-items: center; text-align: start; padding: 12px; border-radius: var(--r-radius); border: 1px solid var(--r-line); background: var(--r-white); color: var(--r-ink); transition: border-color 0.25s, box-shadow 0.25s; }
-.rp-fmt button .rp-fi { grid-row: span 2; }
-.rp-fmt b { font: 600 13.5px/1.2 var(--font-sans); }
-.rp-fmt small { color: var(--r-muted); font-size: 11.5px; }
-.rp-fmt button[aria-checked="true"] { border-color: var(--r-brand-ink); box-shadow: 0 0 0 3px rgb(var(--purple-text) / 0.18); }
-.rp-fmt button:focus-visible { outline: 2px solid var(--r-brand-ink); outline-offset: 2px; }
 .rp-fi { width: 38px; height: 44px; border-radius: 9px 14px 9px 9px; background: var(--r-soft); color: var(--r-brand-deep); display: grid; place-items: center; font: 700 10px/1 var(--font-sans); letter-spacing: 0.04em; flex: none; }
 
 /* the saved reports */
@@ -265,17 +241,10 @@
 .rp-rlm small { color: var(--r-muted); font-size: 12px; }
 .rp-ri { width: 34px; height: 34px; border-radius: 50%; border: 1px solid var(--r-line); background: var(--r-white); color: var(--r-ink-2); display: grid; place-items: center; flex: none; transition: background 0.2s, color 0.2s, border-color 0.2s; }
 .rp-ri:hover { background: var(--r-ink); color: #fff; border-color: var(--r-ink); }
+.rp-ri:hover .rp-tt { color: inherit; }
 .rp-ri:hover .tn { fill: transparent; }
 .rp-rdel:hover { background: var(--r-bad-tint); color: var(--r-bad); border-color: var(--r-bad); }
 .rp-ri:disabled { opacity: 0.5; cursor: wait; }
-
-/* toasts: title and a second line. PARITY: use the shared toasts */
-.rp-toasts { position: fixed; bottom: 22px; inset-inline-end: 22px; z-index: 90; display: grid; gap: 10px; }
-.rp-toast { display: flex; align-items: center; gap: 12px; min-width: 260px; max-width: 380px; padding: 12px 14px; border-radius: 16px; background: var(--r-white); border: 1px solid var(--r-line); box-shadow: 0 18px 40px -18px rgb(var(--dark) / 0.45); animation: rpRise 0.45s var(--r-ease) both; }
-.rp-toast .ic { width: 36px; height: 36px; border-radius: 10px; background: var(--r-good-tint); color: var(--r-good); display: grid; place-items: center; font-weight: 700; flex: none; }
-.rp-toast.bad .ic { background: var(--r-bad-tint); color: var(--r-bad); }
-.rp-toast b { display: block; font-size: 14px; }
-.rp-toast div div { font-size: 12px; color: var(--r-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 300px; padding-block: 0.2em; margin-block: -0.2em; }
 
 @media (max-width: 1100px) {
   .rp-s8, .rp-s4, .rp-s7, .rp-s5 { grid-column: span 12; }
@@ -288,9 +257,6 @@
 .rp-hm.rp-reveal { animation-delay: 0.2s; }
 
 /* ---------- «أقسام التقارير»: Summary, Sales, Orders (components/ReportSections.tsx) ---------- */
-/* the sections' switch and the way back to the overview */
-.rp-secbar { display: flex; align-items: center; justify-content: space-between; gap: 10px 16px; flex-wrap: wrap; margin-bottom: 18px; }
-.rp-secbar .rp-seg button { padding: 7px 18px; font-size: 13.5px; font-weight: 600; }
 .rp-link { color: var(--r-brand-ink); font: 600 13px/1.4 var(--font-sans); text-decoration: none; background: none; border: 0; padding: 0; cursor: pointer; }
 .rp-link:hover { text-decoration: underline; }
 .rp-link:focus-visible { outline: 2px solid var(--r-brand-ink); outline-offset: 2px; border-radius: 4px; }
@@ -346,7 +312,7 @@
 .rp-sum-val b { min-width: 96px; text-align: end; font-size: 15px; font-variant-numeric: tabular-nums; }
 .rp-sum-val b.good { color: var(--r-good); }
 .rp-sum-val b.bad { color: var(--r-bad); }
-/* a line beside the sums, not one of them (the commission base) */
+/* a line beside the sums, not one of them (refunds, sales with unknown cost) */
 .rp-sum-val b.aside { color: var(--r-muted); font-weight: 600; }
 @media (max-width: 560px) {
   .rp-big { font-size: 28px; }
@@ -355,5 +321,5 @@
 
 /* closed months (owner, 20 Dec 2026): the line under the heading saying whether the period's figures are saved or live */
 .rp-head p.rp-closed { margin-top: 8px; font-size: 13px; font-weight: 600; color: var(--r-brand-ink); }
-/* a card still waiting for the period's figures (Reports.tsx WaitCard) */
+/* a card still waiting for the period's figures (ReportsOverview.tsx WaitCard) */
 .rp-wait .rp-ph { display: block; height: 140px; border-radius: 12px; background: var(--r-soft); animation: rpPulse 1.4s ease-in-out infinite; }

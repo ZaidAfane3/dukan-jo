@@ -3,13 +3,14 @@
 import { useEffect, useRef, useState } from "react";
 import type { Lang } from "../content";
 import { editLocked } from "../demoSandbox";
-import { formattedIn, load as loadPages, PAGE_TITLE_MAX, SAME_NAME_WORDS, sameNamePage, savePages, TITLE_SIGNS_WORDS, titleHasDroppedSigns, typedPageTitle, type InfoPage } from "../InfoPages";
+import { load as loadPages, savePages } from "../infoPagesStore";
+import { formattedIn, PAGE_TITLE_MAX, SAME_NAME_WORDS, sameNamePage, TITLE_SIGNS_WORDS, titleHasDroppedSigns, typedPageTitle, type InfoPage } from "../InfoPages";
 import { legalOf } from "../diwan/platformSettings";
 import { Field, input, Toggle } from "./controls";
 import { pageLinksNote } from "./PageLink";
 
 /* Editing a page of the store (an info page) inside the designer. What he types goes into the designer's draft (the
-   designer's Save puts it on the store, like the rest of the design: InfoPages.tsx setDesignerPages), and the preview
+   designer's Save puts it on the store, like the rest of the design: infoPagesStore.ts setDesignerPages), and the preview
    shows the page as he writes it. */
 
 const words = {

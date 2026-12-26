@@ -2,14 +2,15 @@ import { fullNotifyPrefs, type NotifyEvent, type NotifyPrefs } from "@/component
 import { maskEmail } from "@/components/safeEmail";
 import { PRIVATE_PARAMS, seal } from "./crypto";
 import { db } from "./db";
-import { emailOn, sendEmailSoon } from "./email";
+import { emailOn, sendEmail, sendEmailSoon } from "./email";
 import {
-  commissionConfirmedEmail, commissionRejectedEmail, contactMessageEmail, documentStatusEmail, type EmailLang, type EmailWords, orderPlacedEmail, shipFailedEmail, shopReactivatedEmail, shopSuspendedEmail,
+  contactMessageEmail, documentStatusEmail, freePausedEmail, freeUsedEmail, planEndingEmail, planLateEmail, planPausedEmail, type EmailLang, type EmailWords, orderPlacedEmail, returnRequestedEmail, shipFailedEmail, shopReactivatedEmail, shopSuspendedEmail,
   ticketRepliedEmail, twoStepOffEmail, twoStepOnEmail, wordsIn,
 } from "./emailWords";
 import { stockAlertEmail, type ReceiptOrder } from "./emailWords";
 import { shopOf } from "./campaigns";
 import { orderForEmail } from "./orderEmailData";
+import { resendTurn } from "./resendPace";
 import type { StockAlert } from "./stockAlerts";
 
 /* Puts a message in a merchant's bell (the notifications table). The bell shows it in their language from the kind and
@@ -39,12 +40,6 @@ import type { StockAlert } from "./stockAlerts";
      outOfStock      { id, name }               an order took a product's last piece (server/stockAlerts.ts)
      campaignStopped { subject }                Bastah's staff stopped one of his marketing campaigns while it was
                                                 sending (Diwan > Campaigns, server/campaigns.ts)
-     commissionConfirmed { amount }             Bastah confirmed his commission payment (his Wallet's notice); emailed
-                                                too, always (app/api/diwan/shops/[id]/commission/notices/[nid])
-     commissionRejected  { reason }             Bastah could not confirm it, and why (the Wallet says it too); emailed
-                                                too, always
-     objectionAnswered { case, result }         Bastah answered his objection to the commission (#case): accepted,
-                                                partly accepted or turned down (bell only; his Wallet's stub shows each order)
      storeBusy       { max }                    the store took `max` orders in an hour, so new customers are asked to
                                                 try again shortly; at most one an hour, bell only (server/storeBusy.ts)
      contactMessage  { name, subject, note }    a visitor wrote from the store's contact form (server/storeContact.ts):
@@ -54,13 +49,24 @@ import type { StockAlert } from "./stockAlerts";
                                                 sealed, and the language he wrote in (lang); emailed too, always, with
                                                 no "Reply" to the visitor (it would show his full address): the email's
                                                 button opens the message in the bell, where the merchant replies
-   Bastah has no plans or free trial, so the old planChanged kind is no longer sent, and "Log in as merchant" was removed
+     freeUsed        { orders, days }           his last free order came: he has `days` days to choose a plan
+                                                (server/freeStart.ts); emailed too
+     freePaused      {}                         those days ended with no plan: new customer orders are paused; emailed too
+     returnRequested { number, name, count }    a customer asked to return products of an order (server/returns.ts): his
+                                                first name (sealed) and how many pieces; emailed too
+     planEnding      { plan, days, until, stops }  his plan's last paid day (until) is `days` days away; stops: the first
+                                                day new orders pause, left out when Diwan pauses nothing. Every day
+                                                from Diwan's warning days on (server/planRenewals.ts); emailed too
+     planLate        { plan, days, until, stops }  that day passed and the store still sells; emailed too
+     planPaused      { plan, days, until, stops }  the days after it are over: new orders are paused; emailed too
+   The old planChanged kind is no longer sent, and "Log in as merchant" was removed
    on 2026-11-16, so neither is the old supportViewed kind (the bell still words both for older messages). Announcements are not sent with
    this: they are rows in announcements, shown to whoever they are for. */
 export type NotifyKind =
   | "ticketReplied" | "ticketStatus" | "documentStatus" | "shopSuspended" | "shopReactivated"
   | "paymentReceived" | "orderPlaced" | "shipDelivered" | "shipFailed" | "shipCityGone" | "payOff" | "twoStepOff" | "twoStepOn"
-  | "lowStock" | "outOfStock" | "campaignStopped" | "storeBusy" | "commissionConfirmed" | "commissionRejected" | "objectionAnswered" | "contactMessage";
+  | "lowStock" | "outOfStock" | "campaignStopped" | "storeBusy" | "contactMessage" | "freeUsed" | "freePaused"
+  | "planEnding" | "planLate" | "planPaused" | "returnRequested";
 
 /* the free-text details (a ticket's subject, a staff note, a suspension reason) are stored encrypted; numbers, kinds
    and statuses stay plain so the bell can find a ticket's notices. db() opens them again on the way out. */
@@ -77,6 +83,12 @@ export async function notify(accountId: string | number, kind: NotifyKind, param
   if (!q && o.email !== false) emailNotice(accountId, kind, params, r?.rows?.[0]?.id as string | number | undefined);
 }
 
+/** A new order's bell notice says the order as its customer corrected it (server/storeOrders.ts placeStoreOrder): the same
+    notice, never a second one */
+export async function correctOrderNotice(accountId: string, params: Record<string, string | number> & { number: number }, q: { query: (sql: string, values: unknown[]) => Promise<unknown> }): Promise<void> {
+  await q.query(`UPDATE notifications SET params = $3 WHERE account_id = $1 AND kind = 'orderPlaced' AND params->>'number' = $2`, [accountId, String(params.number), JSON.stringify(sealParams(params))]);
+}
+
 /** The email of a notice (for the kinds that have one), for a caller that wrote it inside its own transaction: call it
     after that transaction's COMMIT. Never waits and never throws. */
 export function emailNotice(accountId: string | number, kind: NotifyKind, params: Record<string, string | number> = {}, noticeId?: string | number): void {
@@ -89,14 +101,18 @@ export function emailNotice(accountId: string | number, kind: NotifyKind, params
    A new order's email goes only while the merchant has "New orders" on by email on Settings, Customize notifications
    (PREF_OF below). The stock notices (lowStock, outOfStock) are emailed together by emailStockNotices, not from here.
    Each email is in the owner's saved language (accounts.lang, server/lang.ts), or in Arabic then English while none is saved.
-   Sent with sendEmailSoon: never waited for and never thrown, so an email can't slow down or undo what caused it. */
+   Sent with sendEmailSoon: never waited for and never thrown, so an email can't slow down or undo what caused it. A
+   sweep that tells many stores queues them instead (queueNoticeEmail below). */
 const EMAILED = new Set<NotifyKind>([
   "orderPlaced", "ticketReplied", "documentStatus", "shopSuspended", "shopReactivated", "shipFailed", "twoStepOff", "twoStepOn",
-  /* his commission payment confirmed or turned down: always emailed, with no switch on Customize notifications (owner
-     decision 2026-12-14), so they stay out of PREF_OF */
-  "commissionConfirmed", "commissionRejected",
   /* a visitor's message from his store's contact form: the email tells him, and its button opens it to reply */
   "contactMessage",
+  /* his free orders are used, and his new orders paused: he must know even if he doesn't open Bastah */
+  "freeUsed", "freePaused",
+  /* a customer waits for his answer */
+  "returnRequested",
+  /* his plan is ending, its paid time ended, or his new orders paused for it */
+  "planEnding", "planLate", "planPaused",
 ]);
 
 type Params = Record<string, string | number>;
@@ -116,16 +132,24 @@ function wordsFor(kind: NotifyKind, p: Params, noticeId?: string | number): Word
       return (l) => shopSuspendedEmail(l, { reason: String(p.reason ?? "") });
     case "shopReactivated":
       return (l) => shopReactivatedEmail(l);
+    case "freeUsed":
+      return (l) => freeUsedEmail(l, { orders: Number(p.orders) || 0, days: Number(p.days) || 0 });
+    case "freePaused":
+      return (l) => freePausedEmail(l);
+    case "returnRequested":
+      return (l) => returnRequestedEmail(l, { number: p.number, name: String(p.name ?? ""), count: Number(p.count) || 1 });
+    case "planEnding":
+      return (l) => planEndingEmail(l, { plan: String(p.plan), days: Number(p.days) || 0, until: String(p.until ?? ""), stops: p.stops ? String(p.stops) : null });
+    case "planLate":
+      return (l) => planLateEmail(l, { plan: String(p.plan), until: String(p.until ?? ""), stops: p.stops ? String(p.stops) : null });
+    case "planPaused":
+      return (l) => planPausedEmail(l, { plan: String(p.plan) });
     case "shipFailed":
       return (l) => shipFailedEmail(l, { number: p.number, note: String(p.note ?? "") });
     case "twoStepOff":
       return (l) => twoStepOffEmail(l, p.by === "self");
     case "twoStepOn":
       return (l) => twoStepOnEmail(l, p.method === "phone" ? String(p.to ?? "") : "");
-    case "commissionConfirmed":
-      return (l) => commissionConfirmedEmail(l, { amount: String(p.amount ?? "0") });
-    case "commissionRejected":
-      return (l) => commissionRejectedEmail(l, { reason: String(p.reason ?? "") });
     case "contactMessage": {
       /* subject: "email · phone", either one alone, as server/storeContact.ts put it */
       const ways = String(p.subject ?? "").split(" · ");
@@ -154,7 +178,7 @@ async function owner(accountId: string): Promise<{ to: string; lang: unknown; pr
 /* The notices a merchant can switch off by email on Settings, Customize notifications (components/notifyPrefs.ts
    LIVE_EMAIL), by the event they belong to. Read when the email goes, so a switch turned off a moment ago (while new
    orders were being grouped, say) already counts. The bell gets every notice whatever he chose: it is his record. The
-   others (a ticket answered, a paper checked, the store suspended, his commission payment answered...) are about his
+   others (a ticket answered, a paper checked, the store suspended...) are about his
    account and are always emailed. */
 const PREF_OF: Partial<Record<NotifyKind, NotifyEvent>> = { orderPlaced: "newOrder", lowStock: "lowStock", outOfStock: "outOfStock" };
 
@@ -180,6 +204,82 @@ function emailOwner(accountId: string, kind: NotifyKind, p: Params, noticeId?: s
   if (kind === "orderPlaced") return orderPlaced(accountId, { number: Number(p.number), total: String(p.total ?? "0"), pay: String(p.pay ?? ""), fulfil: String(p.fulfil ?? "") });
   const words = wordsFor(kind, p, noticeId);
   if (words) sendToOwner(accountId, allowed(kind, words), `the ${kind} email`);
+}
+
+/* ---------------- the emails of a sweep, to many stores ---------------- */
+
+/* A sweep that tells many stores in one go (server/freeStart.ts, server/planRenewals.ts) does not send its emails at
+   once: Resend takes only a few a second for the whole of Bastah and refuses the rest (429). The sweep writes the bell
+   rows, queues their emails here, and then waits for sendQueuedNotices(), holding no connection and no lock:
+   - one at a time, each on its turn of the clock all bulk email shares (server/resendPace.ts);
+   - "too many for now" (429), or Bastah's key refused (401, 403): nothing went; the email keeps its place and the run
+     stops until the next sweep;
+   - no answer, or Resend's own trouble: it may have gone; it is tried again in later sweeps, NOTICE_TRIES in all;
+   - any other refusal (an address Resend won't take) is logged and dropped; the others go on;
+   - every try goes under the notice's own Idempotency-Key, so none is delivered twice;
+   - an email whose news no longer holds (`still`: a plan was given or paid for meanwhile), or older than
+     NOTICE_KEEP_MS, is dropped.
+   Kept in this server's memory: emails still waiting when it stops are not sent (the bell has every notice). */
+type QueuedNotice = { accountId: string; kind: NotifyKind; params: Params; noticeId: string; still: () => Promise<boolean>; at: number; tries: number };
+const gq = globalThis as unknown as { bastahNoticeEmails?: QueuedNotice[] };
+const queue = (gq.bastahNoticeEmails ??= []);
+/* under the 24 hours Resend keeps a key, and a morning's "ends in 2 days" never goes the day after */
+const NOTICE_KEEP_MS = 12 * 3_600_000;
+const NOTICE_TRIES = 5;
+/* one run stops after this long, so a long queue never holds back the next sweep's bell notices; the rest go then */
+const NOTICE_RUN_MS = 5 * 60_000;
+
+/** Queues the email of a notice a sweep just put in the bell (for the kinds that have one). `still`: whether its news
+    still holds, asked right before it goes. */
+export function queueNoticeEmail(n: Pick<QueuedNotice, "accountId" | "kind" | "params" | "noticeId" | "still">): void {
+  if (emailOn() && EMAILED.has(n.kind)) queue.push({ ...n, at: Date.now(), tries: 0 });
+}
+
+/** Sends the queued emails (above) and gives how many went. Never throws. */
+export async function sendQueuedNotices(): Promise<number> {
+  const until = Date.now() + NOTICE_RUN_MS;
+  let sent = 0;
+  /* each queued one at most once a run */
+  for (let left = queue.length; left > 0 && Date.now() < until; left--) {
+    /* taken out before anything is waited for, so two runs never hold the same one */
+    const n = queue.shift();
+    if (!n) break;
+    if (Date.now() - n.at > NOTICE_KEEP_MS) {
+      console.error(`[email] the ${n.kind} email of notice ${n.noticeId} waited too long and was dropped`);
+      continue;
+    }
+    const out = await sendQueued(n);
+    if (out === "sent") sent++;
+    if (out === "busy") {
+      queue.unshift(n);
+      break;
+    }
+    if (out === "again" && ++n.tries < NOTICE_TRIES) queue.push(n);
+  }
+  return sent;
+}
+
+async function sendQueued(n: QueuedNotice): Promise<"sent" | "dropped" | "again" | "busy"> {
+  const what = `the ${n.kind} email of notice ${n.noticeId}`;
+  try {
+    const words = wordsFor(n.kind, n.params, n.noticeId);
+    const o = words && (await n.still()) ? await owner(n.accountId) : null;
+    const pick = o && words ? allowed(n.kind, words)(o.prefs) : null;
+    if (!o || !pick) return "dropped";
+    const w = wordsIn(o.lang, pick);
+    await resendTurn();
+    await sendEmail({ to: o.to, lang: w.lang, help: "dashboard", ...w.words }, { key: `notice:${n.kind}:${n.accountId}:${n.noticeId}` });
+    return "sent";
+  } catch (e) {
+    const why = String((e as Error)?.message ?? e);
+    /* server/email.ts sendEmail names Resend's status in its error ("(429)"); none: no answer, or the database's */
+    const status = Number(/\((\d{3})\)/.exec(why)?.[1] ?? 0);
+    /* the key was taken by an earlier try whose answer was lost: that email went */
+    if (status === 409) return "sent";
+    console.error(`[email] ${what} could not be sent:`, why);
+    if (status === 429 || status === 401 || status === 403) return "busy";
+    return status >= 400 && status < 500 && status !== 408 ? "dropped" : "again";
+  }
 }
 
 /* New orders are grouped so a busy store doesn't flood its owner: the first order is emailed at once, and the orders

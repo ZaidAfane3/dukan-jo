@@ -4,6 +4,7 @@ import { memo, useCallback, useEffect, useRef, useState } from "react";
 import type { Lang } from "../content";
 import { dc } from "./copy";
 import { useSpots, type Spot } from "../storefront/spotSignal";
+import { blockSel } from "../storefront/config";
 
 const BASE = 1100; /* the width of the store at 100% */
 const MIN = 0.25; /* the smallest zoom of the buttons and the wheel */
@@ -31,7 +32,7 @@ const seen = (el: HTMLElement) => {
 };
 function spotEl(frame: HTMLElement, key: string): HTMLElement | null {
   const sec = /^sec:([^:]+)(?::(.+))?$/.exec(key);
-  const inSec = sec ? `[data-sf="${CSS.escape(sec[1])}"]` : "";
+  const inSec = sec ? `:is(${blockSel(sec[1])})` : "";
   /* a block's title drawn as its usual heading has no data-pick of its own: its h2 */
   const at = SPOT_AT[key] ?? (sec ? (sec[2] ? [`${inSec} [data-pick="${CSS.escape(sec[2])}"]`, ...(sec[2] === "title" ? [`${inSec} h2`] : [])] : [inSec]) : [`[data-spot="${CSS.escape(key)}"]`]);
   for (const sel of at) {
@@ -63,7 +64,7 @@ const ic = { viewBox: "0 0 24 24", className: "h-5 w-5", fill: "none", stroke: "
  * scroll bars. Ctrl and the mouse wheel zoom too.
  */
 /** The switch between the store on a computer (this canvas, where clicks edit) and on a phone (PhoneView.tsx), in the
-    canvas's control bar and the phone view's */
+    canvas's control bar and the phone view's: icons alone, the names for screen readers (owner, 22 Dec 2026) */
 export function DeviceSwitch({ lang, phone, set }: { lang: Lang; phone: boolean; set: (on: boolean) => void }) {
   const t = dc[lang].canvas;
   const opt = (on: boolean, label: string, icon: React.ReactNode) => (
@@ -73,10 +74,10 @@ export function DeviceSwitch({ lang, phone, set }: { lang: Lang; phone: boolean;
       aria-checked={phone === on}
       onClick={() => set(on)}
       title={label}
-      className={`inline-flex h-9 items-center gap-1.5 rounded-lg px-2.5 text-xs font-semibold transition ${phone === on ? "bg-primary/15 text-primary" : "text-muted hover:bg-fg/10 hover:text-fg"}`}
+      aria-label={label}
+      className={`grid h-8 w-10 place-items-center rounded-lg transition ${phone === on ? "bg-primary/15 text-primary" : "text-muted hover:bg-fg/10 hover:text-fg"}`}
     >
       {icon}
-      <span className="hidden sm:inline">{label}</span>
     </button>
   );
   return (
@@ -142,7 +143,7 @@ export const Canvas = memo(function Canvas({ lang, reveal, frameOn = null, devic
     let id = 0;
     const go = () => {
       const b = box.current;
-      const el = frame.current?.querySelector<HTMLElement>(`[data-sf="${reveal.id}"]`);
+      const el = frame.current?.querySelector<HTMLElement>(blockSel(reveal.id));
       if (!b || !el) {
         if (tries++ < 20) id = requestAnimationFrame(go);
         return;
@@ -327,7 +328,7 @@ export const Canvas = memo(function Canvas({ lang, reveal, frameOn = null, devic
   const btn = "grid h-9 w-9 place-items-center rounded-lg text-muted transition hover:bg-fg/10 hover:text-fg disabled:opacity-30";
 
   return (
-    <div className="relative min-h-0 min-w-0 flex-1 bg-soft">
+    <div className="relative flex min-h-0 min-w-0 flex-1 flex-col bg-soft">
       <div
         ref={box}
         data-pan
@@ -335,12 +336,12 @@ export const Canvas = memo(function Canvas({ lang, reveal, frameOn = null, devic
         onMouseMove={move}
         onMouseUp={up}
         onMouseLeave={up}
-        className={`h-full overflow-auto p-5 [background-image:radial-gradient(rgb(var(--fg)/0.14)_1px,transparent_1px)] [background-size:16px_16px] ${dragging ? "cursor-grabbing select-none" : hand ? "cursor-grab" : ""}`}
+        className={`min-h-0 flex-1 overflow-auto p-5 [background-image:radial-gradient(rgb(var(--fg)/0.14)_1px,transparent_1px)] [background-size:16px_16px] ${dragging ? "cursor-grabbing select-none" : hand ? "cursor-grab" : ""}`}
       >
         {/* The box has the size of the scaled store, so the scroll bars match what is shown */}
         <div data-pan className="relative mx-auto" dir="ltr" style={{ width: BASE * zoom, height: height * zoom, minWidth: 0 }}>
           {/* The name tag of a selected element sits over the store's header, so the first element's tag is not hidden under it */}
-          <div ref={frame} className="absolute start-0 top-0 overflow-hidden rounded-2xl bg-white shadow-2xl ring-1 ring-black/10 [&_[data-sf]>div>span:last-child]:z-30" style={{ width: BASE, transform: `scale(${zoom})`, transformOrigin: "top left" }}>
+          <div ref={frame} className="absolute start-0 top-0 overflow-hidden rounded-2xl bg-white shadow-2xl ring-1 ring-black/10 [&_[data-sf]>span:last-child]:z-30" style={{ width: BASE, transform: `scale(${zoom})`, transformOrigin: "top left" }}>
             {children}
             {/* what the open settings change: the same purple outline and name tag as a selected block */}
             {mark && (
@@ -357,10 +358,11 @@ export const Canvas = memo(function Canvas({ lang, reveal, frameOn = null, devic
           {/* With the hand tool on, a drag anywhere moves the page, and clicks do not edit */}
           {hand && <div className="absolute inset-0 z-20" data-pan />}
         </div>
-        <div data-pan className="h-24" />
+        <div data-pan className="h-6" />
       </div>
 
-      <div className="absolute bottom-4 start-4 z-20 flex items-center gap-1 rounded-xl bg-card p-1 shadow-lg ring-1 ring-fg/10">
+      {/* a strip under the store, not over it (it floated and covered the page) */}
+      <div className="flex shrink-0 items-center gap-1 border-t border-fg/10 bg-card px-2 py-0.5">
         <button type="button" className={btn} onClick={() => step(-0.1)} disabled={zoom <= MIN} aria-label={t.out} title={t.out}>
           <svg {...ic}><path d="M5 12h14" /></svg>
         </button>
@@ -371,17 +373,18 @@ export const Canvas = memo(function Canvas({ lang, reveal, frameOn = null, devic
           <svg {...ic}><path d="M12 5v14M5 12h14" /></svg>
         </button>
         <span className="mx-1 h-6 w-px bg-fg/10" />
-        <button type="button" className={`${btn} w-auto gap-1.5 px-2.5 text-xs font-semibold`} onClick={fit} title={t.fit}>
+        <button type="button" className={`${btn} !flex w-auto items-center gap-1.5 whitespace-nowrap px-2.5 text-xs font-semibold`} onClick={fit} aria-label={t.fit} title={t.fit}>
           <svg {...ic} className="h-4 w-4"><path d="M4 9V5h4M20 9V5h-4M4 15v4h4M20 15v4h-4" /></svg>
-          {t.fit}
+          <span className="max-sm:hidden">{t.fit}</span>
         </button>
         <button type="button" className={`${btn} ${hand ? "bg-primary/15 !text-primary" : ""}`} onClick={() => setHand((h) => !h)} aria-pressed={hand} aria-label={t.hand} title={t.hand}>
           <svg {...ic}><path d="M8 12V6a1.500 1.500 0 0 1 3 0v5M11 11V4.500a1.500 1.500 0 0 1 3 0V11M14 11V6a1.500 1.500 0 0 1 3 0v8a6 6 0 0 1-6 6h-1a5 5 0 0 1-4-2l-2-3a1.500 1.500 0 0 1 2.500-1.600L8 15" /></svg>
         </button>
         {device && (
           <>
-            <span className="mx-1 h-6 w-px bg-fg/10" />
-            <DeviceSwitch lang={lang} phone={false} set={device.set} />
+            {/* from 1024px it is in the top bar */}
+            <span className="mx-1 h-6 w-px bg-fg/10 lg:hidden" />
+            <div className="lg:hidden"><DeviceSwitch lang={lang} phone={false} set={device.set} /></div>
           </>
         )}
       </div>

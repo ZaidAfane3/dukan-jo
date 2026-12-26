@@ -7,19 +7,15 @@ vi.mock("./merchantApi", () => ({ onServer: () => false, merchantCall: async () 
 import { factsOf, storePayment, type HistoryRow, type RefundRow } from "./orderHistory";
 import { cleanFacts } from "./orderFacts";
 import { cleanProduct, type Product } from "./records";
-import type { OrderCommission } from "./sectionNumbers";
-import { customersReport, periodSpans, toFils, type CountedOrder, type Period } from "./storeNumbers";
+import { customersReport, periodSpans, type CountedOrder, type Period } from "./storeNumbers";
 import { sectionNumbers, summaryFigures } from "./sectionNumbers";
-import { buildFile, columnsOf, endColumns, formatFile, tourStatement, type ReportOrder } from "./reportColumns";
+import { buildFile, columnsOf, endColumns, formatFile, type ReportOrder } from "./reportColumns";
 import {
   addMonths,
-  chainBooked,
-  chainStatement,
   cleanClosed,
   CLOSED_CARTS_NOTE,
   closeMonth,
   mergeFigures,
-  mergeStatements,
   monthPeriod,
   monthSpan,
   monthsOfPeriod,
@@ -34,8 +30,6 @@ import {
 } from "./closedMonths";
 import { withHandFacts } from "./storeOrderRows";
 
-const RATE = 250;
-const PAY_HOURS = 72;
 const t = (d: string, hm = "12:00") => new Date(`${d}T${hm}:00+03:00`).getTime();
 const F = (n: number) => Math.round(n * 1000);
 const PRODUCTS: Product[] = [0, 1, 2].map((i) => cleanProduct({ id: i + 1, name: `P${i}`, price: 10 + i, quantity: 50, cost: i === 2 ? null : 4 }) as Product);
@@ -65,7 +59,6 @@ type Plan = {
   total: number;
   delivery: number;
   events: { at: number; field: "status" | "payment"; to: string }[];
-  answer?: { fee: number; at: number };
 };
 
 function knownAt(p: Plan, T: number): ReportOrder | null {
@@ -90,7 +83,6 @@ function knownAt(p: Plan, T: number): ReportOrder | null {
   const payment = p.store ? storePayment(p.pay, status, raw) : undefined;
   const now = { status: status as CountedOrder["status"], channel: (p.store ? 1 : 0) as 0 | 1, pay: p.pay, payment };
   const facts = cleanFacts(JSON.parse(JSON.stringify(factsOf({ ...now, created: p.created }, rows, refunds, p.store))));
-  const answered = p.answer && p.answer.at < T ? p.answer : null;
   const o = {
     id: p.id,
     customer: `C${p.id % 23}`,
@@ -101,8 +93,7 @@ function knownAt(p: Plan, T: number): ReportOrder | null {
     items: p.items,
     created: p.created,
     ...now,
-    ...(p.store ? { store: true as const, commissionBp: RATE, ...(answered ? { commission: answered.fee, commissionAnswered: true as const, commissionAnsweredAt: answered.at } : {}) } : {}),
-  } as CountedOrder & OrderCommission;
+  } as CountedOrder;
   /* his own orders go through the same step as the pages (storeOrderRows.ts withHandFacts) */
   if (!p.store) return (facts ? withHandFacts([o], new Map([[p.id, facts]]))[0] : o) as ReportOrder;
   return { ...o, ...(facts ? { facts } : {}) } as ReportOrder;
@@ -141,8 +132,7 @@ function randomStore(seed: number): Plan[] {
       events.push({ at, field: "status", to: next });
       status = next;
     }
-    const answer = store && r() < 0.1 ? { fee: 0, at: created + int(5, 40) * 86_400_000 } : undefined;
-    plans.push({ id: i, store, pay, created, ...(savedAt ? { savedAt } : {}), items, total: (gross + delivery) / 1000, delivery: delivery / 1000, events, ...(answer ? { answer } : {}) });
+    plans.push({ id: i, store, pay, created, ...(savedAt ? { savedAt } : {}), items, total: (gross + delivery) / 1000, delivery: delivery / 1000, events });
   }
   return plans;
 }
@@ -150,25 +140,19 @@ function randomStore(seed: number): Plan[] {
 const ordersAt = (plans: Plan[], T: number) => plans.map((p) => knownAt(p, T)).filter((o): o is ReportOrder => o !== null);
 
 /* a month's input as the store stood at `T` */
-function inputAt(plans: Plan[], m: MonthKey, T: number): MonthInput {
-  const orders = ordersAt(plans, T);
-  const span = monthSpan(m);
-  const to = new Date(Math.min(span.to, T) - 1);
-  const day = (x: Date) => new Date(x.getTime() + 3 * 3_600_000).toISOString().slice(0, 10);
-  return { orders, products: PRODUCTS, visits: null, carts: [], statement: tourStatement(orders, RATE, PAY_HOURS, `${m}-01`, day(to), T), rateBp: RATE, now: T };
+function inputAt(plans: Plan[], T: number): MonthInput {
+  return { orders: ordersAt(plans, T), products: PRODUCTS, visits: null, carts: [], now: T };
 }
 
-/* the months of a store closed as they ended: each one on the first moment after it ended (chained statements) */
+/* the months of a store closed as they ended: each one on the first moment after it ended */
 function closeAll(plans: Plan[], months: MonthKey[], delay = 3_600_000): Map<MonthKey, ClosedMonthData> {
   const out = new Map<MonthKey, ClosedMonthData>();
-  let prev: ClosedMonthData | null = null;
   for (const m of months) {
     const T = monthSpan(m).to + delay;
     vi.useFakeTimers();
     vi.setSystemTime(T);
-    const d = closeMonth(m, inputAt(plans, m, T), { hashKey: (k) => `#${k}`, openingFils: prev?.statement ? toFils(prev.statement.closing) : null });
+    const d = closeMonth(m, inputAt(plans, T), { hashKey: (k) => `#${k}` });
     out.set(m, JSON.parse(JSON.stringify(d)));
-    prev = d;
   }
   vi.useRealTimers();
   return out;
@@ -182,8 +166,8 @@ describe("closing a month", () => {
     const T = monthSpan("2026-11").to + 3_600_000;
     vi.useFakeTimers();
     vi.setSystemTime(T);
-    const a = closeMonth("2026-11", inputAt(plans, "2026-11", T), { hashKey: (k) => k });
-    const b = closeMonth("2026-11", inputAt(plans, "2026-11", T), { hashKey: (k) => k });
+    const a = closeMonth("2026-11", inputAt(plans, T), { hashKey: (k) => k });
+    const b = closeMonth("2026-11", inputAt(plans, T), { hashKey: (k) => k });
     expect(JSON.stringify(b)).toBe(JSON.stringify(a));
     expect(cleanClosed(JSON.parse(JSON.stringify(a)))).toEqual(JSON.parse(JSON.stringify(a)));
   });
@@ -193,15 +177,15 @@ describe("closing a month", () => {
     const T = monthSpan("2026-10").to + 3_600_000;
     vi.useFakeTimers();
     vi.setSystemTime(T);
-    const input = inputAt(plans, "2026-10", T);
+    const input = inputAt(plans, T);
     const d = JSON.parse(JSON.stringify(closeMonth("2026-10", input, { hashKey: (k) => k }))) as ClosedMonthData;
     const r = rng(3);
     for (const lang of ["ar", "en"] as const)
-      for (let s = 0; s < 9; s++) {
+      for (let s = 0; s < 8; s++) {
         const all = columnsOf(s).map((c) => c.id);
         for (let k = 0; k < 4; k++) {
           const ids = k === 0 ? all : all.filter(() => r() < 0.5);
-          const want = buildFile(s, ids, monthPeriod("2026-10"), { lang, orders: input.orders, products: input.products, visits: null, carts: [], statement: d.statement, rateBp: RATE, now: new Date(T) });
+          const want = buildFile(s, ids, monthPeriod("2026-10"), { lang, orders: input.orders, products: input.products, visits: null, carts: [], now: new Date(T) });
           expect(formatFile(d.files[lang][s], ids)).toEqual(want);
         }
       }
@@ -210,17 +194,17 @@ describe("closing a month", () => {
 
 describe("after a month closed, later events land in the open month and the closed one never moves", () => {
   for (const seed of [21, 34, 55]) {
-    it(`seed ${seed}: refunds, cancels, moves back, answers and hand orders saved late after November closed`, async () => {
+    it(`seed ${seed}: refunds, cancels, moves back and hand orders saved late after November closed`, async () => {
       const plans = randomStore(seed);
       const closed = closeAll(plans, MONTHS);
       const saved = JSON.stringify(Object.fromEntries(closed));
       const T1 = t("2026-12-24");
       vi.useFakeTimers();
       vi.setSystemTime(T1);
-      const live = inputAt(plans, "2026-12", T1);
+      const live = inputAt(plans, T1);
       const src: MonthSource = { closed: async (ms) => new Map(ms.filter((m) => closed.has(m)).map((m) => [m, closed.get(m) as ClosedMonthData])), live: async () => live, hashKey: (k) => `#${k}` };
       for (const lang of ["ar", "en"] as const)
-        for (let s = 0; s < 9; s++) {
+        for (let s = 0; s < 8; s++) {
           /* November's file read now is the one saved when it closed, cell for cell */
           const nov = await periodFile(monthPeriod("2026-11"), s, lang, T1, src);
           expect(JSON.stringify(nov.file)).toBe(JSON.stringify((closed.get("2026-11") as ClosedMonthData).files[lang][s]));
@@ -233,11 +217,10 @@ describe("after a month closed, later events land in the open month and the clos
       const q = await periodFigures({ kind: "quarter", year: 2026, quarter: 4 }, T1, src);
       expect(q.months.map((m) => m.closedAt !== null)).toEqual([true, true, false]);
       const orders = live.orders;
-      const dec = summaryFigures(orders, PRODUCTS, periodSpans(monthPeriod("2026-12"), T1).span, RATE);
+      const dec = summaryFigures(orders, PRODUCTS, periodSpans(monthPeriod("2026-12"), T1).span);
       const months = [closed.get("2026-10")?.figures.sum, closed.get("2026-11")?.figures.sum, dec];
       for (const k of ["profit", "costs", "afterRefunds", "unknownCost", "cogs", "freeDelivery"] as const) expect(F(q.figures.sum[k])).toBe(months.reduce((n, s) => n + F(s?.[k] ?? 0), 0));
       expect(F(q.figures.sum.figures.net)).toBe(months.reduce((n, s) => n + F(s?.figures.net ?? 0), 0));
-      expect(F(q.figures.sum.commission.fee)).toBe(months.reduce((n, s) => n + F(s?.commission.fee ?? 0), 0));
       /* a hand order saved after its month ended counts in December, never in the closed month */
       for (const p of plans.filter((x) => x.savedAt && x.savedAt < T1 && x.savedAt >= monthSpan("2026-11").to && x.created < monthSpan("2026-11").to)) {
         const o = orders.find((x) => x.id === p.id) as ReportOrder;
@@ -261,14 +244,12 @@ describe("a quarter or a year is its months added up", () => {
       const parts = monthsOfPeriod(Q3, T).map((m) => (closed.get(m) as ClosedMonthData).figures);
       const q = mergeFigures(parts, span);
       /* the money of the whole quarter worked out at once from the orders gives the same (every entry on its own day) */
-      const whole = pageFigures(orders, PRODUCTS, span, RATE, null, (k) => `#${k}`);
+      const whole = pageFigures(orders, PRODUCTS, span, null, (k) => `#${k}`);
       for (const k of ["profit", "costs", "afterRefunds", "unknownCost", "cogs", "cogsBack", "freeDelivery", "vatRefunds"] as const) expect(F(q.sum[k])).toBe(F(whole.sum[k]));
       expect(q.sum.figures.fils).toEqual(whole.sum.figures.fils);
       expect(q.sum.figures.average).toBe(whole.sum.figures.average);
       expect(q.sum.figures.byPay).toEqual(whole.sum.figures.byPay);
       expect(q.sum.refunds).toEqual(whole.sum.refunds);
-      expect(F(q.sum.commission.fee)).toBe(F(whole.sum.commission.fee));
-      expect(F(q.sum.commission.base)).toBe(F(whole.sum.commission.base));
       /* customers told apart across months by their key: the same as the quarter's own count */
       const c = customersReport(orders, span);
       expect({ ...q.c, top: q.c.top.map((x) => x.orders) }).toEqual({ ...c, top: c.top.map((x) => x.orders) });
@@ -280,55 +261,34 @@ describe("a quarter or a year is its months added up", () => {
       expect(q.inv.sold).toBe(whole.inv.sold);
       for (const k of ["card", "cliq", "cash", "none"] as const) expect(q.pay[k].received).toBe(whole.pay[k].received);
       /* files: the Sales file of the quarter = its months' rows one after the other, its Total the sum of theirs */
-      const src: MonthSource = { closed: async (ms) => new Map(ms.map((m) => [m, closed.get(m) as ClosedMonthData])), live: async () => inputAt(plans, "2026-12", T), hashKey: (k) => `#${k}` };
-      const money = ["day", "gross", "discounts", "net", "delivery", "charged", "commission", "cogs", "profit", "unknownCost", "afterRefunds", "refundsNet", "costs"];
+      const src: MonthSource = { closed: async (ms) => new Map(ms.map((m) => [m, closed.get(m) as ClosedMonthData])), live: async () => inputAt(plans, T), hashKey: (k) => `#${k}` };
+      const money = ["day", "gross", "discounts", "net", "delivery", "charged", "cogs", "profit", "unknownCost", "afterRefunds", "refundsNet", "costs"];
       const file = formatFile((await periodFile(Q3, 0, "en", T, src)).file, money);
-      const direct = buildFile(0, money, Q3, { lang: "en", orders, products: PRODUCTS, visits: null, carts: [], statement: null, rateBp: RATE, now: new Date(T) });
+      const direct = buildFile(0, money, Q3, { lang: "en", orders, products: PRODUCTS, visits: null, carts: [], now: new Date(T) });
       expect(file.rows).toEqual(direct.rows);
       /* the Customers file: the quarter's customers (their lost orders are each month's, read at its own end) */
       const cust = ["customer", "city", "orders", "spent", "average", "first", "last"];
-      expect(formatFile((await periodFile(Q3, 2, "en", T, src)).file, cust).rows).toEqual(buildFile(2, cust, Q3, { lang: "en", orders, products: PRODUCTS, visits: null, carts: [], statement: null, rateBp: RATE, now: new Date(T) }).rows);
+      expect(formatFile((await periodFile(Q3, 2, "en", T, src)).file, cust).rows).toEqual(buildFile(2, cust, Q3, { lang: "en", orders, products: PRODUCTS, visits: null, carts: [], now: new Date(T) }).rows);
       /* Payments: what came in and what went back, by way to pay */
       const pay = ["method", "received", "refunded"];
       const pq = formatFile((await periodFile(Q3, 5, "en", T, src)).file, pay).rows;
-      const pd = buildFile(5, pay, Q3, { lang: "en", orders, products: PRODUCTS, visits: null, carts: [], statement: null, rateBp: RATE, now: new Date(T) }).rows;
+      const pd = buildFile(5, pay, Q3, { lang: "en", orders, products: PRODUCTS, visits: null, carts: [], now: new Date(T) }).rows;
       expect(new Set(pq.map((r) => r.join("|")))).toEqual(new Set(pd.map((r) => r.join("|"))));
       /* Inventory: units sold of every product, the quarter's */
       const inv = formatFile((await periodFile(Q3, 6, "en", T, src)).file, ["product", "units"]).rows;
-      const invd = buildFile(6, ["product", "units"], Q3, { lang: "en", orders, products: PRODUCTS, visits: null, carts: [], statement: null, rateBp: RATE, now: new Date(T) }).rows;
+      const invd = buildFile(6, ["product", "units"], Q3, { lang: "en", orders, products: PRODUCTS, visits: null, carts: [], now: new Date(T) }).rows;
       expect(inv).toEqual(invd);
       /* Order lines: the months' orders one after the other */
       const lines = ["number", "placedAt", "total"];
-      expect(formatFile((await periodFile(Q3, 7, "en", T, src)).file, lines).rows).toEqual(buildFile(7, lines, Q3, { lang: "en", orders, products: PRODUCTS, visits: null, carts: [], statement: null, rateBp: RATE, now: new Date(T) }).rows);
+      expect(formatFile((await periodFile(Q3, 7, "en", T, src)).file, lines).rows).toEqual(buildFile(7, lines, Q3, { lang: "en", orders, products: PRODUCTS, visits: null, carts: [], now: new Date(T) }).rows);
     });
   }
-
-  it("the statement: each month opens on the one before's closing; a quarter opens on its first and closes on its last", () => {
-    const plans = randomStore(77);
-    const closed = closeAll(plans, MONTHS);
-    let prev: number | null = null;
-    for (const m of MONTHS) {
-      const s = (closed.get(m) as ClosedMonthData).statement;
-      if (!s) throw new Error("no statement");
-      if (prev !== null) expect(toFils(s.opening)).toBe(prev);
-      expect(toFils(s.opening) + toFils(s.commission) - toFils(s.back) + toFils(s.adjusted) - toFils(s.paid)).toBe(toFils(s.closing));
-      prev = toFils(s.closing);
-    }
-    const q = mergeStatements(["2026-07", "2026-08", "2026-09"].map((m) => (closed.get(m) as ClosedMonthData).statement as NonNullable<ClosedMonthData["statement"]>));
-    expect(q.opening).toBe(closed.get("2026-07")?.statement?.opening);
-    expect(q.closing).toBe(closed.get("2026-09")?.statement?.closing);
-    expect(toFils(q.opening) + toFils(q.commission) - toFils(q.back) + toFils(q.adjusted) - toFils(q.paid)).toBe(toFils(q.closing));
-    /* a live statement whose own opening drifted opens on the last closing, its moves kept */
-    const s = (closed.get("2026-11") as ClosedMonthData).statement as NonNullable<ClosedMonthData["statement"]>;
-    const moved = chainStatement({ ...s, opening: s.opening + 1, closing: s.closing + 1 }, toFils(s.opening));
-    expect(moved.closing).toBe(s.closing);
-  });
 
   it("a year: the saved months and the open one, each once", async () => {
     const plans = randomStore(4);
     const closed = closeAll(plans, MONTHS);
     const T = t("2026-12-24");
-    const src: MonthSource = { closed: async (ms) => new Map(ms.filter((m) => closed.has(m)).map((m) => [m, closed.get(m) as ClosedMonthData])), live: async () => inputAt(plans, "2026-12", T), hashKey: (k) => `#${k}` };
+    const src: MonthSource = { closed: async (ms) => new Map(ms.filter((m) => closed.has(m)).map((m) => [m, closed.get(m) as ClosedMonthData])), live: async () => inputAt(plans, T), hashKey: (k) => `#${k}` };
     expect(monthsOfPeriod({ kind: "year", year: 2026 }, T)).toEqual(["2026-01", "2026-02", "2026-03", "2026-04", "2026-05", "2026-06", "2026-07", "2026-08", "2026-09", "2026-10", "2026-11", "2026-12"]);
     expect(addMonths("2026-12", 1)).toBe("2027-01");
     expect(addMonths("2026-01", -1)).toBe("2025-12");
@@ -336,14 +296,14 @@ describe("a quarter or a year is its months added up", () => {
     const sum = MONTHS.reduce((n, m) => n + F((closed.get(m) as ClosedMonthData).figures.sum.figures.net), 0);
     vi.useFakeTimers();
     vi.setSystemTime(T);
-    const dec = summaryFigures(ordersAt(plans, T), PRODUCTS, periodSpans(monthPeriod("2026-12"), T).span, RATE);
+    const dec = summaryFigures(ordersAt(plans, T), PRODUCTS, periodSpans(monthPeriod("2026-12"), T).span);
     /* January–June: no saved month (before the store's first order) is worked out live from the orders, which have none */
     expect(F(y.figures.sum.figures.net)).toBe(sum + F(dec.figures.net));
   });
 });
 
 describe("the browser closes a month exactly as the server does", () => {
-  it("the tour's closed months = the shared closing function chained month by month, kept once", async () => {
+  it("the tour's closed months = the shared closing function, kept once", async () => {
     const { browserSource } = await import("./tourClosedMonths");
     const plans = randomStore(61);
     const T = t("2026-12-03");
@@ -354,26 +314,13 @@ describe("the browser closes a month exactly as the server does", () => {
     const got = await src.closed(["2026-11", "2026-12"]);
     /* the open month is never closed */
     expect([...got.keys()]).toEqual(["2026-11"]);
-    /* by hand: every month from the first order's, each opening on the one before's closing (as server/closedMonths.ts;
-       the tour's statement, read from its orders as they are now, books any difference: chainBooked), with the tour's
-       own visits whoever asks (C7) and, closing September, the quarter's own statement at its end (C3) */
+    /* by hand, with the tour's own visits whoever asks (C7) */
     const { tourVisitStats } = await import("./demoData");
-    let prev: ClosedMonthData | null = null;
-    for (const m of ["2026-07", "2026-08", "2026-09", "2026-10", "2026-11"]) {
-      const own = inputAt(plans, m, T);
-      const input: MonthInput = {
-        ...own,
-        statement: own.statement && prev?.statement ? chainBooked(own.statement, toFils(prev.statement.closing)) : own.statement,
-        visits: tourVisitStats(T),
-        orders,
-        carts: null,
-        cartsNote: CLOSED_CARTS_NOTE,
-        ...(m === "2026-09" ? { endStatements: { quarter: tourStatement(orders, RATE, PAY_HOURS, "2026-07-01", "2026-09-30", T), year: null } } : {}),
-      };
-      const want = closeMonth(m, input, { hashKey: (k) => k });
-      prev = want;
-    }
-    expect(JSON.stringify(got.get("2026-11"))).toBe(JSON.stringify(prev));
+    const input: MonthInput = { ...inputAt(plans, T), visits: tourVisitStats(T), orders, carts: null, cartsNote: CLOSED_CARTS_NOTE };
+    expect(JSON.stringify(got.get("2026-11"))).toBe(JSON.stringify(closeMonth("2026-11", input, { hashKey: (k) => k })));
+    /* and every month before it, from the first order's */
+    const kept = await src.closed(["2026-07", "2026-08", "2026-09", "2026-10"]);
+    for (const m of ["2026-07", "2026-08", "2026-09", "2026-10"]) expect(JSON.stringify(kept.get(m))).toBe(JSON.stringify(closeMonth(m, input, { hashKey: (k) => k })));
     /* asked again (a second look at the page): the same object, not worked out again */
     expect((await src.closed(["2026-11"])).get("2026-11")).toBe(got.get("2026-11"));
   });
@@ -388,9 +335,9 @@ describe("what is read at the end of the period: a quarter's or a year's own end
       vi.useFakeTimers();
       vi.setSystemTime(T);
       const orders = ordersAt(plans, T);
-      const src: MonthSource = { closed: async (ms) => new Map(ms.filter((m) => closed.has(m)).map((m) => [m, closed.get(m) as ClosedMonthData])), live: async () => inputAt(plans, "2026-12", T), hashKey: (k) => `#${k}` };
+      const src: MonthSource = { closed: async (ms) => new Map(ms.filter((m) => closed.has(m)).map((m) => [m, closed.get(m) as ClosedMonthData])), live: async () => inputAt(plans, T), hashKey: (k) => `#${k}` };
       for (const p of [{ kind: "quarter", year: 2026, quarter: 3 }, { kind: "year", year: 2026 }, { kind: "quarter", year: 2026, quarter: 4 }] as Period[]) {
-        const direct = (s: number, lang: "ar" | "en") => buildFile(s, columnsOf(s).map((c) => c.id), p, { lang, orders, products: PRODUCTS, visits: null, carts: [], statement: null, rateBp: RATE, now: new Date(T) });
+        const direct = (s: number, lang: "ar" | "en") => buildFile(s, columnsOf(s).map((c) => c.id), p, { lang, orders, products: PRODUCTS, visits: null, carts: [], now: new Date(T) });
         for (const lang of ["ar", "en"] as const)
           for (const s of [0, 1, 2, 3, 5, 6, 7]) {
             const got = formatFile((await periodFile(p, s, lang, T, src)).file, columnsOf(s).map((c) => c.id));
@@ -399,7 +346,7 @@ describe("what is read at the end of the period: a quarter's or a year's own end
         /* the page: the orders placed in it as they stood at its end, what was still to collect and on its way */
         const f = (await periodFigures(p, T, src)).figures;
         const span = periodSpans(p, T).span;
-        const whole = pageFigures(orders, PRODUCTS, span, RATE, null, (k) => `#${k}`);
+        const whole = pageFigures(orders, PRODUCTS, span, null, (k) => `#${k}`);
         expect(f.o).toEqual(whole.o);
         expect(f.pay).toEqual(whole.pay);
         expect(f.sum.figures.expected).toEqual(whole.sum.figures.expected);
@@ -413,15 +360,13 @@ describe("what is read at the end of the period: a quarter's or a year's own end
     const plans = randomStore(3);
     const T = t("2026-12-24");
     const closed = new Map<MonthKey, ClosedMonthData>();
-    let prev: ClosedMonthData | null = null;
     /* each month's stock at its own end: 10, 20, 30 of every product */
     MONTHS.forEach((m, i) => {
       const at = monthSpan(m).to + 3_600_000;
-      const d = closeMonth(m, { ...inputAt(plans, m, at), stockAtEnd: { 1: 10 * (i + 1), 2: 10 * (i + 1), 3: null } }, { hashKey: (k) => k, openingFils: prev?.statement ? toFils(prev.statement.closing) : null });
+      const d = closeMonth(m, { ...inputAt(plans, at), stockAtEnd: { 1: 10 * (i + 1), 2: 10 * (i + 1), 3: null } }, { hashKey: (k) => k });
       closed.set(m, JSON.parse(JSON.stringify(d)));
-      prev = d;
     });
-    const src: MonthSource = { closed: async (ms) => new Map(ms.filter((m) => closed.has(m)).map((m) => [m, closed.get(m) as ClosedMonthData])), live: async () => inputAt(plans, "2026-12", T), hashKey: (k) => k };
+    const src: MonthSource = { closed: async (ms) => new Map(ms.filter((m) => closed.has(m)).map((m) => [m, closed.get(m) as ClosedMonthData])), live: async () => inputAt(plans, T), hashKey: (k) => k };
     const ids = ["product", "inStock", "status", "value", "units", "stockAtEnd"];
     const q = formatFile((await periodFile({ kind: "quarter", year: 2026, quarter: 3 }, 6, "en", T, src)).file, ids);
     const sep = formatFile((closed.get("2026-09") as ClosedMonthData).files.en[6], ids);
@@ -439,7 +384,6 @@ describe("what is read at the end of the period: a quarter's or a year's own end
     expect(endColumns(5)).toEqual(["orders", "toCollect", "total", "test"]);
     expect(endColumns(6)).toEqual(["inStock", "status", "value", "stockAtEnd"]);
     expect(endColumns(2)).toEqual(["lost"]);
-    expect(endColumns(8)).toEqual([]);
   });
 });
 
@@ -450,7 +394,7 @@ describe("a month is never closed from data that is not whole", () => {
     vi.useFakeTimers();
     vi.setSystemTime(T);
     /* the source could not close anything (the server's data was cut): November is worked out now, with the note */
-    const src: MonthSource = { closed: async () => new Map(), live: async () => ({ ...inputAt(plans, "2026-12", T), cutBefore: t("2026-08-01") }), hashKey: (k) => k };
+    const src: MonthSource = { closed: async () => new Map(), live: async () => ({ ...inputAt(plans, T), cutBefore: t("2026-08-01") }), hashKey: (k) => k };
     const got = await periodFile(monthPeriod("2026-11"), 0, "en", T, src);
     expect(got.months).toEqual([{ month: "2026-11", closedAt: null }]);
     expect(got.cutBefore).toBe(t("2026-08-01"));

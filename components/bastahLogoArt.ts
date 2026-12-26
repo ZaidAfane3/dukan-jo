@@ -1,5 +1,5 @@
 /* Bastah's logo artwork, copied character for character from the brand files in public/brand/ (the owner's updated
-   Bastah logo spec, 16 Dec 2026: Downloads/Bastah-logo-detailed-prompt (1).md) by a script, never redrawn, traced,
+   Bastah logo spec, 16 Dec 2026) by a script, never redrawn, traced,
    simplified or run through SVGO. components/BastahLogo.tsx draws the logo from these; a change to the artwork means new
    files in public/brand/ and this file copied again from them.
    Kept apart from BastahLogo.tsx (a client component) so server code (app/[slug]/og.png) can read the strings too. */

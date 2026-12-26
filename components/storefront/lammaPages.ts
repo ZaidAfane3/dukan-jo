@@ -9,7 +9,7 @@ import { newNewsletter } from "./config";
 const bi = (en: string, ar: string): Bi => ({ en, ar });
 
 /** The id of each page. They are fixed, so the links of the theme can point at them. */
-export const lammaPageId = { men: 9101, women: 9102, hoodies: 9103, tees: 9104, pants: 9105, accessories: 9106, about: 9107, contact: 9108 } as const;
+const lammaPageId = { men: 9101, women: 9102, hoodies: 9103, tees: 9104, pants: 9105, accessories: 9106, about: 9107, contact: 9108 } as const;
 export type LammaPage = keyof typeof lammaPageId;
 export const lammaLink = (k: LammaPage) => `page:${lammaPageId[k]}`;
 
@@ -40,7 +40,7 @@ const specs: Spec[] = [
     productIds: [-1, -2, -3, -4, -9, -10],
     picksTitle: bi("Picked for you ♥", "اخترناها لك ♥"),
     noteTitle: bi("Not sure about the size?", "محتار بالمقاس؟"),
-    noteBody: bi("Take one size up for a relaxed fit. Changing it is free within 14 days.", "خذ مقاس أكبر لقصّة مريحة. والتبديل مجاني خلال ١٤ يومًا."),
+    noteBody: bi("Take one size up for a relaxed fit. Changing it is easy.", "خذ مقاس أكبر لقصّة مريحة. والتبديل سهل."),
   },
   {
     key: "women",
@@ -232,7 +232,7 @@ function servicePages(now: number): InfoPage[] {
         card({ image: "/demo/lamma/jacket-black.jpg", eyebrow: bi("✿ Who we are", "✿ مين إحنا"), title: bi("Clothes with a smile", "ملابس بابتسامة"), text: bi("Lamma started with a few friends and a love for colors. Today we dress hundreds of people, one happy piece at a time.", "بدأت لَمّة بكم صديق وحب للألوان. اليوم نلبّس مئات الناس، قطعة مبهجة بعد قطعة."), button: bi("Meet the pieces", "تعرّف على القطع"), link: lammaLink("men"), bg: "#c9b6ff", shape: "arch" }),
         note("story", bi("Our story", "قصتنا"), bi("We wanted clothes that feel good and look fun, without the big price. So we picked soft fabrics, bright colors and cuts that fit everyone.", "بغينا ملابس مريحة وشكلها حلو، بدون سعر كبير. فاخترنا أقمشة ناعمة وألوان مشرقة وقصّات تناسب الكل."), true),
         chips(cats),
-        note("promise", bi("Our promise", "وعدنا لك"), bi("Free exchange within 14 days, honest sizes and a real person who answers your messages.", "تبديل مجاني خلال ١٤ يومًا، ومقاسات صادقة، وشخص حقيقي يرد على رسائلك."), false),
+        note("promise", bi("Our promise", "وعدنا لك"), bi("Easy exchanges, honest sizes and a real person who answers your messages.", "تبديل سهل، ومقاسات صادقة، وشخص حقيقي يرد على رسائلك."), false),
         news(),
       ],
     },

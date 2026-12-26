@@ -1,9 +1,14 @@
 import { cleanRichBi } from "@/components/safeDesign";
 import type { InfoPagesSwitches } from "@/components/diwan/platformSettings";
+import type { InfoPage } from "@/components/InfoPages";
+import { pagesRule } from "@/components/store/design";
 import type { PoolClient } from "pg";
 import { open } from "./crypto";
+import { startingPages } from "./legalPages";
+import { savedKeys, savedValue, type Reader } from "./store/values";
+import { isObj } from "@/components/isObj";
 
-/* A save of the store's info pages ("seen-pages", app/api/store) as the server keeps it. The browser's copy is never
+/* A save of the store's info pages ("seen-pages", server/store/rules/pages.ts) as the server keeps it. The browser's copy is never
    trusted: each page's formatted text is cleaned again by the same rules the store reads it with
    (components/safeDesign.ts cleanRich: no HTML, only the blocks, marks and safe links the editor makes).
 
@@ -17,7 +22,6 @@ import { open } from "./crypto";
    Only these fields (and "legal", one of the three policies) are looked at; everything else of the list is saved as it
    came (the store's readers check it). */
 
-const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
 const LEGAL = ["returns", "terms", "privacy"];
 
 /** The pages as the server has them now, by id (only read when a part is switched off). Read in the save's own
@@ -26,9 +30,9 @@ const LEGAL = ["returns", "terms", "privacy"];
 async function storedPages(c: PoolClient, accountId: string | number): Promise<Map<number, Record<string, unknown>>> {
   const out = new Map<number, Record<string, unknown>>();
   /* a failed read is not swallowed: it would leave the save's transaction unusable */
-  const { rows } = await c.query(`SELECT value FROM store_data WHERE account_id = $1 AND key = 'seen-pages' FOR UPDATE`, [accountId]);
+  const saved = await savedValue(c, accountId, "seen-pages", "hold");
   try {
-    const list = rows[0] ? JSON.parse(open(rows[0].value as string)) : [];
+    const list = saved !== null ? JSON.parse(open(saved)) : [];
     if (Array.isArray(list)) for (const p of list) if (isObj(p) && typeof p.id === "number") out.set(p.id, p);
   } catch {
     /* unreadable: nothing switched off is kept from it */
@@ -37,7 +41,7 @@ async function storedPages(c: PoolClient, accountId: string | number): Promise<M
 }
 
 /** The list to keep instead of the one sent, or null when the one sent is kept as it is (or is not a list). Run inside
-    the save's transaction (c), as app/api/store PUT does. */
+    the save's transaction (c). */
 export async function enforcePagesSave(c: PoolClient, raw: string, sw: InfoPagesSwitches, accountId: string | number): Promise<string | null> {
   let list: unknown;
   try {
@@ -83,4 +87,11 @@ export async function enforcePagesSave(c: PoolClient, raw: string, sw: InfoPages
     return next;
   });
   return changed ? JSON.stringify(out) : null;
+}
+
+/** The pages of a store that saved none of its own: a live one has the policies its customers see (server/legalPages.ts),
+    one not live yet starts with none (components/InfoPages.tsx starterPages) */
+export async function startPages(q: Reader, accountId: string): Promise<InfoPage[]> {
+  if (!(await savedKeys(q, accountId, ["seen-storefront"])).size) return [];
+  return pagesRule.read(JSON.parse(await startingPages(q as Parameters<typeof startingPages>[0], accountId))).list;
 }

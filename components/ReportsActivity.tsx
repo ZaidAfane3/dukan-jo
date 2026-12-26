@@ -1,7 +1,7 @@
 "use client";
 
-/* «نشاط متجرك» / "Your store's activity", the Reports page's activity card (components/Reports.tsx), from the mock-up's
-   wip/heatmap.js. That file is based on easyui ActivityHeatmap, MIT License, Copyright (c) 2026 Suraj Maurya
+/* «نشاط متجرك» / "Your store's activity", the Reports page's activity card (components/Reports.tsx), from the owner's
+   mock-up. It is based on easyui ActivityHeatmap, MIT License, Copyright (c) 2026 Suraj Maurya
    (https://github.com/Surajmaurya1/easyui, src/components/ui/ActivityHeatmap.tsx + src/lib/chart-primitives.tsx); the
    licence is in licenses/easyui-LICENSE.txt.
 
@@ -16,9 +16,10 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { reportsCopy } from "./reportsContent";
 import { firstSale, fromFils, isTestOrder, orderAt, orderSplit, type CountedOrder } from "./storeNumbers";
-import { dayNumberStart, jordanDayNumber, jordanParts } from "./jordanTime";
-import { merchantMoney } from "./moneyText";
+import { dayNumberStart, jordanDayNumber, jordanParts, dateText, monthName, weekdayName, keyOfDayNumber } from "./jordanTime";
+import { jodText, MERCHANT_MONEY } from "./moneyText";
 import { EmptyState } from "./dash/EmptyState";
+import { calm } from "./playOnce";
 
 const DAY = 86_400_000;
 const MIX = [0, 28, 52, 76, 100];
@@ -41,7 +42,7 @@ export type ActivityData = {
 };
 
 /** The day number of a moment's Jordan date */
-export const dayNumber = (d: Date) => jordanDayNumber(d.getTime());
+const dayNumber = (d: Date) => jordanDayNumber(d.getTime());
 /* Sunday 0 (day 0, 1 Jan 1970, was a Thursday) */
 const weekday = (day: number) => (((day + 4) % 7) + 7) % 7;
 const grid = () => Array.from({ length: 7 }, () => Array<number>(24).fill(0));
@@ -89,7 +90,6 @@ export function activityData(orders: CountedOrder[], history: { day: string; vis
 }
 
 const clamp = (v: number, a: number, b: number) => Math.min(Math.max(v, a), b);
-const reducedMotion = () => typeof window !== "undefined" && !!window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
 
 /* A tiny spring for the tooltip (stiffness 520, damping 42, mass .6, as in the original) */
 function makeSpring(apply: (x: number, y: number) => void) {
@@ -126,7 +126,7 @@ function makeSpring(apply: (x: number, y: number) => void) {
     to(x: number, y: number) {
       s.tx = x;
       s.ty = y;
-      if (reducedMotion()) return this.jump(x, y);
+      if (calm()) return this.jump(x, y);
       if (!s.raf) {
         s.last = 0;
         s.raf = requestAnimationFrame(step);
@@ -139,7 +139,6 @@ function makeSpring(apply: (x: number, y: number) => void) {
 }
 
 /** A segmented switch with a thumb that slides under the chosen option; arrow keys move along it */
-// PARITY: use Pill
 export function Seg<T extends string>({ label, options, value, onPick, rtl }: { label: string; options: [T, string][]; value: T; onPick: (v: T) => void; rtl: boolean }) {
   const box = useRef<HTMLDivElement>(null);
   const [thumb, setThumb] = useState<{ left: number; width: number } | null>(null);
@@ -181,7 +180,6 @@ type Cell = { c: number; r: number; v: number; day?: number; title: string };
 /* `start`: the view it opens on (Report sections' «أوقات الذروة» opens by hour); `help`: a «?» beside its title */
 export function ReportsActivity({ data, lang, campaignsHref, start = "calendar", help }: { data: ActivityData; lang: "ar" | "en"; campaignsHref: string; start?: Mode; help?: React.ReactNode }) {
   const w = reportsCopy[lang].heat;
-  const cur = reportsCopy[lang].currency;
   const rtl = lang === "ar";
   const [mode, setMode] = useState<Mode>(start);
   const [metric, setMetric] = useState<Metric>("orders");
@@ -212,7 +210,7 @@ export function ReportsActivity({ data, lang, campaignsHref, start = "calendar",
     return () => ro.disconnect();
   }, []);
   useEffect(() => {
-    setAnimate(!reducedMotion());
+    setAnimate(!calm());
     const t = window.setTimeout(() => setAnimate(false), 1400);
     return () => window.clearTimeout(t);
   }, [entrance]);
@@ -224,11 +222,11 @@ export function ReportsActivity({ data, lang, campaignsHref, start = "calendar",
     setEntrance((n) => n + 1);
   };
 
-  const count = (n: number) => (metric === "sales" ? `${merchantMoney(n)} ${cur}` : w.count(n, metric));
-  const dateText = (day: number) => {
-    const d = new Date(day * DAY);
-    const wd = weekday(day);
-    return rtl ? `${w.days[wd]} ${d.getUTCDate()} ${w.months[d.getUTCMonth()]}` : `${w.daysShort[wd]}, ${w.months[d.getUTCMonth()]} ${d.getUTCDate()}`;
+  const count = (n: number) => (metric === "sales" ? jodText(n, lang, MERCHANT_MONEY) : w.count(n, metric));
+  const dayTitle = (day: number) => {
+    const key = keyOfDayNumber(day);
+    const wd = weekdayName(weekday(day), lang, !rtl);
+    return rtl ? `${wd} ${dateText(key, lang, "dayMonth")}` : `${wd}, ${dateText(key, lang, "monthNameShort")} ${Number(key.slice(8))}`;
   };
 
   /* the grid for this width: label room, cell size, which cells, the shade of each value */
@@ -249,7 +247,7 @@ export function ReportsActivity({ data, lang, campaignsHref, start = "calendar",
     let first = 0;
     if (hours) {
       const mx = data.hours[metric];
-      for (let r = 0; r < 7; r++) for (let c = 0; c < 24; c++) cells.push({ c, r, v: metric === "visits" && !data.visitsKnown ? 0 : mx[ROW_WD[r]][c], title: `${w.days[ROW_WD[r]]} · ${w.hourLong(c)}` });
+      for (let r = 0; r < 7; r++) for (let c = 0; c < 24; c++) cells.push({ c, r, v: metric === "visits" && !data.visitsKnown ? 0 : mx[ROW_WD[r]][c], title: `${weekdayName(ROW_WD[r], lang)} · ${w.hourLong(c)}` });
     } else {
       const src = data.days[metric];
       const END = data.today;
@@ -259,7 +257,7 @@ export function ReportsActivity({ data, lang, campaignsHref, start = "calendar",
         for (let r = 0; r < 7; r++) {
           const day = first + c * 7 + r;
           if (day > END) continue;
-          cells.push({ c, r, v: src.get(day) ?? 0, day, title: dateText(day) });
+          cells.push({ c, r, v: src.get(day) ?? 0, day, title: dayTitle(day) });
         }
     }
     const nz = cells.filter((x) => x.v > 0).map((x) => x.v).sort((a, b) => a - b);
@@ -295,7 +293,7 @@ export function ReportsActivity({ data, lang, campaignsHref, start = "calendar",
     const perWd = [0, 0, 0, 0, 0, 0, 0];
     m.cells.forEach((x) => (perWd[weekday(x.day ?? 0)] += x.v));
     const bwd = perWd.indexOf(Math.max(...perWd));
-    return { main: `${count(m.total)} ${span} · ${w.busiestDay}${w.days[bwd]}`, side, win: null };
+    return { main: `${count(m.total)} ${span} · ${w.busiestDay}${weekdayName(bwd, lang)}`, side, win: null };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [M, lang]);
 
@@ -391,7 +389,7 @@ export function ReportsActivity({ data, lang, campaignsHref, start = "calendar",
         const mo = new Date((m.first + c * 7) * DAY).getUTCMonth();
         if (mo !== prev) {
           if ((prev !== -1 && c - lastC >= 3 && c <= m.cols - 2) || (prev === -1 && m.cols > 6)) {
-            labels.push(label(m.gx(c) + (rtl ? m.cell : 0), 11, w.months[mo], rtl ? "end" : "start", 11));
+            labels.push(label(m.gx(c) + (rtl ? m.cell : 0), 11, monthName(mo + 1, lang, true), rtl ? "end" : "start", 11));
             lastC = c;
           }
           prev = mo;
@@ -401,8 +399,8 @@ export function ReportsActivity({ data, lang, campaignsHref, start = "calendar",
     /* the rows' names on the start side */
     const lx = rtl ? m.width : 0;
     const anchor = rtl ? "end" : "start";
-    if (m.hours) for (let r = 0; r < 7; r++) { if (!m.narrow || r % 2 === 0) labels.push(label(lx, m.gy(r) + m.ch / 2, w.daysShort[ROW_WD[r]], anchor, 10.5, true)); }
-    else [1, 3, 5].forEach((r) => labels.push(label(lx, m.gy(r) + m.ch / 2, w.daysShort[(WEEK_START + r) % 7], anchor, 10.5, true)));
+    if (m.hours) for (let r = 0; r < 7; r++) { if (!m.narrow || r % 2 === 0) labels.push(label(lx, m.gy(r) + m.ch / 2, weekdayName(ROW_WD[r], lang, true), anchor, 10.5, true)); }
+    else [1, 3, 5].forEach((r) => labels.push(label(lx, m.gy(r) + m.ch / 2, weekdayName((WEEK_START + r) % 7, lang, true), anchor, 10.5, true)));
   }
 
   return (
@@ -508,7 +506,7 @@ export function ReportsActivity({ data, lang, campaignsHref, start = "calendar",
                   <span>
                     {w.bestTime}
                     <a href={campaignsHref}>
-                      {(rtl ? w.days : w.daysShort)[ROW_WD[summary.win.r]]} {w.hourRange(summary.win.c, summary.win.c + 2)}
+                      {weekdayName(ROW_WD[summary.win.r], lang, !rtl)} {w.hourRange(summary.win.c, summary.win.c + 2)}
                     </a>
                   </span>
                 </div>

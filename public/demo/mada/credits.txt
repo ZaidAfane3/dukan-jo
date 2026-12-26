@@ -1,7 +1,6 @@
 file used on page | original file | photographer | URL
 hero.jpg | sale.jpg | Ron Lach | https://www.pexels.com/photo/close-up-shot-of-a-clothes-hanging-on-the-hangers-8311882/
 sale.jpg | c8.jpg | MiM Fathi | https://www.pexels.com/photo/brown-leather-handbag-on-white-table-10919291/
-look.jpg | look.jpg | sara kazemi | https://www.pexels.com/photo/stylish-woman-in-beige-suit-walking-outdoors-31240957/
 cat-dresses.jpg | c1-dress.jpg | Jonathan Borba | https://www.pexels.com/photo/elegant-white-dress-on-vintage-wardrobe-28889880/
 cat-blouses.jpg | c2-blouse.jpg | Atlantic Ambience | https://www.pexels.com/photo/striped-shirt-with-a-blank-tag-12955555/
 cat-jeans.jpg | c3-jeans.jpg | Kaboompics.com | https://www.pexels.com/photo/stack-of-jeans-on-white-shelf-4210866/

@@ -1,16 +1,9 @@
 /* Nothing keeps an old copy of his categories once his categories window renamed or deleted one (round 11, ROOT J):
    - every undo made before the change ends, in this tab and in another tab of the same store (an undo would put the old
      name back on a product or a discount): categoryChanges.ts + undo.ts dropAllUndos;
-   - a page showing his list is told to read it again whenever it may have changed (productFields.tsx watchCategoryList);
    - the categories window open meanwhile goes on from the list as it is now, keeping what he typed
-     (ProductCategories.tsx rebaseCategoryRows).
-   Round 12: signed in, the browser keeps each key with the account in front ("acct:<email>:seen-categories"), so another
-   tab's change names it so; every page hears it through demoSandbox.ts storageEventIs. These tests run signed in, with
-   the real account storage (installAccounts) and the keys as the browser really keeps them. */
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-
-/* nothing is sent to a server here */
-vi.mock("./serverSync", async (orig) => ({ ...(await orig<typeof import("./serverSync")>()), queueSave: () => {}, storageFull: () => {} }));
+     (ProductCategories.tsx rebaseCategoryRows). These tests run signed in. */
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 class FakeStorage {
   kept = new Map<string, string>();
@@ -40,18 +33,15 @@ Object.assign(globalThis, { Storage: FakeStorage, localStorage: local, window: w
 const ME = "a@x.com";
 local.setItem("bastah-account", ME);
 
-const { installAccounts, signInAs, storageEventKey } = await import("./demoSandbox");
+const { installAccounts, signInAs } = await import("./demoSandbox");
 installAccounts();
-const { announceCategoryRenames } = await import("./categoryChanges");
+const { announceCategoryRenames, onCategoryRenames } = await import("./categoryChanges");
 const { canUndo, offerUndo } = await import("./undo");
-const { saveCategoryList, watchCategoryList } = await import("./productFields");
 const { rebaseCategoryRows } = await import("./ProductCategories");
 type CategoryItem = import("./storefront/categories").CategoryItem;
 
 const wait = () => new Promise((ok) => setTimeout(ok, 50));
 const stops: (() => void)[] = [];
-/* another tab's change, as the browser tells this tab: the key as kept, with the storage it is in */
-const otherTab = (key: string | null) => Object.assign(new Event("storage"), { key, storageArea: local });
 beforeEach(() => {
   signInAs(ME);
   local.clear();
@@ -73,7 +63,7 @@ describe("undos end with a category change", () => {
 
   it("a rename or delete made in another tab of the same store ends this tab's undos; another store's does not", async () => {
     /* this tab listens (a page holding a copy is open) */
-    stops.push(watchCategoryList(() => {}));
+    stops.push(onCategoryRenames(() => {}));
     const other = new BroadcastChannel("seen-category-renames");
     stops.push(() => other.close());
     offerUndo({ scope: "products", label: () => "x", undo: () => true });
@@ -89,57 +79,6 @@ describe("undos end with a category change", () => {
     offerUndo({ scope: "products", label: () => "x", undo: () => true });
     announceCategoryRenames(new Map());
     expect(canUndo()).toBe(true);
-  });
-});
-
-describe("a page showing his list hears every change to it", () => {
-  it("saved in this tab, saved in another tab (storage), renamed by the window; and no more once stopped", () => {
-    let heard = 0;
-    const stop = watchCategoryList(() => void heard++);
-    saveCategoryList([{ id: "w", ar: "", en: "Women", made: true }]);
-    expect(heard).toBe(1);
-    /* kept under his account, as the browser really keeps it */
-    expect(local.kept.has(`acct:${ME}:seen-categories`)).toBe(true);
-    /* another tab added a category only (no rename): its event names the key with the account in front */
-    win.dispatchEvent(otherTab(`acct:${ME}:seen-categories`));
-    expect(heard).toBe(2);
-    win.dispatchEvent(otherTab(`acct:${ME}:seen-orders`));
-    /* another account's list, and the plain key nobody signed in keeps, are not his */
-    win.dispatchEvent(otherTab("acct:b@x.com:seen-categories"));
-    win.dispatchEvent(otherTab("seen-categories"));
-    expect(heard).toBe(2);
-    /* the storage cleared in another tab */
-    win.dispatchEvent(otherTab(null));
-    expect(heard).toBe(3);
-    announceCategoryRenames(new Map([["women", "Ladies"]]));
-    expect(heard).toBe(4);
-    stop();
-    saveCategoryList([]);
-    win.dispatchEvent(otherTab(`acct:${ME}:seen-categories`));
-    expect(heard).toBe(4);
-  });
-});
-
-describe("every page hears another tab's change by the key's own name (storageEventKey)", () => {
-  it("signed in: his account's keys by their names; another account's, the plain ones and cleared: none", () => {
-    expect(storageEventKey(otherTab(`acct:${ME}:seen-products`))).toBe("seen-products");
-    expect(storageEventKey(otherTab(`acct:${ME}:seen-maintenance`))).toBe("seen-maintenance");
-    expect(storageEventKey(otherTab("acct:b@x.com:seen-products"))).toBe(null);
-    expect(storageEventKey(otherTab("seen-products"))).toBe(null);
-    expect(storageEventKey(otherTab(null))).toBe(null);
-    /* the keys every account shares are kept with no account in front */
-    expect(storageEventKey(otherTab("bastah-account"))).toBe("bastah-account");
-  });
-
-  it("an event this tab sends itself (serverSync showAgain: no storage named) already uses the pages' names", () => {
-    expect(storageEventKey(Object.assign(new Event("storage"), { key: "seen-products" }))).toBe("seen-products");
-    expect(storageEventKey(new Event("storage"))).toBe(null);
-  });
-
-  it("nobody signed in: the plain keys; an account's keys are not this tab's", () => {
-    signInAs(null);
-    expect(storageEventKey(otherTab("seen-products"))).toBe("seen-products");
-    expect(storageEventKey(otherTab(`acct:${ME}:seen-products`))).toBe(null);
   });
 });
 
@@ -169,6 +108,12 @@ describe("the categories window open while the list changes elsewhere", () => {
       { id: "m", ar: "", en: "Gents", made: true },
       { id: "n1", ar: "", en: "Shoes", made: true },
     ]);
+  });
+
+  it("a row he added stays as he typed it once it is in the list: its Save was done, its answer lost, and he typed on", () => {
+    const fresh: CategoryItem[] = [...start, { id: "n1", ar: "", en: "Shoes", made: true }];
+    const rows = [...start.map(row), { id: "n1", ar: "أحذية", en: "Footwear", main: "w", made: true as const }];
+    expect(rebaseCategoryRows(rows, start, fresh)).toEqual(rows);
   });
 
   it("a row he renamed keeps his name even when the other tab renamed it too", () => {

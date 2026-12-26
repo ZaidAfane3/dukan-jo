@@ -1,8 +1,8 @@
 # Bastah (بسطة)
 
-> Bastah is an online store builder for merchants in Jordan. A merchant creates a store in Arabic (with an English version of its texts), adds products, takes orders and arranges delivery, all from one dashboard, without coding.
+> Bastah is an online store builder for merchants in Jordan. A merchant creates a store in Arabic, in English or in both, adds products, takes orders and arranges delivery, all from one dashboard, without coding.
 
-> بسطة منصة لإنشاء المتاجر الإلكترونية للتجّار في الأردن. ينشئ التاجر متجره بالعربية (مع نسخة إنجليزية من نصوصه)، ويضيف منتجاته، ويستقبل الطلبات، وينظّم التوصيل، كل ذلك من لوحة تحكم واحدة ودون برمجة.
+> بسطة منصة لإنشاء المتاجر الإلكترونية للتجّار في الأردن. ينشئ التاجر متجره بالعربية أو بالإنجليزية أو باللغتين، ويضيف منتجاته، ويستقبل الطلبات، وينظّم التوصيل، كل ذلك من لوحة تحكم واحدة ودون برمجة.
 
 ## Who it is for
 
@@ -16,12 +16,14 @@
 - Store address: each store lives at bastah.co/<store-link>, with a link name the merchant chooses.
 - Products: pictures, prices, sale prices, sizes for clothing and shoes, stock, categories.
 - Orders: every order in the dashboard; customers order without signing up.
+- Returns: a customer asks for a return from his account, or from the private link in his order email, or with his order number and a code sent to his email. The merchant accepts or refuses it, and chooses how many days returns stay open.
 - Customer accounts: one account across every Bastah store, made automatically by a customer's first order with his mobile number. He signs in with his mobile and a 6-digit code to see his orders in every Bastah store, the ones awaiting payment, his details, and whether stores may send him promotional messages.
 - Payment methods the merchant chooses, such as cash on delivery and CliQ.
 - Delivery: Bastah Ship (Bastah's own delivery), the merchant's own courier (turned on after Bastah approves a proof of the arrangement), or pickup.
+- Plans: start free, and the first 5 orders are free. Then a monthly plan: Basic 9.99, Growth 19.99 or Pro 39.99 JOD, with no commission on sales.
 - Marketing: discount coupons, free delivery offers, automatic abandoned-cart reminders by email (the merchant picks when they go and what they include).
 - Reports on sales, products and customers.
-- Arabic and English: the dashboard in both languages; the store in Arabic with an optional language button for English.
+- Arabic and English: the dashboard in both languages; the store in Arabic only, English only, or both with a language button.
 - Support tickets from the dashboard, answered by Bastah's team in Amman.
 
 ## لمن بسطة
@@ -36,12 +38,14 @@
 - عنوان المتجر: كل متجر على العنوان bastah.co/<رابط-المتجر> باسم رابط يختاره التاجر.
 - المنتجات: صور وأسعار وأسعار تخفيض ومقاسات للملابس والأحذية ومخزون وتصنيفات.
 - الطلبات: كل طلب في لوحة التحكم، ويطلب العملاء دون تسجيل.
+- الإرجاع: يطلب العميل الإرجاع من حسابه، أو من الرابط الخاص في رسالة طلبه، أو برقم طلبه ورمز يصل إلى بريده. يقبله التاجر أو يرفضه، ويحدد كم يومًا يبقى الإرجاع متاحًا.
 - حسابات العملاء: حساب واحد عبر كل متاجر بسطة، يُنشأ تلقائيًا مع أول طلب للعميل برقم جواله. يدخل برقم جواله ورمز من 6 أرقام ليرى طلباته في كل متاجر بسطة، والطلبات بانتظار الدفع، وبياناته، وهل تُرسل له المتاجر رسائل ترويجية.
 - طرق دفع يختارها التاجر، مثل الدفع عند الاستلام وكليك.
 - التوصيل: شحن بسطة (توصيل بسطة الخاص)، أو شركة توصيل التاجر (تُفعَّل بعد موافقة بسطة على إثبات الاتفاق)، أو الاستلام من المتجر.
+- الباقات: ابدأ مجانًا، وأول 5 طلبات مجانية. بعدها باقة شهرية: الأساسية 9.99 أو النمو 19.99 أو الاحترافية 39.99 د.أ، دون عمولة على المبيعات.
 - التسويق: كوبونات خصم، وعروض توصيل مجاني، وتذكيرات تلقائية بالبريد للسلات المتروكة (يختار التاجر موعدها ومحتواها).
 - تقارير عن المبيعات والمنتجات والعملاء.
-- العربية والإنجليزية: لوحة التحكم باللغتين، والمتجر بالعربية مع زر لغة اختياري للإنجليزية.
+- العربية والإنجليزية: لوحة التحكم باللغتين، والمتجر بالعربية فقط أو بالإنجليزية فقط أو باللغتين مع زر للغة.
 - تذاكر دعم من لوحة التحكم، يرد عليها فريق بسطة في عمّان.
 
 ## Key links / روابط مهمة
@@ -49,6 +53,7 @@
 - [Home / الرئيسية](https://bastah.co/): what Bastah offers.
 - [Create a store / أنشئ متجرك](https://bastah.co/signup): sign up or log in.
 - [Questions and answers / الأسئلة الشائعة](https://bastah.co/faq): common questions from merchants.
+- [Pricing / الأسعار](https://bastah.co/pricing): the monthly plans, with no commission on sales.
 - [Payments / المدفوعات](https://bastah.co/solutions/payments): the ways customers pay a Bastah store.
 - [Shipping / الشحن](https://bastah.co/solutions/shipping): Bastah Ship, the merchant's own courier, or pickup.
 - [Store design / تصميم المتجر](https://bastah.co/solutions/store-design): the store designer.
@@ -57,5 +62,7 @@
 - [Industries / القطاعات](https://bastah.co/industries): Bastah for fashion, perfumes, jewelry, beauty, electronics, home goods and digital products (one page each under /industries/).
 - [Blog / المدونة](https://bastah.co/blog): practical articles for merchants in Jordan (preparing for the seasons, getting paid, moving from Instagram to a store).
 - [About / من نحن](https://bastah.co/about) and [Contact / تواصل معنا](https://bastah.co/contact).
-- Every page above has an English version under /en (for example https://bastah.co/en/solutions/payments).
+- [Your store / متجرك](https://bastah.co/your-store): the page at the example store address.
+- [Privacy policy / سياسة الخصوصية](https://bastah.co/privacy) and [Terms / الشروط والأحكام](https://bastah.co/terms), in Arabic and English at the same address.
+- Home, Questions and answers, Pricing, Payments, Shipping, Store design, Marketing, Themes, Industries, About and Contact each have an English version under /en (for example https://bastah.co/en/solutions/payments).
 - [Sitemap](https://bastah.co/sitemap.xml): the website's pages and every live store.

@@ -1,9 +1,9 @@
 "use client";
 
-import { createContext, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { createContext, useContext, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { Lang } from "../content";
 import { accountPhone, defaultStoreName, loadSetup } from "../setup";
-import { load as loadPages, pagesScope, starterPages } from "../InfoPages";
+import { load as loadPages, pagesScope, starterPages } from "../infoPagesStore";
 import { publicSettings, usePublicSettings } from "../platformPublic";
 import { legalOf, pagesForShow, starterLegalPages, type LegalPage, type PublicSettings } from "../diwan/platformSettings";
 import { richEmpty, type RichBi, type RichDoc } from "../richDoc";
@@ -11,14 +11,20 @@ import { salesRanks, type PublicStoreOpen } from "../publicStore";
 import { useVisitorStore } from "./visitorStore";
 import { pageOpensIn } from "./pageLanguage";
 import { useProofs } from "../proofStatus";
+import { useKind } from "../store/memory";
+import { slot } from "../store/now";
+import type { ReturnDays } from "../returnsPromise";
+import { useReturnDays } from "../storeReturnsNow";
 import type { SectionConfig } from "./config";
 import { checkoutShipMode, COLOUR_MAX, isUnlimited, money, productColours, productId, productShips, productSizes, salePrice, sellableStock, withColourTotals, type ColourStock, type OwnSpeed, type Payment, type SizeStock } from "../safeOrder";
 import { cleanLine, cleanLines, safeStoredImage } from "../safe";
-import { noPhotoHue, WARM_HUE } from "./NoPhoto";
-import { PRODUCT_MAX, productCategories } from "../records";
+import { noPhotoHue, TONE_HUES } from "./NoPhoto";
+import { cleanProductWords, PRODUCT_MAX, productCategories } from "../records";
+import { lineNames, productInLang } from "../productWords";
 import { shownMobile } from "../phone";
 import { cleanCategoryList, storeCategories, withCategoryNames, withOtherCategory, type CategoryItem } from "./categories";
 import { cleanRatings, type ShownRating } from "./ratingRules";
+import { staffStorePage } from "../staffStore";
 
 /* What the storefront shows comes from what the merchant has saved in this browser,
    so a product added in the dashboard appears in the store by itself. A new store has
@@ -30,7 +36,13 @@ export type StoreColour = ColourStock & { images?: string[] };
 
 export type StoreProduct = {
   id: number;
+  /* in the language shown (components/productWords.ts productInLang) */
   name: string;
+  /* its main name, when the other language's is shown in its place: what an order keeps; and the other language's name
+     (a search finds the product by either) */
+  mainName?: string;
+  nameAr?: string;
+  nameEn?: string;
   /* the first of its categories (the label on its card) */
   category: string;
   /* every category it is in, when it is in more than one (the menu lists it under each, its page names them all) */
@@ -92,7 +104,7 @@ export type StoreData = {
   /* rich: the page's formatted text in this language (richDoc.ts), shown instead of the plain content when there */
   /* address: its readable address in the store's links (pageAddress.ts), when it has one */
   /* legal: which of Bastah's three policies it is (returns, terms, privacy: platformSettings.ts legalOf), for the links
-     the checkout and the thank-you show and the returns promise (sections.tsx sellsOf) */
+     the checkout and the thank-you show and the returns promise (promises.ts sellsOf) */
   pages: { id: number; title: string; content: string; rich?: RichDoc; sections: SectionConfig[]; address?: string; legal?: LegalPage; /* its old addresses, which still open it (pageAddress.ts) */ was?: string[] }[];
   /* `blank`: a published page with nothing to show in this language (pageShows), or `untitled`: with no title in it
      (pageLanguage.ts pageOpensIn): customers have no link to it */
@@ -108,8 +120,6 @@ export type StoreData = {
   /* How he delivers: his own courier, Bastah Ship, or null when he has not chosen yet (then home delivery is not
      offered at checkout: safeOrder storeDelivery) */
   shipMode: "own" | "seen" | null;
-  /* With Bastah Ship: the faster speeds he offers (safeOrder savedSpeeds/shipSpeeds; none: standard only) */
-  shipSpeeds?: string[];
   /* The speeds his free delivery covers as saved (left out: Diwan's default; safeOrder freeKeys) */
   freeSpeeds?: string[];
   /* With his own courier: his own delivery options as saved (safeOrder ownSpeeds; none: his one fee) */
@@ -119,6 +129,8 @@ export type StoreData = {
   /* The public store: its customers' ratings they allowed on its page (ratingRules.ts). Left out in his own preview, which
      asks the server for them itself (ratings.ts useShownRatings) */
   ratings?: ShownRating[];
+  /* The days it takes returns for, null when its customers can't ask, left out while not known (returnsPromise.ts) */
+  returnDays?: ReturnDays;
   isDemo: boolean;
 };
 
@@ -127,23 +139,23 @@ type Bi = { en: string; ar: string };
 type ShowPage = { id: number; type: number; created: number; published: boolean; footer: boolean; title: Bi; content: Bi; rich?: RichBi; legal?: unknown; auto?: unknown; sections?: SectionConfig[]; address?: string; was?: string[] };
 
 const demo: { name: Bi; category: Bi; price: number; sale: number | null; featured: boolean; hue: number; qty?: number }[] = [
-  { name: { en: "Everyday backpack", ar: "حقيبة ظهر يومية" }, category: { en: "Bags", ar: "حقائب" }, price: 34, sale: null, featured: true, hue: WARM_HUE.orange },
-  { name: { en: "Steel water bottle", ar: "قارورة ماء معدنية" }, category: { en: "Home", ar: "المنزل" }, price: 11, sale: 8.5, featured: false, hue: WARM_HUE.espresso },
-  { name: { en: "Utility jacket", ar: "جاكيت عملي" }, category: { en: "Clothing", ar: "ملابس" }, price: 62, sale: null, featured: true, hue: WARM_HUE.peach },
-  { name: { en: "Canvas cap", ar: "كاب قماشي" }, category: { en: "Clothing", ar: "ملابس" }, price: 14, sale: 10, featured: false, hue: WARM_HUE.cream },
-  { name: { en: "Ceramic mug set", ar: "طقم أكواب خزفية" }, category: { en: "Home", ar: "المنزل" }, price: 27, sale: null, featured: true, hue: WARM_HUE.terracotta },
-  { name: { en: "Leather wallet", ar: "محفظة جلدية" }, category: { en: "Bags", ar: "حقائب" }, price: 39, sale: 31, featured: false, hue: WARM_HUE.caramel },
-  { name: { en: "Wireless earbuds", ar: "سماعات لاسلكية" }, category: { en: "Electronics", ar: "إلكترونيات" }, price: 58, sale: null, featured: true, hue: WARM_HUE.orange },
-  { name: { en: "Scented candle", ar: "شمعة عطرية" }, category: { en: "Home", ar: "المنزل" }, price: 16, sale: 12, featured: false, hue: WARM_HUE.cream, qty: 0 },
+  { name: { en: "Everyday backpack", ar: "حقيبة ظهر يومية" }, category: { en: "Bags", ar: "حقائب" }, price: 34, sale: null, featured: true, hue: TONE_HUES[0] },
+  { name: { en: "Steel water bottle", ar: "قارورة ماء معدنية" }, category: { en: "Home", ar: "المنزل" }, price: 11, sale: 8.5, featured: false, hue: TONE_HUES[3] },
+  { name: { en: "Utility jacket", ar: "جاكيت عملي" }, category: { en: "Clothing", ar: "ملابس" }, price: 62, sale: null, featured: true, hue: TONE_HUES[2] },
+  { name: { en: "Canvas cap", ar: "كاب قماشي" }, category: { en: "Clothing", ar: "ملابس" }, price: 14, sale: 10, featured: false, hue: TONE_HUES[1] },
+  { name: { en: "Ceramic mug set", ar: "طقم أكواب خزفية" }, category: { en: "Home", ar: "المنزل" }, price: 27, sale: null, featured: true, hue: TONE_HUES[5] },
+  { name: { en: "Leather wallet", ar: "محفظة جلدية" }, category: { en: "Bags", ar: "حقائب" }, price: 39, sale: 31, featured: false, hue: TONE_HUES[4] },
+  { name: { en: "Wireless earbuds", ar: "سماعات لاسلكية" }, category: { en: "Electronics", ar: "إلكترونيات" }, price: 58, sale: null, featured: true, hue: TONE_HUES[0] },
+  { name: { en: "Scented candle", ar: "شمعة عطرية" }, category: { en: "Home", ar: "المنزل" }, price: 16, sale: 12, featured: false, hue: TONE_HUES[1], qty: 0 },
   /* more, so every products block can be seen at the most it can hold (12 in the grid, 8 featured, 8 on sale) */
-  { name: { en: "Cotton tote bag", ar: "حقيبة قماش قطنية" }, category: { en: "Bags", ar: "حقائب" }, price: 12, sale: 9, featured: true, hue: WARM_HUE.peach },
-  { name: { en: "Desk lamp", ar: "مصباح مكتب" }, category: { en: "Home", ar: "المنزل" }, price: 29, sale: 24, featured: true, hue: WARM_HUE.espresso },
-  { name: { en: "Wool scarf", ar: "وشاح صوف" }, category: { en: "Clothing", ar: "ملابس" }, price: 21, sale: 17, featured: true, hue: WARM_HUE.terracotta },
-  { name: { en: "Phone stand", ar: "حامل هاتف" }, category: { en: "Electronics", ar: "إلكترونيات" }, price: 9, sale: null, featured: true, hue: WARM_HUE.caramel },
-  { name: { en: "Notebook set", ar: "طقم دفاتر" }, category: { en: "Stationery", ar: "قرطاسية" }, price: 8, sale: 6, featured: false, hue: WARM_HUE.orange },
-  { name: { en: "Glass vase", ar: "مزهرية زجاجية" }, category: { en: "Home", ar: "المنزل" }, price: 19, sale: null, featured: false, hue: WARM_HUE.peach },
-  { name: { en: "Running socks", ar: "جوارب رياضية" }, category: { en: "Clothing", ar: "ملابس" }, price: 6, sale: 4.5, featured: false, hue: WARM_HUE.cream },
-  { name: { en: "Portable charger", ar: "شاحن متنقل" }, category: { en: "Electronics", ar: "إلكترونيات" }, price: 25, sale: 20, featured: false, hue: WARM_HUE.espresso },
+  { name: { en: "Cotton tote bag", ar: "حقيبة قماش قطنية" }, category: { en: "Bags", ar: "حقائب" }, price: 12, sale: 9, featured: true, hue: TONE_HUES[2] },
+  { name: { en: "Desk lamp", ar: "مصباح مكتب" }, category: { en: "Home", ar: "المنزل" }, price: 29, sale: 24, featured: true, hue: TONE_HUES[3] },
+  { name: { en: "Wool scarf", ar: "وشاح صوف" }, category: { en: "Clothing", ar: "ملابس" }, price: 21, sale: 17, featured: true, hue: TONE_HUES[5] },
+  { name: { en: "Phone stand", ar: "حامل هاتف" }, category: { en: "Electronics", ar: "إلكترونيات" }, price: 9, sale: null, featured: true, hue: TONE_HUES[4] },
+  { name: { en: "Notebook set", ar: "طقم دفاتر" }, category: { en: "Stationery", ar: "قرطاسية" }, price: 8, sale: 6, featured: false, hue: TONE_HUES[0] },
+  { name: { en: "Glass vase", ar: "مزهرية زجاجية" }, category: { en: "Home", ar: "المنزل" }, price: 19, sale: null, featured: false, hue: TONE_HUES[2] },
+  { name: { en: "Running socks", ar: "جوارب رياضية" }, category: { en: "Clothing", ar: "ملابس" }, price: 6, sale: 4.5, featured: false, hue: TONE_HUES[1] },
+  { name: { en: "Portable charger", ar: "شاحن متنقل" }, category: { en: "Electronics", ar: "إلكترونيات" }, price: 25, sale: 20, featured: false, hue: TONE_HUES[3] },
 ];
 
 /** Whether a page has something to show in the language shown: its title, its text, or a block customers see there.
@@ -162,21 +174,6 @@ export function sampleProducts(lang: Lang): StoreProduct[] {
   return withOtherCategory(demo.map((d, i) => ({ id: -(i + 1), name: d.name[lang], category: d.category[lang], price: d.price, sale: d.sale, featured: d.featured, quantity: d.qty ?? 10, hue: d.hue })), lang);
 }
 
-/** A saved list of records; anything else saved under the key gives an empty list */
-function savedList(key: string): Record<string, unknown>[] {
-  const v = read<unknown>(key);
-  return Array.isArray(v) ? v.filter((x): x is Record<string, unknown> => !!x && typeof x === "object") : [];
-}
-
-function read<T>(key: string): T | null {
-  try {
-    const raw = localStorage.getItem(key);
-    return raw ? (JSON.parse(raw) as T) : null;
-  } catch {
-    return null;
-  }
-}
-
 /** A product as the dashboard saves it, turned into what the store shows. */
 export function toStoreProduct(raw: Record<string, unknown>): StoreProduct {
   /* a product in colours: its stock (and each size's) is all its colours' together, whatever totals were saved */
@@ -188,6 +185,8 @@ export function toStoreProduct(raw: Record<string, unknown>): StoreProduct {
     /* the words are cleaned like the dashboard and the server clean them (cleanProduct, publicStore.ts): a save sent
        straight to the server could hold a huge name or hidden direction marks */
     name: cleanLine(p.name, PRODUCT_MAX.name),
+    ...(typeof p.mainName === "string" ? { mainName: cleanLine(p.mainName, PRODUCT_MAX.name) } : {}),
+    ...lineNames(cleanProductWords(typeof p.mainName === "string" ? { ...p, name: p.mainName } : p)),
     ...(() => {
       const all = productCategories(p);
       return { category: all[0] ?? "", ...(all.length > 1 ? { categories: all } : {}) };
@@ -243,17 +242,21 @@ export { categoriesOf, inCategory, matchCategory } from "./categories";
    `shownIn`: the language his store is shown in, for its pages (their words and which open: pageLanguage.ts), when it is
    not `lang` (the designer's panels, drawn in the dashboard's language: a store in one language is shown in that one;
    StoreShownIn). Exported for its tests. */
-export function buildStoreData(lang: Lang, sample: boolean, visitor: PublicStoreOpen | null = null, legal?: PublicSettings["store_legal_templates"], shownIn: Lang = lang): StoreData {
-  const setup = visitor ? visitor.setup : read<{ name?: string; description?: string; descriptionEn?: string; color?: string; phone?: string; whatsapp?: string; slug?: string; logo?: string; pickup?: unknown }>("seen-setup");
+export function buildStoreData(lang: Lang, sample: boolean, visitor: PublicStoreOpen | null = null, legal?: PublicSettings["store_legal_templates"], shownIn: Lang = lang, /* his own preview: his return days now (storeReturnsNow.ts) */ ownDays?: ReturnDays): StoreData {
+  const returnDays: ReturnDays = visitor ? (visitor.returns ? visitor.returnDays : null) : ownDays;
+  const setup = visitor ? visitor.setup : loadSetup();
   /* Only products with a real id, each id once (a damaged list must not break the store or sell twice) */
   const seen = new Set<number>();
-  const list = visitor ? visitor.products.filter((p): p is Record<string, unknown> => !!p && typeof p === "object") : savedList("seen-products");
+  const list = visitor ? visitor.products.filter((p): p is Record<string, unknown> => !!p && typeof p === "object") : productsNow();
   /* Diwan's product colours off: his own preview shows no colours either (the public store gets none from the server) */
   const coloursOn = visitor ? true : publicSettings().product_colours?.on !== false;
   /* his own preview: the places in his online sales worked out from his own products, as the server sends visitors them
      (Diwan's «الأكثر مبيعًا» off: none); a visitor's come from the server */
   const ranks = visitor || publicSettings().best_selling?.on === false ? null : salesRanks(list.filter((p) => !p.deletedAt && !p.hidden));
-  const saved = list.filter((p) => !p.deletedAt && !p.hidden).map((p) => toStoreProduct({ ...(coloursOn ? p : { ...p, colours: undefined }), ...(visitor ? {} : { rank: ranks?.get(p.id as number) }) })).filter((p) => !Number.isNaN(p.id) && !seen.has(p.id) && !!seen.add(p.id));
+  /* each product's name, description, short line and label in the language the store is shown in (a store in one
+     language: that one, also while the designer is in the other) */
+  const said = (p: Record<string, unknown>) => productInLang(p, shownIn);
+  const saved = list.filter((p) => !p.deletedAt && !p.hidden).map((p) => toStoreProduct({ ...said(coloursOn ? p : { ...p, colours: undefined }), ...(visitor ? {} : { rank: ranks?.get(p.id as number) }) })).filter((p) => !Number.isNaN(p.id) && !seen.has(p.id) && !!seen.add(p.id));
 
   const isDemo = sample;
   /* his categories list (the Products page): its categories show even before a product is in them (none with samples),
@@ -270,9 +273,9 @@ export function buildStoreData(lang: Lang, sample: boolean, visitor: PublicStore
      Diwan's template, plain text where Diwan switched the formatting off (platformSettings.ts pagesForShow) */
   const own = (): ShowPage[] => {
     const ps = publicSettings();
-    return pagesForShow(loadPages() as ShowPage[], ps.store_legal_templates, ps.info_pages);
+    return pagesForShow(loadPages() as ShowPage[], ps.store_legal_templates, ps.info_pages, returnDays);
   };
-  const everyPage = ((visitor ? visitor.pages ?? (legal ? starterLegalPages(legal) : starterPages()) : own()) as ShowPage[]).filter((p) => pagesScope() !== "seen-pages" || p.id < 9100 || p.id >= 9300);
+  const everyPage = ((visitor ? visitor.pages ?? (legal ? pagesForShow(starterLegalPages(legal), legal, { ...publicSettings().info_pages, auto: true }, returnDays) : starterPages()) : own()) as ShowPage[]).filter((p) => pagesScope() !== "seen-pages" || p.id < 9100 || p.id >= 9300);
   const allPages = everyPage.filter((p) => p.published);
   /* A page's title and text in the language shown only: his page with no title in this language has no link in the footer,
      and an emptied text shows nothing, never the other language's words (owner, 17 Dec 2026). A policy Bastah writes for
@@ -296,6 +299,7 @@ export function buildStoreData(lang: Lang, sample: boolean, visitor: PublicStore
   const shownPages = pageList.filter((pg, i) => pageShows(pg) && !notHere(allPages[i]));
 
   return {
+    ...(returnDays !== undefined ? { returnDays } : {}),
     name: setup?.name?.trim() || defaultStoreName(lang),
     /* the description of the language shown: an English store without an English description shows none */
     description: (lang === "en" ? setup?.descriptionEn : setup?.description)?.trim() || "",
@@ -320,17 +324,16 @@ export function buildStoreData(lang: Lang, sample: boolean, visitor: PublicStore
     pickup: setup?.pickup === true,
     /* read through the setup's own checks (a fee that is not a valid amount is dropped: the store confirms it) */
     ownFee: (() => {
-      const ship = visitor ? visitor.setup.shipping : loadSetup()?.shipping;
+      const ship = setup?.shipping;
       return ship?.mode === "own" ? ship.fee ?? "ask" : null;
     })(),
-    ownCities: (visitor ? visitor.setup.shipping : loadSetup()?.shipping)?.cities,
-    shipSpeeds: (visitor ? visitor.setup.shipping : loadSetup()?.shipping)?.speeds,
-    freeSpeeds: (visitor ? visitor.setup.shipping : loadSetup()?.shipping)?.free,
-    ownOptions: (visitor ? visitor.setup.shipping : loadSetup()?.shipping)?.options,
+    ownCities: setup?.shipping?.cities,
+    freeSpeeds: setup?.shipping?.free,
+    ownOptions: setup?.shipping?.options,
     /* his own preview goes by the same rule as its checkout: no choice saved, no home delivery (checkoutShipMode) */
     shipMode: visitor ? visitor.setup.shipping?.mode ?? null : checkoutShipMode(loadSetup()),
     ...(() => {
-      const pays = visitor ? visitor.setup.pays : loadSetup()?.pays;
+      const pays = setup?.pays;
       return pays ? { pays } : {};
     })(),
     ...(visitor ? { ratings: cleanRatings(visitor.ratings) } : {}),
@@ -358,13 +361,20 @@ export function useStoreData(lang: Lang, sample = false): StoreData {
   const legal = visitor && !visitor.pages ? platform.store_legal_templates : undefined;
   /* Diwan's product colours switch: his own preview is built again when it changes (build reads it) */
   const coloursOn = platform.product_colours?.on !== false;
+  /* his return settings, for what his own preview promises */
+  const returnDays = useReturnDays(!visitor);
+  /* his setup: the store is built again when it comes or changes */
+  const setup = useKind("setup", !visitor && !staffStorePage());
+  /* and his products and categories, which it waits for */
+  const lists = useStoreLists(!visitor);
   /* The public store has its data at once, from what the server sent: the server draws the store's products in the
      page's first HTML, and the browser's first drawing is the same, so a visitor sees the products before the page's
-     code has even run. Everywhere else it is read from this browser's storage once the page is in the browser. */
+     code has even run. Everywhere else it comes from his store as the page has it (store/memory.ts). */
   const [data, setData] = useState<StoreData>(() => (visitor ? buildStoreData(lang, sample, visitor, legal) : empty));
   const built = useRef(visitor ? { lang, sample, visitor, legal } : null);
-  useEffect(() => {
-    /* the public store: the server's copy, which this browser's storage can't change (already built for the first drawing) */
+  /* before the paint, so his store never shows for a moment as one with no name, products or delivery */
+  useLayoutEffect(() => {
+    /* the public store: the server's copy, which nothing here changes (already built for the first drawing) */
     if (visitor) {
       const b = built.current;
       if (b && b.lang === lang && b.sample === sample && b.visitor === visitor && b.legal === legal) return;
@@ -373,12 +383,13 @@ export function useStoreData(lang: Lang, sample = false): StoreData {
       return;
     }
     built.current = null;
-    setData(buildStoreData(lang, sample, null, undefined, shownIn));
-    /* Other tabs (the dashboard) can change the data while the storefront is open. */
-    const onStorage = () => setData(buildStoreData(lang, sample, null, undefined, shownIn));
+    if (lists.wait) return;
+    setData(buildStoreData(lang, sample, null, undefined, shownIn, returnDays));
+    /* The designer says so when its unsaved work changed (Designer.tsx). */
+    const onStorage = () => setData(buildStoreData(lang, sample, null, undefined, shownIn, returnDays));
     window.addEventListener("storage", onStorage);
     return () => window.removeEventListener("storage", onStorage);
-  }, [lang, sample, visitor, legal, coloursOn, shownIn]);
+  }, [lang, sample, visitor, legal, coloursOn, shownIn, returnDays, setup, lists]);
   /* His own courier is offered on the live store only once Bastah approved its proof (server/publicStore.ts): his own
      preview (the designer, the dashboard's view of the store) goes by the same rule, so it never promises a delivery
      the live store hides. Until the server answered, it shows what is saved. */
@@ -387,10 +398,25 @@ export function useStoreData(lang: Lang, sample = false): StoreData {
   return useMemo(() => (courierWaits && data.shipMode === "own" ? { ...data, shipMode: null } : data), [data, courierWaits]);
 }
 
-/** His categories list (the Products page's, "seen-categories"), checked: the public store's as the server sent it, else
-    this browser's own */
+/** His products as this page knows them, with what is on its way: none until they were asked for (useStoreLists), nor in
+    Bastah's own design (the starter template, a Diwan theme) */
+const productsNow = (): Record<string, unknown>[] => (staffStorePage() ? [] : (slot("products").shown as unknown as Record<string, unknown>[]));
+
+/** Asks for his products and categories, and draws the page again when they change: what reads them below is then as it is
+    now. `wait`: not known yet; `failed`: they could not be read (asked for again by itself, so not known yet either). `on` false: a visitor's page, which never asks. */
+export function useStoreLists(on = true) {
+  const mine = on && !staffStorePage();
+  const products = useKind("products", mine);
+  const categories = useKind("categories", mine);
+  return useMemo(() => {
+    const states = [products.state, categories.state];
+    return { wait: mine && states.some((s) => s !== "ready"), failed: mine && states.includes("failed"), products, categories };
+  }, [mine, products, categories]);
+}
+
+/** His categories list: the public store's as the server sent it, else as this page knows it */
 export function readCategoryList(visitor: PublicStoreOpen | null = null) {
-  return cleanCategoryList(visitor ? visitor.categories : read<unknown>("seen-categories"));
+  return visitor ? cleanCategoryList(visitor.categories) : staffStorePage() ? [] : slot("categories").shown;
 }
 
 /** The categories the store shows, for the designer's pickers: his list's and his products' (as the store lists them) */
@@ -402,7 +428,7 @@ export const storeCategoriesNow = (lang: Lang) => {
 /** The merchant's real products (not deleted), for pickers in the designer. */
 /** `onStore`: only the ones on show (not hidden), as the store lists them: for its categories */
 export function readProducts(onStore = false): { id: number; name: string; category: string; categories?: string[] }[] {
-  return savedList("seen-products")
+  return productsNow()
     .filter((p) => !p.deletedAt && !(onStore && p.hidden))
     .map((p) => {
       /* every category it is in, so the designer can offer them all (the first one is its label) */
@@ -413,17 +439,5 @@ export function readProducts(onStore = false): { id: number; name: string; categ
 
 /** How many of the merchant's own products customers see with a discount (the Deals block shows them; none: it stays hidden). */
 export function countDiscounted(): number {
-  return savedList("seen-products").filter((p) => !p.deletedAt && !p.hidden).map(toStoreProduct).filter((p) => p.sale !== null).length;
-}
-
-/** Keeps which part of a product's main picture stays visible (the store designer sets it by clicking the picture). */
-export function saveProductFocus(id: number, focus: { x: number; y: number; zoom?: number }) {
-  try {
-    const list = JSON.parse(localStorage.getItem("seen-products") ?? "[]") as Record<string, unknown>[];
-    localStorage.setItem("seen-products", JSON.stringify(list.map((p) => (Number(p.id) === id ? { ...p, focus } : p))));
-    /* The store preview reloads its products when this event arrives (the same event other tabs send) */
-    window.dispatchEvent(new Event("storage"));
-  } catch {
-    /* storage unavailable */
-  }
+  return productsNow().filter((p) => !p.deletedAt && !p.hidden).map(toStoreProduct).filter((p) => p.sale !== null).length;
 }

@@ -1,13 +1,24 @@
 import { describe, expect, it } from "vitest";
-import { demoSeed, TOUR_CARTS_KEY, type TourCart } from "./demoData";
+import { notificationLink, type AppNotification } from "./notifications";
+import { demoSeed, tourVisitStats, TOUR_CARTS_KEY, type TourCart } from "./demoData";
+import { TOUR_RETURNS_KEY } from "./tourReturnsKept";
 
 /* The platform tour shows every dashboard feature with sample data (owner, 18 Dec 2026): these check that the made-up
    store has what the pages need, in both languages. */
 const DAY = 86_400_000;
 
+it("the bars of the tour's last hour add up to its visitors, at any hour", () => {
+  for (let h = 0; h < 24; h++) {
+    const { lastHour, minutes } = tourVisitStats(Date.UTC(2026, 11, 24, h, 7));
+    expect(minutes).toHaveLength(12);
+    expect(Math.min(...minutes)).toBeGreaterThanOrEqual(0);
+    expect(minutes.reduce((a, b) => a + b, 0)).toBe(lastHour.visitors);
+  }
+});
+
 describe.each(["ar", "en"] as const)("demoSeed (%s)", (lang) => {
   const seed = demoSeed(lang);
-  const orders = JSON.parse(seed.local["seen-orders"]) as { id: number; phone: string; created: number; status: string; channel: number; shipBy?: string; fulfil: string; discount?: number }[];
+  const orders = JSON.parse(seed.values["seen-orders"]) as { id: number; phone: string; created: number; status: string; channel: number; shipBy?: string; fulfil: string; discount?: number }[];
   const now = Date.now();
   const within = (from: number, to: number) => orders.filter((o) => o.created >= now - to * DAY && o.created < now - from * DAY);
 
@@ -38,10 +49,47 @@ describe.each(["ar", "en"] as const)("demoSeed (%s)", (lang) => {
   });
 
   it("has abandoned carts at every stage", () => {
-    const carts = JSON.parse(seed.local[TOUR_CARTS_KEY]) as TourCart[];
+    const carts = JSON.parse(seed.values[TOUR_CARTS_KEY]) as TourCart[];
     expect(carts.some((c) => c.sent === 0 && !c.back)).toBe(true);
     expect(carts.some((c) => c.sent > 0 && !c.back)).toBe(true);
     expect(carts.some((c) => c.back)).toBe(true);
+  });
+
+  it("asks for returns only after delivery, and rings the bell for the newest", () => {
+    const list = (JSON.parse(seed.values[TOUR_RETURNS_KEY]) as { list: { number: number; created: number; status: string }[] }).list;
+    for (const r of list) {
+      const o = orders.find((x) => x.id === r.number) as { created: number; doneAt?: number } | undefined;
+      expect(o).toBeTruthy();
+      expect(r.created).toBeGreaterThan(o?.doneAt ?? o?.created ?? Infinity);
+      expect(r.created).toBeLessThanOrEqual(now + 1000);
+    }
+    const bell = JSON.parse(seed.tab["seen-notifications"]) as { kind: string; params: { number?: string } }[];
+    expect(bell.find((n) => n.kind === "returnRequested")?.params.number).toBe(String(list[0].number));
+  });
+
+  it("lists the bell newest first, and every notice leads somewhere real", () => {
+    const bell = JSON.parse(seed.tab["seen-notifications"]) as AppNotification[];
+    expect(bell.map((n) => n.ts)).toEqual(bell.map((n) => n.ts).sort((a, b) => b - a));
+    const products = JSON.parse(seed.values["seen-products"]) as { id: number; name: string }[];
+    const tickets = JSON.parse(seed.tab["seen-tickets"]) as { id: string }[];
+    for (const n of bell) {
+      /* a contact message opens its reply form instead of a page (DashboardBar.tsx pick) */
+      if (n.kind === "contactMessage") continue;
+      const link = notificationLink(n);
+      expect(link, n.kind).toBeTruthy();
+      const to = new URL(link ?? "", "https://x.test");
+      const open = to.searchParams.get("open");
+      if (to.pathname === "/products") expect(products.find((p) => String(p.id) === open)?.name).toBe(n.params.name);
+      if (to.pathname === "/orders") expect(orders.some((o) => String(o.id) === open)).toBe(true);
+      if (to.pathname === "/support") expect(tickets.some((t) => t.id === `#${to.searchParams.get("ticket")}`)).toBe(true);
+    }
+  });
+
+  it("has one deleted order in the archive, with its reason", () => {
+    const gone = (orders as unknown as { status: string; archived?: number; deletedWhy?: string }[]).filter((o) => o.deletedWhy);
+    expect(gone).toHaveLength(1);
+    expect(gone[0].status).toBe("cancelled");
+    expect(gone[0].archived).toBeGreaterThan(0);
   });
 
   it("gives every customer one name", () => {

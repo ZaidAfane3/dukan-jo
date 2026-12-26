@@ -1,21 +1,24 @@
 "use client";
 
 import { useState, useEffect } from "react";
+import { useMakeOnce, useSending } from "@/components/useSending";
+import { jordanDaysAgo, agoOf } from "@/components/jordanTime";
 import { AudiencePicker, audienceBody, audienceForm, blankAudience, useAudienceText, type Audience, type AudienceForm, type ShopNames } from "@/components/diwan/AudiencePicker";
+import { EditorFoot } from "@/components/diwan/EditorFoot";
 import { MockDashboard, PreviewPanel, PreviewTabs, Screens, type Look } from "@/components/diwan/MerchantPreview";
 import { fromBastahWords, PageArticle, PageListCard } from "@/components/FromBastah";
-import { Accent, Empty, area, Badge, Btn, DataTable, SaveBtn, card, field, Loaded, PageHead, reachOf, SavedNote, send, useApi, useCreateOnce, useFmt, useJustSaved, useStaff, useT, type Tone } from "@/components/diwan/ui";
-import { useSaveState } from "@/components/StatefulButton";
+import { Accent, Empty, area, Badge, Btn, DataTable, card, field, Loaded, PageHead, reachOf, SavedNote, send, UnderRow, useApi, useFmt, useJustSaved, useStaff, useT, type Tone } from "@/components/diwan/ui";
 import { PagesSkeleton } from "@/components/diwan/skeletons";
+import { movedMeanwhile, saveFail, saveFailWords } from "@/components/diwan/saveFail";
+import { useAskUnsaved, useUnsaved } from "@/components/diwan/useUnsaved";
 import { PAGE_LIMITS, PAGE_NEXT, PAGE_SLUG, type PageStatus } from "@/components/bastahPages";
 import { latin } from "@/components/digits";
-import { dateLocale } from "@/components/content";
 import { usePrefs } from "@/components/Prefs";
 
 /* Bastah's pages for merchants (guides, news, rules), read in the merchant dashboard at /from-bastah. Written here in
    English and Arabic, for every store, new stores or chosen stores; Draft → Live → Hidden. "In the menu" pins a page at the top
    of their list. Every change is in the activity log.
-   The list is the redesign mock-up's table (V.dpages, html:1333): «الصفحة / الحالة / آخر تعديل», with a green «منشورة» or
+   The list is the redesign mock-up's table (V.dpages): «الصفحة / الحالة / آخر تعديل», with a green «منشورة» or
    a grey «مسودة» pill; the app's own columns (how many stores opened it) and buttons follow. */
 
 type Row = {
@@ -30,9 +33,14 @@ type Body = { slug: string; titleEn: string; titleAr: string; summaryEn: string;
 type Form = {
   id: string | null; slug: string; slugTouched: boolean; titleEn: string; titleAr: string; summaryEn: string; summaryAr: string; bodyEn: string; bodyAr: string;
   inMenu: boolean; sort: string; audience: AudienceForm;
+  /* the page as it was when the form was filled from it, sent with the save (null: a new one) */
+  was: Body | null;
 };
 
-const blank = (): Form => ({ id: null, slug: "", slugTouched: false, titleEn: "", titleAr: "", summaryEn: "", summaryAr: "", bodyEn: "", bodyAr: "", inMenu: false, sort: "100", audience: blankAudience() });
+const blank = (): Form => ({ id: null, slug: "", slugTouched: false, titleEn: "", titleAr: "", summaryEn: "", summaryAr: "", bodyEn: "", bodyAr: "", inMenu: false, sort: "100", audience: blankAudience(), was: null });
+const wordsOf = (r: Row): Body => ({
+  slug: r.slug, titleEn: r.titleEn, titleAr: r.titleAr, summaryEn: r.summaryEn, summaryAr: r.summaryAr, bodyEn: r.bodyEn, bodyAr: r.bodyAr, inMenu: r.inMenu, sort: r.sort, audience: r.audience,
+});
 const STATUS_TONE: Record<PageStatus, Tone> = { draft: "grey", live: "green", hidden: "red" };
 /* the list's order, as the server sorts it: live, then drafts, then hidden; by place in the list; the last changed first */
 const RANK: Record<PageStatus, number> = { live: 0, draft: 1, hidden: 2 };
@@ -57,6 +65,10 @@ export default function PagesPage() {
   const t = useT();
   const s = useApi<Data>("/api/diwan/pages");
   const [form, setForm] = useState<Form | null>(null);
+  /* one more each time a page is opened to edit: a new editor each time */
+  const [opened, setOpened] = useState(0);
+  useUnsaved(form, opened);
+  const askUnsaved = useAskUnsaved();
   const staff = useStaff();
   const js = useJustSaved<Data, Row>(s.data);
 
@@ -81,10 +93,11 @@ export default function PagesPage() {
   };
 
   const edit = (r: Row, d: Data) => {
+    setOpened((n) => n + 1);
     setForm({
       id: r.id, slug: r.slug, slugTouched: true, titleEn: r.titleEn, titleAr: r.titleAr, summaryEn: r.summaryEn, summaryAr: r.summaryAr, bodyEn: r.bodyEn, bodyAr: r.bodyAr,
       inMenu: r.inMenu, sort: String(r.sort),
-      audience: audienceForm(r.audience, d.shops),
+      audience: audienceForm(r.audience, d.shops), was: wordsOf(r),
     });
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
@@ -106,7 +119,7 @@ export default function PagesPage() {
           const d = { ...raw, shops: js.names(raw.shops) };
           return (
             <>
-              {form && <Editor form={form} setForm={setForm} onSaved={(id, b, row) => saved(d, id, b, row)} />}
+              {form && <Editor key={opened} form={form} setForm={setForm} onLoad={(r) => edit(r, d)} onSaved={(id, b, row) => saved(d, id, b, row)} onGone={s.reload} />}
               <div className="relative">
                 <SavedNote note={form ? null : js.note} />
                 {js.rows(d.pages).length === 0 && !form ? (
@@ -115,8 +128,8 @@ export default function PagesPage() {
                     sub={t("Write a guide or a piece of news for merchants. It starts as a draft.", "اكتب دليلًا أو خبرًا للتجار. تبدأ الصفحة كمسودة.")}
                   />
                 ) : (
-                  <DataTable head={[t("Page", "الصفحة"), t("Status", "الحالة"), t("Last edited", "آخر تعديل"), t("Opened by", "فتحها"), ""]}>
-                    {js.rows(d.pages, byListOrder).map((r) => <PageRow key={r.id} r={r} d={d} ring={js.note?.id === r.id ? "dk-flash" : ""} onEdit={() => edit(r, d)} reload={s.reload} />)}
+                  <DataTable head={[t("Page", "الصفحة"), t("Status", "الحالة"), t("Last edited", "آخر تعديل"), t("Opened by", "فتحها"), ""]} opens>
+                    {js.rows(d.pages, byListOrder).map((r) => <PageRow key={r.id} r={r} d={d} ring={js.note?.id === r.id ? "dk-flash" : ""} onEdit={() => askUnsaved(() => edit(r, d))} beforeDelete={(then) => (form?.id === r.id ? askUnsaved(then) : then())} onDeleted={() => setForm((cur) => (cur?.id === r.id ? null : cur))} reload={s.reload} />)}
                   </DataTable>
                 )}
               </div>
@@ -128,7 +141,11 @@ export default function PagesPage() {
   );
 }
 
-function PageRow({ r, d, ring, onEdit, reload }: { r: Row; d: Data; ring: string; onEdit: () => void; reload: () => void }) {
+function PageRow({ r, d, ring, onEdit, beforeDelete, onDeleted, reload }: {
+  r: Row; d: Data; ring: string; onEdit: () => void;
+  /* asks first when the editor holds words typed into this page */
+  beforeDelete: (then: () => void) => void; onDeleted: () => void; reload: () => void;
+}) {
   const t = useT();
   const f = useFmt();
   const w = useWords();
@@ -142,16 +159,24 @@ function PageRow({ r, d, ring, onEdit, reload }: { r: Row; d: Data; ring: string
     if (!asking) return;
     setBusy(true);
     setErr("");
-    const res = asking === "delete" ? await send(`/api/diwan/pages/${r.id}`, "DELETE") : await send(`/api/diwan/pages/${r.id}`, "PATCH", { status: asking });
+    const res = asking === "delete" ? await send(`/api/diwan/pages/${r.id}`, "DELETE") : await send(`/api/diwan/pages/${r.id}`, "PATCH", asking === "live" ? { status: asking, was: wordsOf(r), from: r.status } : { status: asking });
     setBusy(false);
     setAsking(null);
-    if (res.ok) return reload();
+    /* 404: someone deleted it already */
+    const deleted = asking === "delete" && (res.ok || res.status === 404);
+    if (deleted) onDeleted();
+    if (res.ok || deleted) return reload();
+    /* refused for how the page is now: the list shows it so, with the reason under it */
+    if (res.status === 409) reload();
     setErr(
       res.data?.result === "not-ready"
         ? t("Write its text in English and Arabic first (Edit).", "اكتب نصها بالإنجليزية والعربية أولًا (تعديل).")
         : res.data?.result === "not-allowed"
           ? t("Only a draft that was never published can be deleted. Hide it instead.", "يمكن حذف المسودة التي لم تُنشر فقط. أخفِها بدلًا من ذلك.")
-          : t("That did not work. Try again.", "لم ينجح ذلك. حاول مجددًا."),
+          : res.data?.result === "changed"
+            /* the list doesn't show a page's text */
+            ? `${movedMeanwhile(t, res)} ${t("Press Edit to see its text.", "اضغط «تعديل» لرؤية نصها.")}`
+            : movedMeanwhile(t, res) ?? t("That did not work. Try again.", "لم ينجح ذلك. حاول مجددًا."),
     );
   };
 
@@ -171,13 +196,13 @@ function PageRow({ r, d, ring, onEdit, reload }: { r: Row; d: Data; ring: string
         <td className={cell}>
           <Badge tone={STATUS_TONE[r.status]}>{w.status(r.status)}</Badge>
         </td>
-        {/* «آخر تعديل»: «اليوم», «أمس», «قبل أسبوع» (html:1333); the exact time and who in the tooltip */}
+        {/* «آخر تعديل»: «اليوم», «أمس», «قبل أسبوع»; the exact time and who in the tooltip */}
         <td className={`${cell} whitespace-nowrap text-dk-muted`} title={`${f.dateTime(r.updatedAt)}${r.by ? ` · ${r.by}` : ""}`}>
           {edited(r.updatedAt)}
         </td>
         <td className={`${cell} whitespace-nowrap tabular-nums`}>
           {f.num(r.views)}
-          <span className="text-dk-muted"> / {r.reach == null ? "—" : f.num(r.reach)}</span>
+          <span className="text-dk-muted"> / {r.reach == null ? "-" : f.num(r.reach)}</span>
         </td>
         <td className={`${cell} text-end`}>
           {!asking && (
@@ -193,21 +218,19 @@ function PageRow({ r, d, ring, onEdit, reload }: { r: Row; d: Data; ring: string
       </tr>
       {/* the question before a move or a delete, and what went wrong, on a row of their own under the page */}
       {(asking || err) && (
-        <tr>
-          <td colSpan={5} className="px-5 pb-4 pt-0">
-            {asking && (
-              <div className="flex flex-wrap items-center gap-2 rounded-xl bg-dk-warn-tint p-3 text-sm">
-                <p className="min-w-0 flex-1">
-                  <span className="font-semibold">{asking === "delete" ? t("Delete this draft for good?", "حذف هذه المسودة نهائيًا؟") : `${w.move(r.status, asking)}?`}</span>{" "}
-                  <span className="text-dk-muted">{asking === "delete" ? "" : w.ask(asking)}</span>
-                </p>
-                <Btn kind={asking === "delete" || asking === "hidden" ? "danger" : "primary"} disabled={busy} onClick={() => void act()}>{t("Yes", "نعم")}</Btn>
-                <Btn kind="ghost" disabled={busy} onClick={() => setAsking(null)}>{t("Cancel", "إلغاء")}</Btn>
-              </div>
-            )}
-            {err && <p role="alert" className="mt-2 text-sm font-semibold text-red-600">{err}</p>}
-          </td>
-        </tr>
+        <UnderRow cols={5} pad="px-5 pb-4">
+          {asking && (
+            <div className="flex flex-wrap items-center gap-2 rounded-xl bg-dk-warn-tint p-3 text-sm">
+              <p className="min-w-0 flex-1">
+                <span className="font-semibold">{asking === "delete" ? t("Delete this draft for good?", "حذف هذه المسودة نهائيًا؟") : `${w.move(r.status, asking)}?`}</span>{" "}
+                <span className="text-dk-muted">{asking === "delete" ? "" : w.ask(asking)}</span>
+              </p>
+              <Btn kind={asking === "delete" || asking === "hidden" ? "danger" : "primary"} disabled={busy} onClick={() => (asking === "delete" ? beforeDelete(() => void act()) : void act())}>{t("Yes", "نعم")}</Btn>
+              <Btn kind="ghost" disabled={busy} onClick={() => setAsking(null)}>{t("Cancel", "إلغاء")}</Btn>
+            </div>
+          )}
+          {err && <p role="alert" className="mt-2 text-sm font-semibold text-red-600">{err}</p>}
+        </UnderRow>
       )}
     </>
   );
@@ -218,22 +241,26 @@ function useEdited() {
   const f = useFmt();
   const { lang } = usePrefs();
   return (v: string) => {
-    const days = (Date.now() - new Date(v).getTime()) / 86_400_000;
+    const days = jordanDaysAgo(new Date(v).getTime());
     if (days < 2) return f.day(v);
-    const rtf = new Intl.RelativeTimeFormat(dateLocale(lang), { numeric: "auto" });
-    if (days < 7) return rtf.format(-Math.floor(days), "day");
-    if (days < 30) return rtf.format(-Math.floor(days / 7), "week");
-    if (days < 365) return rtf.format(-Math.floor(days / 30), "month");
-    return rtf.format(-Math.floor(days / 365), "year");
+    if (days < 7) return agoOf(days, "day", lang);
+    if (days < 30) return agoOf(Math.floor(days / 7), "week", lang);
+    if (days < 365) return agoOf(Math.floor(days / 30), "month", lang);
+    return agoOf(Math.floor(days / 365), "year", lang);
   };
 }
 
-function Editor({ form, setForm, onSaved }: { form: Form; setForm: (f: Form | null) => void; onSaved: (id: string | null, body: Body, row: Row | null) => void }) {
+function Editor({ form, setForm, onLoad, onSaved, onGone }: { form: Form; setForm: (f: Form | null) => void; /* fills the form from the page as it is saved now */ onLoad: (r: Row) => void; onSaved: (id: string | null, body: Body, row: Row | null) => void; onGone: () => void }) {
   const t = useT();
-  const [, setBusy] = useState(false);
-  /* Save shows the save reaching the server (StatefulButton.tsx); the editor closes once it says "Saved" */
-  const saving = useSaveState();
-  const once = useCreateOnce();
+  /* the editor closes once Save says "Saved" */
+  const saving = useSending();
+  const makeOnce = useMakeOnce();
+  useUnsaved(null, 0, saving.busy);
+  const askUnsaved = useAskUnsaved();
+  /* another staff member saved this page since the form was filled */
+  const [newer, setNewer] = useState<Row | null>(null);
+  /* the saved one was deleted while it was open here: the form goes on as a new one */
+  const [gone, setGone] = useState(false);
   const [err, setErr] = useState("");
   /* a message about the form goes as soon as the form is changed: it may be fixed now, and Publish checks again */
   useEffect(() => setErr(""), [form]);
@@ -248,32 +275,38 @@ function Editor({ form, setForm, onSaved }: { form: Form; setForm: (f: Form | nu
     titleAr: t("Write the title in Arabic.", "اكتب العنوان بالعربية."),
     sort: t("The place must be a whole number.", "يجب أن يكون الترتيب رقمًا صحيحًا."),
     audience: t("Choose who it is for (at least one store).", "اختر لمن هي (متجر واحد على الأقل)."),
+    bodyEn: t("This page is published, so its text in English can't be empty.", "هذه الصفحة منشورة، فلا يمكن أن يكون نصها بالإنجليزية فارغًا."),
+    bodyAr: t("This page is published, so its text in Arabic can't be empty.", "هذه الصفحة منشورة، فلا يمكن أن يكون نصها بالعربية فارغًا."),
   };
 
   const save = async (e: React.FormEvent) => {
     e.preventDefault();
     setErr("");
     if (!PAGE_SLUG.test(slug)) return setErr(fields.slug);
-    /* a second click while it is being saved does nothing; a new one is made once (useCreateOnce) */
-    if (saving.state === "success" || !once.begin()) return;
+    /* a second click while it is being saved does nothing (a new one is made once: useMakeOnce) */
+    if (saving.busy) return;
     const body: Body = {
       slug, titleEn: form.titleEn, titleAr: form.titleAr, summaryEn: form.summaryEn, summaryAr: form.summaryAr, bodyEn: form.bodyEn, bodyAr: form.bodyAr,
       inMenu: form.inMenu, sort: Number(form.sort || 100), audience: audienceBody(form.audience),
     };
-    setBusy(true);
-    saving.start();
-    const r = form.id ? await send(`/api/diwan/pages/${form.id}`, "PATCH", body) : await send("/api/diwan/pages", "POST", { ...body, requestKey: once.key(body) });
-    setBusy(false);
-    once.end();
-    if (r.ok && !form.id) once.made();
+    setNewer(null);
+    setGone(false);
+    const change = (id: string, was: Body | null | undefined) => send(`/api/diwan/pages/${id}`, "PATCH", { ...body, was });
+    const r = await saving.send(() => (form.id ? change(form.id, form.was) : makeOnce("/api/diwan/pages", body, send, (made) => change(made.id, made.row ? wordsOf(made.row) : undefined))));
+    if (!r) return;
     /* an edit keeps its id; a new one has the id the server answered with */
-    saving.finish(r.ok);
     if (r.ok) {
       const id = form.id ?? (r.data?.id ? String(r.data.id) : null);
       return saving.afterSaved(() => onSaved(id, body, (r.data?.row as Row | undefined) ?? null));
     }
+    if (r.data?.result === "changed" && r.data.row) return setNewer(r.data.row as Row);
+    if (r.status === 404 && form.id) {
+      setGone(true);
+      setForm({ ...form, id: null, was: null });
+      return onGone();
+    }
     if (r.data?.result === "taken") return setErr(t("Another page has this address.", "توجد صفحة أخرى بهذا العنوان."));
-    setErr(fields[r.data?.field] ?? t("It was not saved. Try again.", "لم تُحفظ. حاول مرة أخرى."));
+    setErr(fields[r.data?.field] ?? saveFailWords(t, saveFail(r)));
   };
 
   const label = "mb-1 block text-sm font-semibold";
@@ -316,7 +349,7 @@ function Editor({ form, setForm, onSaved }: { form: Form; setForm: (f: Form | nu
   );
 
   return (
-    <form onSubmit={save} className={`${card} mb-6`}>
+    <form ref={saving.hold} onSubmit={save} className={`${card} mb-6`}>
       <h2 className="mb-4 text-lg font-bold">{form.id ? t("Edit page", "تعديل الصفحة") : t("New page", "صفحة جديدة")}</h2>
       <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
         <div className="min-w-0 space-y-5">
@@ -361,11 +394,7 @@ function Editor({ form, setForm, onSaved }: { form: Form; setForm: (f: Form | nu
 
           <AudiencePicker name="pwho" value={form.audience} onChange={(v) => set("audience", v)} />
 
-          {err && <p role="alert" className="text-sm font-semibold text-red-600">{err}</p>}
-          <div className="flex flex-wrap gap-2">
-            <SaveBtn type="submit" state={saving.state}>{form.id ? t("Save changes", "حفظ التعديلات") : t("Save as draft", "حفظ كمسودة")}</SaveBtn>
-            <Btn kind="ghost" type="button" onClick={() => setForm(null)}>{t("Cancel", "إلغاء")}</Btn>
-          </div>
+          <EditorFoot err={err} gone={gone} onNewer={newer && (() => onLoad(newer))} save={saving.state} editing={!!form.id} onCancel={() => askUnsaved(() => setForm(null))} />
         </div>
 
         <div className="min-w-0 xl:sticky xl:top-20 xl:self-start">

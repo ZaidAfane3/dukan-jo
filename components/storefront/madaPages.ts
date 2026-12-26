@@ -7,7 +7,7 @@ import type { Bi } from "./config";
 
 const bi = (en: string, ar: string): Bi => ({ en, ar });
 
-/** The id of each page (9300 to 9399 belong to Mada). They are fixed, so the links of the theme can point at them. */
+/** The id of each page (9300 to 9309 belong to Mada, the rest up to 9399 to later themes). They are fixed, so the links of the theme can point at them. */
 export const madaPageId = { track: 9301, returns: 9302, sizes: 9303, contact: 9304 } as const;
 export const madaLink = (k: keyof typeof madaPageId) => `page:${madaPageId[k]}`;
 
@@ -29,16 +29,16 @@ export function madaPages(): InfoPage[] {
       "returns",
       bi("Exchanges", "الاستبدال"),
       bi(
-        "Free exchange within 14 days of receiving your order, as long as the piece is unworn and has its tags.\nContact us with your order number and we collect the piece and send you the new size or another piece.",
-        "استبدال مجاني خلال ١٤ يومًا من استلام طلبك، بشرط أن تكون القطعة غير ملبوسة وعليها بطاقتها.\nتواصل معنا برقم الطلب ونستلم القطعة ونرسل لك المقاس الجديد أو قطعة أخرى.",
+        "You can exchange a piece as long as it is unworn and has its tags.\nContact us with your order number and we collect the piece and send you the new size or another piece.",
+        "يمكنك استبدال القطعة بشرط أن تكون غير ملبوسة وعليها بطاقتها.\nتواصل معنا برقم الطلب ونستلم القطعة ونرسل لك المقاس الجديد أو قطعة أخرى.",
       ),
     ),
     page(
       "sizes",
       bi("Size guide", "دليل المقاسات"),
       bi(
-        "S: chest 88–92 cm · waist 70–74 cm\nM: chest 96–100 cm · waist 78–82 cm\nL: chest 104–108 cm · waist 86–90 cm\nXL: chest 112–116 cm · waist 94–98 cm\nBetween two sizes? Take the bigger one for a relaxed fit.",
-        "S: الصدر ٨٨–٩٢ سم · الخصر ٧٠–٧٤ سم\nM: الصدر ٩٦–١٠٠ سم · الخصر ٧٨–٨٢ سم\nL: الصدر ١٠٤–١٠٨ سم · الخصر ٨٦–٩٠ سم\nXL: الصدر ١١٢–١١٦ سم · الخصر ٩٤–٩٨ سم\nبين مقاسين؟ اختر الأكبر لقصّة مريحة.",
+        "S: chest 88 to 92 cm · waist 70 to 74 cm\nM: chest 96 to 100 cm · waist 78 to 82 cm\nL: chest 104 to 108 cm · waist 86 to 90 cm\nXL: chest 112 to 116 cm · waist 94 to 98 cm\nBetween two sizes? Take the bigger one for a relaxed fit.",
+        "S: الصدر ٨٨ إلى ٩٢ سم · الخصر ٧٠ إلى ٧٤ سم\nM: الصدر ٩٦ إلى ١٠٠ سم · الخصر ٧٨ إلى ٨٢ سم\nL: الصدر ١٠٤ إلى ١٠٨ سم · الخصر ٨٦ إلى ٩٠ سم\nXL: الصدر ١١٢ إلى ١١٦ سم · الخصر ٩٤ إلى ٩٨ سم\nبين مقاسين؟ اختر الأكبر لقصّة مريحة.",
       ),
     ),
     page(

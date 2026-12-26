@@ -247,6 +247,10 @@ export const PRIVATE_PARAMS = ["subject", "note", "reason", "name", "email"];
 export const emailKey = (email: string) => blind(`email:${email.trim().toLowerCase()}`);
 /** The fingerprint of a mobile in its saved form (+9627XXXXXXXX); empty when there is none */
 export const phoneKey = (phone: string) => (phone ? blind(`phone:${phone}`) : null);
+/** What is kept of an account's 2-step recovery code (server/recovery.ts), from the code's SHA-256. That alone was kept
+    before, so the start-up can key the old ones (server/encryptData.ts); the mark tells which are done. */
+export const RECOVERY_MARK = "k1:";
+export const recoveryKey = (accountId: string, sha: string) => RECOVERY_MARK + blind(`recovery:${accountId}:${sha}`);
 
 
 /* ---------------- finding an owner by name ----------------

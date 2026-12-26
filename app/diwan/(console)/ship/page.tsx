@@ -1,21 +1,29 @@
 "use client";
 
+import { STAFF_TEXT } from "@/components/limits";
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { LEVEL_NAMES, LIMITS, shipCityOf, SHIP_LEVELS, type Bi, type BastahShip, type FastLevel, type ShipLevels, type ShipSpeed } from "@/components/diwan/platformSettings";
 import { hourWords, LockMark, SpeedArt } from "@/components/ShipSpeed";
+import { ChangedMeanwhile } from "@/components/diwan/ChangedMeanwhile";
+import { NotSaved, saveFail, type SaveFail } from "@/components/diwan/saveFail";
+import { useAskUnsaved, useUnsaved } from "@/components/diwan/useUnsaved";
+import { useLeaveCheck } from "@/components/leaveGuard";
 import { Dialog } from "@/components/diwan/dialogs";
 import { Empty, area, Badge, Btn, SaveBtn, card, DataTable, field, Loaded, LoadMore, PageHead, send, td, useApi, useFmt, useMore, useT } from "@/components/diwan/ui";
-import { useSaveState, type SaveState } from "@/components/StatefulButton";
+import { useSaveState, type SaveState } from "@/components/saveState";
 import { ShipSkeleton } from "@/components/diwan/skeletons";
-import { useUrlParam } from "@/components/diwan/shopBits";
+import { cityName, useUrlParam } from "@/components/diwan/shopBits";
 import { ShipOrders } from "@/components/diwan/ShipOrders";
 import { typedText, useListScroll, useListState } from "@/components/diwan/useListState";
 import { latin } from "@/components/digits";
+import { typedMoney } from "@/components/records";
+import { dateText } from "@/components/jordanTime";
+import { currencyWord, moneyText } from "@/components/moneyText";
 
 /* Bastah Ship, Bastah's own delivery. Two tabs, kept in the address (?tab=settings) so a reload or a shared link opens
    the same one: Orders (the first), the customer orders of stores that deliver with it, for staff to pick up, deliver
-   and mark (components/diwan/ShipOrders.tsx); and Settings. In Settings its one price for every order and every city
+   and mark (components/diwan/ShipOrders.tsx); and Settings. In Settings its standard price, the same for every city,
    comes first: the checkout charges it on every new order of a store that delivers with Bastah Ship (the server prices each order again from this
    setting, server/storeOrders.ts; an order already placed keeps the delivery fee it was placed with). Then the cities it
    picks up from and delivers to, its delivery speeds (standard, express, same day: Speeds), what merchants read about it,
@@ -38,6 +46,7 @@ export default function ShipPage() {
   const t = useT();
   const f = useFmt();
   const [tabParam, setTab] = useUrlParam("tab");
+  const askUnsaved = useAskUnsaved();
   const tab = tabParam === "settings" ? "settings" : "orders";
   /* the settings load only when their tab is open */
   const s = useApi<Data>(tab === "settings" ? "/api/diwan/ship" : null);
@@ -62,7 +71,7 @@ export default function ShipPage() {
             type="button"
             role="tab"
             aria-selected={tab === x.key}
-            onClick={() => setTab(x.key === "orders" ? "" : x.key)}
+            onClick={() => tab !== x.key && askUnsaved(() => setTab(x.key === "orders" ? "" : x.key))}
             className={`rounded-full px-3.5 py-1.5 text-sm font-semibold transition ${tab === x.key ? "bg-ink text-onink" : "bg-card ring-1 ring-fg/10 hover:bg-soft"}`}
           >
             {x.label}
@@ -108,28 +117,40 @@ function ChangedLine({ d }: { d: Data }) {
 }
 
 /** Saves only the part of the Bastah Ship setting one card changes; the server merges it into what is saved now, so
-    another card's save never undoes it. Resolves to "" when saved, or what went wrong; `kept` gets the whole value
-    the server saved (after its own clean-up, e.g. a city written twice kept once). */
-async function saveShip(_d: Data, part: Partial<BastahShip>, reason = "", kept?: (v: BastahShip) => void, renamed?: { from: string; to: string }[]): Promise<string> {
-  const r = await send("/api/diwan/settings", "PUT", { key: "dukkan_ship", part, reason, ...(renamed?.length ? { renamed } : {}) });
+    another card's save never undoes it. `was`: the same part as this card started from; when another was saved since, it is
+    refused ("changed") and `newer` gets the value saved now. Resolves to "" when saved, or what went wrong; `kept` gets the
+    whole value the server saved (after its own clean-up, e.g. a city written twice kept once). */
+async function saveShip(part: Partial<BastahShip>, was: Partial<BastahShip>, newer: (v: BastahShip) => void, reason = "", kept?: (v: BastahShip) => void, renamed?: { from: string; to: string }[]): Promise<"" | "changed" | "speed-cities" | SaveFail> {
+  const r = await send("/api/diwan/settings", "PUT", { key: "dukkan_ship", part, was, reason, ...(renamed?.length ? { renamed } : {}) });
   if (r.ok && r.data?.value) kept?.(r.data.value as BastahShip);
+  if (r.status === 409 && r.data?.result === "changed") {
+    newer(r.data.value as BastahShip);
+    return "changed";
+  }
   /* "speed-cities": the cities' change would leave a switched-on speed with no city (the server refuses it) */
-  return r.ok ? "" : r.status === 400 ? (r.data?.result === "speed-cities" ? "speed-cities" : "invalid") : "failed";
+  return r.ok ? "" : r.status === 400 && r.data?.result === "speed-cities" ? "speed-cities" : saveFail(r);
 }
 
 /** A card's draft of one saved value. When the saved value changes (any card saved, the page reloaded it), the draft
-    follows it only if it had no unsaved edits; unfinished edits are kept. */
-function useDraft<T>(saved: T): [T, React.Dispatch<React.SetStateAction<T>>] {
+    follows it only if it had no unsaved edits; unfinished edits are kept. The third is the saved value the draft started
+    from, sent with a save (`was`): kept edits still stand on the old one, so the server can say it changed meanwhile. */
+function useDraft<T>(saved: T): [T, React.Dispatch<React.SetStateAction<T>>, React.RefObject<T>] {
   const [draft, setDraft] = useState(saved);
-  const last = useRef(JSON.stringify(saved));
+  const base = useRef(saved);
+  const shown = useRef(draft);
   useEffect(() => {
-    const now = JSON.stringify(saved);
-    if (now === last.current) return;
-    const before = last.current;
-    last.current = now;
-    setDraft((cur) => (JSON.stringify(cur) === before ? saved : cur));
-  }, [saved]);
-  return [draft, setDraft];
+    shown.current = draft;
+  }, [draft]);
+  /* leaving the page or the tab asks while the draft is not saved */
+  useLeaveCheck(() => JSON.stringify(shown.current) !== JSON.stringify(base.current));
+  const now = JSON.stringify(saved);
+  useEffect(() => {
+    const cur = JSON.stringify(shown.current);
+    if (cur !== JSON.stringify(base.current) && cur !== now) return;
+    base.current = JSON.parse(now) as T;
+    setDraft(base.current);
+  }, [now]);
+  return [draft, setDraft, base];
 }
 
 /* ---------------- the price ---------------- */
@@ -140,9 +161,17 @@ function PriceCard({ d, onSaved }: { d: Data; onSaved: () => void }) {
   const [open, setOpen] = useState(false);
   const [price, setPrice] = useState("");
   const [reason, setReason] = useState("");
-  const [state, setState] = useState<"idle" | "busy" | "invalid" | "failed">("idle");
+  const [state, setState] = useState<"idle" | "busy" | "changed" | "speed-cities" | SaveFail>("idle");
+  /* the price the box was opened on, and a newer one another staff member saved meanwhile */
+  const [was, setWas] = useState(0);
+  const [newer, setNewer] = useState(0);
   /* "Save the price" shows the save reaching the server (StatefulButton.tsx); the box closes once it says "Saved" */
   const button = useSaveState();
+  /* on its way, or saved and about to close: nothing typed then is lost */
+  const held = button.state === "loading" || button.state === "success";
+  useUnsaved(open ? { price, reason } : null, was, held, "price");
+  const askUnsaved = useAskUnsaved("price");
+  const close = () => askUnsaved(() => setOpen(false));
   /* the price the server just confirmed, shown at once over the page it was saved on: the reload behind it takes a moment
      on a slow connection, and until then the big price would still be the old one next to "Price saved". The fresh page
      replaces it. */
@@ -166,6 +195,7 @@ function PriceCard({ d, onSaved }: { d: Data; onSaved: () => void }) {
   };
   const start = () => {
     setPrice(String(current));
+    setWas(current);
     setReason("");
     setState("idle");
     button.reset();
@@ -174,18 +204,18 @@ function PriceCard({ d, onSaved }: { d: Data; onSaved: () => void }) {
   /* the same rules as the server (platformSettings.ts dukkan_ship): 0 to LIMITS.shipPrice JOD, at most 3 decimals */
   const n = Number(price);
   const ok = /^\d{1,3}(\.\d{1,3})?$/.test(price.trim()) && n >= 0 && n <= LIMITS.shipPrice;
-  const same = ok && n === current;
+  const same = ok && n === (open ? was : current);
   const submit = async () => {
     if (!ok || same || state === "busy" || button.state === "success") return;
     setState("busy");
     button.start();
     /* the price the server kept (its answer), or the one sent when the answer has none */
     let kept = n;
-    const why = await saveShip(d, { price: n }, reason.trim(), (v) => {
+    const why = await saveShip({ price: n }, { price: was }, (v) => setNewer(v.price), reason.trim(), (v) => {
       if (typeof v.price === "number") kept = v.price;
     });
     button.finish(!why);
-    if (why) return setState(why as "invalid" | "failed");
+    if (why) return setState(why);
     setJustSaved({ on: d, price: kept });
     setState("idle");
     button.afterSaved(() => setOpen(false));
@@ -195,10 +225,10 @@ function PriceCard({ d, onSaved }: { d: Data; onSaved: () => void }) {
     <section className={`${card} p-6`}>
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
-          <h2 className="text-base font-bold">{t("Delivery price for every order", "سعر التوصيل لكل طلب")}</h2>
-          <p className="mt-0.5 text-sm text-muted">{t("The same price for every city.", "السعر نفسه لكل المدن.")}</p>
+          <h2 className="text-base font-bold">{t("Standard delivery price", "سعر التوصيل العادي")}</h2>
+          <p className="mt-0.5 text-sm text-muted">{t("The same for every city. Faster speeds have their own prices.", "السعر نفسه لكل المدن. وللسرعات الأسرع أسعارها.")}</p>
           <p className="mt-4 text-5xl font-extrabold tabular-nums tracking-tight">{f.jod(current)}</p>
-          <p className="mt-2 text-sm text-muted">{t("What a customer pays for delivery on each order from a store that delivers with Bastah Ship.", "ما يدفعه العميل للتوصيل في كل طلب من متجر يوصّل عبر شحن بسطة.")}</p>
+          <p className="mt-2 text-sm text-muted">{t("What a customer pays for standard delivery on each order from a store that delivers with Bastah Ship.", "ما يدفعه العميل للتوصيل العادي في كل طلب من متجر يوصّل عبر شحن بسطة.")}</p>
         </div>
         <div className="flex flex-col items-end gap-2">
           <Btn onClick={start}>{t("Change the price", "تغيير السعر")}</Btn>
@@ -229,7 +259,7 @@ function PriceCard({ d, onSaved }: { d: Data; onSaved: () => void }) {
               </span>
               <span className="text-muted">{h.by ?? t("Someone removed", "عضو محذوف")}</span>
               <span className="text-muted">{f.dateTime(h.at)}</span>
-              {h.reason && <span className="w-full text-xs text-muted">{t("Reason: ", "السبب: ")}{h.reason}</span>}
+              {h.reason && <span className="w-full text-xs text-muted">{t("Reason: ", "السبب: ")}<bdi>{h.reason}</bdi></span>}
             </li>
           ))}
         </ul>
@@ -250,13 +280,13 @@ function PriceCard({ d, onSaved }: { d: Data; onSaved: () => void }) {
       {open && (
         <Dialog
           title={t("Change the delivery price", "تغيير سعر التوصيل")}
-          body={t("One price for every order and every city.", "سعر واحد لكل طلب ولكل المدن.")}
-          onClose={() => setOpen(false)}
+          body={t("The standard speed's price, the same for every city.", "سعر السرعة العادية، نفسه لكل المدن.")}
+          onClose={close}
           onSubmit={submit}
           busy={state === "busy"}
           footer={
             <>
-              <Btn type="button" kind="ghost" onClick={() => setOpen(false)} disabled={state === "busy"}>{t("Cancel", "إلغاء")}</Btn>
+              <Btn type="button" kind="ghost" onClick={close} disabled={state === "busy"}>{t("Cancel", "إلغاء")}</Btn>
               <SaveBtn type="submit" state={button.state} disabled={(!ok || same) && button.state === "idle"}>{t("Save the price", "حفظ السعر")}</SaveBtn>
             </>
           }
@@ -273,24 +303,38 @@ function PriceCard({ d, onSaved }: { d: Data; onSaved: () => void }) {
               dir="ltr"
               className={`${field} max-w-[10rem] text-lg font-semibold tabular-nums`}
               value={price}
-              onChange={(x) => setPrice(latin(x.target.value))}
+              readOnly={held}
+              onChange={(x) => setPrice(typedMoney(x.target.value))}
               aria-invalid={!ok}
               aria-describedby="ship-price-help"
             />
-            <span className="text-sm font-semibold text-muted">{t("JOD", "د.أ")}</span>
+            <span className="text-sm font-semibold text-muted">{t(currencyWord("en"), currencyWord("ar"))}</span>
           </div>
           <p id="ship-price-help" className={`mt-1 text-xs ${ok ? "text-muted" : "text-red-600"}`}>
             {t(`From 0 to ${LIMITS.shipPrice} JOD, up to 3 decimals. 0 is free delivery.`, `من 0 إلى ${LIMITS.shipPrice} د.أ، حتى 3 خانات عشرية. 0 يعني توصيلًا مجانيًا.`)}
           </p>
           <label htmlFor="ship-reason" className="mb-1 mt-4 block text-sm font-medium">{t("Reason (optional, kept in the staff log)", "السبب (اختياري، يُحفظ في سجل الفريق)")}</label>
-          <textarea id="ship-reason" dir="auto" rows={2} maxLength={300} className={area} value={reason} onChange={(x) => setReason(x.target.value)} />
+          <textarea id="ship-reason" dir="auto" rows={2} maxLength={STAFF_TEXT.shipNote} className={area} value={reason} readOnly={held} onChange={(x) => setReason(x.target.value)} />
           {ok && !same && (
             <p className="mt-4 rounded-xl bg-primary/10 px-3 py-2 text-sm ring-1 ring-primary/25">
               {t(`New orders will be charged ${f.jod(n)} for delivery; orders already placed keep their price.`, `ستُحتسب ${f.jod(n)} للتوصيل على الطلبات الجديدة؛ والطلبات السابقة تبقى بسعرها.`)}
             </p>
           )}
           {state === "invalid" && <p role="alert" className="mt-3 text-sm text-red-600">{t("Not saved: the server refused this price.", "لم يُحفظ: رفض الخادم هذا السعر.")}</p>}
-          {state === "failed" && <p role="alert" className="mt-3 text-sm text-red-600">{t("Not saved. Try again.", "لم يُحفظ. حاول مجددًا.")}</p>}
+          {state === "changed" && (
+            <p className="mt-3">
+              <ChangedMeanwhile
+                onLoad={() => {
+                  setPrice(String(newer));
+                  setWas(newer);
+                  setJustSaved({ on: d, price: newer });
+                  setState("idle");
+                  onSaved();
+                }}
+              />
+            </p>
+          )}
+          {state !== "invalid" && <p className="mt-3 empty:hidden"><NotSaved state={state} /></p>}
         </Dialog>
       )}
     </section>
@@ -325,15 +369,24 @@ const keepNewer = <T,>(cur: T, sent: T, kept: T): T => (JSON.stringify(cur) === 
 /* empty rows are left out; a row with only one language is sent as it is, so the server refuses it and nothing half written is saved */
 const filled = <T extends Bi>(l: T[]): T[] => l.filter((x) => x.en.trim() || x.ar.trim());
 
-function useSave(d: Data, onSaved: () => void) {
-  const [state, setState] = useState<"idle" | "busy" | "saved" | "bad" | "speed-cities">("idle");
+/* `fill`: puts a saved value into the card's drafts (another staff member's, when he asks for it) */
+function useSave(onSaved: () => void, fill: (v: BastahShip) => void) {
+  const [state, setState] = useState<"idle" | "busy" | "saved" | SaveFail | "speed-cities" | "changed">("idle");
+  const [newer, setNewer] = useState<BastahShip | null>(null);
+  const load = () => {
+    if (newer) fill(newer);
+    setNewer(null);
+    setState("idle");
+    onSaved();
+  };
   /* the card's Save shows the save reaching the server (StatefulButton.tsx); `state` keeps why it was not kept */
   const button = useSaveState();
+  useLeaveCheck(() => false, state === "busy");
   /* `kept`: the card shows what the server really saved, not what was typed */
-  const save = async (part: Partial<BastahShip>, kept?: (v: BastahShip) => void, renamed?: { from: string; to: string }[]) => {
+  const save = async (part: Partial<BastahShip>, was: Partial<BastahShip>, kept?: (v: BastahShip) => void, renamed?: { from: string; to: string }[]) => {
     setState("busy");
     button.start();
-    const why = await saveShip(d, part, "", kept, renamed);
+    const why = await saveShip(part, was, setNewer, "", kept, renamed);
     button.finish(!why);
     if (why === "speed-cities") {
       /* refused because the cities changed since this page loaded them (another staff member, another tab): the page
@@ -341,20 +394,21 @@ function useSave(d: Data, onSaved: () => void) {
       setState("speed-cities");
       return onSaved();
     }
-    if (why) return setState("bad");
+    if (why) return setState(why);
     setState("saved");
     setTimeout(() => setState((x) => (x === "saved" ? "idle" : x)), 2500);
     onSaved();
   };
-  return { state, button: button.state, save };
+  return { state, button: button.state, save, load };
 }
 
-function SaveRow({ state, button, onSave, d }: { state: string; button: SaveState; onSave: () => void; d: Data }) {
+function SaveRow({ state, button, onSave, onLoad, d }: { state: string; button: SaveState; onSave: () => void; onLoad: () => void; d: Data }) {
   const t = useT();
   return (
     <div className="mt-5 flex flex-wrap items-center gap-3">
       <SaveBtn onClick={onSave} state={button}>{t("Save", "حفظ")}</SaveBtn>
-      {state === "bad" && <span role="alert" className="text-sm text-red-600">{t("Not saved: check the values.", "لم يُحفظ: تحقق من القيم.")}</span>}
+      <NotSaved state={state} />
+      {state === "changed" && <ChangedMeanwhile onLoad={onLoad} />}
       {state === "speed-cities" && (
         <span role="alert" className="text-sm text-red-600">
           {t("Not saved: a delivery speed that is on would have no city left. Give it another city under Speeds, or switch it off, first.", "لم يُحفظ: ستبقى سرعة توصيل مفعّلة بلا أي مدينة. اختر لها مدينة أخرى في السرعات، أو أوقفها، أولًا.")}
@@ -374,12 +428,15 @@ function Cities({ d, onSaved }: { d: Data; onSaved: () => void }) {
   const t = useT();
   const f = useFmt();
   const saved = useMemo(() => cityRows(d.value.cities), [d.value.cities]);
-  const [rows, setRows] = useDraft(saved);
-  const s = useSave(d, onSaved);
+  const [rows, setRows, base] = useDraft(saved);
+  const s = useSave(onSaved, (v) => setRows((base.current = cityRows(v.cities))));
   const onSave = () => {
     const sent = filled(rows);
     const renamed = sent.flatMap((r) => (r.was && r.en.trim() && r.en.trim() !== r.was ? [{ from: r.was, to: r.en.trim() }] : []));
-    void s.save({ cities: sent.map(({ en, ar }) => ({ en, ar })) }, (v) => setRows((cur) => keepNewer(cur, rows, cityRows(v.cities))), renamed);
+    void s.save({ cities: sent.map(({ en, ar }) => ({ en, ar })) }, { cities: base.current.map(({ en, ar }) => ({ en, ar })) }, (v) => {
+      base.current = cityRows(v.cities);
+      setRows((cur) => keepNewer(cur, rows, cityRows(v.cities)));
+    }, renamed);
   };
   return (
     <section className={card}>
@@ -412,7 +469,7 @@ function Cities({ d, onSaved }: { d: Data; onSaved: () => void }) {
           <ul className="mt-2 flex flex-wrap gap-2">
             {d.goneCities.map((g) => (
               <li key={g.city} className="rounded-full bg-card px-3 py-1 font-medium ring-1 ring-amber-500/30">
-                <bdi>{g.city}</bdi>{" "}
+                <bdi>{cityName(t, g.city)}</bdi>{" "}
                 <span className="ms-0.5 text-xs font-normal tabular-nums text-muted">{`· ${f.count(g.n, ["store", "stores"], { one: "متجر واحد", two: "متجران", few: "متاجر", many: "متجرًا" })}`}</span>
               </li>
             ))}
@@ -423,16 +480,19 @@ function Cities({ d, onSaved }: { d: Data; onSaved: () => void }) {
         <p className="mb-2 text-sm font-medium">{t("Edit the list (English, Arabic)", "تعديل القائمة (إنجليزي، عربي)")}</p>
         <BiRows name={t("City", "مدينة")} rows={rows} setRows={setRows} max={LIMITS.city} maxRows={LIMITS.shipCities} add={t("+ Add a city", "+ إضافة مدينة")} />
       </div>
-      <SaveRow d={d} state={s.state} button={s.button} onSave={onSave} />
+      <SaveRow d={d} state={s.state} button={s.button} onSave={onSave} onLoad={s.load} />
     </section>
   );
 }
 
 function Words({ d, onSaved }: { d: Data; onSaved: () => void }) {
   const t = useT();
-  const [policy, setPolicy] = useDraft(d.value.policy);
-  const [features, setFeatures] = useDraft(d.value.features);
-  const s = useSave(d, onSaved);
+  const [policy, setPolicy, basePolicy] = useDraft(d.value.policy);
+  const [features, setFeatures, baseFeatures] = useDraft(d.value.features);
+  const s = useSave(onSaved, (v) => {
+    setPolicy((basePolicy.current = v.policy));
+    setFeatures((baseFeatures.current = v.features));
+  });
   return (
     <section className={card}>
       <h2 className="text-base font-bold">{t("What merchants read", "ما يقرؤه التجار")}</h2>
@@ -448,13 +508,14 @@ function Words({ d, onSaved }: { d: Data; onSaved: () => void }) {
         d={d}
         state={s.state}
         button={s.button}
+        onLoad={s.load}
         onSave={() => {
           /* a line over the limit is refused here (its message is under it), never cut short on the way to the server */
           if (lineLength(policy.en) > LIMITS.shipPolicy || lineLength(policy.ar) > LIMITS.shipPolicy) {
             document.getElementById(lineLength(policy.en) > LIMITS.shipPolicy ? "ship-policy-en" : "ship-policy-ar")?.focus();
             return;
           }
-          void s.save({ policy, features: filled(features) }, (v) => { setPolicy((cur) => keepNewer(cur, policy, v.policy)); setFeatures((cur) => keepNewer(cur, features, v.features)); });
+          void s.save({ policy, features: filled(features) }, { policy: basePolicy.current, features: baseFeatures.current }, (v) => { basePolicy.current = v.policy; baseFeatures.current = v.features; setPolicy((cur) => keepNewer(cur, policy, v.policy)); setFeatures((cur) => keepNewer(cur, features, v.features)); });
         }}
       />
     </section>
@@ -467,7 +528,7 @@ function Words({ d, onSaved }: { d: Data; onSaved: () => void }) {
    is Bastah Ship's own price (the card above edits it too, with its history) */
 type SpeedDraft = Omit<ShipSpeed, "price"> & { price: string };
 type LevelsDraft = { on: boolean; standard: { time: Bi; price: string }; express: SpeedDraft; sameDay: SpeedDraft & { cutoff: number } };
-const fils = (n: number) => n.toFixed(3);
+const fils = (n: number) => moneyText(n, { fils: true });
 const draftOf = (l: ShipLevels, price: number): LevelsDraft => ({
   on: l.on,
   standard: { time: { ...l.standard.time }, price: fils(price) },
@@ -481,7 +542,6 @@ const okTime = (v: string) => lineLength(v) > 0 && lineLength(v) <= LIMITS.shipT
 const CUTOFFS = [10, 11, 12, 13, 14, 15, 16];
 
 /** A switch, read by screen readers as one (the ways to pay on the settings page use the same) */
-// PARITY: use GlassSwitch (the mock-up's Liquid Glass switch, from build-shared)
 function Switch({ on, label, onChange }: { on: boolean; label: string; onChange: (v: boolean) => void }) {
   return (
     <button
@@ -505,7 +565,7 @@ function Switch({ on, label, onChange }: { on: boolean; label: string; onChange:
 function Speeds({ d, onSaved }: { d: Data; onSaved: () => void }) {
   const t = useT();
   const lang = t("en", "ar") as "en" | "ar";
-  const [draft, setDraft] = useDraft(draftOf(d.value.levels, d.value.price));
+  const [draft, setDraft, base] = useDraft(draftOf(d.value.levels, d.value.price));
   /* standard's price is also changed by the price card above: when the saved price moves while this card holds other
      unsaved edits (useDraft keeps those), the price here follows it unless it was changed here, so Save never sends
      back the old price */
@@ -514,9 +574,13 @@ function Speeds({ d, onSaved }: { d: Data; onSaved: () => void }) {
     const before = lastPrice.current;
     if (d.value.price === before) return;
     lastPrice.current = d.value.price;
-    setDraft((cur) => (Number(cur.standard.price) === before ? { ...cur, standard: { ...cur.standard, price: fils(d.value.price) } } : cur));
-  }, [d.value.price, setDraft]);
-  const s = useSave(d, onSaved);
+    if (Number(draft.standard.price) !== before) return;
+    const follow = (x: LevelsDraft): LevelsDraft => ({ ...x, standard: { ...x.standard, price: fils(d.value.price) } });
+    base.current = follow(base.current);
+    setDraft(follow);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [d.value.price]);
+  const s = useSave(onSaved, (v) => setDraft((base.current = draftOf(v.levels, v.price))));
   const [tried, setTried] = useState(false);
   /* the time of the last save made here: the staff log line under Save */
   const [logged, setLogged] = useState<string | null>(null);
@@ -538,16 +602,18 @@ function Speeds({ d, onSaved }: { d: Data; onSaved: () => void }) {
       requestAnimationFrame(() => document.querySelector<HTMLElement>("#ship-speeds [aria-invalid='true']")?.focus());
       return;
     }
-    const speed = (k: FastLevel): ShipSpeed => ({ on: draft[k].on, price: Number(draft[k].price), time: draft[k].time, cities: draft[k].cities });
-    const levels: ShipLevels = { on: draft.on, standard: { time: draft.standard.time }, express: speed("express"), sameDay: { ...speed("sameDay"), cutoff: draft.sameDay.cutoff } };
+    const speed = (x: SpeedDraft): ShipSpeed => ({ on: x.on, price: Number(x.price), time: x.time, cities: x.cities });
+    const levelsOf = (x: LevelsDraft): ShipLevels => ({ on: x.on, standard: { time: x.standard.time }, express: speed(x.express), sameDay: { ...speed(x.sameDay), cutoff: x.sameDay.cutoff } });
     const sent = draft;
     /* standard's price goes only when it was changed here: otherwise a price just saved by the card above (with its
        reason) would be put back to the one this card read before */
     const price = Number(draft.standard.price);
-    void s.save({ ...(price !== d.value.price ? { price } : {}), levels }, (v) => {
+    const wasPrice = Number(base.current.standard.price);
+    const priced = price !== wasPrice;
+    void s.save({ ...(priced ? { price } : {}), levels: levelsOf(draft) }, { ...(priced ? { price: wasPrice } : {}), levels: levelsOf(base.current) }, (v) => {
+      base.current = draftOf(v.levels, v.price);
       setDraft((cur) => keepNewer(cur, sent, draftOf(v.levels, v.price)));
-      setLogged(new Date().toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" }));
-      /* PARITY: use toast (the mock-up's corner toast «تم الحفظ» · «سرعات التوصيل» / "Saved" · "Delivery speeds") */
+      setLogged(dateText(Date.now(), "en", "time24"));
     });
   };
   const label = "grid gap-1.5 text-[11.5px] font-semibold text-muted";
@@ -609,7 +675,7 @@ function Speeds({ d, onSaved }: { d: Data; onSaved: () => void }) {
                     value={draft[k].price}
                     aria-invalid={tried && badPrice(k)}
                     aria-describedby={tried && badPrice(k) ? `speed-${k}-price-e` : undefined}
-                    onChange={(x) => set(k, { price: latin(x.target.value) })}
+                    onChange={(x) => set(k, { price: typedMoney(x.target.value) })}
                   />
                   {tried && badPrice(k) && <span id={`speed-${k}-price-e`} className="font-medium text-red-600">{t(`Enter a price from 0 to ${LIMITS.shipPrice} JOD.`, `اكتب سعرًا من 0 إلى ${LIMITS.shipPrice} د.أ.`)}</span>}
                 </label>
@@ -667,7 +733,7 @@ function Speeds({ d, onSaved }: { d: Data; onSaved: () => void }) {
                 </div>
                 {k === "sameDay" && (
                   <label className={label}>
-                    {t("Last order time", "آخر وقت للطلب")}
+                    {t("Last order time (Jordan)", "آخر وقت للطلب (بتوقيت الأردن)")}
                     <select id="speed-cutoff" className={`${box} !w-auto min-w-[10rem]`} value={draft.sameDay.cutoff} onChange={(x) => setDraft((v) => ({ ...v, sameDay: { ...v.sameDay, cutoff: Number(x.target.value) } }))}>
                       {(CUTOFFS.includes(draft.sameDay.cutoff) ? CUTOFFS : [...CUTOFFS, draft.sameDay.cutoff].sort((a, b) => a - b)).map((h) => <option key={h} value={h}>{hourWords(h, lang)}</option>)}
                     </select>
@@ -680,14 +746,15 @@ function Speeds({ d, onSaved }: { d: Data; onSaved: () => void }) {
       </div>
       <div className="flex flex-wrap items-center gap-3.5">
         <SaveBtn onClick={save} state={s.button}>{t("Save", "حفظ")}</SaveBtn>
-        {s.state === "bad" && <span role="alert" className="text-sm text-red-600">{t("Not saved: check the values.", "لم يُحفظ: تحقق من القيم.")}</span>}
+        <NotSaved state={s.state} />
         {/* refused by the server: the list of cities changed meanwhile and a speed that is on has none left */}
         {s.state === "speed-cities" && (
           <span role="alert" className="text-sm text-red-600">
             {t("Not saved: a delivery speed that is on would have no city left. Choose a city for it, or switch it off, first.", "لم يُحفظ: ستبقى سرعة توصيل مفعّلة بلا أي مدينة. اختر لها مدينة، أو أوقفها، أولًا.")}
           </span>
         )}
-        {logged && s.state !== "bad" && s.state !== "speed-cities" && (
+        {s.state === "changed" && <ChangedMeanwhile onLoad={s.load} />}
+        {logged && (s.state === "idle" || s.state === "busy" || s.state === "saved") && (
           <span aria-live="polite" className="text-xs text-muted">
             {t("Written to the staff log:", "سُجّل في سجل الفريق:")} <b dir="auto" className="text-fg">{t(`${d.by ?? "You"} changed Bastah Ship speeds`, `${d.by ?? "أنت"} غيّر سرعات شحن بسطة`)}</b> · <bdi>{logged}</bdi>
           </span>
@@ -699,15 +766,16 @@ function Speeds({ d, onSaved }: { d: Data; onSaved: () => void }) {
 
 /* ---------------- free delivery and own couriers ---------------- */
 
-/** «التوصيل المجاني والسرعات»: which speeds a store's free delivery covers. Standard always; Diwan's default for the
-    faster ones (express, same day) and for a merchant's own courier options, and whether merchants may choose their own
-    on the Delivery page (off: Diwan's default holds for every store, the server too: safeOrder freeKeys). Then the own
+/** «التوصيل المجاني والسرعات»: with Bastah Ship free delivery is always the standard speed (nothing to set). For a
+    merchant's own courier: whether it covers his options by default, and whether he may choose himself on the Delivery
+    page (off: the default holds for every store, the server too: safeOrder freeKeys). Then the own
     courier options: on or off for every store (off: his checkout offers his fee only and the server refuses the rest)
     and the most one store offers (safeOrder ownSpeeds). Saved as `rules` of the dukkan_ship setting. */
 function Rules({ d, onSaved }: { d: Data; onSaved: () => void }) {
   const t = useT();
-  const [draft, setDraft] = useDraft({ ...d.value.rules, ownMax: String(d.value.rules.ownMax) });
-  const s = useSave(d, onSaved);
+  const draftOfRules = (r: BastahShip["rules"]) => ({ ...r, ownMax: String(r.ownMax) });
+  const [draft, setDraft, base] = useDraft(draftOfRules(d.value.rules));
+  const s = useSave(onSaved, (v) => setDraft((base.current = draftOfRules(v.rules))));
   const [tried, setTried] = useState(false);
   const box = "h-4 w-4 shrink-0 accent-[rgb(var(--primary))]";
   const max = Number(latin(draft.ownMax).trim());
@@ -716,7 +784,10 @@ function Rules({ d, onSaved }: { d: Data; onSaved: () => void }) {
     setTried(true);
     if (badMax) return document.getElementById("rules-own-max")?.focus();
     const sent = draft;
-    void s.save({ rules: { ...draft, ownMax: max } }, (v) => setDraft((cur) => keepNewer(cur, sent, { ...v.rules, ownMax: String(v.rules.ownMax) })));
+    void s.save({ rules: { ...draft, ownMax: max } }, { rules: { ...base.current, ownMax: Number(base.current.ownMax) } }, (v) => {
+      base.current = draftOfRules(v.rules);
+      setDraft((cur) => keepNewer(cur, sent, draftOfRules(v.rules)));
+    });
   };
   return (
     <section id="ship-rules" className={`${card} grid gap-4 p-6 sm:px-7`}>
@@ -724,8 +795,8 @@ function Rules({ d, onSaved }: { d: Data; onSaved: () => void }) {
         <h2 className="text-base font-bold">{t("Free delivery and speeds", "التوصيل المجاني والسرعات")}</h2>
         <p className="mt-1 text-[13px] leading-relaxed text-muted">
           {t(
-            "Which speeds a store's free delivery makes free. Standard always is; any other speed is charged its price unless it is ticked.",
-            "السرعات التي يجعلها التوصيل المجاني لدى المتجر مجانية. العادي مشمول دائمًا، وأي سرعة أخرى تُحتسب بسعرها ما لم تُحدَّد.",
+            "With Bastah Ship, free delivery is always the standard speed. A faster one is charged its price.",
+            "مع شحن بسطة، التوصيل المجاني دائمًا بالسرعة العادية، والسرعة الأسرع تُحتسب بسعرها.",
           )}
         </p>
       </div>
@@ -737,10 +808,10 @@ function Rules({ d, onSaved }: { d: Data; onSaved: () => void }) {
             {t(LEVEL_NAMES.standard.en, LEVEL_NAMES.standard.ar)}
             <span className="inline-flex items-center gap-1 rounded-full border border-fg/10 bg-soft px-2 py-0.5 text-[11px] font-semibold text-muted"><LockMark />{t("Always", "دائمًا")}</span>
           </label>
-          {(["express", "sameDay", "own"] as const).map((k) => (
+          {(["own"] as const).map((k) => (
             <label key={k} className="flex cursor-pointer items-center gap-2.5 text-sm">
               <input type="checkbox" checked={draft.freeDefault[k]} onChange={(e) => setDraft((x) => ({ ...x, freeDefault: { ...x.freeDefault, [k]: e.target.checked } }))} className={box} />
-              {k === "own" ? t("Own-courier options", "خيارات المندوب الخاص") : t(LEVEL_NAMES[k].en, LEVEL_NAMES[k].ar)}
+              {t("Own-courier options", "خيارات المندوب الخاص")}
             </label>
           ))}
         </div>
@@ -750,7 +821,7 @@ function Rules({ d, onSaved }: { d: Data; onSaved: () => void }) {
           <b className="text-[14px] font-bold">{t("Merchants choose", "التاجر يختار")}</b>
           <p className="mt-0.5 text-[12.5px] text-muted">
             {draft.freeChoice
-              ? t("Each merchant picks the speeds his free delivery covers on his Delivery page. A store that hasn't picked gets the default above.", "يختار كل تاجر من صفحة التوصيل السرعات التي يشملها توصيله المجاني. المتجر الذي لم يختر يأخذ الافتراضي أعلاه.")
+              ? t("A merchant with his own courier picks which of his options his free delivery covers, on his Delivery page. A store that hasn't picked gets the default above.", "يختار التاجر الذي يوصّل بمندوبه الخاص من صفحة التوصيل الخيارات التي يشملها توصيله المجاني. المتجر الذي لم يختر يأخذ الافتراضي أعلاه.")
               : t("Off: the default above holds for every store, whatever a merchant picked (his pick is kept for when this is on again).", "متوقف: يسري الافتراضي أعلاه على كل المتاجر مهما اختار التاجر (يُحفظ اختياره لحين التشغيل مجددًا).")}
           </p>
         </div>
@@ -782,7 +853,7 @@ function Rules({ d, onSaved }: { d: Data; onSaved: () => void }) {
           {tried && badMax && <span className="font-medium text-red-600">{t(`Enter a number from 1 to ${LIMITS.ownSpeedsMax}.`, `اكتب رقمًا من 1 إلى ${LIMITS.ownSpeedsMax}.`)}</span>}
         </label>
       </div>
-      <SaveRow d={d} state={s.state} button={s.button} onSave={save} />
+      <SaveRow d={d} state={s.state} button={s.button} onSave={save} onLoad={s.load} />
     </section>
   );
 }
@@ -900,9 +971,9 @@ function Stores({ total }: { total: number }) {
                   <Link href={`/diwan/shops/${r.id}`} className="font-semibold text-primary hover:underline">{name}</Link>
                   {r.owner && r.owner !== r.name && <p className="text-xs text-muted">{r.owner}</p>}
                 </td>
-                <td className={td}>{r.slug ? <code dir="ltr" className="text-xs">/{r.slug}</code> : <span className="text-muted">—</span>}</td>
+                <td className={td}>{r.slug ? <code dir="ltr" className="text-xs">/{r.slug}</code> : <span className="text-muted">-</span>}</td>
                 <td className={td}>
-                  {r.city ? <bdi>{r.city}</bdi> : <span className="text-muted">—</span>}
+                  {r.city ? <bdi>{cityName(t, r.city)}</bdi> : <span className="text-muted">-</span>}
                   {/* its saved pickup city was taken off Bastah Ship's list: no courier collects from there now */}
                   {r.served === false && <p className="mt-0.5"><Badge tone="amber">{t("Pickup city no longer served", "مدينة الاستلام لم تعد مخدومة")}</Badge></p>}
                 </td>

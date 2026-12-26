@@ -1,8 +1,11 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { pageLocal } from "../pageStorage";
+import { sendChange } from "../sendChange";
 import { jordanMobile } from "../phone";
 import { visitorEmail } from "../safeOrder";
+import { dropKeys } from "./dropKeys";
 
 /* The public store (app/[slug]) also keeps the visitor's basket on Bastah's server once he has typed a valid email or
    Jordan mobile at checkout, so the store's merchant can remind him of a cart he left (server/storeCarts.ts,
@@ -17,7 +20,8 @@ import { visitorEmail } from "../safeOrder";
    was bought): that one is sent again only once the basket or the contact changes. */
 
 /* a basket's key in this browser, per store, and whether the server holds an open cart for it now */
-const keyStore = (slug: string) => `bastah-cart-key:${slug.trim().toLowerCase()}`;
+const KEYS = "bastah-cart-key:";
+const keyStore = (slug: string) => `${KEYS}${slug.trim().toLowerCase()}`;
 const KEY = /^[A-Za-z0-9-]{16,64}$/;
 /* how long after the last change the basket is sent (typing an email sends once, not at every letter) */
 const WAIT_MS = 2500;
@@ -40,7 +44,7 @@ const LINK = /^\d{1,18}-[0-9a-f]{32}$/;
 const memory = new Map<string, KeyRecord>();
 function readKey(slug: string): KeyRecord {
   try {
-    const v = JSON.parse(localStorage.getItem(keyStore(slug)) ?? "null") as { key?: unknown; kept?: unknown; bought?: unknown; link?: unknown } | null;
+    const v = JSON.parse(pageLocal.getItem(keyStore(slug)) ?? "null") as { key?: unknown; kept?: unknown; bought?: unknown; link?: unknown } | null;
     if (v && typeof v.key === "string" && KEY.test(v.key))
       return { key: v.key, kept: v.kept === true, ...(typeof v.bought === "string" && v.bought ? { bought: v.bought } : {}), ...(typeof v.link === "string" && LINK.test(v.link) ? { link: v.link } : {}) };
   } catch {
@@ -55,10 +59,18 @@ function readKey(slug: string): KeyRecord {
 function writeKey(slug: string, v: KeyRecord) {
   memory.set(slug, v);
   try {
-    localStorage.setItem(keyStore(slug), JSON.stringify(v));
+    pageLocal.setItem(keyStore(slug), JSON.stringify(v));
   } catch {
     /* kept in memory only */
   }
+}
+
+/** This browser's keys for its baskets, in every store, are forgotten (he signed out: checkoutAttempt.ts). The carts kept
+    on the server stay as he left them, for their merchants: under its old key, a checkout now empty would delete them,
+    and the next person's basket and order would go into his. */
+export function forgetCartKeys(): void {
+  memory.clear();
+  dropKeys(pageLocal, KEYS);
 }
 
 /** This browser's key for its basket at this store (made the first time) */
@@ -129,34 +141,24 @@ export function useServerCart(slug: string | undefined, lines: CartLine[], who: 
     const send = () => {
       window.clearTimeout(timer);
       if (pending.current === send) pending.current = null;
-      void fetch(`/api/public/store/${encodeURIComponent(slug)}/cart`, {
-        method: "POST",
-        credentials: "same-origin",
-        headers: { "Content-Type": "application/json" },
-        body: fp,
-        /* a send started as the page goes away (see below) is finished by the browser after it has gone */
-        keepalive: true,
-      })
-        .then(async (r) => {
-          if (!r.ok) {
-            const j = (await r.json().catch(() => null)) as { result?: unknown } | null;
-            /* this key's cart was ended by an order elsewhere: a new key (unless one was taken meanwhile), sent again */
-            if (j?.result === "ended" && readKey(slug).key === k.key) {
-              sent.current = "";
-              /* the basket that order ended: kept as sent, nothing new opened for what he bought */
-              const wasBought = (j as { bought?: unknown }).bought === true && keep;
-              writeKey(slug, { key: freshKey(), kept: false, ...(wasBought ? { bought: what } : {}) });
-              if (!wasBought) setRound((n) => n + 1);
-            }
-            return;
+      /* a send started as the page goes away (see below) is finished by the browser after it has gone; offline: sent again
+         with the next change */
+      void sendChange(`/api/public/store/${encodeURIComponent(slug)}/cart`, "POST", body, { leaving: true, fresh: true }).then((r) => {
+        if (!r.ok) {
+          /* this key's cart was ended by an order elsewhere: a new key (unless one was taken meanwhile), sent again */
+          if (r.data?.result === "ended" && readKey(slug).key === k.key) {
+            sent.current = "";
+            /* the basket that order ended: kept as sent, nothing new opened for what he bought */
+            const wasBought = r.data.bought === true && keep;
+            writeKey(slug, { key: freshKey(), kept: false, ...(wasBought ? { bought: what } : {}) });
+            if (!wasBought) setRound((n) => n + 1);
           }
-          sent.current = fp;
-          /* the key may have changed meanwhile (an order was placed): only this key's record is updated */
-          if (readKey(slug).key === k.key) writeKey(slug, { ...readKey(slug), kept: keep });
-        })
-        .catch(() => {
-          /* offline: sent again with the next change */
-        });
+          return;
+        }
+        sent.current = fp;
+        /* the key may have changed meanwhile (an order was placed): only this key's record is updated */
+        if (readKey(slug).key === k.key) writeKey(slug, { ...readKey(slug), kept: keep });
+      });
     };
     pending.current = send;
     timer = window.setTimeout(send, WAIT_MS);

@@ -4,10 +4,20 @@
    stops (merchantApi.ts onServer, notifications.ts serverMode); a plain link or form is the one way around that. */
 import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
-import { describe, expect, it } from "vitest";
-import { connectButton } from "./instagramConnect";
+import { describe, expect, it, vi } from "vitest";
+import { connectButton, connectCopy, connectReturn, RETURN_COOKIE } from "./instagramConnect";
 
 describe("Connect with Instagram", () => {
+  it("a plan without the import comes back with its own words, not the general error", () => {
+    vi.stubGlobal("window", { location: { href: "https://x.test/products?instagram=plan" }, history: { state: null, replaceState: () => {} } });
+    vi.stubGlobal("document", { cookie: `${RETURN_COOKIE}=plan` });
+    try {
+      expect(connectReturn()).toBe("plan");
+    } finally {
+      vi.unstubAllGlobals();
+    }
+    for (const lang of ["ar", "en"] as const) expect(connectCopy[lang].errors.plan).not.toBe(connectCopy[lang].errors.error);
+  });
   it("is switched off in the tour, signed in or not, whatever the server says", () => {
     expect(connectButton({ tour: true, guest: false, signedIn: false, login: true })).toBe("tour");
     expect(connectButton({ tour: true, guest: true, signedIn: false, login: false })).toBe("tour");
