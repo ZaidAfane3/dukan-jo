@@ -7,6 +7,7 @@ import { SITE_DEFAULTS } from "@/components/siteContent";
 import { PageHero } from "./parts";
 import { BySlug, W } from "./SkeletonWords";
 import { ABOUT_META, ABOUT_WORDS } from "./aboutContent";
+import { BLOG_META, BLOG_WORDS, blogCards } from "./blogContent";
 import { CONTACT_META, CONTACT_WORDS } from "./contactContent";
 import { FAQ_ITEMS, FAQ_META, FAQ_WORDS } from "./faqContent";
 import { INDUSTRIES, INDUSTRIES_PAGE, INDUSTRY_ORDER, INDUSTRY_PAGE } from "./industriesContent";
@@ -16,10 +17,11 @@ import { PricingSky } from "./pricing";
 import { SHIPPING } from "./shippingContent";
 import { STORE_DESIGN, STORE_DESIGN_META } from "./storeDesignContent";
 import { THEMES_META, THEMES_PAGE } from "./themesContent";
-import { INDUSTRY_SLUGS, type IndustrySlug } from "./sitePages";
+import { BLOG_SLUGS, INDUSTRY_SLUGS, type IndustrySlug } from "./sitePages";
 import type { Bi } from "./words";
 import "@/components/home.css";
 import "./resources.css";
+import "./blog.css";
 import "./siteSkeleton.css";
 
 /* The loading screens of the website's pages (components/site/sitePages.ts), each drawn from its own page: the website's
@@ -252,6 +254,40 @@ function ContactPart() {
 
 const none = { en: "", ar: "" };
 
+/** /blog: the newest post, its cover beside its words (blog.tsx PostCard) */
+function BlogPart() {
+  const p = blogCards()[0];
+  return (
+    <section className="sec" style={{ paddingTop: 0 }}>
+      <div className="wrap">
+        <div className="bl bl--big">
+          <div className="bl__pic sk-fill" />
+          <div className="bl__txt">
+            <span className="bl__topic">
+              <W t={p.topic} />
+            </span>
+            <h2 className="bl__title">
+              <W t={p.title} />
+            </h2>
+            <p className="bl__sum">
+              <W t={p.summary} />
+            </p>
+          </div>
+        </div>
+      </div>
+    </section>
+  );
+}
+
+/** /blog/<slug>: the post's cover (blog.tsx BlogPostPage) */
+const BlogPostPart = () => (
+  <section className="sec bl-post">
+    <div className="wrap">
+      <div className="bl-post__cover sk-fill" />
+    </div>
+  </section>
+);
+
 /** Each page: what its PageHero is given (the same words as the page's own .tsx) and the part under it */
 const PAGES: Record<string, { hero: Hero; part: React.ReactNode }> = {
   "/solutions/payments": {
@@ -290,6 +326,19 @@ const PAGES: Record<string, { hero: Hero; part: React.ReactNode }> = {
       ];
     }),
   ),
+  "/blog": {
+    hero: { crumbs: [{ label: BLOG_META.title }], eyebrow: BLOG_META.title, title: BLOG_WORDS.headline, lead: BLOG_WORDS.lead, actions: false },
+    part: <BlogPart />,
+  },
+  ...Object.fromEntries(
+    blogCards().map((p) => [
+      `/blog/${p.slug}`,
+      {
+        hero: { crumbs: [{ label: BLOG_META.title, href: "/blog" }, { label: p.title }], eyebrow: p.topic, title: { before: p.title, highlight: none, after: none }, lead: p.summary, actions: false },
+        part: <BlogPostPart />,
+      },
+    ]),
+  ),
   "/faq": {
     hero: { crumbs: [{ label: FAQ_META.title }], eyebrow: FAQ_WORDS.eyebrow, title: FAQ_WORDS.headline, lead: FAQ_WORDS.lead, actions: false },
     part: <FaqPart />,
@@ -326,8 +375,11 @@ export function SiteSkeleton({ page, lang }: { page: string; lang?: "en" }) {
   if (!p) return <SkeletonFrame lang={lang}>{null}</SkeletonFrame>;
   return (
     <SkeletonFrame lang={lang}>
-      <PageHero {...p.hero} />
-      {p.part}
+      {/* a blog post's title stands in the post's own column (blog.css) */}
+      <div className={page.startsWith("/blog/") ? "bl-page" : undefined}>
+        <PageHero {...p.hero} />
+        {p.part}
+      </div>
     </SkeletonFrame>
   );
 }
@@ -350,6 +402,11 @@ export function LegalSkeleton({ kind }: { kind: LegalKind }) {
 /** /industries/<slug> and its /en twin: one loading screen per industry, the one opened picked in the browser */
 export function IndustrySkeleton({ lang }: { lang?: "en" }) {
   return <BySlug views={Object.fromEntries(INDUSTRY_SLUGS.map((s) => [s, <SiteSkeleton key={s} page={`/industries/${s}`} lang={lang} />]))} />;
+}
+
+/** /blog/<slug> and its /en twin: the same, one loading screen per post */
+export function BlogSkeleton({ lang }: { lang?: "en" }) {
+  return <BySlug views={Object.fromEntries(BLOG_SLUGS.map((s) => [s, <SiteSkeleton key={s} page={`/blog/${s}`} lang={lang} />]))} />;
 }
 
 /** The same, picked by address in app/loading.tsx (components/Skeleton.tsx RouteSkeleton): a website page by its Arabic

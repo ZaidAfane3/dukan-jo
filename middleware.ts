@@ -230,7 +230,7 @@ export async function middleware(req: NextRequest) {
       to.pathname = `/${lower}`;
       return NextResponse.redirect(to, 301);
     }
-    /* Anything else here has no page of its own: a reserved name with no page (/blog, /help, /api, /marketing) or a file
+    /* Anything else here has no page of its own: a reserved name with no page (/help, /api, /marketing) or a file
        that doesn't exist (/.env, /wp-login.php). A file the site does serve under such a name is passed on, as
        notFoundPage only answers for an HTML page. */
     return (await notFoundPage(req, selfBase(req))) ?? NextResponse.next();

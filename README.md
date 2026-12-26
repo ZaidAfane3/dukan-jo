@@ -9,7 +9,7 @@ PostgreSQL.
 
 ## What is in it
 
-- **Website:** the landing page, solutions, industries, pricing, FAQ, about, contact, privacy and terms, in Arabic (right to left,
+- **Website:** the landing page, solutions, industries, pricing, blog, FAQ, about, contact, privacy and terms, in Arabic (right to left,
   the default) and English (`/en/...`).
 - **Return requests** («طلبات الإرجاع», `/orders/returns`, every plan): a customer asks to return products of a delivered
   order from the store's own return page (`/<store>?account=returns`, open while the store is paused too): signed in, by the private link in the order's
