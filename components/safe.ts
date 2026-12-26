@@ -614,14 +614,14 @@ const PAGES_ADDED_LATER = [
 ];
 
 /* The platform's pages that really answer at a name of their own at the top of the site: each folder in app/ with a page
-   (or a page inside a route group, like Diwan's). A reserved name that is not one of these ("login", "blog", "api",
+   (or a page inside a route group, like Diwan's). A reserved name that is not one of these ("login", "help", "api",
    "marketing" whose pages are only under it) has no page: middleware.ts answers it with the not-found page and a 404,
    rather than letting it fall into app/[slug] as "store not found" with a 200. Add a new top-level page here. ("guides"
    is not here: its pages were deleted on 16 Dec 2026, so /guides is a 404; it stays reserved in PAGES_ADDED_LATER.) */
 export const APP_PAGES = new Set([
   "dashboard", "delivery", "demo", "design", "diwan", "en", "from-bastah", "from-dukkan", "onboarding", "orders", "pages", "preview",
   "privacy", "products", "reports", "settings", "signup", "store", "store-link", "support", "suspended", "terms", "themes",
-  "unsubscribe", "your-store", "solutions", "industries", "faq", "about", "contact", "wallet",
+  "unsubscribe", "your-store", "solutions", "industries", "blog", "faq", "about", "contact", "wallet",
   "store-design", "invoice",
 ]);
 

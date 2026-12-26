@@ -1,0 +1,5 @@
+The blog's cover photos (components/site/blogContent.ts), cropped from the photos of public/demo/mada (its credits.txt)
+cover | photographer | URL
+ramadan-store-checklist | Ron Lach | https://www.pexels.com/photo/close-up-shot-of-a-clothes-hanging-on-the-hangers-8311882/
+instagram-to-online-store | saeed karimi | https://unsplash.com/photos/a-pair-of-glasses-a-book-and-a-pair-of-pants-on-a-table-lBi04ECUJfw
+cliq-or-cash-on-delivery | MiM Fathi | https://www.pexels.com/photo/brown-leather-handbag-on-white-table-10919291/

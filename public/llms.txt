@@ -55,6 +55,7 @@
 - [Marketing / التسويق](https://bastah.co/solutions/marketing): coupons, free delivery offers, abandoned carts, email campaigns.
 - [Themes / الثيمات](https://bastah.co/solutions/themes): the ready-made store themes.
 - [Industries / القطاعات](https://bastah.co/industries): Bastah for fashion, perfumes, jewelry, beauty, electronics, home goods and digital products (one page each under /industries/).
+- [Blog / المدونة](https://bastah.co/blog): practical articles for merchants in Jordan (preparing for the seasons, getting paid, moving from Instagram to a store).
 - [About / من نحن](https://bastah.co/about) and [Contact / تواصل معنا](https://bastah.co/contact).
 - Every page above has an English version under /en (for example https://bastah.co/en/solutions/payments).
 - [Sitemap](https://bastah.co/sitemap.xml): the website's pages and every live store.

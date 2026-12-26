@@ -22,6 +22,16 @@ const INDUSTRY_TITLES: Record<IndustrySlug, Bi> = {
   "digital-products": bi("Digital products", "المنتجات الرقمية"),
 };
 
+/* the blog's posts, in the order they are listed when published on one day (their words: blogContent.ts) */
+export const BLOG_SLUGS = ["ramadan-store-checklist", "instagram-to-online-store", "cliq-or-cash-on-delivery"] as const;
+export type BlogSlug = (typeof BLOG_SLUGS)[number];
+
+const BLOG_TITLES: Record<BlogSlug, Bi> = {
+  "ramadan-store-checklist": bi("Get your online store ready for Ramadan", "جهّز متجرك الإلكتروني لرمضان"),
+  "instagram-to-online-store": bi("From Instagram to your own online store", "من إنستغرام إلى متجرك الإلكتروني"),
+  "cliq-or-cash-on-delivery": bi("CliQ or cash on delivery?", "كليك أم الدفع عند الاستلام؟"),
+};
+
 export const SITE_PAGES: SitePage[] = [
   { path: "/solutions/payments", title: bi("Payments", "المدفوعات"), priority: 0.8 },
   { path: "/solutions/shipping", title: bi("Shipping", "الشحن"), priority: 0.8 },
@@ -31,6 +41,8 @@ export const SITE_PAGES: SitePage[] = [
   { path: "/industries", title: bi("Industries", "القطاعات"), priority: 0.7 },
   ...INDUSTRY_SLUGS.map((s) => ({ path: `/industries/${s}`, title: INDUSTRY_TITLES[s], priority: 0.6 })),
   /* the Guides pages (/guides) were deleted (owner, 16 Dec 2026) */
+  { path: "/blog", title: bi("Blog", "المدونة"), priority: 0.7 },
+  ...BLOG_SLUGS.map((s) => ({ path: `/blog/${s}`, title: BLOG_TITLES[s], priority: 0.6 })),
   { path: "/faq", title: bi("FAQ", "الأسئلة الشائعة"), priority: 0.7 },
   { path: "/about", title: bi("About", "من نحن"), priority: 0.5 },
   { path: "/contact", title: bi("Contact", "تواصل معنا"), priority: 0.5 },
@@ -38,6 +50,7 @@ export const SITE_PAGES: SitePage[] = [
 
 const PATHS = new Set(SITE_PAGES.map((p) => p.path));
 export const industryTitle = (s: IndustrySlug) => INDUSTRY_TITLES[s];
+export const blogTitle = (s: BlogSlug) => BLOG_TITLES[s];
 
 /** "/solutions/payments" → "/en/solutions/payments"; "/" → "/en" */
 export const enPath = (path: string) => (path === "/" ? "/en" : `/en${path}`);

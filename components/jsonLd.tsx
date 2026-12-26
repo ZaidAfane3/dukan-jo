@@ -2,6 +2,8 @@ import { isUnlimited, money, salePrice, sellableStock } from "./safeOrder";
 import { productCategories } from "./records";
 import { SITE_DEFAULTS } from "./siteContent";
 import { SITE_HOST } from "./siteAddress";
+import { blogShare, BLOG_META, type BlogPost } from "./site/blogContent";
+import { enPath } from "./site/sitePages";
 
 /* Structured data (schema.org JSON-LD) that search engines and AI tools read from a page's server HTML:
    - the landing page: Bastah as an Organization, the app as a SoftwareApplication, and the FAQ section as an FAQPage
@@ -9,6 +11,7 @@ import { SITE_HOST } from "./siteAddress";
    - a store's product address (/<link>?p=<id>): the Product, its Offer (the price a customer pays now, in JOD, and
      whether it can be bought) and a BreadcrumbList (store > category > product);
    - a store's category address (/<link>?category=<name>): a BreadcrumbList (store > category).
+   - a post of the website's blog (/blog/<slug>): the BlogPosting and a BreadcrumbList (blog > post).
    No React hooks and no browser APIs: drawn by server components (app/page.tsx, app/[slug]/page.tsx). Addresses are
    absolute, on the site's address (components/siteAddress.ts). Bastah's own prices are never given (it shows none). */
 
@@ -68,6 +71,37 @@ export function homeJsonLd(email: string, lang: "ar" | "en" = "ar"): Json {
             },
           ]
         : []),
+    ],
+  };
+}
+
+/** A post of the website's blog, in the language of the address it is on */
+export function blogPostJsonLd(post: BlogPost, lang: "ar" | "en"): Json {
+  const at = (path: string) => `${SITE_URL}${lang === "en" ? enPath(path) : path}`;
+  const url = at(`/blog/${post.slug}`);
+  const org = { "@type": "Organization", "@id": `${SITE_URL}/#organization`, name: lang === "ar" ? "بسطة" : "Bastah", url: `${SITE_URL}/`, logo: `${SITE_URL}/icon.svg` };
+  return {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "BlogPosting",
+        "@id": `${url}#post`,
+        headline: post.title[lang],
+        description: post.summary[lang],
+        image: abs(blogShare(post.slug)),
+        datePublished: post.date,
+        inLanguage: lang,
+        mainEntityOfPage: url,
+        author: org,
+        publisher: org,
+      },
+      {
+        "@type": "BreadcrumbList",
+        itemListElement: [
+          { "@type": "ListItem", position: 1, name: BLOG_META.title[lang], item: at("/blog") },
+          { "@type": "ListItem", position: 2, name: post.title[lang], item: url },
+        ],
+      },
     ],
   };
 }

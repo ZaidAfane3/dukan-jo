@@ -152,6 +152,7 @@ const SOLUTIONS = [
   menu("Marketing", "التسويق", "/solutions/marketing", bi("Coupons, offers and abandoned cart recovery.", "كوبونات وعروض واسترجاع السلات المتروكة."), "megaphone"),
 ];
 const RESOURCES = [
+  menu("Blog", "المدونة", "/blog", bi("Practical articles for merchants in Jordan.", "مقالات عملية للتجّار في الأردن."), "book"),
   menu("FAQ", "الأسئلة الشائعة", "/faq", bi("Straight answers about Bastah.", "إجابات مباشرة عن بسطة."), "help"),
   menu("About", "من نحن", "/about", bi("A registered Jordanian company in Amman.", "شركة أردنية مسجّلة في عمّان."), "building"),
   menu("Contact", "تواصل معنا", "/contact", bi("Write to us at any time.", "راسلنا في أي وقت."), "mail"),
